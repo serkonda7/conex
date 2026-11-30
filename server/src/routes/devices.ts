@@ -30,10 +30,10 @@ import {
 	resolveCreateTenant,
 	sendTenantRow,
 } from '../authz'
+import { serviceOf } from '../db/bundle_rules'
 import { connectCable } from '../db/cables'
 import { exportDevicesCsv, importDevicesCsv } from '../db/csv_transfer'
 import { migrateDevice } from '../db/device_migration'
-import { serviceOf } from '../db/device_roles'
 import {
 	addInterface,
 	createDevice,
@@ -164,13 +164,13 @@ export const devicesApp = new Hono()
 			return checkTenant(c, await deviceTenant(id)) ?? sendResult(c, await deleteDevice(id))
 		},
 	)
-	// Managed bundle (via the role) and the tenant's SLA for it.
+	// Managed bundles whose rules match, with the tenant's SLA for each.
 	.get('/:id/service', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
 		const device = await loadDevice(c, c.req.valid('param').id)
 		if (device instanceof Response) {
 			return device
 		}
-		return sendResult(c, Result.ok(await serviceOf(device.device_role_id, device.tenant_id)))
+		return sendResult(c, Result.ok(await serviceOf({ device: device.id })))
 	})
 	// Explicit remount: re-validates U exactly like creation.
 	.post(

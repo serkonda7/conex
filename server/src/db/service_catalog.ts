@@ -1,6 +1,7 @@
 import { Result } from 'better-result'
-import { asc, eq, inArray, or, sql } from 'drizzle-orm'
+import { asc, eq, sql } from 'drizzle-orm'
 import type {
+	BundleRules,
 	ManagedBundleCreate,
 	ManagedBundleListQuery,
 	ManagedBundleUpdate,
@@ -14,14 +15,14 @@ import type {
 } from 'shared/src/schemas'
 import { DEFAULT_PRIORITY_COLOR } from 'shared/src/schemas'
 import {
-	device_roles,
 	managed_bundles,
 	priorities,
 	service_level_targets,
 	service_levels,
 	tenant_bundles,
 } from '../schema'
-import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
+import { checkRuleIds } from './bundle_rules'
+import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { DuplicateError, NotFoundError } from './errors'
 import type { ListParams, Page } from './list'
@@ -363,14 +364,8 @@ export async function deleteServiceLevel(id: number): Promise<Result<ServiceLeve
 // Managed bundles
 // ---------------------------------------------------------------------------
 
-type ManagedBundleTableRow = typeof managed_bundles.$inferSelect
-/** A managed bundle with the device roles that set it directly (sorted ids). */
-export type ManagedBundleRow = ManagedBundleTableRow & { device_role_ids: number[] }
-export type ManagedBundleListRow = ManagedBundleTableRow & {
-	role_count: number
-	tenant_count: number
-}
-type DeviceRoleRow = typeof device_roles.$inferSelect
+export type ManagedBundleRow = typeof managed_bundles.$inferSelect
+export type ManagedBundleListRow = ManagedBundleRow & { tenant_count: number }
 
 const MANAGED_BUNDLE_NAME_IN_USE = 'Managed bundle name is already in use'
 
@@ -383,7 +378,6 @@ export async function listManagedBundles(
 	params: ManagedBundleListParams,
 ): Promise<Page<ManagedBundleListRow>> {
 	const counts = {
-		role_count: countWhere(device_roles.managed_bundle_id, managed_bundles.id),
 		tenant_count: countWhere(tenant_bundles.managed_bundle_id, managed_bundles.id),
 	}
 	const orderColumns = {
@@ -400,85 +394,14 @@ export async function listManagedBundles(
 	)
 }
 
-export async function getManagedBundle(id: number): Promise<Result<ManagedBundleRow, Error>> {
-	const row = await findById(managed_bundles, id, 'Managed bundle not found')
-	if (Result.isError(row)) {
-		return row
-	}
-	const roles = await getDb()
-		.select({ id: device_roles.id })
-		.from(device_roles)
-		.where(eq(device_roles.managed_bundle_id, id))
-		.orderBy(asc(device_roles.id))
-	return Result.ok({ ...row.value, device_role_ids: roles.map((r) => r.id) })
+export function getManagedBundle(id: number): Promise<Result<ManagedBundleRow, Error>> {
+	return findById(managed_bundles, id, 'Managed bundle not found')
 }
 
-/** Every listed device role must exist. */
-async function checkBundleRoles(ids: number[] | undefined): Promise<Result<void, Error>> {
-	if (ids === undefined || ids.length === 0) {
-		return Result.ok(undefined)
-	}
-	const found = await getDb()
-		.select({ id: device_roles.id })
-		.from(device_roles)
-		.where(inArray(device_roles.id, ids))
-	return found.length === ids.length
-		? Result.ok(undefined)
-		: Result.err(new NotFoundError('Device role not found'))
-}
-
-/**
- * Makes `ids` the device roles that set bundle `bundleId`: listed roles move
- * to it (also from another bundle), roles left out lose it. Returns the
- * changed roles as `[before, after]` for the changelog (caller runs it in a
- * transaction).
- */
-async function writeBundleRoles(
-	bundleId: number,
-	ids: number[],
-): Promise<[DeviceRoleRow, DeviceRoleRow][]> {
-	const affected = or(
-		eq(device_roles.managed_bundle_id, bundleId),
-		ids.length > 0 ? inArray(device_roles.id, ids) : undefined,
-	)
-	const before = await getDb()
-		.select()
-		.from(device_roles)
-		.where(affected)
-		.orderBy(asc(device_roles.id))
-	const wanted = new Set(ids)
-	const pairs: [DeviceRoleRow, DeviceRoleRow][] = []
-	for (const role of before) {
-		const next = wanted.has(role.id) ? bundleId : null
-		if (role.managed_bundle_id !== next) {
-			pairs.push([role, { ...role, managed_bundle_id: next }])
-		}
-	}
-	const added = pairs.filter(([, after]) => after.managed_bundle_id === bundleId)
-	const removed = pairs.filter(([, after]) => after.managed_bundle_id === null)
-	if (added.length > 0) {
-		await getDb()
-			.update(device_roles)
-			.set({ managed_bundle_id: bundleId })
-			.where(
-				inArray(
-					device_roles.id,
-					added.map(([role]) => role.id),
-				),
-			)
-	}
-	if (removed.length > 0) {
-		await getDb()
-			.update(device_roles)
-			.set({ managed_bundle_id: null })
-			.where(
-				inArray(
-					device_roles.id,
-					removed.map(([role]) => role.id),
-				),
-			)
-	}
-	return pairs
+/** Every id the rules reference must exist. */
+async function checkRules(rules: BundleRules | undefined): Promise<Result<void, Error>> {
+	const missing = rules === undefined ? null : await checkRuleIds(rules)
+	return missing === null ? Result.ok(undefined) : Result.err(new NotFoundError(missing))
 }
 
 export async function createManagedBundle(
@@ -487,14 +410,15 @@ export async function createManagedBundle(
 	if (await isTaken(managed_bundles, eq(managed_bundles.name, input.name))) {
 		return Result.err(new DuplicateError(MANAGED_BUNDLE_NAME_IN_USE))
 	}
-	const checked = await checkBundleRoles(input.device_role_ids)
+	const checked = await checkRules(input.device_rules)
 	if (Result.isError(checked)) {
 		return checked
 	}
-	const row: Omit<ManagedBundleTableRow, 'id'> = {
+	const row: Omit<ManagedBundleRow, 'id'> = {
 		name: input.name,
 		description: input.description ?? null,
 		billing_metrics: input.billing_metrics,
+		device_rules: input.device_rules,
 	}
 	const written = await tryWrite(
 		() =>
@@ -505,10 +429,7 @@ export async function createManagedBundle(
 						.values(row)
 						.returning({ id: managed_bundles.id }),
 				)
-				const roles = await writeBundleRoles(newId, input.device_role_ids)
-				const created = await logCreate('managed_bundle', await getManagedBundle(newId))
-				await logUpdates('device_role', roles)
-				return created
+				return await logCreate('managed_bundle', await getManagedBundle(newId))
 			}),
 		MANAGED_BUNDLE_NAME_IN_USE,
 	)
@@ -529,29 +450,19 @@ export async function updateManagedBundle(
 	) {
 		return Result.err(new DuplicateError(MANAGED_BUNDLE_NAME_IN_USE))
 	}
-	const roleIds = input.device_role_ids
-	const checked = await checkBundleRoles(roleIds)
+	const checked = await checkRules(input.device_rules)
 	if (Result.isError(checked)) {
 		return checked
 	}
-	const patch = pickDefined(input, ['name', 'description', 'billing_metrics'])
+	const patch = pickDefined(input, ['name', 'description', 'billing_metrics', 'device_rules'])
+	if (isPatchEmpty(patch)) {
+		return current
+	}
 	const written = await tryWrite(
 		() =>
 			withTransaction(async () => {
-				if (!isPatchEmpty(patch)) {
-					await getDb()
-						.update(managed_bundles)
-						.set(patch)
-						.where(eq(managed_bundles.id, id))
-				}
-				const roles = roleIds === undefined ? [] : await writeBundleRoles(id, roleIds)
-				const updated = await logUpdate(
-					'managed_bundle',
-					current.value,
-					await getManagedBundle(id),
-				)
-				await logUpdates('device_role', roles)
-				return updated
+				await getDb().update(managed_bundles).set(patch).where(eq(managed_bundles.id, id))
+				return await logUpdate('managed_bundle', current.value, await getManagedBundle(id))
 			}),
 		MANAGED_BUNDLE_NAME_IN_USE,
 	)
@@ -564,11 +475,6 @@ export async function deleteManagedBundle(id: number): Promise<Result<ManagedBun
 		return current
 	}
 	const blocked = await checkNoDependents([
-		[
-			device_roles,
-			eq(device_roles.managed_bundle_id, id),
-			'Managed bundle is assigned to device roles; change them first',
-		],
 		[
 			tenant_bundles,
 			eq(tenant_bundles.managed_bundle_id, id),

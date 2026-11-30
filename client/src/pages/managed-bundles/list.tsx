@@ -30,7 +30,7 @@ export function managedServiceTabs(
 
 /**
  * /managed-bundles — managed-service bundle list: search, sortable columns,
- * how many device roles map onto each bundle and how many tenants contract it.
+ * how many tenants contract each bundle.
  */
 export function ManagedBundlesPage(): JSX.Element {
 	const list = useEntityList({
@@ -51,12 +51,6 @@ export function ManagedBundlesPage(): JSX.Element {
 					sortable: true,
 				}),
 				descriptionColumn({ sortable: true }),
-				{
-					key: 'role_count',
-					label: t('managedBundle.roleCount'),
-					sortable: true,
-					getValue: (r: ManagedBundleListRow): string => String(r.role_count),
-				},
 				{
 					key: 'tenant_count',
 					label: t('managedBundle.tenantCount'),

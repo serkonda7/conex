@@ -11,7 +11,7 @@ import type {
 	BillingCountJson,
 	BillingItemJson,
 	BillingItemsQuery,
-	BillingMetric,
+	BillingLineMetric,
 	BillingOverviewJson,
 	BillingPeriodJson,
 	BillingPeriodState,
@@ -92,7 +92,7 @@ async function storedCounts(period: string): Promise<CountRow[]> {
 		.orderBy(asc(billing_counts.tenant_name), asc(billing_counts.tenant_id))
 	return rows.map(({ period: _p, carried, ...r }) => ({
 		...r,
-		metric: r.metric as BillingMetric,
+		metric: r.metric as BillingLineMetric,
 		carried: carried === 1,
 	}))
 }
@@ -105,7 +105,7 @@ async function storedItems(period: string): Promise<ItemRow[]> {
 		.orderBy(asc(billing_items.item_repr))
 	return rows.map(({ period: _p, ...r }) => ({
 		...r,
-		metric: r.metric as BillingMetric,
+		metric: r.metric as BillingLineMetric,
 		item_type: r.item_type as ItemRow['item_type'],
 	}))
 }

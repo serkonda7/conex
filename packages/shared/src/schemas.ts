@@ -1098,7 +1098,6 @@ export const DeviceRoleCreateSchema = v.strictObject({
 	description: DescriptionSchema,
 	icon: v.optional(v.nullable(DeviceRoleIconSchema), undefined),
 	can_host_vms: v.optional(v.boolean(), false),
-	managed_bundle_id: NullableIdSchema,
 })
 
 export const DeviceRoleUpdateSchema = v.strictObject({
@@ -1107,7 +1106,6 @@ export const DeviceRoleUpdateSchema = v.strictObject({
 	description: NullableDescriptionSchema,
 	icon: v.optional(v.nullable(DeviceRoleIconSchema), undefined),
 	can_host_vms: v.optional(v.boolean(), undefined),
-	managed_bundle_id: NullableIdSchema,
 })
 
 export type DeviceRoleCreate = v.InferOutput<typeof DeviceRoleCreateSchema>
@@ -1117,9 +1115,7 @@ export const DeviceRoleListQuerySchema = v.object({
 	...ListQueryEntries,
 	parent: OptionalIdEntry,
 	can_host_vms: v.optional(looseBoolean(false), undefined),
-	/** Effective managed bundle (own or inherited from an ancestor role). */
-	bundle: OptionalIdListEntry,
-	sort: v.optional(v.picklist(['name', 'description', 'can_host_vms', 'managed_bundle']), 'name'),
+	sort: v.optional(v.picklist(['name', 'description', 'can_host_vms']), 'name'),
 	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
 })
 
@@ -1301,31 +1297,125 @@ export interface ServiceLevelTargetJson {
 }
 
 /**
+ * Fields a bundle rule condition tests (`matchesBundleRules` in
+ * `bundle_rules.ts`):
+ * - `device_role`: the object's role or one of its ancestor roles
+ * - `device_type`, `manufacturer`: of a device (VMs have none)
+ * - `site`: of a device, or of the host device of a VM
+ * - `kind`: device or virtual machine
+ * - `name`: the object's name, case-insensitive
+ * - `backed_up`: the object is marked as backed up
+ */
+export const BUNDLE_RULE_ID_FIELDS = ['device_role', 'device_type', 'manufacturer', 'site'] as const
+
+export type BundleRuleIdField = (typeof BUNDLE_RULE_ID_FIELDS)[number]
+
+export const BUNDLE_RULE_FIELDS = [...BUNDLE_RULE_ID_FIELDS, 'kind', 'name', 'backed_up'] as const
+
+export type BundleRuleField = (typeof BUNDLE_RULE_FIELDS)[number]
+
+export const BUNDLE_RULE_ID_OPS = ['in', 'not_in'] as const
+
+export const BUNDLE_RULE_NAME_OPS = [
+	'contains',
+	'not_contains',
+	'starts_with',
+	'ends_with',
+] as const
+
+export const BUNDLE_RULE_KINDS = ['device', 'vm'] as const
+
+/** Most conditions per group, and groups per bundle. */
+export const BUNDLE_RULE_MAX = 20
+
+const BundleRuleIdsSchema = v.pipe(
+	v.array(IdSchema),
+	v.minLength(1, 'Pick at least one value'),
+	v.maxLength(500),
+	v.check((ids) => new Set(ids).size === ids.length, 'Values must be unique'),
+)
+
+export const BundleRuleConditionSchema = v.variant('field', [
+	v.strictObject({
+		field: v.picklist(BUNDLE_RULE_ID_FIELDS),
+		op: v.picklist(BUNDLE_RULE_ID_OPS),
+		ids: BundleRuleIdsSchema,
+	}),
+	v.strictObject({
+		field: v.literal('kind'),
+		op: v.literal('is'),
+		value: v.picklist(BUNDLE_RULE_KINDS),
+	}),
+	v.strictObject({
+		field: v.literal('name'),
+		op: v.picklist(BUNDLE_RULE_NAME_OPS),
+		value: v.pipe(v.string(), v.trim(), v.minLength(1, 'Enter a text'), v.maxLength(200)),
+	}),
+	v.strictObject({
+		field: v.literal('backed_up'),
+		op: v.literal('is'),
+		value: v.boolean(),
+	}),
+])
+
+export type BundleRuleCondition = v.InferOutput<typeof BundleRuleConditionSchema>
+
+/**
+ * Which devices and VMs fall under a bundle: alternatives (OR) of condition
+ * groups (AND). No group matches nothing.
+ */
+export const BundleRulesSchema = v.pipe(
+	v.array(
+		v.pipe(
+			v.array(BundleRuleConditionSchema),
+			v.minLength(1, 'A rule group needs a condition'),
+			v.maxLength(BUNDLE_RULE_MAX),
+		),
+	),
+	v.maxLength(BUNDLE_RULE_MAX),
+)
+
+export type BundleRules = v.InferOutput<typeof BundleRulesSchema>
+
+/**
  * How a bundle's monthly lots are counted (`/billing`). A bundle bills one
- * or more metrics, each at most once:
- * - `objects`: devices and VMs whose role falls under the bundle
+ * or more metrics, each at most once; the device metrics count the objects
+ * its rules match (`device_rules`):
+ * - `objects`: one lot per matching device and VM
+ * - `ports`: one lot per connected network port of the matching devices
+ * - `presence`: one lot when at least one object matches
  * - `base`: one per contract (base price)
- * - `wlan`: one when the tenant has an access point (`ap` role subtree)
- * - `switch_ports`: connected ports of the tenant's switches (`switch`
- *   role subtree); stands in for active ports until a source reports them
  * - `m365_users`: users of the last Microsoft 365 sync of the tenant
- * - `backed_up`: devices and VMs of the tenant marked as backed up
  * - `storage`: stored backup data in GB, entered per month; one lot per
  *   started `step_gb`
  */
 export const BILLING_METRICS = [
 	'objects',
+	'ports',
+	'presence',
 	'base',
-	'wlan',
-	'switch_ports',
 	'm365_users',
-	'backed_up',
 	'storage',
 ] as const
+
+/** Metrics counting the objects a bundle's rules match. */
+export const DEVICE_BILLING_METRICS: readonly BillingMetric[] = ['objects', 'ports', 'presence']
 
 export const BillingMetricSchema = v.picklist(BILLING_METRICS)
 
 export type BillingMetric = v.InferOutput<typeof BillingMetricSchema>
+
+/**
+ * Metrics of earlier versions, still found in stored periods: `wlan` (one
+ * lot with an access point), `switch_ports` (connected ports of switches)
+ * and `backed_up` (objects marked as backed up). Rules replaced them.
+ */
+export const LEGACY_BILLING_METRICS = ['wlan', 'switch_ports', 'backed_up'] as const
+
+/** Metric of a stored or live billing line. */
+export const BillingLineMetricSchema = v.picklist([...BILLING_METRICS, ...LEGACY_BILLING_METRICS])
+
+export type BillingLineMetric = v.InferOutput<typeof BillingLineMetricSchema>
 
 /** Default size of one storage lot. */
 export const STORAGE_STEP_GB_DEFAULT = 500
@@ -1341,6 +1431,12 @@ export const BillingMetricConfigSchema = v.strictObject({
 
 export type BillingMetricConfig = v.InferOutput<typeof BillingMetricConfigSchema>
 
+/** A metric of a stored or live report, possibly a legacy one. */
+export interface BillingLineMetricConfig {
+	metric: BillingLineMetric
+	step_gb?: number
+}
+
 const BillingMetricsSchema = v.pipe(
 	v.array(BillingMetricConfigSchema),
 	v.maxLength(BILLING_METRICS.length),
@@ -1351,32 +1447,22 @@ const BillingMetricsSchema = v.pipe(
 )
 
 /**
- * Device roles assigned directly to a bundle (the roles' own
- * `managed_bundle_id`), without duplicates (order is irrelevant).
- */
-const BundleDeviceRoleIdsSchema = v.pipe(
-	v.array(IdSchema),
-	v.maxLength(500),
-	v.check((ids) => new Set(ids).size === ids.length, 'Device roles must be unique'),
-)
-
-/**
- * Managed-service bundles (`Workplace`, `Server`, …) device roles map onto.
- * `device_role_ids` sets which roles carry the bundle: listed roles move to
- * it, roles left out lose it (and inherit from their parent again).
+ * Managed-service bundles (`Workplace`, `Server`, …). `device_rules` picks
+ * the devices and VMs that fall under the bundle; an object may match
+ * several bundles and then counts in each.
  */
 export const ManagedBundleCreateSchema = v.strictObject({
 	name: NameSchema,
 	description: DescriptionSchema,
 	billing_metrics: v.optional(BillingMetricsSchema, [{ metric: 'objects' }]),
-	device_role_ids: v.optional(BundleDeviceRoleIdsSchema, []),
+	device_rules: v.optional(BundleRulesSchema, []),
 })
 
 export const ManagedBundleUpdateSchema = v.strictObject({
 	name: v.optional(NameSchema, undefined),
 	description: NullableDescriptionSchema,
 	billing_metrics: v.optional(BillingMetricsSchema, undefined),
-	device_role_ids: v.optional(BundleDeviceRoleIdsSchema, undefined),
+	device_rules: v.optional(BundleRulesSchema, undefined),
 })
 
 export type ManagedBundleCreate = v.InferOutput<typeof ManagedBundleCreateSchema>
@@ -1384,19 +1470,51 @@ export type ManagedBundleUpdate = v.InferOutput<typeof ManagedBundleUpdateSchema
 
 export const ManagedBundleListQuerySchema = v.object({
 	...ListQueryEntries,
-	sort: v.optional(v.picklist(['name', 'description', 'role_count', 'tenant_count']), 'name'),
+	sort: v.optional(v.picklist(['name', 'description', 'tenant_count']), 'name'),
 	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
 })
+
+/**
+ * `POST /managed-bundles/preview`: the billable objects (`active`, `staged`)
+ * that `device_rules` match, paged and searchable by name.
+ */
+export const BundlePreviewSchema = v.strictObject({
+	device_rules: BundleRulesSchema,
+	search: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(200)), ''),
+	page: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 1),
+	limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(200)), 50),
+})
+
+export type BundlePreview = v.InferOutput<typeof BundlePreviewSchema>
+
+/** A device or VM a bundle's rules match. */
+export interface BundleMatchJson {
+	kind: (typeof BUNDLE_RULE_KINDS)[number]
+	id: number
+	name: string
+	status: string
+	device_role_id: number
+	device_role_name: string
+	/** Device: `Manufacturer Model`; null for VMs. */
+	device_type: string | null
+	site_name: string | null
+	tenant_id: number | null
+	tenant_name: string | null
+}
 
 export type ManagedBundleListQuery = v.InferOutput<typeof ManagedBundleListQuerySchema>
 
 /**
- * `GET /devices/:id/service`: the bundle a device falls under (via its
- * role) and the SLA its tenant contracted for that bundle.
+ * `GET /devices/:id/service`: the bundles whose rules match a device (or
+ * VM), each with the SLA its tenant contracted for it (null without
+ * contract).
  */
 export interface DeviceServiceJson {
-	managed_bundle: { id: number; name: string } | null
-	service_level: { id: number; name: string } | null
+	bundles: {
+		id: number
+		name: string
+		service_level: { id: number; name: string } | null
+	}[]
 }
 
 // ---------------------------------------------------------------------------
@@ -1459,7 +1577,7 @@ export const DeviceCreateSchema = v.strictObject({
 	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, []),
-	/** Counted for the `backed_up` billing metric; omitted = false. */
+	/** Marked as backed up (a bundle rule condition); omitted = false. */
 	backed_up: v.optional(v.boolean(), undefined),
 	description: DescriptionSchema,
 })
@@ -1678,7 +1796,7 @@ export const VirtualMachineCreateSchema = v.strictObject({
 	status: v.optional(DeviceStatusSchema, 'active'),
 	tenant_id: NullableIdSchema,
 	employee_id: NullableIdSchema,
-	/** Counted for the `backed_up` billing metric; omitted = false. */
+	/** Marked as backed up (a bundle rule condition); omitted = false. */
 	backed_up: v.optional(v.boolean(), undefined),
 	description: DescriptionSchema,
 })
@@ -4692,8 +4810,9 @@ export type BillingItemType = (typeof BILLING_ITEM_TYPES)[number]
 /**
  * Findings that are not billed:
  * - `not_contracted`: an object falls under a bundle its tenant has no contract for
- * - `backup_not_contracted`: backed up, but no contracted bundle bills backups
- * - `no_tenant`: a billable object (bundle or backed up) without tenant
+ * - `backup_not_contracted`: legacy (stored periods): backed up, but no
+ *   contracted bundle billed backups
+ * - `no_tenant`: an object falling under a bundle has no tenant
  * - `hostless_vm`: VMs without host are not billed yet
  * - `m365_not_linked`: M365 users are billed, but the tenant has no linked M365 tenant
  * - `m365_stale`: the last successful M365 fetch is older than a week
@@ -4733,7 +4852,7 @@ export interface BillingCountJson {
 	bundle_id: number
 	bundle_name: string
 	service_level_name: string
-	metric: BillingMetric
+	metric: BillingLineMetric
 	/** Counted objects, or GB for `storage`. */
 	quantity: number
 	lots: number
@@ -4758,7 +4877,7 @@ export interface BillingPeriodJson {
 export interface BillingBundleJson {
 	id: number
 	name: string
-	metrics: BillingMetricConfig[]
+	metrics: BillingLineMetricConfig[]
 }
 
 /** `GET /billing/periods/:period`. */
@@ -4790,7 +4909,7 @@ export interface BillingOverviewJson {
 export const BillingItemsQuerySchema = v.object({
 	tenant: IdSchema,
 	bundle: IdSchema,
-	metric: BillingMetricSchema,
+	metric: BillingLineMetricSchema,
 })
 
 export type BillingItemsQuery = v.InferOutput<typeof BillingItemsQuerySchema>
@@ -4801,7 +4920,7 @@ export interface BillingItemJson {
 	tenant_name: string
 	bundle_id: number
 	bundle_name: string
-	metric: BillingMetric
+	metric: BillingLineMetric
 	item_type: BillingItemType
 	item_id: string
 	ref_id: number | null

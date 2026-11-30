@@ -1,30 +1,34 @@
 import type { BillingMetricConfig } from 'shared/src/schemas'
 import { createSignal, For, type JSX, Show } from 'solid-js'
-import { type DeviceRoleListRow, fetch_device_roles } from '../../api/device_roles'
-import { delete_managed_bundle, fetch_managed_bundle } from '../../api/service_catalog'
-import { nameColumn } from '../../components/data_table'
+import {
+	delete_managed_bundle,
+	fetch_managed_bundle,
+	type ManagedBundleRow,
+} from '../../api/service_catalog'
 import {
 	DetailHeader,
 	DetailShell,
 	DetailSubtitle,
-	RelatedSection,
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
-import { t, tp } from '../../i18n'
-import { billingMetricHint, billingMetricLabel, deviceRoleLabel } from '../../i18n/labels'
-import { createRecord, createRows } from '../../lib/resource'
+import { t } from '../../i18n'
+import { billingMetricHint, billingMetricLabel } from '../../i18n/labels'
+import { createRecord } from '../../lib/resource'
+import { BundleMatches } from './matches'
+import { useRuleOptions } from './rule_options'
+import { RulesSummary } from './rule_summary'
 
 /**
  * /managed-bundles/:id — managed bundle detail: header with description and
- * the device roles mapped onto it (child roles without an own bundle
- * inherit it and are not listed).
+ * billing metrics, the device rules as sentences and the devices and VMs
+ * they match.
  */
 export function ManagedBundleDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const id = (): number => props.id
 	const [bundle] = createRecord(id, fetch_managed_bundle, setError)
-	const [roles] = createRows(fetch_device_roles, setError)
+	const ruleOptions = useRuleOptions(setError)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.managedBundle',
@@ -69,21 +73,21 @@ export function ManagedBundleDetailPage(props: { id: number }): JSX.Element {
 				</p>
 			</DetailShell>
 
-			<RelatedSection
-				id="managed-bundle-roles"
-				title={tp('entity.deviceRole', 2)}
-				noun="noun.deviceRole"
-				rows={roles}
-				select={(rows: DeviceRoleListRow[]) =>
-					rows.filter((role) => role.managed_bundle_id === props.id)
-				}
-				emptyText={t('managedBundle.noRoles')}
-				columns={[
-					nameColumn<DeviceRoleListRow>(t('common.name'), '/device-roles', {
-						rowLabel: deviceRoleLabel,
-					}),
-				]}
-			/>
+			<Show when={bundle()}>
+				{(b: () => ManagedBundleRow) => (
+					<>
+						<div class="section-header">
+							<h3 id="managed-bundle-rules">{t('managedBundle.rulesTitle')}</h3>
+						</div>
+						<RulesSummary rules={b().device_rules} options={ruleOptions} />
+						<BundleMatches
+							id="managed-bundle-matches"
+							rules={() => b().device_rules}
+							roleLabel={ruleOptions.roleLabel}
+						/>
+					</>
+				)}
+			</Show>
 
 			<InlineError message={error()} />
 		</div>

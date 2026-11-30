@@ -134,6 +134,13 @@
       "when": 1796026067841,
       "tag": "0018_drop_image_floorplans",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796035573443,
+      "tag": "0019_bundle_rules",
+      "breakpoints": true
     }
   ]
 }

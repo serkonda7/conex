@@ -21,7 +21,9 @@ import {
 import {
 	ATTACHMENT_MIMES,
 	type BillingExceptionJson,
+	type BillingLineMetricConfig,
 	type BillingMetricConfig,
+	type BundleRules,
 	DEVICE_ROLE_ICONS,
 	EMPLOYEE_SALUTATIONS,
 	type EmployeeEmail,
@@ -518,20 +520,11 @@ export const device_roles = pgTable(
 		// 0/1: devices of this role may host virtual machines. The built-in
 		// `pc` and `server` roles start with it set (migration).
 		can_host_vms: integer('can_host_vms').notNull().default(0),
-		// Managed bundle the role's devices fall under; null inherits the
-		// parent role's. Delete-blocked while referenced (service layer in
-		// `db/service_catalog.ts`).
-		managed_bundle_id: integer('managed_bundle_id').references(
-			(): AnyPgColumn => managed_bundles.id,
-		),
 		// Built-in roles (`DEVICE_ROLE_KEYS`) carry their key; they are seeded
 		// by migration and can be neither renamed nor deleted.
 		key: text('key').unique(),
 	},
-	(table) => [
-		index('device_roles_parent_id_idx').on(table.parent_id),
-		index('device_roles_managed_bundle_id_idx').on(table.managed_bundle_id),
-	],
+	(table) => [index('device_roles_parent_id_idx').on(table.parent_id)],
 )
 
 // ---------------------------------------------------------------------------
@@ -546,8 +539,10 @@ export const device_roles = pgTable(
 //   one target row per priority. Targets go with their service level
 //   (cascade) and are written as a whole set.
 // - managed_bundles: managed-service bundles (`Workplace`, `Server`, …).
-//   A device falls under the bundle of its role (nearest role up the tree
-//   that sets one).
+//   `device_rules` (`BundleRules`) picks the devices and VMs that fall
+//   under a bundle; an object may fall under several. Roles, device types,
+//   manufacturers and sites are delete-blocked while rules reference them
+//   (service layer, `db/bundle_rules.ts`).
 // - tenant_bundles: the bundles a tenant has contracted, each with its
 //   SLA; a device's SLA is the one of its tenant's contract for its bundle.
 //   Written as a whole set with the tenant and gone with it (cascade);
@@ -612,6 +607,9 @@ export const managed_bundles = pgTable('managed_bundles', {
 		.$type<BillingMetricConfig[]>()
 		.notNull()
 		.default(sql`'[{"metric":"objects"}]'::jsonb`),
+	// Alternatives (OR) of condition groups (AND); validated by
+	// `BundleRulesSchema` on write.
+	device_rules: jsonb('device_rules').$type<BundleRules>().notNull().default(sql`'[]'::jsonb`),
 })
 
 export const tenant_bundles = pgTable(
@@ -680,7 +678,7 @@ export const devices = pgTable(
 		asset_tag: text('asset_tag').unique(),
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
-		// 0/1: counted for the `backed_up` billing metric.
+		// 0/1: marked as backed up (bundle rule condition `backed_up`).
 		backed_up: integer('backed_up').notNull().default(0),
 		// Assigned contacts live in `device_employees`.
 		description: text('description'),
@@ -758,7 +756,7 @@ export const virtual_machines = pgTable(
 		name: text('name').notNull(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		employee_id: integer('employee_id'),
-		// 0/1: counted for the `backed_up` billing metric.
+		// 0/1: marked as backed up (bundle rule condition `backed_up`).
 		backed_up: integer('backed_up').notNull().default(0),
 		description: text('description'),
 	},
@@ -1433,7 +1431,7 @@ export const billing_periods = pgTable('billing_periods', {
 	// Bundles as column groups (`BillingBundleJson[]` without the ids'
 	// current names) and the findings that were not billed.
 	bundles: jsonb('bundles')
-		.$type<{ id: number; name: string; metrics: BillingMetricConfig[] }[]>()
+		.$type<{ id: number; name: string; metrics: BillingLineMetricConfig[] }[]>()
 		.notNull()
 		.default(sql`'[]'::jsonb`),
 	exceptions: jsonb('exceptions')

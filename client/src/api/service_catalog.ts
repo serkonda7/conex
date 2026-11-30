@@ -13,6 +13,8 @@ import type {
 	ServiceLevelListRow,
 } from 'server/src/db/service_catalog'
 import type {
+	BundleMatchJson,
+	BundlePreview,
 	ManagedBundleCreate,
 	ManagedBundleListQuery,
 	ManagedBundleUpdate,
@@ -27,6 +29,7 @@ import type {
 import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
 
 export type {
+	BundleMatchJson,
 	ManagedBundleListRow,
 	ManagedBundleRow,
 	PriorityListRow,
@@ -169,4 +172,17 @@ export async function update_managed_bundle(
 export async function delete_managed_bundle(id: number): Promise<Result<unknown, Error>> {
 	const res = await client['managed-bundles'][':id'].$delete(by_id(id))
 	return to_result<unknown>(res, failed.delete('noun.managedBundle'))
+}
+
+/**
+ * Billable devices and VMs (`active`, `staged`) that `device_rules` match,
+ * also unsaved ones; paged and searchable by name.
+ */
+export async function preview_managed_bundle_rules(
+	body: Partial<BundlePreview> & Pick<BundlePreview, 'device_rules'>,
+): Promise<Result<Page<BundleMatchJson>, Error>> {
+	return getPage<BundleMatchJson>(
+		client['managed-bundles'].preview.$post({ json: body }),
+		failed.list('noun.object'),
+	)
 }

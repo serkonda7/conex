@@ -1,13 +1,8 @@
 import { Result } from 'better-result'
 import { and, count, eq, getTableColumns, inArray, type SQL, sql } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
-import type {
-	DeviceRoleCreate,
-	DeviceRoleListQuery,
-	DeviceRoleUpdate,
-	DeviceServiceJson,
-} from 'shared/src/schemas'
-import { device_roles, device_types, devices, managed_bundles, virtual_machines } from '../schema'
+import type { DeviceRoleCreate, DeviceRoleListQuery, DeviceRoleUpdate } from 'shared/src/schemas'
+import { device_roles, device_types, devices, virtual_machines } from '../schema'
 import {
 	buildChildrenMap,
 	buildParentMap,
@@ -16,6 +11,7 @@ import {
 	subtreeIds,
 	withTreeLinks,
 } from '../services/hierarchy'
+import { ruleDependent } from './bundle_rules'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb } from './connection'
 import { ConflictError, DuplicateError, NotFoundError, ValidationError } from './errors'
@@ -35,13 +31,10 @@ import {
 	subquery,
 	tryWrite,
 } from './list'
-import { tenantBundle } from './tenancy'
 
 export type DeviceRoleRow = typeof device_roles.$inferSelect
 /**
  * `device_type_count`: device types with the role as their default role.
- * `managed_bundle`: the role's effective bundle (own, else inherited from
- * the nearest ancestor), null when no role up the tree sets one.
  * `child_count` and `ancestor_ids` (root first) refer to the filtered tree,
  * so the client can collapse rows across pages.
  */
@@ -51,7 +44,6 @@ export type DeviceRoleListRow = DeviceRoleRow & {
 	depth: number
 	child_count: number
 	ancestor_ids: number[]
-	managed_bundle: { id: number; name: string; inherited: boolean } | null
 }
 
 // ---------------------------------------------------------------------------
@@ -60,11 +52,11 @@ export type DeviceRoleListRow = DeviceRoleRow & {
 // user, writable only by global editors/admins. Every device carries exactly
 // one role, so delete is blocked while devices reference the role.
 // Built-in roles (`key` set, see `DEVICE_ROLE_KEYS`) keep their name and
-// cannot be deleted; only their description, icon, parent, managed bundle
-// and VM hosting flag are editable.
+// cannot be deleted; only their description, icon, parent and VM hosting
+// flag are editable. Delete is also blocked while managed-bundle rules
+// reference the role.
 // Roles nest (NetBox 4.3-style): `parent_id` forms a tree without a depth
 // cap, and filtering devices by a role includes its descendant roles.
-// A role without a managed bundle inherits its nearest ancestor's.
 // ---------------------------------------------------------------------------
 
 const NAME_IN_USE = 'Device role name is already in use'
@@ -72,8 +64,6 @@ const NAME_IN_USE = 'Device role name is already in use'
 export interface DeviceRoleListParams extends ListParams {
 	parent?: number
 	can_host_vms?: boolean
-	/** Effective managed bundle (own or inherited) is one of these. */
-	bundle?: number[]
 	sort: DeviceRoleListQuery['sort']
 	order: 'asc' | 'desc'
 }
@@ -88,34 +78,8 @@ export async function listDeviceRoles(
 			? eq(device_roles.can_host_vms, params.can_host_vms ? 1 : 0)
 			: undefined,
 	)
-	// Every role, flagged by the filter: bundles inherit through roles the
-	// filter drops, so the tree is read once and filtered here.
-	const all = await getDb()
-		.select({
-			...getTableColumns(device_roles),
-			bundle_name: managed_bundles.name,
-			matches: sql<boolean>`coalesce(${where ?? sql`true`}, false)`,
-		})
-		.from(device_roles)
-		.leftJoin(managed_bundles, eq(managed_bundles.id, device_roles.managed_bundle_id))
-	const tree = new Map(all.map((r) => [r.id, r]))
-	const withBundle = all
-		.filter((r) => r.matches)
-		.map(({ bundle_name: _name, matches: _matches, ...r }) => {
-			const ref = resolveBundle(tree, r.id)
-			return { ...r, managed_bundle: bundleRefOf(tree, ref) }
-		})
-	const bundleIds = params.bundle ? new Set(params.bundle) : null
-	const matching = bundleIds
-		? withBundle.filter((r) => r.managed_bundle && bundleIds.has(r.managed_bundle.id))
-		: withBundle
-	const ordered = sortHierarchically(
-		matching,
-		params.sort === 'managed_bundle'
-			? (r: (typeof matching)[number]): string => r.managed_bundle?.name ?? ''
-			: params.sort,
-		params.order,
-	)
+	const matching = await getDb().select().from(device_roles).where(where)
+	const ordered = sortHierarchically(matching, params.sort, params.order)
 	const linked = withTreeLinks(ordered)
 	const offset = offsetOf(params)
 	const items = linked.slice(offset, offset + params.limit)
@@ -155,22 +119,21 @@ function getDeviceRole(id: number): Promise<Result<DeviceRoleRow, Error>> {
 /**
  * Device role detail: `child_count` counts direct child roles; device type and
  * device (incl. VM) counts cover the role's subtree, like the `role` filters of
- * the device type and device lists. `managed_bundle` as in the list rows.
+ * the device type and device lists.
  */
 export type DeviceRoleDetail = DeviceRoleRow & {
 	child_count: number
 	device_type_count: number
 	device_count: number
-	managed_bundle: { id: number; name: string; inherited: boolean } | null
 }
 
-/** The device role with its counts and effective bundle, for the detail page. */
+/** The device role with its counts, for the detail page. */
 export async function getDeviceRoleDetail(id: number): Promise<Result<DeviceRoleDetail, Error>> {
-	const tree = await roleNodes()
-	if (!tree.has(id)) {
+	const tree = await roleTree()
+	if (!tree.some((r) => r.id === id)) {
 		return Result.err(new NotFoundError('Device role not found'))
 	}
-	const ids = subtreeIds(id, buildChildrenMap([...tree.values()]))
+	const ids = subtreeIds(id, buildChildrenMap(tree))
 	const countIn = (column: PgColumn): SQL<number> =>
 		sql<number>`(${subquery.select({ n: count() }).from(column.table).where(inArray(column, ids))})`.mapWith(
 			Number,
@@ -190,11 +153,7 @@ export async function getDeviceRoleDetail(id: number): Promise<Result<DeviceRole
 		return Result.err(new NotFoundError('Device role not found'))
 	}
 	const { vm_count, ...role } = row
-	return Result.ok({
-		...role,
-		device_count: role.device_count + vm_count,
-		managed_bundle: bundleRefOf(tree, resolveBundle(tree, id)),
-	})
+	return Result.ok({ ...role, device_count: role.device_count + vm_count })
 }
 
 export function checkDeviceRoleExists(
@@ -208,57 +167,6 @@ function roleTree(): Promise<{ id: number; parent_id: number | null }[]> {
 	return getDb()
 		.select({ id: device_roles.id, parent_id: device_roles.parent_id })
 		.from(device_roles)
-}
-
-interface BundleNode {
-	id: number
-	parent_id: number | null
-	managed_bundle_id: number | null
-	/** Name of the role's own bundle. */
-	bundle_name: string | null
-}
-
-/** Parent links and own bundle (with its name) of every device role, keyed by id. */
-async function roleNodes(): Promise<Map<number, BundleNode>> {
-	const rows = await getDb()
-		.select({
-			id: device_roles.id,
-			parent_id: device_roles.parent_id,
-			managed_bundle_id: device_roles.managed_bundle_id,
-			bundle_name: managed_bundles.name,
-		})
-		.from(device_roles)
-		.leftJoin(managed_bundles, eq(managed_bundles.id, device_roles.managed_bundle_id))
-	return new Map(rows.map((r) => [r.id, r]))
-}
-
-/** `resolveBundle` result with the bundle's name, read off the role that sets it. */
-function bundleRefOf(
-	byId: Map<number, BundleNode>,
-	ref: { id: number; inherited: boolean; owner: number } | null,
-): { id: number; name: string; inherited: boolean } | null {
-	const name = ref ? byId.get(ref.owner)?.bundle_name : null
-	return ref && name != null ? { id: ref.id, name, inherited: ref.inherited } : null
-}
-
-/**
- * Nearest bundle up the tree from `roleId`; `inherited` when not the role's
- * own, `owner` is the role that sets it.
- */
-function resolveBundle(
-	byId: Map<number, BundleNode>,
-	roleId: number,
-): { id: number; inherited: boolean; owner: number } | null {
-	const seen = new Set<number>()
-	let role = byId.get(roleId)
-	while (role && !seen.has(role.id)) {
-		if (role.managed_bundle_id !== null) {
-			return { id: role.managed_bundle_id, inherited: role.id !== roleId, owner: role.id }
-		}
-		seen.add(role.id)
-		role = role.parent_id === null ? undefined : byId.get(role.parent_id)
-	}
-	return null
 }
 
 /**
@@ -297,14 +205,6 @@ export async function createDeviceRole(
 	if (await isTaken(device_roles, eq(device_roles.name, input.name))) {
 		return Result.err(new DuplicateError(NAME_IN_USE))
 	}
-	const bundle = await checkExists(
-		managed_bundles,
-		input.managed_bundle_id,
-		'Managed bundle not found',
-	)
-	if (Result.isError(bundle)) {
-		return bundle
-	}
 	const parentId = input.parent_id ?? null
 	if (parentId !== null) {
 		const parent = await checkDeviceRoleParent(parentId)
@@ -318,7 +218,6 @@ export async function createDeviceRole(
 		description: input.description ?? null,
 		icon: input.icon ?? null,
 		can_host_vms: input.can_host_vms ? 1 : 0,
-		managed_bundle_id: input.managed_bundle_id ?? null,
 		key: null,
 	}
 	const id = await tryWrite(
@@ -355,14 +254,6 @@ export async function updateDeviceRole(
 	) {
 		return Result.err(new ValidationError('Built-in device roles cannot be renamed'))
 	}
-	const bundle = await checkExists(
-		managed_bundles,
-		input.managed_bundle_id,
-		'Managed bundle not found',
-	)
-	if (Result.isError(bundle)) {
-		return bundle
-	}
 	if (input.parent_id != null) {
 		const parent = await checkDeviceRoleParent(input.parent_id, id)
 		if (Result.isError(parent)) {
@@ -370,7 +261,7 @@ export async function updateDeviceRole(
 		}
 	}
 	const patch = {
-		...pickDefined(input, ['name', 'parent_id', 'description', 'icon', 'managed_bundle_id']),
+		...pickDefined(input, ['name', 'parent_id', 'description', 'icon']),
 		...(input.can_host_vms !== undefined ? { can_host_vms: input.can_host_vms ? 1 : 0 } : {}),
 	}
 	if (!isPatchEmpty(patch)) {
@@ -409,6 +300,11 @@ export async function deleteDeviceRole(id: number): Promise<Result<DeviceRoleRow
 			eq(virtual_machines.device_role_id, id),
 			'Device role still has devices or virtual machines; move or delete them first',
 		],
+		ruleDependent(
+			'device_role',
+			id,
+			'Device role is used in managed bundle rules; change them first',
+		),
 	])
 	if (Result.isError(blocked)) {
 		return blocked
@@ -420,27 +316,4 @@ export async function deleteDeviceRole(id: number): Promise<Result<DeviceRoleRow
 		return deleted
 	}
 	return await logDelete('device_role', current.value)
-}
-
-/**
- * Managed service of a device or VM: the bundle its role falls under and the
- * SLA its tenant contracted for that bundle (none without a tenant, bundle or
- * contract).
- */
-export async function serviceOf(
-	roleId: number,
-	tenantId: number | null,
-): Promise<DeviceServiceJson> {
-	const tree = await roleNodes()
-	const bundle = bundleRefOf(tree, resolveBundle(tree, roleId))
-	if (!bundle) {
-		return { managed_bundle: null, service_level: null }
-	}
-	const contract = tenantId === null ? null : await tenantBundle(tenantId, bundle.id)
-	return {
-		managed_bundle: { id: bundle.id, name: bundle.name },
-		service_level: contract
-			? { id: contract.service_level_id, name: contract.service_level_name }
-			: null,
-	}
 }

@@ -1,7 +1,6 @@
 import { IconCheck } from '@tabler/icons-solidjs'
 import { createSignal, type JSX, Show } from 'solid-js'
 import {
-	type DeviceRoleDetail,
 	type DeviceRoleListRow,
 	delete_device_role,
 	fetch_device_role,
@@ -267,22 +266,6 @@ export function DeviceRoleDetailPage(props: { id: number }): JSX.Element {
 						<dl>
 							<dt>{t('deviceRole.canHostVms')}</dt>
 							<dd>{role()?.can_host_vms === 1 ? t('common.yes') : t('common.no')}</dd>
-							<dt>{tp('entity.managedBundle', 1)}</dt>
-							<dd>
-								<Show when={role()?.managed_bundle} fallback="—">
-									{(
-										b: () => NonNullable<DeviceRoleDetail['managed_bundle']>,
-									): JSX.Element => (
-										<a href={`/managed-bundles/${b().id}`}>
-											{b().inherited
-												? t('deviceRole.inheritedBundle', {
-														name: b().name,
-													})
-												: b().name}
-										</a>
-									)}
-								</Show>
-							</dd>
 						</dl>
 					</section>
 					<section>

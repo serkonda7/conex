@@ -2,10 +2,10 @@ import {
 	BILLING_METRICS,
 	type BillingMetric,
 	type BillingMetricConfig,
+	type BundleRules,
 	STORAGE_STEP_GB_DEFAULT,
 } from 'shared/src/schemas'
-import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
-import { fetch_device_roles } from '../../api/device_roles'
+import { createSignal, For, type JSX, Show } from 'solid-js'
 import {
 	create_managed_bundle,
 	fetch_managed_bundle,
@@ -18,17 +18,16 @@ import {
 	FormPage,
 	FormSection,
 	Hint,
-	MultiSelectField,
 	NameField,
 	TextField,
 } from '../../components/form'
-import { treeIcons, treePaths } from '../../components/tree_name'
-import { t, tp } from '../../i18n'
-import { billingMetricHint, billingMetricLabel, deviceRoleLabel } from '../../i18n/labels'
+import { t } from '../../i18n'
+import { billingMetricHint, billingMetricLabel } from '../../i18n/labels'
 import { type FormValues, submit_entity_form, text, useEntityForm } from '../../lib/form'
-import { deviceRoleIcon } from '../../lib/icons'
-import { createRows } from '../../lib/resource'
 import { queryParam, useFormReturnRoute } from '../../lib/router'
+import { BundleMatches } from './matches'
+import { useRuleOptions } from './rule_options'
+import { completeRules, RulesEditor, rulesComplete } from './rules_editor'
 
 /**
  * Billing metrics of the bundle: a checkbox per metric with what it counts;
@@ -91,7 +90,7 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 	const [description, setDescription] = createSignal('')
 	const [metrics, setMetrics] = createSignal<ReadonlySet<BillingMetric>>(new Set(['objects']))
 	const [stepGb, setStepGb] = createSignal(String(STORAGE_STEP_GB_DEFAULT))
-	const [roleIds, setRoleIds] = createSignal<string[]>([])
+	const [rules, setRules] = createSignal<BundleRules>([])
 	const form = useEntityForm({
 		id: props.id,
 		load: fetch_managed_bundle,
@@ -101,20 +100,10 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 			setMetrics(new Set(row.billing_metrics.map((m) => m.metric)))
 			const storage = row.billing_metrics.find((m) => m.metric === 'storage')
 			setStepGb(String(storage?.step_gb ?? STORAGE_STEP_GB_DEFAULT))
-			setRoleIds(row.device_role_ids.map(String))
+			setRules(row.device_rules)
 		},
 	})
-	const [roles, { refetch: refetchRoles }] = createRows(fetch_device_roles, form.setError)
-	const roleOptions = createMemo(() => {
-		const all = roles() ?? []
-		const paths = treePaths(all, deviceRoleLabel)
-		const icons = treeIcons(all)
-		return all.map((role) => ({
-			value: role.id,
-			label: paths.get(role.id) ?? deviceRoleLabel(role),
-			icon: deviceRoleIcon(icons.get(role.id)),
-		}))
-	})
+	const ruleOptions = useRuleOptions(form.setError)
 	function toggleMetric(metric: BillingMetric, on: boolean): void {
 		const next = new Set(metrics())
 		if (on) {
@@ -137,6 +126,9 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 			form,
 			name: name(),
 			validate: () => {
+				if (!rulesComplete(rules())) {
+					return t('managedBundle.ruleIncomplete')
+				}
 				const step = Number(stepGb())
 				return metrics().has('storage') && !(Number.isInteger(step) && step >= 1)
 					? t('managedBundle.storageStepInvalid')
@@ -146,7 +138,7 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 				name: values.name,
 				description: text(description()),
 				billing_metrics: billingMetrics(),
-				device_role_ids: roleIds().map(Number),
+				device_rules: completeRules(rules()),
 			}),
 			create: create_managed_bundle,
 			update: update_managed_bundle,
@@ -156,7 +148,7 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 				setDescription('')
 				setMetrics(new Set<BillingMetric>(['objects']))
 				setStepGb(String(STORAGE_STEP_GB_DEFAULT))
-				setRoleIds([])
+				setRules([])
 			},
 		})
 	}
@@ -169,6 +161,15 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 			loadingText={t('managedBundle.loadingOne')}
 			cancelTo={backTo()}
 			onSubmit={handleSubmit}
+			aside={
+				<BundleMatches
+					id={`${prefix}-matches`}
+					rules={() => completeRules(rules())}
+					live
+					incomplete={!rulesComplete(rules())}
+					roleLabel={ruleOptions.roleLabel}
+				/>
+			}
 		>
 			<NameField
 				id={`${prefix}-name`}
@@ -182,15 +183,18 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 				value={description()}
 				onInput={setDescription}
 			/>
-			<MultiSelectField
-				id={`${prefix}-device-roles`}
-				label={tp('entity.deviceRole', 2)}
-				values={roleIds()}
-				onChange={setRoleIds}
-				options={roleOptions()}
-				reload={refetchRoles}
-				hint={<Hint>{t('managedBundle.rolesHint')}</Hint>}
-			/>
+			<FormSection title={t('managedBundle.rulesTitle')}>
+				<Field
+					label={t('managedBundle.deviceRules')}
+				>
+					<RulesEditor
+						id={`${prefix}-rules`}
+						rules={rules()}
+						onChange={setRules}
+						options={ruleOptions}
+					/>
+				</Field>
+			</FormSection>
 			<FormSection title={t('managedBundle.billingSection')}>
 				<BillingMetricsField
 					prefix={prefix}

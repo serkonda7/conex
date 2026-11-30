@@ -19,8 +19,8 @@ import type {
 	BillingExceptionJson,
 	BillingExceptionKind,
 	BillingItemType,
-	BillingMetric,
-	BillingMetricConfig,
+	BillingLineMetric,
+	BillingLineMetricConfig,
 } from 'shared/src/types'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import {
@@ -53,12 +53,17 @@ type Tab = 'tenants' | 'bundles' | 'changes'
 interface Line {
 	tenant: number
 	bundle: number
-	metric: BillingMetric
+	metric: BillingLineMetric
 }
 
 /** Metrics whose cells list objects (the others are a fixed or typed-in value). */
-function hasItems(metric: BillingMetric): boolean {
+function hasItems(metric: BillingLineMetric): boolean {
 	return metric !== 'base' && metric !== 'storage'
+}
+
+/** Metrics counting connected ports, which stand in for active ones. */
+function countsPorts(metric: BillingLineMetric): boolean {
+	return metric === 'ports' || metric === 'switch_ports'
 }
 
 function lineKey(tenant: number, bundle: number, metric: string): string {
@@ -237,13 +242,13 @@ function TenantGrid(props: {
 				(c.customer_number ?? '').toLowerCase().includes(term),
 		)
 	})
-	const total = (bundle: number, metric: BillingMetric): number =>
+	const total = (bundle: number, metric: BillingLineMetric): number =>
 		props.report.counts
 			.filter((c) => c.bundle_id === bundle && c.metric === metric)
 			.reduce((sum, c) => sum + c.lots, 0)
 	const columns = (): {
 		bundle: BillingBundleJson
-		config: BillingMetricConfig
+		config: BillingLineMetricConfig
 		first: boolean
 	}[] =>
 		props.report.bundles.flatMap((bundle) =>
@@ -272,19 +277,19 @@ function TenantGrid(props: {
 					</tr>
 					<tr>
 						<For each={columns()}>
-							{(col: { config: BillingMetricConfig; first: boolean }) => (
+							{(col: { config: BillingLineMetricConfig; first: boolean }) => (
 								<th
 									class="num"
 									classList={{ 'billing-group-start': col.first }}
 									title={billingMetricHint(col.config.metric)}
 								>
 									{billingMetricLabel(col.config.metric)}
-									<Show when={col.config.metric === 'switch_ports'}>
+									<Show when={countsPorts(col.config.metric)}>
 										{' '}
 										<IconAlertTriangle
 											size={12}
 											class="billing-warn-icon"
-											aria-label={t('billing.switchPortsWarning')}
+											aria-label={t('billing.portsWarning')}
 										/>
 									</Show>
 								</th>
@@ -305,7 +310,7 @@ function TenantGrid(props: {
 								<For each={columns()}>
 									{(col: {
 										bundle: BillingBundleJson
-										config: BillingMetricConfig
+										config: BillingLineMetricConfig
 										first: boolean
 									}) => {
 										const count = (): BillingCountJson | undefined =>
@@ -396,7 +401,7 @@ function TenantGrid(props: {
 						<For each={columns()}>
 							{(col: {
 								bundle: BillingBundleJson
-								config: BillingMetricConfig
+								config: BillingLineMetricConfig
 								first: boolean
 							}) => (
 								<td class="num" classList={{ 'billing-group-start': col.first }}>
@@ -413,7 +418,7 @@ function TenantGrid(props: {
 
 interface BundleSum {
 	bundle: string
-	metric: BillingMetric
+	metric: BillingLineMetric
 	level: string
 	tenants: number
 	lots: number
@@ -866,7 +871,7 @@ export function BillingPage(): JSX.Element {
 
 						<Show
 							when={r().bundles.some((b) =>
-								b.metrics.some((m) => m.metric === 'switch_ports'),
+								b.metrics.some((m) => countsPorts(m.metric)),
 							)}
 						>
 							<p class="billing-note">
@@ -875,7 +880,7 @@ export function BillingPage(): JSX.Element {
 									class="billing-warn-icon"
 									aria-hidden="true"
 								/>
-								{t('billing.switchPortsWarning')}
+								{t('billing.portsWarning')}
 							</p>
 						</Show>
 
