@@ -255,6 +255,7 @@ export const de: Messages = {
 	// app
 	'app.skipToContent': 'Zum Inhalt springen',
 	'app.pageNotFound': 'Seite nicht gefunden.',
+	'app.help': 'Hilfe zu dieser Seite',
 	'app.accountNamed': 'Konto: {name}',
 	'app.logout': 'Abmelden',
 	'app.buildInfo': '{version}\n{date}',

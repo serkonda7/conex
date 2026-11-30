@@ -45,6 +45,9 @@ import { type Crumb, pageMetaFor, parseId, routeSegments } from '../lib/router'
 import { can } from '../lib/session'
 import { DashboardPage } from '../pages/dashboard/view'
 
+/** User docs hosted on GitHub Pages (`docs/`). */
+const DOCS_URL = 'https://serkonda7.github.io/conex/'
+
 /**
  * Loads a page module on first render, so each page (and its heavy
  * dependencies, e.g. the floorplan editor or the markdown renderer) ships as
@@ -272,6 +275,8 @@ export interface Section {
 	navLabel?: () => string
 	/** Sidebar icon; sections without one (or without a list) stay hidden. */
 	icon?: Component<{ size?: number }>
+	/** User docs page for the section, relative to the docs site (`racks.html#racktypen`). */
+	docs?: string
 	/** Permission needed to open the section (and see it in the sidebar); `null` = none. */
 	permission: Permission | null
 	/** Routed but left out of the sidebar (reached another way). */
@@ -753,4 +758,13 @@ export function routeCrumbs(raw: string, match: RouteMatch): Crumb[] {
 		]
 	}
 	return [...trail, ...(meta?.crumbs ?? []), { label: pageTitle(raw) }]
+}
+
+/**
+ * User docs for a routed page: the page's own report (e.g. per provider)
+ * wins over its section's; null when there are none.
+ */
+export function routeDocs(raw: string): string | null {
+	const docs = pageMetaFor(raw)?.docs ?? sectionMatch(raw)?.section.docs
+	return docs === undefined ? null : `${DOCS_URL}${docs}`
 }

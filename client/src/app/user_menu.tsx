@@ -1,5 +1,5 @@
 /** Account link at the right end of the top bar. */
-import { IconLogout, IconUserCircle } from '@tabler/icons-solidjs'
+import { IconHelp, IconLogout, IconUserCircle } from '@tabler/icons-solidjs'
 import { type JSX, Show } from 'solid-js'
 import type { SessionUser } from '../api/auth'
 import { t } from '../i18n'
@@ -30,6 +30,28 @@ export function UserMenu(props: { user: SessionUser | null }): JSX.Element {
 				</span>
 			</a>
 		</div>
+	)
+}
+
+/** "?" link to the user docs of the current page; absent on pages without docs. */
+export function HelpLink(props: { href: string | null }): JSX.Element {
+	return (
+		<Show when={props.href}>
+			{(href: () => string) => (
+				<a
+					class="app-help-link"
+					href={href()}
+					target="_blank"
+					rel="noopener"
+					title={t('app.help')}
+				>
+					<span aria-hidden="true" class="app-nav-icon">
+						<IconHelp size={22} stroke="2.25" />
+					</span>
+					<span class="visually-hidden">{t('app.help')}</span>
+				</a>
+			)}
+		</Show>
 	)
 }
 

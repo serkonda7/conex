@@ -43,6 +43,8 @@ export interface PageMeta {
 	name?: string
 	/** Ancestors of the object, outermost first (e.g. site › location › rack). */
 	crumbs?: readonly Crumb[]
+	/** User docs page overriding the section's (see `Section.docs`). */
+	docs?: string
 }
 
 interface HistoryState {

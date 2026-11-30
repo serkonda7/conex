@@ -27,10 +27,10 @@ import { CreateTicketButton } from '../pages/tickets/button'
 import { APP_TITLE, LoginPage, SetupPage } from './auth_page'
 import { CommandPalette, CommandPaletteButton } from './command_palette'
 import { RouteContent } from './route_content'
-import { pageTitle } from './routes'
+import { pageTitle, routeDocs } from './routes'
 import { MobileSidebar, Sidebar, SidebarCorner } from './sidebar'
 import { TenantContextSelector } from './tenant_context_selector'
-import { LogoutButton, UserMenu } from './user_menu'
+import { HelpLink, LogoutButton, UserMenu } from './user_menu'
 import { ViewAsBanner } from './view_as_banner'
 
 /**
@@ -138,6 +138,9 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 				</Show>
 				<TenantContextSelector scoped={fixedContext()} canAdd={canAddTenants()} />
 				<CreateTicketButton scopeTenantId={singleTenant()} />
+				<div class="app-topbar-search">
+					<CommandPaletteButton onOpen={() => setPaletteOpen(true)} />
+				</div>
 				<Show when={mobile()}>
 					<div class="app-topbar-actions">
 						<a href={homePath()} class="app-topbar-brand">
@@ -146,7 +149,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 					</div>
 				</Show>
 				<div class="app-topbar-user">
-					<CommandPaletteButton onOpen={() => setPaletteOpen(true)} />
+					<HelpLink href={routeDocs(path())} />
 					<UserMenu user={props.user} />
 					<LogoutButton onLogout={props.onLogout} />
 				</div>

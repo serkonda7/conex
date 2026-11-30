@@ -253,6 +253,7 @@ export const en = {
 	// app
 	'app.skipToContent': 'Skip to content',
 	'app.pageNotFound': 'Page not found.',
+	'app.help': 'Help for this page',
 	'app.accountNamed': 'Account: {name}',
 	'app.logout': 'Log out',
 	'app.buildInfo': '{version}\n{date}',
