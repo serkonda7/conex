@@ -332,11 +332,7 @@ export function billingMetricHint(value: string): string {
 
 const BUNDLE_RULE_FIELD_KEYS: Record<BundleRuleField, MessageKey> = {
 	device_role: 'entity.deviceRole.one',
-	device_type: 'entity.deviceType.one',
-	manufacturer: 'entity.manufacturer.one',
-	site: 'entity.site.one',
 	kind: 'bundleRule.field.kind',
-	name: 'common.name',
 	backed_up: 'device.backedUp',
 	m365_linked: 'bundleRule.field.m365Linked',
 }
@@ -354,10 +350,6 @@ export function bundleRuleFieldOptions(): { value: BundleRuleField; label: strin
 const BUNDLE_RULE_OP_KEYS: Record<BundleRuleCondition['op'], MessageKey> = {
 	in: 'bundleRule.op.in',
 	not_in: 'bundleRule.op.notIn',
-	contains: 'bundleRule.op.contains',
-	not_contains: 'bundleRule.op.notContains',
-	starts_with: 'bundleRule.op.startsWith',
-	ends_with: 'bundleRule.op.endsWith',
 	is: 'bundleRule.op.is',
 }
 

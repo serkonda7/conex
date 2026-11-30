@@ -5,7 +5,8 @@ ALTER TABLE "managed_bundles" ADD COLUMN "device_rules" jsonb DEFAULT '[]'::json
 -- The metrics that relied on built-in roles or the backup flag become
 -- generic ones plus a rule group: `wlan` → `presence` of `ap` devices,
 -- `switch_ports` → `ports` of `switch` devices, `backed_up` → `objects`
--- marked as backed up. A bundle mixing them with own roles now counts the
+-- marked as backed up, `m365_users` → `objects` of employees linked to
+-- Microsoft 365. A bundle mixing them with own roles now counts the
 -- union of both, so such bundles should be reviewed.
 DO $$
 DECLARE
@@ -63,6 +64,9 @@ BEGIN
 			ELSIF metric = 'backed_up' THEN
 				metric := 'objects';
 				groups := groups || '[[{"field": "backed_up", "op": "is", "value": true}]]'::jsonb;
+			ELSIF metric = 'm365_users' THEN
+				metric := 'objects';
+				groups := groups || '[[{"field": "kind", "op": "is", "value": "employee"}, {"field": "m365_linked", "op": "is", "value": true}]]'::jsonb;
 			END IF;
 			IF NOT metric = ANY(seen) THEN
 				seen := array_append(seen, metric);

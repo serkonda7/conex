@@ -21,7 +21,7 @@ import { RulesSummary } from './rule_summary'
 
 /**
  * /managed-bundles/:id — managed bundle detail: header with description and
- * billing metrics, the device rules as sentences and the devices and VMs
+ * billing metrics, the rules as sentences and the devices and VMs
  * they match.
  */
 export function ManagedBundleDetailPage(props: { id: number }): JSX.Element {

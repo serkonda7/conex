@@ -34,6 +34,11 @@ import { pageOf } from './list'
 /** A device, VM or employee with what rules test and what the preview shows. */
 export interface RuleObject extends BundleRuleSubject {
 	id: number
+	name: string
+	/** Devices only. */
+	device_type_id: number | null
+	/** Of the device, or of the host device of a VM; null for employees. */
+	site_id: number | null
 	/** Devices and VMs: their status; employees: `active` / `inactive`. */
 	status: string
 	/** Employees: their primary tenant. */
@@ -95,12 +100,10 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 					tenant_id: devices.tenant_id,
 					device_role_id: devices.device_role_id,
 					device_type_id: devices.device_type_id,
-					manufacturer_id: device_types.manufacturer_id,
 					site_id: devices.site_id,
 					backed_up: devices.backed_up,
 				})
 				.from(devices)
-				.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
 				.where(
 					and(
 						filter.statuses ? inArray(devices.status, [...filter.statuses]) : undefined,
@@ -148,7 +151,6 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				kind: 'vm',
 				role_ids: roleIds(v.device_role_id),
 				device_type_id: null,
-				manufacturer_id: null,
 				backed_up: v.backed_up === 1,
 				m365_linked: null,
 			}),
@@ -213,7 +215,6 @@ async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> 
 			device_role_id: null,
 			role_ids: [],
 			device_type_id: null,
-			manufacturer_id: null,
 			site_id: null,
 			host_device_id: null,
 			backed_up: null,
@@ -413,9 +414,6 @@ export async function checkRuleIds(rules: BundleRules): Promise<string | null> {
 	}
 	const tables = {
 		device_role: [device_roles, 'Device role not found'],
-		device_type: [device_types, 'Device type not found'],
-		manufacturer: [manufacturers, 'Manufacturer not found'],
-		site: [sites, 'Site not found'],
 	} as const
 	for (const [field, set] of wanted) {
 		const [table, message] = tables[field]

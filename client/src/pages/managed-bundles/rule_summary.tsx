@@ -4,11 +4,9 @@ import { t } from '../../i18n'
 import { bundleRuleFieldLabel, bundleRuleKindLabel, bundleRuleOpLabel } from '../../i18n/labels'
 import type { RuleOptions } from './rule_options'
 
-/** Value of a condition as read-only text: names of ids, a quoted text, … */
+/** Value of a condition as read-only text: names of ids, a kind, yes or no. */
 function conditionValue(c: BundleRuleCondition, options: RuleOptions): JSX.Element {
 	switch (c.field) {
-		case 'name':
-			return <q>{c.value}</q>
 		case 'kind':
 			return <strong>{bundleRuleKindLabel(c.value)}</strong>
 		case 'backed_up':

@@ -15,7 +15,6 @@ import {
 	type BillingLineMetric,
 	type BillingLineMetricConfig,
 	type BillingMetric,
-	type ExternalEmployeeJson,
 	STORAGE_STEP_GB_DEFAULT,
 } from 'shared/src/schemas'
 import { loadRuleObjects } from '../db/bundle_rules'
@@ -25,11 +24,7 @@ import {
 	billing_inputs,
 	device_roles,
 	devices,
-	external_links,
-	external_objects,
-	integrations,
 	interfaces,
-	m365_tenants,
 	managed_bundles,
 	service_levels,
 	tenant_bundles,
@@ -41,9 +36,6 @@ export const BILLABLE_STATUSES = ['active', 'staged']
 
 /** Port kinds that are no network ports (power, console, …, logical interfaces). */
 const NON_NETWORK_PORT_KINDS: string[] = [...OTHER_PORT_KINDS, 'virtual', 'bridge', 'lag']
-
-/** An M365 tenant not fetched successfully for this long is reported as stale. */
-const M365_STALE_S = 7 * 24 * 60 * 60
 
 /** One billed line: a metric of a contract. */
 export interface CountRow {
@@ -132,18 +124,15 @@ export async function storageInputs(
 }
 
 /** Counts every contract against the current inventory. */
-export async function computeBilling(
-	period: string,
-	nowS: number,
-): Promise<Result<BillingData, Error>> {
+export async function computeBilling(period: string): Promise<Result<BillingData, Error>> {
 	try {
-		return Result.ok(await compute(period, nowS))
+		return Result.ok(await compute(period))
 	} catch (err) {
 		return Result.err(errOf(err))
 	}
 }
 
-async function compute(period: string, nowS: number): Promise<BillingData> {
+async function compute(period: string): Promise<BillingData> {
 	const db = getDb()
 	const roleName = new Map(
 		(await db.select({ id: device_roles.id, name: device_roles.name }).from(device_roles)).map(
@@ -180,20 +169,6 @@ async function compute(period: string, nowS: number): Promise<BillingData> {
 		.innerJoin(service_levels, eq(service_levels.id, tenant_bundles.service_level_id))
 		.orderBy(asc(tenants.name), asc(tenants.id))
 	const contracted = new Set(contracts.map((c) => `${c.tenant_id}:${c.bundle_id}`))
-	// Bundles billing a metric, per tenant.
-	const billing = new Map<string, number[]>()
-	for (const c of contracts) {
-		for (const m of bundles.get(c.bundle_id)?.metrics ?? []) {
-			const key = `${c.tenant_id}:${m.metric}`
-			billing.set(key, [...(billing.get(key) ?? []), c.bundle_id])
-		}
-	}
-	const bundlesBilling = (tenantId: number, metric: BillingMetric): number[] =>
-		billing.get(`${tenantId}:${metric}`) ?? []
-	const tenantsBilling = (metric: BillingMetric): number[] =>
-		[...new Set(contracts.map((c) => c.tenant_id))].filter(
-			(t) => bundlesBilling(t, metric).length > 0,
-		)
 
 	const items: ItemRow[] = []
 	const exceptions: BillingExceptionJson[] = []
@@ -314,8 +289,6 @@ async function compute(period: string, nowS: number): Promise<BillingData> {
 		}
 	}
 
-	await countM365Users(nowS, tenantsBilling('m365_users'), bundlesBilling, items, exception)
-
 	// Counts: every metric of every contract, also when nothing was found.
 	const perLine = new Map<string, number>()
 	for (const i of items) {
@@ -358,97 +331,5 @@ async function compute(period: string, nowS: number): Promise<BillingData> {
 		counts,
 		items,
 		exceptions,
-	}
-}
-
-/** M365 users: members of the linked Entra tenants as of the last sync. */
-async function countM365Users(
-	nowS: number,
-	tenantIds: number[],
-	bundlesBilling: (tenantId: number, metric: BillingMetric) => number[],
-	items: ItemRow[],
-	exception: (kind: BillingExceptionJson['kind'], fields: Partial<BillingExceptionJson>) => void,
-): Promise<void> {
-	if (tenantIds.length === 0) {
-		return
-	}
-	const db = getDb()
-	const links = await db
-		.select({ tenant_id: external_links.entity_id, ms_tenant_id: external_links.external_id })
-		.from(external_links)
-		.where(
-			and(
-				eq(external_links.provider, 'm365'),
-				eq(external_links.entity_type, 'tenant'),
-				eq(external_links.state, 'linked'),
-				inArray(external_links.entity_id, tenantIds),
-			),
-		)
-	const msIds = [...new Set(links.map((l) => l.ms_tenant_id))]
-	const fetched = new Map(
-		(
-			await db
-				.select({ id: m365_tenants.ms_tenant_id, last_ok_at: m365_tenants.last_ok_at })
-				.from(m365_tenants)
-		).map((t) => [t.id, t.last_ok_at]),
-	)
-	const users =
-		msIds.length === 0
-			? []
-			: await db
-					.select({
-						external_id: external_objects.external_id,
-						ms_tenant_id: external_objects.external_tenant_id,
-						data: external_objects.data,
-					})
-					.from(external_objects)
-					.where(
-						and(
-							eq(external_objects.provider, 'm365'),
-							eq(external_objects.object_type, 'employee'),
-							inArray(external_objects.external_tenant_id, msIds),
-						),
-					)
-	for (const tenantId of tenantIds) {
-		const bundleIds = bundlesBilling(tenantId, 'm365_users')
-		const linked = links.filter((l) => l.tenant_id === tenantId).map((l) => l.ms_tenant_id)
-		if (linked.length === 0) {
-			for (const b of bundleIds) {
-				exception('m365_not_linked', { tenant_id: tenantId, bundle_id: b })
-			}
-			continue
-		}
-		const stale = linked.some((id) => {
-			const ok = fetched.get(id) ?? null
-			return ok === null || nowS - ok > M365_STALE_S
-		})
-		for (const b of bundleIds) {
-			if (stale) {
-				exception('m365_stale', { tenant_id: tenantId, bundle_id: b })
-			}
-			for (const u of users) {
-				const data = u.data as ExternalEmployeeJson
-				if (u.ms_tenant_id === null || !linked.includes(u.ms_tenant_id) || !data.active) {
-					continue
-				}
-				items.push({
-					tenant_id: tenantId,
-					bundle_id: b,
-					metric: 'm365_users',
-					item_type: 'm365_user',
-					item_id: u.external_id,
-					ref_id: null,
-					item_repr: data.name,
-					detail: data.email,
-				})
-			}
-		}
-	}
-	const [integration] = await db
-		.select({ settings: integrations.settings })
-		.from(integrations)
-		.where(eq(integrations.provider, 'm365'))
-	if (integration?.settings.licensed_only === false) {
-		exception('m365_unlicensed', {})
 	}
 }

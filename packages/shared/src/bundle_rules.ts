@@ -10,11 +10,6 @@ export interface BundleRuleSubject {
 	kind: (typeof BUNDLE_RULE_KINDS)[number]
 	/** The object's role and all its ancestor roles; none for employees. */
 	role_ids: readonly number[]
-	device_type_id: number | null
-	manufacturer_id: number | null
-	/** Of the device, or of the host device of a VM. */
-	site_id: number | null
-	name: string
 	/** Devices and VMs only (null for employees). */
 	backed_up: boolean | null
 	/** Employees only (null for devices and VMs). */
@@ -22,19 +17,6 @@ export interface BundleRuleSubject {
 }
 
 type IdField = Extract<BundleRuleCondition, { ids: number[] }>['field']
-
-/** The subject's ids of an id field (none when it has no value). */
-function idsOf(field: IdField, s: BundleRuleSubject): readonly number[] {
-	if (field === 'device_role') {
-		return s.role_ids
-	}
-	const value = {
-		device_type: s.device_type_id,
-		manufacturer: s.manufacturer_id,
-		site: s.site_id,
-	}[field]
-	return value === null ? [] : [value]
-}
 
 export function matchesCondition(c: BundleRuleCondition, s: BundleRuleSubject): boolean {
 	switch (c.field) {
@@ -44,24 +26,10 @@ export function matchesCondition(c: BundleRuleCondition, s: BundleRuleSubject): 
 		case 'backed_up':
 		case 'm365_linked':
 			return s[c.field] === c.value
-		case 'name': {
-			const name = s.name.toLocaleLowerCase()
-			const text = c.value.toLocaleLowerCase()
-			switch (c.op) {
-				case 'contains':
-					return name.includes(text)
-				case 'not_contains':
-					return !name.includes(text)
-				case 'starts_with':
-					return name.startsWith(text)
-				case 'ends_with':
-					return name.endsWith(text)
-			}
-			return false
-		}
 		default: {
 			const wanted = new Set(c.ids)
-			const hit = idsOf(c.field, s).some((id) => wanted.has(id))
+			// `device_role` is the only id field.
+			const hit = s.role_ids.some((id) => wanted.has(id))
 			return c.op === 'in' ? hit : !hit
 		}
 	}

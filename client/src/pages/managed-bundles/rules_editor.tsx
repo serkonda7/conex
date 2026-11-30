@@ -1,8 +1,8 @@
 /**
- * Editor of a managed bundle's device rules (`BundleRules`): alternative
+ * Editor of a managed bundle's rules (`BundleRules`): alternative
  * boxes (or) of conditions (and), each condition a row of field, operator
- * and value. The edited rules may hold incomplete conditions (no ids picked,
- * empty text); {@link rulesComplete} and {@link completeRules} sort them out.
+ * and value. The edited rules may hold incomplete conditions (no ids
+ * picked); {@link rulesComplete} and {@link completeRules} sort them out.
  */
 import { MultiCombobox } from '@serkonda7/solid-components'
 import { IconPlus, IconTrash } from '@tabler/icons-solidjs'
@@ -10,14 +10,12 @@ import {
 	BUNDLE_RULE_FLAG_FIELDS,
 	BUNDLE_RULE_ID_FIELDS,
 	BUNDLE_RULE_ID_OPS,
-	BUNDLE_RULE_NAME_OPS,
 	type BundleRuleCondition,
 	type BundleRuleField,
 	type BundleRuleFlagField,
 	type BundleRuleIdField,
 	type BundleRules,
 } from 'shared/src/schemas'
-import type { InputEventAndTarget } from 'shared/src/types'
 import { For, Index, type JSX, Match, Show, Switch } from 'solid-js'
 import { t } from '../../i18n'
 import { bundleRuleFieldOptions, bundleRuleKindOptions, bundleRuleOpLabel } from '../../i18n/labels'
@@ -25,7 +23,6 @@ import type { RuleOptions } from './rule_options'
 
 type SelectEvent = Event & { currentTarget: HTMLSelectElement }
 type IdCondition = Extract<BundleRuleCondition, { ids: number[] }>
-type NameCondition = Extract<BundleRuleCondition, { field: 'name' }>
 type KindCondition = Extract<BundleRuleCondition, { field: 'kind' }>
 type FlagCondition = Extract<BundleRuleCondition, { field: BundleRuleFlagField }>
 
@@ -45,17 +42,12 @@ function defaultCondition(field: BundleRuleField): BundleRuleCondition {
 	if (isFlagField(field)) {
 		return { field, op: 'is', value: true } as FlagCondition
 	}
-	return field === 'kind'
-		? { field, op: 'is', value: 'device' }
-		: { field, op: 'contains', value: '' }
+	return { field, op: 'is', value: 'device' }
 }
 
-/** Whether a condition has its value: at least one id, or a non-blank text. */
+/** Whether a condition has its value: at least one id. */
 export function conditionComplete(c: BundleRuleCondition): boolean {
-	if ('ids' in c) {
-		return c.ids.length > 0
-	}
-	return c.field !== 'name' || c.value.trim() !== ''
+	return !('ids' in c) || c.ids.length > 0
 }
 
 /** Whether every condition of the rules is complete (they can be saved). */
@@ -65,17 +57,10 @@ export function rulesComplete(rules: BundleRules): boolean {
 
 /**
  * The complete part of the rules, as the API takes them: incomplete
- * conditions are left out, and boxes left without a condition with them;
- * texts are trimmed.
+ * conditions are left out, and boxes left without a condition with them.
  */
 export function completeRules(rules: BundleRules): BundleRules {
-	return rules
-		.map((group) =>
-			group
-				.filter(conditionComplete)
-				.map((c) => (c.field === 'name' ? { ...c, value: c.value.trim() } : c)),
-		)
-		.filter((group) => group.length > 0)
+	return rules.map((group) => group.filter(conditionComplete)).filter((group) => group.length > 0)
 }
 
 /** Value control of a condition, by field. */
@@ -88,8 +73,6 @@ function ConditionValue(props: {
 }): JSX.Element {
 	const idCondition = (): IdCondition | undefined =>
 		'ids' in props.condition ? props.condition : undefined
-	const nameCondition = (): NameCondition | undefined =>
-		props.condition.field === 'name' ? props.condition : undefined
 	const kindCondition = (): KindCondition | undefined =>
 		props.condition.field === 'kind' ? props.condition : undefined
 	const flagCondition = (): FlagCondition | undefined =>
@@ -112,21 +95,6 @@ function ConditionValue(props: {
 						noMatchesLabel={t('common.noMatchingObjects')}
 						removeLabel={(label: string): string =>
 							t('common.removeValue', { value: label })
-						}
-					/>
-				)}
-			</Match>
-			<Match when={nameCondition()}>
-				{(c: () => NameCondition) => (
-					<input
-						id={props.id}
-						class="bundle-rule-value"
-						aria-label={props.label}
-						placeholder={t('managedBundle.ruleText')}
-						maxLength={200}
-						value={c().value}
-						onInput={(e: InputEventAndTarget) =>
-							props.onChange({ ...c(), value: e.currentTarget.value })
 						}
 					/>
 				)}
@@ -175,10 +143,7 @@ function ConditionValue(props: {
 
 /** Operators a field offers; fields with a single one show it as text. */
 function opsOf(field: BundleRuleField): readonly BundleRuleCondition['op'][] {
-	if (isIdField(field)) {
-		return BUNDLE_RULE_ID_OPS
-	}
-	return field === 'name' ? BUNDLE_RULE_NAME_OPS : ['is']
+	return isIdField(field) ? BUNDLE_RULE_ID_OPS : ['is']
 }
 
 /** One condition row: field, operator, value and remove button. */

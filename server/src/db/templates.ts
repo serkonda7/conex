@@ -37,7 +37,6 @@ import {
 } from '../schema'
 import { checkBounds, checkOverlap, faceOf } from '../services/occupancy'
 import { expandStubs, type StubInput, stubPowerError, stubPrefix } from '../services/templates'
-import { ruleDependent } from './bundle_rules'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { deviceRoleSubtrees } from './device_roles'
@@ -224,11 +223,6 @@ export async function deleteManufacturer(id: number): Promise<Result<Manufacture
 			eq(rack_types.manufacturer_id, id),
 			'Manufacturer still has rack types; move or delete them first',
 		],
-		ruleDependent(
-			'manufacturer',
-			id,
-			'Manufacturer is used in managed bundle rules; change them first',
-		),
 	])
 	if (Result.isError(blocked)) {
 		return blocked
@@ -492,11 +486,6 @@ export async function deleteDeviceType(id: number): Promise<Result<DeviceTypeRow
 			eq(devices.device_type_id, id),
 			'Device type still has devices; move or delete them first',
 		],
-		ruleDependent(
-			'device_type',
-			id,
-			'Device type is used in managed bundle rules; change them first',
-		),
 	])
 	if (Result.isError(blocked)) {
 		return blocked

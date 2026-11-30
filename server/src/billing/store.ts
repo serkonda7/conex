@@ -142,7 +142,7 @@ async function loadPeriod(period: string): Promise<Result<PeriodData, Error>> {
 		if (period !== currentPeriod(now, day.value) && period !== duePeriod(now, day.value)) {
 			return Result.err(new NotFoundError('No snapshot for this billing period'))
 		}
-		const live = await computeBilling(period, now)
+		const live = await computeBilling(period)
 		return live.map((data) => ({
 			...data,
 			period,
@@ -313,7 +313,7 @@ export async function takeBillingSnapshot(
 	if (existing?.state === 'final') {
 		return Result.err(new ConflictError('Billing period is final'))
 	}
-	const data = await computeBilling(period, now)
+	const data = await computeBilling(period)
 	if (Result.isError(data)) {
 		return data
 	}

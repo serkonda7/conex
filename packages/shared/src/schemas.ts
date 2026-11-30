@@ -1300,15 +1300,12 @@ export interface ServiceLevelTargetJson {
  * Fields a bundle rule condition tests (`matchesBundleRules` in
  * `bundle_rules.ts`):
  * - `device_role`: the object's role or one of its ancestor roles
- * - `device_type`, `manufacturer`: of a device (VMs have none)
- * - `site`: of a device, or of the host device of a VM
  * - `kind`: device, virtual machine or employee
- * - `name`: the object's name, case-insensitive
  * - `backed_up`: the device or VM is marked as backed up
  * - `m365_linked`: the employee is linked to a Microsoft 365 user
  *   (devices and VMs never match)
  */
-export const BUNDLE_RULE_ID_FIELDS = ['device_role', 'device_type', 'manufacturer', 'site'] as const
+export const BUNDLE_RULE_ID_FIELDS = ['device_role'] as const
 
 export type BundleRuleIdField = (typeof BUNDLE_RULE_ID_FIELDS)[number]
 
@@ -1320,20 +1317,12 @@ export type BundleRuleFlagField = (typeof BUNDLE_RULE_FLAG_FIELDS)[number]
 export const BUNDLE_RULE_FIELDS = [
 	...BUNDLE_RULE_ID_FIELDS,
 	'kind',
-	'name',
 	...BUNDLE_RULE_FLAG_FIELDS,
 ] as const
 
 export type BundleRuleField = (typeof BUNDLE_RULE_FIELDS)[number]
 
 export const BUNDLE_RULE_ID_OPS = ['in', 'not_in'] as const
-
-export const BUNDLE_RULE_NAME_OPS = [
-	'contains',
-	'not_contains',
-	'starts_with',
-	'ends_with',
-] as const
 
 /**
  * Object kinds rules match. Employees are opt-in: a rule group matches them
@@ -1362,11 +1351,6 @@ export const BundleRuleConditionSchema = v.variant('field', [
 		field: v.literal('kind'),
 		op: v.literal('is'),
 		value: v.picklist(BUNDLE_RULE_KINDS),
-	}),
-	v.strictObject({
-		field: v.literal('name'),
-		op: v.picklist(BUNDLE_RULE_NAME_OPS),
-		value: v.pipe(v.string(), v.trim(), v.minLength(1, 'Enter a text'), v.maxLength(200)),
 	}),
 	...BUNDLE_RULE_FLAG_FIELDS.map((field) =>
 		v.strictObject({
@@ -1405,18 +1389,10 @@ export type BundleRules = v.InferOutput<typeof BundleRulesSchema>
  * - `ports`: one lot per connected network port of the matching devices
  * - `presence`: one lot when at least one object matches
  * - `base`: one per contract (base price)
- * - `m365_users`: users of the last Microsoft 365 sync of the tenant
  * - `storage`: stored backup data in GB, entered per month; one lot per
  *   started `step_gb`
  */
-export const BILLING_METRICS = [
-	'objects',
-	'ports',
-	'presence',
-	'base',
-	'm365_users',
-	'storage',
-] as const
+export const BILLING_METRICS = ['objects', 'ports', 'presence', 'base', 'storage'] as const
 
 /** Metrics counting the objects a bundle's rules match. */
 export const DEVICE_BILLING_METRICS: readonly BillingMetric[] = ['objects', 'ports', 'presence']
@@ -1427,10 +1403,11 @@ export type BillingMetric = v.InferOutput<typeof BillingMetricSchema>
 
 /**
  * Metrics of earlier versions, still found in stored periods: `wlan` (one
- * lot with an access point), `switch_ports` (connected ports of switches)
- * and `backed_up` (objects marked as backed up). Rules replaced them.
+ * lot with an access point), `switch_ports` (connected ports of switches),
+ * `backed_up` (objects marked as backed up) and `m365_users` (users of the
+ * tenant's last Microsoft 365 sync). Rules replaced them.
  */
-export const LEGACY_BILLING_METRICS = ['wlan', 'switch_ports', 'backed_up'] as const
+export const LEGACY_BILLING_METRICS = ['wlan', 'switch_ports', 'backed_up', 'm365_users'] as const
 
 /** Metric of a stored or live billing line. */
 export const BillingLineMetricSchema = v.picklist([...BILLING_METRICS, ...LEGACY_BILLING_METRICS])
@@ -4838,9 +4815,8 @@ export type BillingItemType = (typeof BILLING_ITEM_TYPES)[number]
  *   contracted bundle billed backups
  * - `no_tenant`: an object falling under a bundle has no tenant
  * - `hostless_vm`: VMs without host are not billed yet
- * - `m365_not_linked`: M365 users are billed, but the tenant has no linked M365 tenant
- * - `m365_stale`: the last successful M365 fetch is older than a week
- * - `m365_unlicensed`: the M365 integration also syncs users without a license
+ * - `m365_not_linked`, `m365_stale`, `m365_unlicensed`: legacy (stored
+ *   periods): findings of the former `m365_users` metric
  * - `storage_missing`: no stored data entered for this or an earlier period
  */
 export const BILLING_EXCEPTION_KINDS = [

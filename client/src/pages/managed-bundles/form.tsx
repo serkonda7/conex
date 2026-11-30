@@ -184,9 +184,7 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 				onInput={setDescription}
 			/>
 			<FormSection title={t('managedBundle.rulesTitle')}>
-				<Field
-					label={t('managedBundle.deviceRules')}
-				>
+				<Field label={t('managedBundle.coveredObjects')}>
 					<RulesEditor
 						id={`${prefix}-rules`}
 						rules={rules()}

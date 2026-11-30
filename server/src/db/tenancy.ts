@@ -57,7 +57,6 @@ import {
 } from '../services/hierarchy'
 import { removeAttachmentFiles } from '../storage'
 import { type AttachmentRow, deleteOwnerAttachments } from './attachments'
-import { ruleDependent } from './bundle_rules'
 import { logCreate, logDelete, logDeletes, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
@@ -787,7 +786,6 @@ export async function deleteSite(
 			unplacedOutletsAt(inArray(interfaces.location_id, ids(siteLocations))),
 			'Site still has outlets in its locations; move them to another location first',
 		],
-		ruleDependent('site', id, 'Site is used in managed bundle rules; change them first'),
 	])
 	if (Result.isError(blocked)) {
 		return blocked
