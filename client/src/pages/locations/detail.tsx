@@ -1,13 +1,8 @@
 import type { LocationOutletJson } from 'shared/src/types'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
-import {
-	type AttachmentJson,
-	type FloorplanLinkJson,
-	fetch_attachment,
-	fetch_floorplan_links,
-} from '../../api/attachments'
 import { fetch_device_roles } from '../../api/device_roles'
 import { type DeviceListDevice, type DeviceListItem, fetch_device_list } from '../../api/devices'
+import { type FloorplanLinkJson, fetch_floorplan_links } from '../../api/floorplan_drawings'
 import { fetch_racks, type RackRow } from '../../api/racks'
 import { fetch_device_types } from '../../api/templates'
 import {
@@ -32,8 +27,7 @@ import {
 	useDetailDelete,
 } from '../../components/detail_page'
 import { DrawnPlanLink } from '../../components/drawn_plan_link'
-import { Empty, InlineError } from '../../components/feedback'
-import { FloorplanPreview } from '../../components/floorplan_preview'
+import { InlineError } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
 import type { PluralKey } from '../../i18n'
 import { t, tp } from '../../i18n'
@@ -190,20 +184,12 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 		deviceRoleIcon(roles()?.find((role) => role.id === roleId)?.icon)
 
 	const images = createOwnerImages({ location_id: props.id }, setError)
-	// Plans with an area for this location; the own plan is previewed first.
+	// Plans whose rooms or desks link to this location.
 	const [planLinks] = createRowsFor(
 		id,
 		(key: number) => fetch_floorplan_links({ location: key }),
 		setError,
 	)
-	const linkedPlan = (): number | undefined => planLinks()?.[0]?.attachment_id
-	const [linkedAttachment] = createRecord(
-		() => !images.floorplan() && linkedPlan(),
-		fetch_attachment,
-		setError,
-	)
-	const previewPlan = (): AttachmentJson | undefined =>
-		images.floorplan() ?? linkedAttachment() ?? undefined
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.location',
@@ -353,7 +339,6 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 			>
 				<DetailHeader
 					name={location()?.name}
-					icon={locationTypeIcon(location()?.type ?? 'other')}
 					editHref={`/locations/${props.id}/edit`}
 					onDelete={handleDelete}
 				/>
@@ -383,16 +368,6 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 						<section>
 							<h4>{tp('entity.floorplan', 2)}</h4>
 							<dl>
-								<dt>{t('location.ownFloorplan')}</dt>
-								<dd>
-									<Show when={images.floorplan()} fallback="—">
-										{(plan: () => AttachmentJson) => (
-											<a href={`/floorplans/${plan().id}`}>
-												{t('location.openFloorplan')}
-											</a>
-										)}
-									</Show>
-								</dd>
 								<DrawnPlanLink owner={{ location: props.id }} onError={setError} />
 								<dt>{t('floorplan.linkedFrom')}</dt>
 								<dd>
@@ -402,7 +377,7 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 												<>
 													<Show when={index() > 0}>{', '}</Show>
 													<a
-														href={floorplanHref(link.attachment_id, {
+														href={floorplanHref(link.drawing_id, {
 															location: props.id,
 														})}
 													>
@@ -418,23 +393,6 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 					</section>
 
 					<div>
-						<section aria-labelledby="location-floorplan">
-							<div class="section-header">
-								<h3 id="location-floorplan">{tp('entity.floorplan', 1)}</h3>
-							</div>
-							<Show
-								when={previewPlan()}
-								fallback={<Empty message={t('location.noFloorplan')} />}
-							>
-								{(plan: () => AttachmentJson) => (
-									<FloorplanPreview
-										attachment={plan()}
-										highlight={props.id}
-										onError={setError}
-									/>
-								)}
-							</Show>
-						</section>
 						<AttachmentsSection id="location-attachments" images={images} />
 					</div>
 				</div>

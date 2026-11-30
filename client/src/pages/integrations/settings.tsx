@@ -1,6 +1,6 @@
 /**
  * Settings tab of a provider's detail page (design decision 0006): the connection
- * form with its test, then the danger zone. Blank secrets keep the stored
+ * form with its test, the device roles it matches, then the danger zone. Blank secrets keep the stored
  * ones; a changed URL or credentials log in again before saving. The
  * Enabled switch lives in the page header, not here.
  */
@@ -17,6 +17,7 @@ import { useAction } from '../../lib/resource'
 import { forgetDeleted } from '../../lib/router'
 import { canGlobal } from '../../lib/session'
 import { DangerZone, SettingsSection } from './detail_parts'
+import { DeviceScopeSection } from './device_scope'
 import {
 	fillIntegrationForm,
 	IntegrationFormFields,
@@ -81,6 +82,9 @@ export function ProviderSettings(props: { integration: IntegrationJson }): JSX.E
 				</form>
 			</SettingsSection>
 			<InlineError message={error()} />
+			<Show when={props.integration.capabilities.devices}>
+				<DeviceScopeSection integration={props.integration} />
+			</Show>
 			<Show when={canGlobal('integrations.manage')}>
 				<DangerZone
 					name={name()}

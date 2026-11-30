@@ -35,6 +35,7 @@ import { usePagedList } from '../lib/paged_list'
 import type { QueryResource } from '../lib/resource'
 import { navigate, parseId, queryParam } from '../lib/router'
 import { can } from '../lib/session'
+import { readStoredJson, removeStored, writeStoredJson } from '../lib/storage'
 import {
 	type DataTableColumn,
 	type DataTablePagination,
@@ -61,8 +62,27 @@ export function emptyListText(opts: {
 	return opts.empty
 }
 
-/** Sortable-column state for a DataTable: toggle on repeat, restore the initial order on clear. */
+/** Sort column and direction as kept in `localStorage`. */
+interface StoredSort {
+	sort: string
+	order: 'asc' | 'desc'
+}
+
+function readStoredSort(key: string): StoredSort | null {
+	const stored = readStoredJson<Partial<StoredSort> | null>(`conex:sort:${key}`, null)
+	if (typeof stored?.sort !== 'string' || (stored.order !== 'asc' && stored.order !== 'desc')) {
+		return null
+	}
+	return { sort: stored.sort, order: stored.order }
+}
+
+/**
+ * Sortable-column state for a DataTable: toggle on repeat, restore the initial
+ * order on clear. The chosen sort is kept in `localStorage` under `key`, so a
+ * list shows it again after an edit page or a reload; clearing forgets it.
+ */
 export function useSort<T extends string>(
+	key: string,
 	initial: T | undefined,
 	initialOrder: 'asc' | 'desc' = 'asc',
 ): {
@@ -71,22 +91,26 @@ export function useSort<T extends string>(
 	handleSort: (key: string) => void
 	clearSort: () => void
 } {
-	const [sort, setSort] = createSignal<T | undefined>(initial)
-	const [order, setOrder] = createSignal<'asc' | 'desc'>(initialOrder)
+	const storageKey = `conex:sort:${key}`
+	const stored = readStoredSort(key)
+	const [sort, setSort] = createSignal<T | undefined>(stored ? (stored.sort as T) : initial)
+	const [order, setOrder] = createSignal<'asc' | 'desc'>(stored?.order ?? initialOrder)
 
-	function handleSort(key: string): void {
-		const col = key as T
+	function handleSort(column: string): void {
+		const col = column as T
 		if (sort() === col) {
 			setOrder(order() === 'asc' ? 'desc' : 'asc')
 		} else {
 			setSort(() => col)
 			setOrder('asc')
 		}
+		writeStoredJson(storageKey, { sort: col, order: order() } satisfies StoredSort)
 	}
 
 	function clearSort(): void {
 		setSort(undefined)
 		setOrder(initialOrder)
+		removeStored(storageKey)
 	}
 
 	return { sort, order, handleSort, clearSort }
@@ -335,7 +359,7 @@ export function useEntityList<
 	const canDelete = (): boolean => can(opts.manage ?? 'delete')
 	const [error, setError] = createSignal<string | null>(null)
 	const [search, setSearch] = createSignal('')
-	const { sort, order, handleSort, clearSort } = useSort<Sort>(opts.sort)
+	const { sort, order, handleSort, clearSort } = useSort<Sort>(opts.noun, opts.sort)
 
 	const paged = usePagedList({
 		query: () => ({
@@ -465,6 +489,14 @@ export function EntityListPage<Row extends { id: number }>(props: {
 		setSearch: list.setSearch,
 		filters: () => props.filters,
 	})
+	// A remembered sort whose column is gone (or no longer sortable) falls back to the default.
+	const storedSort = list.sort()
+	if (
+		storedSort !== undefined &&
+		!props.columns.some((c) => c.key === storedSort && c.sortable === true)
+	) {
+		list.clearSort()
+	}
 
 	function emptyMessage(): string {
 		// A filtered list reports the filter message even with a search set.

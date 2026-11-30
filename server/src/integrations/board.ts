@@ -18,6 +18,7 @@ import { primaryEmail } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { memberOf } from '../db/employees'
 import { devices, employees, sites, tenant_groups, tenants } from '../schema'
+import { deviceRoleScope, inDeviceScope } from './device_scope'
 import { deviceTypeMatcher } from './import_device'
 import { type ExternalLinkRow, listLinks, scopeLinks, tenantLevel } from './links'
 import {
@@ -246,9 +247,16 @@ async function boardDeviceMatches(
 }
 
 export async function deviceBoard(provider: ProviderId, tenantId: number): Promise<LinkBoard> {
-	const locals = (await localDevices(eq(devices.tenant_id, tenantId))).sort((a, b) =>
-		a.name.localeCompare(b.name),
-	)
+	const {
+		byExternal: linkByExternal,
+		linked: linkByDevice,
+		ignored: ignoredByDevice,
+	} = indexLinks(await listLinks(provider, 'device'))
+	// Devices outside the integration's role scope are left off, unless linked.
+	const roleScope = await deviceRoleScope(provider)
+	const locals = (await localDevices(eq(devices.tenant_id, tenantId)))
+		.filter((d) => linkByDevice.has(d.id) || inDeviceScope(roleScope, d.device_role_id))
+		.sort((a, b) => a.name.localeCompare(b.name))
 	const companies = await linkedExternalTenants(provider, tenantId)
 	const externals = (
 		await readDevices(
@@ -256,11 +264,6 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 			companies.map((c) => c.external_id),
 		)
 	).sort((a, b) => a.name.localeCompare(b.name))
-	const {
-		byExternal: linkByExternal,
-		linked: linkByDevice,
-		ignored: ignoredByDevice,
-	} = indexLinks(await listLinks(provider, 'device'))
 
 	const localName = new Map(locals.map((d) => [d.id, d.name]))
 	await addForeignNames(localName, externals, linkByExternal, (ids) =>

@@ -30,12 +30,6 @@ interface Preview {
 	added: { name: string }[]
 }
 
-/** 1×1 gray PNG, enough to mark an attachment as a floor plan. */
-const PLAN_PNG = Buffer.from(
-	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABc3UBGAAAAABJRU5ErkJggg==',
-	'base64',
-)
-
 /** Unique per call: tests run in parallel and leave nothing shared behind. */
 let counter = 0
 function nextId(): string {
@@ -256,19 +250,11 @@ test.describe('template sync', () => {
 				name: unique('Room'),
 				site_id: siteId,
 			})
-			const upload = await ok(
-				await api.post('/api/attachments', {
-					multipart: {
-						location_id: String(locationId),
-						file: { name: 'plan.png', mimeType: 'image/png', buffer: PLAN_PNG },
-					},
-				}),
+			const drawing = await ok(
+				await api.post('/api/floorplan-drawings', { data: { location_id: locationId } }),
 			)
-			const { id: planId } = (await upload.json()) as { id: number }
-			cleanup.add(`attachments/${planId}?confirm=floorplan`)
-			await ok(
-				await api.patch(`/api/attachments/${planId}`, { data: { is_floorplan: true } }),
-			)
+			const { id: planId } = (await drawing.json()) as { id: number }
+			cleanup.add(`floorplan-drawings/${planId}`)
 
 			const typeId = await createType(api, cleanup)
 			const stubIds = await Promise.all(
@@ -284,12 +270,15 @@ test.describe('template sync', () => {
 			const placed = portNamed(ports, 'placed')
 			const dropped = portNamed(ports, 'dropped')
 			await ok(
-				await api.put(`/api/attachments/${planId}/plan`, {
+				await api.put(`/api/floorplan-drawings/${planId}`, {
 					data: {
-						areas: [],
+						width: 2000,
+						height: 1500,
+						walls: [],
+						openings: [],
 						placements: [
-							{ interface_id: placed.id, x: 0.25, y: 0.5 },
-							{ interface_id: dropped.id, x: 0.75, y: 0.5 },
+							{ interface_id: placed.id, x: 500, y: 750 },
+							{ interface_id: dropped.id, x: 1500, y: 750 },
 						],
 					},
 				}),
@@ -320,7 +309,7 @@ test.describe('template sync', () => {
 
 			const after = await portsOf(api, deviceId)
 			expect(after.map((port) => port.name)).toEqual(['placed'])
-			const plan = await ok(await api.get(`/api/attachments/${planId}/plan`))
+			const plan = await ok(await api.get(`/api/floorplan-drawings/${planId}`))
 			const { placements } = (await plan.json()) as {
 				placements: { interface_id: number | null }[]
 			}

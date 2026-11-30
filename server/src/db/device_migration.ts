@@ -7,20 +7,18 @@ import {
 	device_employees,
 	device_roles,
 	devices,
-	floorplan_areas,
 	floorplan_drawing_placements,
-	floorplan_placements,
 	interfaces,
 	racks,
 	virtual_machines,
 } from '../schema'
 import { checkBounds, checkOverlap, faceOf } from '../services/occupancy'
-import { prunePlacements } from './attachments'
 import { type CableRow, deviceHasCables } from './cables'
 import { type Change, logChanges, updateChanges } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { type DeviceRow, getDevice, type InterfaceRow } from './devices'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
+import { prunePlacements } from './floorplan_markers'
 import { findOne, isPatchEmpty, tryWrite } from './list'
 import { rackHeightOf, rackSpansOf } from './racks'
 import { getDeviceType } from './templates'
@@ -217,29 +215,12 @@ async function planVms(
 }
 
 /**
- * Hands the old device's floor-plan markers and areas to the replacement,
- * image and drawn plans apart: where the old device has one, the
- * replacement's own goes (a device lies on at most one plan of each).
- * Runs on the caller's transaction.
+ * Hands the old device's floor-plan marker to the replacement: where the old
+ * device has one, the replacement's own goes (a device lies on at most one
+ * plan). Runs on the caller's transaction.
  */
 async function moveFloorplanMarkers(sourceId: number, targetId: number): Promise<void> {
 	const db = getDb()
-	const onImagePlan =
-		(await db.$count(floorplan_placements, eq(floorplan_placements.device_id, sourceId))) +
-			(await db.$count(floorplan_areas, eq(floorplan_areas.device_id, sourceId))) >
-		0
-	if (onImagePlan) {
-		await db.delete(floorplan_placements).where(eq(floorplan_placements.device_id, targetId))
-		await db.delete(floorplan_areas).where(eq(floorplan_areas.device_id, targetId))
-		await db
-			.update(floorplan_placements)
-			.set({ device_id: targetId })
-			.where(eq(floorplan_placements.device_id, sourceId))
-		await db
-			.update(floorplan_areas)
-			.set({ device_id: targetId })
-			.where(eq(floorplan_areas.device_id, sourceId))
-	}
 	const drawn = floorplan_drawing_placements.device_id
 	if ((await db.$count(floorplan_drawing_placements, eq(drawn, sourceId))) > 0) {
 		await db.delete(floorplan_drawing_placements).where(eq(drawn, targetId))

@@ -1,5 +1,9 @@
 import { createSignal, type JSX, Show } from 'solid-js'
-import { type FloorplanListJson, type FloorplanSort, fetch_floorplans } from '../../api/attachments'
+import {
+	type DrawingSort,
+	type FloorplanDrawingListJson,
+	fetch_drawings,
+} from '../../api/floorplan_drawings'
 import { type DataTableColumn, FilterTable } from '../../components/data_table'
 import { Empty, InlineError } from '../../components/feedback'
 import {
@@ -15,16 +19,16 @@ import { usePagedList } from '../../lib/paged_list'
 import { tenantContext, tenantContextFilters } from '../../lib/tenant_context'
 
 /**
- * /floorplans — overview of every site and location with a marked floor
- * plan, narrowed by the tenant context, searchable by owner or site name and
- * sortable by owner, type, site and tenant. Each row links to the plan's
- * page, where it is viewed and edited.
+ * /floorplans — every site and location with a floor plan,
+ * narrowed by the tenant context, searchable by owner or site name and
+ * sortable by owner, type, site and tenant. Plans are created from their
+ * site's or location's page.
  */
 export function FloorplansPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [search, setSearch] = createSignal('')
-	const filters = useListFilters<FloorplanListJson>({ search, setSearch })
-	const { sort, order, handleSort, clearSort } = useSort<FloorplanSort>(undefined)
+	const filters = useListFilters<FloorplanDrawingListJson>({ search, setSearch })
+	const { sort, order, handleSort, clearSort } = useSort<DrawingSort>('floorplans', undefined)
 
 	const plans = usePagedList({
 		query: () => ({
@@ -33,24 +37,24 @@ export function FloorplansPage(): JSX.Element {
 			order: order(),
 			...tenantContextFilters(),
 		}),
-		fetch: fetch_floorplans,
+		fetch: fetch_drawings,
 		setError,
 	})
 
-	const columns: DataTableColumn<FloorplanListJson>[] = [
+	const columns: DataTableColumn<FloorplanDrawingListJson>[] = [
 		{
 			key: 'owner',
 			label: tp('entity.floorplan', 1),
 			sortable: true,
-			getValue: (p: FloorplanListJson): JSX.Element => (
-				<a href={`/floorplans/${p.attachment_id}`}>{p.owner_name}</a>
+			getValue: (p: FloorplanDrawingListJson): JSX.Element => (
+				<a href={`/floorplans/${p.id}`}>{p.owner_name}</a>
 			),
 		},
 		{
 			key: 'type',
 			label: t('common.type'),
 			sortable: true,
-			getValue: (p: FloorplanListJson): string =>
+			getValue: (p: FloorplanDrawingListJson): string =>
 				p.location_type === null
 					? tp('entity.site', 1)
 					: locationTypeLabel(p.location_type),
@@ -59,27 +63,27 @@ export function FloorplansPage(): JSX.Element {
 			key: 'site',
 			label: tp('entity.site', 1),
 			sortable: true,
-			getValue: (p: FloorplanListJson): string => p.site_name,
+			getValue: (p: FloorplanDrawingListJson): string => p.site_name,
 		},
 		{
 			key: 'tenant',
 			label: tp('entity.tenant', 1),
 			sortable: true,
-			getValue: (p: FloorplanListJson): JSX.Element => (
+			getValue: (p: FloorplanDrawingListJson): JSX.Element => (
 				<Show when={p.tenant_id !== null} fallback="—">
 					<a href={`/tenants/${p.tenant_id}`}>{p.tenant_name}</a>
 				</Show>
 			),
 		},
 		{
-			key: 'areas',
-			label: t('floorplan.areas'),
-			getValue: (p: FloorplanListJson): string => String(p.areas),
+			key: 'walls',
+			label: t('drawnPlan.walls'),
+			getValue: (p: FloorplanDrawingListJson): string => String(p.walls),
 		},
 		{
 			key: 'markers',
 			label: t('floorplan.markers'),
-			getValue: (p: FloorplanListJson): string => String(p.placements),
+			getValue: (p: FloorplanDrawingListJson): string => String(p.placements),
 		},
 	]
 	const [visibleColumns, setVisibleColumns] = useTableColumns(
@@ -92,7 +96,7 @@ export function FloorplansPage(): JSX.Element {
 			noun: tp('noun.floorplan', 2),
 			search: search(),
 			filtered: tenantContext().kind !== 'all',
-			empty: t('floorplan.listEmpty'),
+			empty: t('drawnPlan.listEmpty'),
 		})
 
 	return (
@@ -110,7 +114,7 @@ export function FloorplansPage(): JSX.Element {
 				savedLayoutsKey="floorplans"
 				manualFiltering
 				quickSearchLabel={t('list.searchLabel', { noun: tp('noun.floorplan', 2) })}
-				getRowId={(p: FloorplanListJson): number => p.attachment_id}
+				getRowId={(p: FloorplanDrawingListJson): number => p.id}
 				columns={columns}
 				sortKey={sort}
 				sortDirection={order}

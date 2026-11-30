@@ -53,12 +53,8 @@ function floorplan_impact(data: unknown): FloorplanImpactJson | null {
 	if (typeof impact !== 'object' || !impact) {
 		return null
 	}
-	const { areas, placements, linkedFrom, drawings } = impact as Record<string, unknown>
-	return typeof areas === 'number' &&
-		typeof placements === 'number' &&
-		typeof linkedFrom === 'number'
-		? { areas, placements, linkedFrom, drawings: typeof drawings === 'number' ? drawings : 0 }
-		: null
+	const { drawings } = impact as Record<string, unknown>
+	return typeof drawings === 'number' ? { drawings } : null
 }
 
 /** The contained rows of a 409 body, if it carries them. */

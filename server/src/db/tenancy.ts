@@ -5,7 +5,6 @@ import {
 	eq,
 	getTableColumns,
 	inArray,
-	isNotNull,
 	notExists,
 	notInArray,
 	or,
@@ -33,8 +32,7 @@ import {
 import {
 	devices,
 	employee_tenants,
-	floorplan_areas,
-	floorplan_placements,
+	floorplan_drawing_placements,
 	interfaces,
 	locations,
 	managed_bundles,
@@ -58,18 +56,19 @@ import {
 	withTreeLinks,
 } from '../services/hierarchy'
 import { removeAttachmentFiles } from '../storage'
-import {
-	type AttachmentRow,
-	checkContentsDelete,
-	checkFloorplanDelete,
-	deleteOwnerAttachments,
-	inferOutletLocations,
-	prunePlacements,
-} from './attachments'
+import { type AttachmentRow, deleteOwnerAttachments } from './attachments'
 import { logCreate, logDelete, logDeletes, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
 import { deleteExternalLinks } from './external_links'
+import {
+	checkContentsDelete,
+	checkFloorplanDelete,
+	inferOutletLocations,
+	outletPlacedSql,
+	plansLinking,
+	prunePlacements,
+} from './floorplan_markers'
 import {
 	checkExists,
 	checkNoDependents,
@@ -707,17 +706,9 @@ function unplacedOutletsAt(where: SQL): SQL {
 		where,
 		notExists(
 			getDb()
-				.select({ id: floorplan_placements.id })
-				.from(floorplan_placements)
-				.where(
-					or(
-						eq(floorplan_placements.interface_id, interfaces.id),
-						and(
-							isNotNull(interfaces.jack_id),
-							eq(floorplan_placements.jack_id, interfaces.jack_id),
-						),
-					),
-				),
+				.select({ id: floorplan_drawing_placements.id })
+				.from(floorplan_drawing_placements)
+				.where(outletPlacedSql),
 		),
 	) as SQL
 }
@@ -735,16 +726,13 @@ async function removeLocations(rows: LocationRow[]): Promise<AttachmentRow[]> {
 	for (const row of rows) {
 		removed.push(...(await deleteOwnerAttachments({ location_id: row.id })))
 	}
-	// Plans with an area of a location: their outlets there move on.
-	const linked = await getDb()
-		.selectDistinct({ id: floorplan_areas.attachment_id })
-		.from(floorplan_areas)
-		.where(inArray(floorplan_areas.location_id, ids(rows)))
+	// Plans with a room of a location: their outlets there move on.
+	const linked = await plansLinking(ids(rows))
 	// One statement, so parent links among the rows don't block each other.
 	await getDb()
 		.delete(locations)
 		.where(inArray(locations.id, ids(rows)))
-	await inferOutletLocations(linked.map((row) => row.id))
+	await inferOutletLocations(linked)
 	await logDeletes('location', rows)
 	return removed
 }
@@ -1168,8 +1156,8 @@ export async function updateLocation(
 }
 
 /**
- * Deletes a location with its attachments. Floor-plan data (its own plan's
- * content, areas linking to it elsewhere) needs `confirmFloorplan`.
+ * Deletes a location with its attachments and floor plan. A floor plan with
+ * content needs `confirmFloorplan`.
  */
 export async function deleteLocation(
 	id: number,

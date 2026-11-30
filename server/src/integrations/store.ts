@@ -22,6 +22,7 @@ import { DuplicateError, ExternalServiceError, NotFoundError, ValidationError } 
 import { tryWrite } from '../db/list'
 import { external_links, external_objects, integrations, sync_runs } from '../schema'
 import { nowSeconds } from '../util/time'
+import { deviceRoleIds } from './device_scope'
 import { buildProvider } from './mock'
 import { providerDefinition } from './registry'
 import { decryptSecrets, emptySecrets, encryptSecrets, type IntegrationSecrets } from './secrets'
@@ -80,6 +81,7 @@ async function toJson(row: IntegrationRow, last?: SyncRunJson | null): Promise<I
 		settings: row.settings,
 		secrets_set,
 		capabilities: providerDefinition(provider).capabilities,
+		device_role_ids: await deviceRoleIds(row.id),
 		enabled: row.enabled === 1,
 		created_at: row.created_at,
 		updated_at: row.updated_at,

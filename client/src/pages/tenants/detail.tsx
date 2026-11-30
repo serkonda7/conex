@@ -5,7 +5,6 @@ import {
 	websiteUrl,
 } from 'shared/src/schemas'
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
-import { type FloorplanListJson, fetch_floorplans } from '../../api/attachments'
 import { fetch_changelog, type ObjectChangeJson } from '../../api/changelog'
 import { fetch_device_roles } from '../../api/device_roles'
 import {
@@ -16,6 +15,7 @@ import {
 	fetch_devices,
 } from '../../api/devices'
 import { type EmployeeRow, fetch_employees } from '../../api/employees'
+import { type FloorplanDrawingListJson, fetch_drawings } from '../../api/floorplan_drawings'
 import { fetch_racks, type RackRow } from '../../api/racks'
 import {
 	delete_tenant,
@@ -120,7 +120,7 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 	const roleName = useNameOf(roles, deviceRoleLabel)
 	const [floorplans] = createRowsFor(
 		id,
-		(key: number) => fetch_floorplans({ tenant: key }),
+		(key: number) => fetch_drawings({ tenant: key }),
 		setError,
 	)
 	const [changes] = createRecord(
@@ -510,7 +510,7 @@ function SitesCard(props: {
 	loading: boolean
 	racks: RackRow[]
 	devices: DeviceListDevice[]
-	floorplans: FloorplanListJson[]
+	floorplans: FloorplanDrawingListJson[]
 }): JSX.Element {
 	return (
 		<section class="card" aria-labelledby="tenant-sites">
@@ -554,15 +554,15 @@ function SiteCard(props: {
 	site: SiteRow
 	racks: RackRow[]
 	devices: DeviceListDevice[]
-	floorplans: FloorplanListJson[]
+	floorplans: FloorplanDrawingListJson[]
 }): JSX.Element {
 	const rackCount = (): number =>
 		props.racks.filter((r: RackRow) => r.site_id === props.site.id).length
 	const deviceCount = (): number =>
 		props.devices.filter((d: DeviceListDevice) => d.site_id === props.site.id).length
-	const sitePlan = (): FloorplanListJson | undefined =>
+	const sitePlan = (): FloorplanDrawingListJson | undefined =>
 		props.floorplans.find(
-			(p: FloorplanListJson) => p.site_id === props.site.id && p.location_id === null,
+			(p: FloorplanDrawingListJson) => p.site_id === props.site.id && p.location_id === null,
 		)
 	return (
 		<div class="tenant-site">
@@ -577,10 +577,8 @@ function SiteCard(props: {
 				</a>
 				{' · '}
 				<Show when={sitePlan()} fallback={t('tenant.noFloorplan')}>
-					{(plan: () => FloorplanListJson) => (
-						<a href={`/floorplans/${plan().attachment_id}`}>
-							{tp('entity.floorplan', 1)}
-						</a>
+					{(plan: () => FloorplanDrawingListJson) => (
+						<a href={`/floorplans/${plan().id}`}>{tp('entity.floorplan', 1)}</a>
 					)}
 				</Show>
 			</span>

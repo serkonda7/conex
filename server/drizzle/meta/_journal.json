@@ -120,6 +120,20 @@
       "when": 1795788458740,
       "tag": "0016_audit_detail",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795790607648,
+      "tag": "0017_integration_device_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796026067841,
+      "tag": "0018_drop_image_floorplans",
+      "breakpoints": true
     }
   ]
 }

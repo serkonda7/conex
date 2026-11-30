@@ -137,7 +137,10 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 	function manufacturerNameOf(deviceTypeId: number): string {
 		return manufacturerName(deviceTypeOf(deviceTypeId)?.manufacturer_id)
 	}
-	const { sort, order, handleSort, clearSort } = useSort<'name' | 'type' | 'manufacturer'>('name')
+	const { sort, order, handleSort, clearSort } = useSort<'name' | 'type' | 'manufacturer'>(
+		'rack-unracked-devices',
+		'name',
+	)
 	const sortedUnrackedDevices = createMemo(() => {
 		const rows = [...unrackedDevices()]
 		const key = sort()

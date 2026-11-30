@@ -3,7 +3,6 @@ import { Result } from 'better-result'
 import { type Context, Hono } from 'hono'
 import {
 	CsvImportBodySchema,
-	DeleteQuerySchema,
 	DeviceCreateSchema,
 	DeviceIfaceParamsSchema,
 	DeviceJackParamsSchema,
@@ -160,14 +159,9 @@ export const devicesApp = new Hono()
 		'/:id',
 		requirePermissionMiddleware('delete'),
 		vValidator('param', EntityParamsSchema, onValidationError),
-		vValidator('query', DeleteQuerySchema, onValidationError),
 		async (c) => {
 			const id = c.req.valid('param').id
-			const confirm = c.req.valid('query').confirm === 'floorplan'
-			return (
-				checkTenant(c, await deviceTenant(id)) ??
-				sendResult(c, await deleteDevice(id, confirm))
-			)
+			return checkTenant(c, await deviceTenant(id)) ?? sendResult(c, await deleteDevice(id))
 		},
 	)
 	// Managed bundle (via the role) and the tenant's SLA for it.

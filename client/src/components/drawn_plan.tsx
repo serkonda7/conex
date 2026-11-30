@@ -1,6 +1,6 @@
 /**
- * Drawn floor plan (v2) of a site or location, the body of
- * `/floorplans-v2/:id`: the sheet with its walls, doors, windows, pillars,
+ * Floor plan of a site or location, the body of
+ * `/floorplans/:id`: the sheet with its walls, doors, windows, pillars,
  * room dividers, stairs, cable trays, desks, desk groups and rooms over the optional reference
  * image, and the rack, device and outlet markers. A marker links to its rack
  * or device; an outlet opens its popover (trace and connect) like on image
@@ -8,10 +8,22 @@
  * The view switches between the 2D stage and a 3D view (kept per browser;
  * three.js loads on first use). In 2D, another floor of the building may
  * show beneath the drawing (`drawn_plan_stack`). Edit swaps the view for the editor on the
- * same zoom, always in 2D.
+ * same zoom, always in 2D. A deep link (`floorplan_link`) zooms the 2D view
+ * to its marker or the rooms and desks of its location and highlights them.
  */
 import { IconCube, IconInfoCircle, IconPencil, IconPhoto, IconTag } from '@tabler/icons-solidjs'
-import { createSignal, For, type JSX, lazy, onMount, Show, Suspense } from 'solid-js'
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	type JSX,
+	lazy,
+	on,
+	onMount,
+	Show,
+	Suspense,
+} from 'solid-js'
 import {
 	delete_drawing,
 	type FloorplanDrawingJson,
@@ -19,6 +31,7 @@ import {
 	type FloorplanRoom,
 } from '../api/floorplan_drawings'
 import { t } from '../i18n'
+import { type FloorplanFocus, floorplanFocusFrom, placementMatches } from '../lib/floorplan_link'
 import { queryParam } from '../lib/router'
 import { can } from '../lib/session'
 import { readStored, writeStored } from '../lib/storage'
@@ -52,13 +65,20 @@ import {
 	WallLayer,
 } from './drawn_plan_stage'
 import { InlineError, Loading } from './feedback'
-import { markerNamesVisible, toggleMarkerNames } from './floorplan_layers'
 import { isOutlet, type OutletPlacement, OutletPopover } from './floorplan_outlet'
-import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './floorplan_stage'
 import { IconLabel } from './icon_label'
 import { RowMenu, useRowMenu } from './list_page'
 import { MoreActionsButton } from './more_actions_button'
 import { PlanFullscreenTitle } from './plan_fullscreen'
+import {
+	MarkerGlyph,
+	MarkerName,
+	markerClasses,
+	markerHref,
+	markerNamesVisible,
+	markerTitle,
+	toggleMarkerNames,
+} from './plan_markers'
 import { createStageZoom, type StageZoom } from './zoom_viewport'
 
 /** The 3D view, in its own chunk with three.js. */
@@ -135,14 +155,22 @@ export function planLabels(
 	]
 }
 
+/** Margin around the focused points, as a share of the sheet: one marker zooms to about 3x. */
+const FOCUS_MARGIN = 0.1
+
 /**
  * The plan as viewed, in 2D or 3D: inert walls, linked markers, toggles for
- * the mode, the reference image and the names.
+ * the mode, the reference image and the names. The markers and labels
+ * `focus` points at are highlighted; once the 2D stage is measured it zooms
+ * to them when `take_zoom` says so (only the first time, not again after
+ * editing).
  */
 function DrawnPlanViewer(props: {
 	drawing: FloorplanDrawingJson
 	zoom: StageZoom
 	stack: FloorStack
+	focus: FloorplanFocus | null
+	take_zoom: () => boolean
 }): JSX.Element {
 	const [outlet, setOutlet] = createSignal<OutletPlacement | null>(null)
 	const [pointer, setPointer] = createSignal<Point | null>(null)
@@ -181,6 +209,51 @@ function DrawnPlanViewer(props: {
 			),
 			locationNames(props.drawing.linked_locations),
 		)
+	const focusedPlacements = createMemo((): Set<number> => {
+		const focus = props.focus
+		return new Set(
+			focus
+				? props.drawing.placements
+						.filter((p: FloorplanDrawingPlacementJson) => placementMatches(p, focus))
+						.map((p: FloorplanDrawingPlacementJson) => p.id)
+				: [],
+		)
+	})
+	const labelFocused = (label: PlanLabel): boolean => {
+		const focus = props.focus
+		return focus !== null && 'location' in focus && label.location_id === focus.location
+	}
+	/** Sheet points (cm) of the focused markers and labels. */
+	const focusPoints = (): Point[] => [
+		...props.drawing.placements
+			.filter((p: FloorplanDrawingPlacementJson) => focusedPlacements().has(p.id))
+			.map((p: FloorplanDrawingPlacementJson): Point => [p.x, p.y]),
+		...labels()
+			.filter(labelFocused)
+			.map((label: PlanLabel) => label.at),
+	]
+	createEffect(
+		on(
+			() => !shown3d() && props.zoom.size().width > 0,
+			(measured: boolean, before: boolean | undefined) => {
+				if (!measured || before) {
+					return
+				}
+				const points = focusPoints()
+				if (points.length === 0 || !props.take_zoom()) {
+					return
+				}
+				const xs = points.map((point: Point) => point[0] / props.drawing.width)
+				const ys = points.map((point: Point) => point[1] / props.drawing.height)
+				props.zoom.focus({
+					x0: Math.min(...xs) - FOCUS_MARGIN,
+					y0: Math.min(...ys) - FOCUS_MARGIN,
+					x1: Math.max(...xs) + FOCUS_MARGIN,
+					y1: Math.max(...ys) + FOCUS_MARGIN,
+				})
+			},
+		),
+	)
 	/** The bar's toggles; a function, as each mode mounts its own copy. */
 	const toggles = (): JSX.Element => (
 		<>
@@ -301,6 +374,7 @@ function DrawnPlanViewer(props: {
 										class="drawn-plan-name"
 										classList={{
 											'drawn-plan-name-desk': label.kind === 'desk',
+											selected: labelFocused(label),
 										}}
 										style={at({ x: label.at[0], y: label.at[1] })}
 									>
@@ -314,6 +388,7 @@ function DrawnPlanViewer(props: {
 										class="drawn-plan-name"
 										classList={{
 											'drawn-plan-name-desk': label.kind === 'desk',
+											selected: labelFocused(label),
 										}}
 										style={at({ x: label.at[0], y: label.at[1] })}
 										title={label.text}
@@ -333,7 +408,10 @@ function DrawnPlanViewer(props: {
 									<a
 										href={markerHref(placement)}
 										class="floorplan-marker"
-										classList={markerClasses(placement)}
+										classList={{
+											...markerClasses(placement),
+											selected: focusedPlacements().has(placement.id),
+										}}
 										style={at(placement)}
 										title={markerTitle(placement)}
 										aria-label={markerTitle(placement)}
@@ -348,7 +426,10 @@ function DrawnPlanViewer(props: {
 									<button
 										type="button"
 										class="floorplan-marker"
-										classList={markerClasses(placement)}
+										classList={{
+											...markerClasses(placement),
+											selected: focusedPlacements().has(placement.id),
+										}}
 										style={at(placement)}
 										title={markerTitle(placement)}
 										aria-label={markerTitle(placement)}
@@ -398,6 +479,14 @@ export function DrawnPlanView(props: {
 	const zoom = createStageZoom()
 	// Likewise the floor shown beneath.
 	const stack = createFloorStack(() => props.drawing, setError)
+	// A deep link zooms once; back from the editor the view keeps its zoom.
+	const focus = floorplanFocusFrom((key: string) => queryParam(key))
+	let zoomPending = focus !== null
+	const takeZoom = (): boolean => {
+		const pending = zoomPending
+		zoomPending = false
+		return pending
+	}
 	onMount(() => {
 		if (queryParam('edit') === '1' && can('edit')) {
 			setEditing(true)
@@ -405,12 +494,12 @@ export function DrawnPlanView(props: {
 	})
 	const { openMenu, closeMenu, toggleMenu } = useRowMenu()
 	const handleDelete = useDetailDelete({
-		noun: 'noun.drawnFloorplan',
+		noun: 'noun.floorplan',
 		name: () => props.title,
 		id: props.drawing.id,
 		remove: delete_drawing,
 		setError,
-		listRoute: '/floorplans-v2',
+		listRoute: '/floorplans',
 	})
 
 	return (
@@ -458,7 +547,15 @@ export function DrawnPlanView(props: {
 			</div>
 			<Show
 				when={editing()}
-				fallback={<DrawnPlanViewer drawing={props.drawing} zoom={zoom} stack={stack} />}
+				fallback={
+					<DrawnPlanViewer
+						drawing={props.drawing}
+						zoom={zoom}
+						stack={stack}
+						focus={focus}
+						take_zoom={takeZoom}
+					/>
+				}
 			>
 				<DrawnPlanEditor
 					drawing={props.drawing}

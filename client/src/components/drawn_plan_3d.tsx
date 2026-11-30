@@ -38,7 +38,7 @@ import {
 	worldPoint,
 } from './drawn_plan_scene'
 import { isOutlet, type OutletPlacement, OutletPopover } from './floorplan_outlet'
-import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './floorplan_stage'
+import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './plan_markers'
 
 /** Vertical field of view, degrees. */
 const FOV = 45

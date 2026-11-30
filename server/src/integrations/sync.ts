@@ -19,6 +19,7 @@ import { checkTenantExists, errOf } from '../db/list'
 import { failInterruptedRuns } from '../db/runs'
 import { devices, employees, integrations, sync_runs } from '../schema'
 import { nowSeconds } from '../util/time'
+import { deviceRoleScope, inDeviceScope } from './device_scope'
 import { listLinks, type ScopeLink, scopeLinks, setLink } from './links'
 import { matchDevices, matchEmployees } from './match'
 import { providerDefinition } from './registry'
@@ -113,6 +114,7 @@ async function autoLink(
 		return 0
 	}
 	const { linkedLocal, takenExternal } = await linkState(provider, 'device')
+	const roleScope = await deviceRoleScope(provider)
 	const locals = (
 		await getDb()
 			.select({
@@ -120,10 +122,11 @@ async function autoLink(
 				name: devices.name,
 				serial: devices.serial,
 				asset_tag: devices.asset_tag,
+				device_role_id: devices.device_role_id,
 			})
 			.from(devices)
 			.where(where)
-	).filter((d) => !linkedLocal.has(d.id))
+	).filter((d) => !linkedLocal.has(d.id) && inDeviceScope(roleScope, d.device_role_id))
 	const externals = fetched.filter((e) => !takenExternal.has(e.external_id))
 	const { auto } = matchDevices(locals, externals)
 	return writeAutoLinks(

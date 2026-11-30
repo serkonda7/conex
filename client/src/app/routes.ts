@@ -22,20 +22,19 @@ import {
 	IconLayoutDashboard,
 	IconListDetails,
 	IconLocation,
-	IconLock,
 	IconMap,
 	IconMapPin,
 	IconPackages,
 	IconPlugConnected,
 	IconReceipt2,
 	IconReportAnalytics,
-	IconRuler2,
 	IconSettings,
 	IconShieldLock,
 	IconStack3,
 	IconStopwatch,
 	IconTag,
 	IconTemplate,
+	IconUser,
 	IconUserCog,
 	IconUsers,
 } from '@tabler/icons-solidjs'
@@ -45,6 +44,9 @@ import { t, tp } from '../i18n'
 import { type Crumb, pageMetaFor, parseId, routeSegments } from '../lib/router'
 import { can } from '../lib/session'
 import { DashboardPage } from '../pages/dashboard/view'
+
+/** User docs hosted on GitHub Pages (`docs/`). */
+const DOCS_URL = 'https://serkonda7.github.io/conex/'
 
 /**
  * Loads a page module on first render, so each page (and its heavy
@@ -115,12 +117,6 @@ const FloorplanDetailPage = lazyPage(() =>
 )
 const FloorplansPage = lazyPage(() =>
 	import('../pages/floorplans/list').then((m) => m.FloorplansPage),
-)
-const DrawnFloorplanDetailPage = lazyPage(() =>
-	import('../pages/floorplans_v2/detail').then((m) => m.DrawnFloorplanDetailPage),
-)
-const DrawnFloorplansPage = lazyPage(() =>
-	import('../pages/floorplans_v2/list').then((m) => m.DrawnFloorplansPage),
 )
 const GlobalSettingsPage = lazyPage(() =>
 	import('../pages/global_settings/view').then((m) => m.GlobalSettingsPage),
@@ -279,6 +275,8 @@ export interface Section {
 	navLabel?: () => string
 	/** Sidebar icon; sections without one (or without a list) stay hidden. */
 	icon?: Component<{ size?: number }>
+	/** User docs page for the section, relative to the docs site (`racks.html#racktypen`). */
+	docs?: string
 	/** Permission needed to open the section (and see it in the sidebar); `null` = none. */
 	permission: Permission | null
 	/** Routed but left out of the sidebar (reached another way). */
@@ -317,7 +315,7 @@ export const SECTIONS: readonly Section[] = [
 		edit: TenantEditPage,
 	},
 	{
-		// Plans are marked as such on their site or location (its images).
+		// Floor plans are created from their site's or location's page.
 		path: 'floorplans',
 		noun: (n: number): string => tp('entity.floorplan', n),
 		permission: 'view',
@@ -325,16 +323,6 @@ export const SECTIONS: readonly Section[] = [
 		hideAddInNav: true,
 		list: FloorplansPage,
 		detail: FloorplanDetailPage,
-	},
-	{
-		// Drawn floor plans (v2), created from their site's or location's page.
-		path: 'floorplans-v2',
-		noun: (n: number): string => tp('entity.drawnFloorplan', n),
-		permission: 'view',
-		icon: IconRuler2,
-		hideAddInNav: true,
-		list: DrawnFloorplansPage,
-		detail: DrawnFloorplanDetailPage,
 	},
 	{
 		path: 'employees',
@@ -553,7 +541,7 @@ export const SECTIONS: readonly Section[] = [
 	{
 		path: 'users',
 		noun: (n: number): string => tp('entity.user', n),
-		icon: IconLock,
+		icon: IconUser,
 		navLabel: (): string => t('app.nav.usersRoles'),
 		permission: 'users.manage',
 		list: UsersPage,
@@ -770,4 +758,13 @@ export function routeCrumbs(raw: string, match: RouteMatch): Crumb[] {
 		]
 	}
 	return [...trail, ...(meta?.crumbs ?? []), { label: pageTitle(raw) }]
+}
+
+/**
+ * User docs for a routed page: the page's own report (e.g. per provider)
+ * wins over its section's; null when there are none.
+ */
+export function routeDocs(raw: string): string | null {
+	const docs = pageMetaFor(raw)?.docs ?? sectionMatch(raw)?.section.docs
+	return docs === undefined ? null : `${DOCS_URL}${docs}`
 }

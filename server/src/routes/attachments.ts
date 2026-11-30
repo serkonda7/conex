@@ -7,14 +7,9 @@ import {
 	AttachmentFileReplaceSchema,
 	AttachmentListQuerySchema,
 	AttachmentUpdateSchema,
-	DeleteQuerySchema,
 	EntityParamsSchema,
-	FloorplanLinksQuerySchema,
-	FloorplanListQuerySchema,
-	FloorplanOutletsQuerySchema,
-	FloorplanPutSchema,
 } from 'shared/src/schemas'
-import { checkTenant, listTenantScope, loadScoped, requestScope, requestUser } from '../authz'
+import { checkTenant, loadScoped, requestUser } from '../authz'
 import {
 	type AttachmentRow,
 	type AttachmentUpload,
@@ -22,24 +17,17 @@ import {
 	deleteAttachment,
 	getAttachment,
 	getAttachmentWithTenant,
-	getPlan,
 	listAttachments,
-	listFloorplanLinks,
-	listFloorplans,
-	listOutlets,
-	listPlanCandidates,
-	putPlan,
 	replaceAttachmentFile,
 	updateAttachment,
 } from '../db/attachments'
-import { deviceTenant, interfaceTenant, ownerTenant, rackTenant } from '../db/owners'
+import { ownerTenant } from '../db/owners'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
 import { attachmentPath } from '../storage'
 import { contentDisposition, jsonError } from '../util/http'
 import { sendCreated, sendResult } from '../util/result_response'
-import { listQueryParams } from './crud'
 
 /** Room for the multipart boundaries and the small text fields next to the file. */
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024
@@ -66,8 +54,7 @@ async function uploadOf(file: File): Promise<AttachmentUpload> {
  * Image attachments of sites, locations and racks. Wired by hand (not
  * `makeTenantApp`) for the multipart and binary endpoints. Tenant scope
  * comes from the owning site, location or rack; the files are served only after
- * that check. The floor plan of a marked attachment is further filtered to
- * the requester's scope by the service.
+ * that check.
  */
 export const attachmentsApp = new Hono()
 	.use(authMiddleware)
@@ -79,52 +66,6 @@ export const attachmentsApp = new Hono()
 			checkTenant(c, await ownerTenant(owner)) ?? sendResult(c, await listAttachments(owner))
 		)
 	})
-	.get(
-		'/floorplans',
-		vValidator('query', FloorplanListQuerySchema, onValidationError),
-		async (c) => {
-			const query = c.req.valid('query')
-			const scope = await listTenantScope(c, query.tenant, query.tenant_group)
-			if (scope instanceof Response) {
-				return scope
-			}
-			return c.json(
-				await listFloorplans({
-					...listQueryParams(query),
-					...scope,
-				}),
-			)
-		},
-	)
-	.get(
-		'/floorplan-links',
-		vValidator('query', FloorplanLinksQuerySchema, onValidationError),
-		async (c) => {
-			const query = c.req.valid('query')
-			const tenant =
-				query.site !== undefined || query.location !== undefined
-					? await ownerTenant({ site_id: query.site, location_id: query.location })
-					: query.rack !== undefined
-						? await rackTenant(query.rack)
-						: query.interface !== undefined
-							? await interfaceTenant(query.interface)
-							: await deviceTenant(query.device ?? 0)
-			return (
-				checkTenant(c, tenant) ?? c.json(await listFloorplanLinks(query, requestScope(c)))
-			)
-		},
-	)
-	.get(
-		'/outlets',
-		vValidator('query', FloorplanOutletsQuerySchema, onValidationError),
-		async (c) => {
-			const { device } = c.req.valid('query')
-			return (
-				checkTenant(c, await deviceTenant(device)) ??
-				c.json(await listOutlets(device, requestScope(c)))
-			)
-		},
-	)
 	.get('/:id', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
 		const id = c.req.valid('param').id
 		const row = await loadAttachment(c, id)
@@ -190,50 +131,13 @@ export const attachmentsApp = new Hono()
 		'/:id',
 		requirePermissionMiddleware('delete'),
 		vValidator('param', EntityParamsSchema, onValidationError),
-		vValidator('query', DeleteQuerySchema, onValidationError),
 		async (c) => {
 			const id = c.req.valid('param').id
 			const row = await loadAttachment(c, id)
 			if (row instanceof Response) {
 				return row
 			}
-			const confirmed = c.req.valid('query').confirm === 'floorplan'
-			return sendResult(c, await deleteAttachment(id, confirmed))
-		},
-	)
-	.get('/:id/plan', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
-		const id = c.req.valid('param').id
-		const row = await loadAttachment(c, id)
-		if (row instanceof Response) {
-			return row
-		}
-		return sendResult(c, await getPlan(id, requestScope(c)))
-	})
-	.put(
-		'/:id/plan',
-		requirePermissionMiddleware('edit'),
-		vValidator('param', EntityParamsSchema, onValidationError),
-		vValidator('json', FloorplanPutSchema, onValidationError),
-		async (c) => {
-			const id = c.req.valid('param').id
-			const row = await loadAttachment(c, id)
-			if (row instanceof Response) {
-				return row
-			}
-			return sendResult(c, await putPlan(id, c.req.valid('json'), requestScope(c)))
-		},
-	)
-	.get(
-		'/:id/plan/candidates',
-		requirePermissionMiddleware('edit'),
-		vValidator('param', EntityParamsSchema, onValidationError),
-		async (c) => {
-			const id = c.req.valid('param').id
-			const row = await loadAttachment(c, id)
-			if (row instanceof Response) {
-				return row
-			}
-			return sendResult(c, await listPlanCandidates(id, requestScope(c)))
+			return sendResult(c, await deleteAttachment(id))
 		},
 	)
 	.get('/:id/file', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {

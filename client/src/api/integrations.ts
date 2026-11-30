@@ -90,6 +90,18 @@ export async function update_integration(
 	return to_result<IntegrationJson>(res, failed.update('noun.integration'))
 }
 
+/** Replaces the device roles the integration matches devices of (empty: every device). */
+export async function update_integration_device_roles(
+	provider: IntegrationProvider,
+	role_ids: number[],
+): Promise<Result<{ role_ids: number[] }, Error>> {
+	const res = await client.integrations[':provider']['device-roles'].$put({
+		param: { provider },
+		json: { role_ids },
+	})
+	return to_result<{ role_ids: number[] }>(res, failed.update('noun.integration'))
+}
+
 export async function delete_integration(
 	provider: IntegrationProvider,
 ): Promise<Result<unknown, Error>> {

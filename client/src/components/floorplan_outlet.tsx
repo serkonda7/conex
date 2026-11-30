@@ -7,29 +7,34 @@
  */
 import { IconX } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
-import type { TraceEndToEnd, TraceLink } from 'shared/src/types'
-import { createResource, createSignal, For, type JSX, Show } from 'solid-js'
 import type {
 	FloorplanOutletPortJson,
-	FloorplanPlacementJson,
 	FloorplanPortJson,
-} from '../api/attachments'
+	TraceEndToEnd,
+	TraceLink,
+} from 'shared/src/types'
+import { createResource, createSignal, For, type JSX, Show } from 'solid-js'
 import { fetch_trace } from '../api/cables'
 import { fetch_interfaces, type InterfaceJson } from '../api/devices'
+import type { FloorplanDrawingPlacementJson } from '../api/floorplan_drawings'
 import { t } from '../i18n'
 import { can } from '../lib/session'
 import { ConnectPortDialog } from '../pages/devices/connect_port_dialog'
 import { PortPeer } from '../pages/devices/trace_peer'
 import { InlineError, Loading } from './feedback'
-import { percent } from './floorplan_stage'
+
+/** Percent offset of a normalized coordinate, for `left` / `top`. */
+function percent(value: number): string {
+	return `${value * 100}%`
+}
 
 /** An outlet placement: its port details are set. */
-export type OutletPlacement = FloorplanPlacementJson & {
+export type OutletPlacement = FloorplanDrawingPlacementJson & {
 	port: FloorplanPortJson
 }
 
 /** True when a placement is an outlet (a rear port or a jack). */
-export function isOutlet(placement: FloorplanPlacementJson): placement is OutletPlacement {
+export function isOutlet(placement: FloorplanDrawingPlacementJson): placement is OutletPlacement {
 	return placement.port !== null
 }
 

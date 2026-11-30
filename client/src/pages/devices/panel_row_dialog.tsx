@@ -2,9 +2,9 @@ import { IconLinkPlus, IconLock, IconUnlink } from '@tabler/icons-solidjs'
 import type { InterfaceUpdate, TraceEndToEnd, TraceLink } from 'shared/src/types'
 import type { JSX } from 'solid-js'
 import { createSignal, Show } from 'solid-js'
-import type { FloorplanOutletJson } from '../../api/attachments'
 import { delete_cable } from '../../api/cables'
 import { type InterfaceJson, update_interface } from '../../api/devices'
+import type { FloorplanOutletJson } from '../../api/floorplan_drawings'
 import { InlineError } from '../../components/feedback'
 import { type FormOption, Hint, SelectField, useAutofocus } from '../../components/form'
 import { confirmDiscard, Modal } from '../../components/modal'
@@ -307,7 +307,7 @@ export function PanelRowDialog(props: PanelRowDialogProps): JSX.Element {
 										<Hint>
 											{t('device.panel.locationFromPlan')}{' '}
 											<a
-												href={floorplanHref(placement().attachment_id, {
+												href={floorplanHref(placement().drawing_id, {
 													interface: placement().interface_id,
 												})}
 											>

@@ -110,7 +110,7 @@ export function TenantTickets(props: { tenantId: number }): JSX.Element {
 		},
 	]
 
-	const { sort, order, handleSort, clearSort } = useSort<TicketSort>(undefined)
+	const { sort, order, handleSort, clearSort } = useSort<TicketSort>('tenant-tickets', undefined)
 
 	const tickets = (): ExternalTicketJson[] => {
 		const rows = list()?.tickets ?? []

@@ -1,5 +1,5 @@
 /**
- * Drawn floor plans (v2): a sheet in centimeters per site or location with
+ * Floor plans: a sheet in centimeters per site or location with
  * walls, doors, windows, pillars, room dividers, stairs, cable trays, desks,
  * desk groups and rooms drawn on it,
  * optionally over a reference image (an attachment of the same owner), and
@@ -10,9 +10,10 @@
  * new links are checked on save, and reads resolve them (`linked_locations`)
  * as far as the location exists and the requester may see it.
  * Markers reference racks, devices, rear ports and jacks, so they live in
- * `floorplan_drawing_placements`; each object sits on at most one drawn
- * plan. Like the image plans (`attachments.ts`), markers outside a scoped
- * requester's tenants are left out of reads and kept as they are on save.
+ * `floorplan_drawing_placements`; each object sits on at most one plan.
+ * Markers outside a scoped requester's tenants are left out of reads and
+ * kept as they are on save. A placed outlet takes its location from the
+ * linked room its marker lies in (`inferOutletLocations`).
  * Walls, doors, windows, pillars, dividers, stairs, trays, desks and markers carry their
  * heights above the floor (cm); a placed rack reads its height in units
  * from its rack type.
@@ -45,7 +46,6 @@ import type {
 	FloorplanDrawingCreate,
 	FloorplanDrawingJson,
 	FloorplanDrawingListJson,
-	FloorplanDrawingOutletJson,
 	FloorplanDrawingPut,
 	FloorplanDrawingRefJson,
 	FloorplanLinkLocationJson,
@@ -67,26 +67,27 @@ import {
 	tenants,
 } from '../schema'
 import { nowSeconds } from '../util/time'
+import { toJson as attachmentJson } from './attachments'
+import { logCreate, logDelete, logUpdate } from './changelog'
+import { getDb, withTransaction } from './connection'
+import { ConflictError, NotFoundError, ValidationError } from './errors'
 import {
-	type AttachmentOwner,
-	toJson as attachmentJson,
 	checkOutlets,
 	containedIn,
 	firstJackPort,
+	inferOutletLocations,
 	outletNameSql,
 	outletPorts,
 	outsideScope,
 	ownerLocations,
+	type PlanOwner,
 	panelLinkedSql,
 	portColumns,
 	portDevice,
 	portOf,
 	siteOfOwner,
 	visibleTo,
-} from './attachments'
-import { logCreate, logDelete, logUpdate } from './changelog'
-import { getDb, withTransaction } from './connection'
-import { ConflictError, NotFoundError, ValidationError } from './errors'
+} from './floorplan_markers'
 import {
 	checkExists,
 	findById,
@@ -105,9 +106,9 @@ import {
 
 type DrawingRow = typeof floorplan_drawings.$inferSelect
 
-const NOT_FOUND = 'Drawn floor plan not found'
-const OWNER_TAKEN = 'This site or location already has a drawn floor plan'
-const ALREADY_PLACED = 'A rack, device or outlet is already placed on another drawn floor plan'
+const NOT_FOUND = 'Floor plan not found'
+const OWNER_TAKEN = 'This site or location already has a floor plan'
+const ALREADY_PLACED = 'A rack, device or outlet is already placed on another floor plan'
 
 /** Joins `interfaces` to a marker's outlet: the placed port, or the first port of the placed jack. */
 const placedPortJoin: SQL = sql`${interfaces.id} = coalesce(${floorplan_drawing_placements.interface_id}, ${firstJackPort(floorplan_drawing_placements.jack_id)})`
@@ -117,11 +118,11 @@ const placementTenantSql: SQL<number | null> = sql<
 	number | null
 >`coalesce(${racks.tenant_id}, ${devices.tenant_id}, ${portDevice.tenant_id})`
 
-function ownerOf(row: Pick<DrawingRow, 'site_id' | 'location_id'>): AttachmentOwner {
+function ownerOf(row: Pick<DrawingRow, 'site_id' | 'location_id'>): PlanOwner {
 	return row.site_id !== null ? { site_id: row.site_id } : { location_id: row.location_id ?? 0 }
 }
 
-function ownerCondition(owner: AttachmentOwner): SQL {
+function ownerCondition(owner: PlanOwner): SQL {
 	return owner.site_id !== undefined
 		? eq(floorplan_drawings.site_id, owner.site_id)
 		: eq(floorplan_drawings.location_id, owner.location_id ?? 0)
@@ -153,7 +154,7 @@ export async function getDrawingWithTenant(
 
 /** The drawn plan of a site or location, or `null` without one. */
 export async function getDrawingRef(
-	owner: AttachmentOwner,
+	owner: PlanOwner,
 ): Promise<Result<FloorplanDrawingRefJson | null, Error>> {
 	const found = await checkOwner(owner)
 	if (Result.isError(found)) {
@@ -166,7 +167,7 @@ export async function getDrawingRef(
 	return Result.ok(row ?? null)
 }
 
-function checkOwner(owner: AttachmentOwner): Promise<Result<undefined, Error>> {
+function checkOwner(owner: PlanOwner): Promise<Result<undefined, Error>> {
 	return owner.site_id !== undefined
 		? checkExists(sites, owner.site_id, 'Site not found')
 		: checkExists(locations, owner.location_id, 'Location not found')
@@ -176,7 +177,7 @@ function checkOwner(owner: AttachmentOwner): Promise<Result<undefined, Error>> {
 export async function createDrawing(
 	input: FloorplanDrawingCreate,
 ): Promise<Result<FloorplanDrawingJson, Error>> {
-	const owner: AttachmentOwner =
+	const owner: PlanOwner =
 		input.site_id !== undefined
 			? { site_id: input.site_id }
 			: { location_id: input.location_id }
@@ -497,9 +498,9 @@ export async function getDrawing(
 
 /**
  * Racks, unracked devices and outlets the editor may place on a drawn plan:
- * in the owner's scope, visible, and not on another drawn plan. Those on
- * this plan are included. The same rules as the image plans'
- * `listPlanCandidates`, against the drawn plans' markers.
+ * in the owner's scope, visible, and not on another plan. Those on this
+ * plan are included. Racked devices are left out, as are outlets cabled to
+ * another panel (links between panels) and unpatched ones.
  */
 export async function listDrawingCandidates(
 	id: number,
@@ -948,6 +949,7 @@ export async function putDrawing(
 				if (!updated) {
 					return Result.err(new NotFoundError(NOT_FOUND))
 				}
+				await inferOutletLocations([id])
 				await logUpdate(
 					'floorplan_drawing',
 					before,
@@ -966,48 +968,7 @@ export async function putDrawing(
 	return getDrawing(id, scopeTenantIds)
 }
 
-/**
- * Rear ports of patch panel `deviceId` placed on a drawn plan
- * (`FloorplanDrawingOutletJson`), by themselves or through their jack, in
- * port order. Plans whose owner lies outside `scopeTenantIds` are left out.
- */
-export async function listDrawingOutlets(
-	deviceId: number,
-	scopeTenantIds?: readonly number[],
-): Promise<FloorplanDrawingOutletJson[]> {
-	return await getDb()
-		.select({
-			interface_id: interfaces.id,
-			drawing_id: floorplan_drawings.id,
-			owner_name: sql<string>`coalesce(${sites.name}, ${locations.name})`,
-		})
-		.from(floorplan_drawing_placements)
-		.innerJoin(
-			interfaces,
-			or(
-				eq(interfaces.id, floorplan_drawing_placements.interface_id),
-				eq(interfaces.jack_id, floorplan_drawing_placements.jack_id),
-			),
-		)
-		.innerJoin(
-			floorplan_drawings,
-			eq(floorplan_drawings.id, floorplan_drawing_placements.drawing_id),
-		)
-		.leftJoin(sites, eq(sites.id, floorplan_drawings.site_id))
-		.leftJoin(locations, eq(locations.id, floorplan_drawings.location_id))
-		.where(
-			and(
-				eq(interfaces.device_id, deviceId),
-				scopeCondition(
-					sql`coalesce(${sites.tenant_id}, ${locations.tenant_id})`,
-					scopeTenantIds,
-				),
-			),
-		)
-		.orderBy(asc(interfaces.id))
-}
-
-/** Deletes a drawn plan with its markers; the reference image stays an attachment. */
+/** Deletes a plan with its markers; the reference image stays an attachment. */
 export async function deleteDrawing(id: number): Promise<Result<undefined, Error>> {
 	const found = await findById(floorplan_drawings, id, NOT_FOUND)
 	if (Result.isError(found)) {

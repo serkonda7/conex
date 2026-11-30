@@ -872,7 +872,7 @@ export const interfaces = pgTable(
 		rear_port_position: integer('rear_port_position'),
 		// Outlets (single-position rear ports): the room the installation
 		// cable ends in, independent of the panel's own location. A placed
-		// outlet takes it from its floor plan (the location area its marker
+		// outlet takes it from its floor plan (the linked room its marker
 		// lies in, else the plan's location; `inferOutletLocations`). Location
 		// delete is blocked while unplaced outlets reference it (service layer).
 		location_id: integer('location_id').references(() => locations.id, {
@@ -953,13 +953,8 @@ export const cables = pgTable(
 // by exactly one site, location or rack; tenant scope comes from that owner. The
 // file lives on disk (`storage.ts`, named by `storage_key`), the row only
 // holds metadata. Owner deletes remove their attachments and files in the
-// service layer, so the owner FKs carry no cascade.
-// At most one attachment per site or location is marked as the floor plan
-// (racks have none). Areas
-// (links to other sites/locations) and placements (racks, devices) belong
-// to the marked attachment; coordinates are normalized to 0..1, so they
-// survive a file replace. Areas and placements are pure dependent data and
-// cascade with their attachment and every object they reference.
+// service layer, so the owner FKs carry no cascade. A floor plan may use an
+// image of its owner as its reference image.
 // ---------------------------------------------------------------------------
 
 export const attachments = pgTable(
@@ -978,7 +973,6 @@ export const attachments = pgTable(
 		height_px: integer('height_px').notNull(),
 		// Random uuid, the file name on disk; a replaced file gets a new one.
 		storage_key: text('storage_key').notNull().unique(),
-		is_floorplan: integer('is_floorplan').notNull().default(0),
 		description: text('description'),
 		created_at: bigint('created_at', { mode: 'number' }).notNull(),
 		created_by: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
@@ -988,110 +982,13 @@ export const attachments = pgTable(
 			'attachments_owner_check',
 			sql`num_nonnulls(${table.site_id}, ${table.location_id}, ${table.rack_id}) = 1`,
 		),
-		// Only sites and locations have floor plans.
-		check(
-			'attachments_floorplan_owner_check',
-			sql`${table.rack_id} IS NULL OR ${table.is_floorplan} = 0`,
-		),
-		uniqueIndex('attachments_site_floorplan_idx')
-			.on(table.site_id)
-			.where(sql`${table.is_floorplan} = 1`),
-		uniqueIndex('attachments_location_floorplan_idx')
-			.on(table.location_id)
-			.where(sql`${table.is_floorplan} = 1`),
 		index('attachments_site_id_idx').on(table.site_id),
 		index('attachments_location_id_idx').on(table.location_id),
 		index('attachments_rack_id_idx').on(table.rack_id),
 	],
 )
 
-// Area on a floor plan linking to another site or location (each target at
-// most once per plan), or outlining a device (a machine) that takes up floor
-// space. A device lies on at most one plan, as an area or a marker. `points`
-// is a polygon of at least three `[x, y]` pairs; `label` NULL shows the
-// target's name.
-export const floorplan_areas = pgTable(
-	'floorplan_areas',
-	{
-		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
-		attachment_id: integer('attachment_id')
-			.notNull()
-			.references(() => attachments.id, { onDelete: 'cascade' }),
-		site_id: integer('site_id').references(() => sites.id, { onDelete: 'cascade' }),
-		location_id: integer('location_id').references(() => locations.id, {
-			onDelete: 'cascade',
-		}),
-		device_id: integer('device_id')
-			.unique()
-			.references(() => devices.id, { onDelete: 'cascade' }),
-		label: text('label'),
-		points: jsonb('points').$type<[number, number][]>().notNull(),
-	},
-	(table) => [
-		check(
-			'floorplan_areas_target_check',
-			sql`num_nonnulls(${table.site_id}, ${table.location_id}, ${table.device_id}) = 1`,
-		),
-		uniqueIndex('floorplan_areas_site_idx').on(table.attachment_id, table.site_id),
-		uniqueIndex('floorplan_areas_location_idx').on(table.attachment_id, table.location_id),
-		// The two above lead with `attachment_id`; areas linking to a site or
-		// location (delete impact, linked plans, cascade) need their own.
-		index('floorplan_areas_site_id_idx').on(table.site_id),
-		index('floorplan_areas_location_id_idx').on(table.location_id),
-	],
-)
-
-// Rack, device or outlet (rear port or jack) marker on a floor plan. Each object
-// sits on at most one plan (unique FK).
-export const floorplan_placements = pgTable(
-	'floorplan_placements',
-	{
-		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
-		attachment_id: integer('attachment_id')
-			.notNull()
-			.references(() => attachments.id, { onDelete: 'cascade' }),
-		rack_id: integer('rack_id')
-			.unique()
-			.references(() => racks.id, { onDelete: 'cascade' }),
-		device_id: integer('device_id')
-			.unique()
-			.references(() => devices.id, { onDelete: 'cascade' }),
-		// Single-position rear port of a patch panel (a wall outlet) outside
-		// any jack, or a jack of such ports.
-		interface_id: integer('interface_id')
-			.unique()
-			.references(() => interfaces.id, { onDelete: 'cascade' }),
-		jack_id: integer('jack_id')
-			.unique()
-			.references(() => panel_jacks.id, { onDelete: 'cascade' }),
-		x: doublePrecision('x').notNull(),
-		y: doublePrecision('y').notNull(),
-	},
-	(table) => [
-		check(
-			'floorplan_placements_object_check',
-			sql`num_nonnulls(${table.rack_id}, ${table.device_id}, ${table.interface_id}, ${table.jack_id}) = 1`,
-		),
-		index('floorplan_placements_attachment_id_idx').on(table.attachment_id),
-	],
-)
-
-// Real-world scale and coordinate origin of a floor plan, at most one row
-// per plan. `scale` is two normalized points and their distance in centimeters;
-// `origin` the normalized zero point. A row exists while either is set.
-export const floorplan_calibrations = pgTable('floorplan_calibrations', {
-	attachment_id: integer('attachment_id')
-		.primaryKey()
-		.references(() => attachments.id, { onDelete: 'cascade' }),
-	scale: jsonb('scale').$type<{
-		a: [number, number]
-		b: [number, number]
-		centimeters: number
-	}>(),
-	origin: jsonb('origin').$type<[number, number]>(),
-})
-
-// Drawn floor plan (v2) of a site or location, at most one per owner: a
+// Drawn floor plan of a site or location, at most one per owner: a
 // sheet of `width` × `height` cm with walls, openings (doors, sliding doors,
 // windows), pillars, room dividers (partitions), stairs, cable trays, desks,
 // desk groups and rooms drawn on it,
@@ -1221,9 +1118,8 @@ export const floorplan_drawings = pgTable(
 	],
 )
 
-// Rack, device or outlet marker on a drawn floor plan, at `x` / `y` cm. Each
-// object sits on at most one drawn plan (unique FK), independent of the image
-// plans' `floorplan_placements`.
+// Rack, device or outlet (rear port or jack) marker on a floor plan, at
+// `x` / `y` cm. Each object sits on at most one plan (unique FK).
 export const floorplan_drawing_placements = pgTable(
 	'floorplan_drawing_placements',
 	{
@@ -1285,6 +1181,25 @@ export const integrations = pgTable('integrations', {
 	last_login_ok_at: bigint('last_login_ok_at', { mode: 'number' }),
 	last_error: text('last_error'),
 })
+
+// Device roles an integration matches (each with its descendant roles):
+// devices of other roles are left off its matching board, report and auto
+// links, unless already linked. No rows: every device is matched.
+export const integration_device_roles = pgTable(
+	'integration_device_roles',
+	{
+		integration_id: integer('integration_id')
+			.notNull()
+			.references(() => integrations.id, { onDelete: 'cascade' }),
+		device_role_id: integer('device_role_id')
+			.notNull()
+			.references(() => device_roles.id, { onDelete: 'cascade' }),
+	},
+	(table) => [
+		primaryKey({ columns: [table.integration_id, table.device_role_id] }),
+		index('integration_device_roles_device_role_id_idx').on(table.device_role_id),
+	],
+)
 
 export const external_links = pgTable(
 	'external_links',

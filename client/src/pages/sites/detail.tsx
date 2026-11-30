@@ -1,5 +1,4 @@
 import { createMemo, createSignal, type JSX, Show } from 'solid-js'
-import type { AttachmentJson } from '../../api/attachments'
 import { fetch_device_roles } from '../../api/device_roles'
 import {
 	type DeviceListItem,
@@ -33,7 +32,6 @@ import {
 } from '../../components/detail_page'
 import { DrawnPlanLink } from '../../components/drawn_plan_link'
 import { InlineError } from '../../components/feedback'
-import { FloorplanLinks } from '../../components/floorplan_links'
 import { IconLabel } from '../../components/icon_label'
 import { Markdown } from '../../components/markdown'
 import { t, tp } from '../../i18n'
@@ -291,24 +289,7 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 						<dd>
 							<RecordLink id={groupId()} record={siteGroup} base="/site-groups" />
 						</dd>
-						<Show when={images.floorplan()}>
-							{(plan: () => AttachmentJson) => (
-								<>
-									<dt>{t('entity.floorplan.one')}</dt>
-									<dd>
-										<a href={`/floorplans/${plan().id}`}>
-											{t('floorplan.open')}
-										</a>
-									</dd>
-								</>
-							)}
-						</Show>
 						<DrawnPlanLink owner={{ site: props.id }} onError={setError} />
-						<FloorplanLinks
-							target={{ site: props.id }}
-							label="floorplan.linkedFrom"
-							onError={setError}
-						/>
 						<dt>{t('common.comments')}</dt>
 						<dd>
 							<Markdown text={site()?.comments} />

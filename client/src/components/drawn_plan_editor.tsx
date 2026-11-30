@@ -138,11 +138,11 @@ import { Portal } from 'solid-js/web'
 import {
 	type AttachmentJson,
 	type AttachmentOwner,
-	type FloorplanCandidateJson,
 	fetch_attachments,
 	upload_attachment,
 } from '../api/attachments'
 import {
+	type FloorplanCandidateJson,
 	type FloorplanDesk,
 	type FloorplanDeskGroup,
 	type FloorplanDrawingJson,
@@ -211,11 +211,14 @@ import {
 import {
 	type Box,
 	boxOf,
+	type Guide,
 	rayHit,
 	ringEdges,
 	type SnapTargets,
+	snapEnabled,
 	snapPoint,
 	snapShift,
+	toggleSnap,
 } from './drawn_plan_snap'
 import {
 	arrivingStairs,
@@ -259,11 +262,10 @@ import {
 	WallLayer,
 } from './drawn_plan_stage'
 import { InlineError } from './feedback'
-import { ScaleDistanceDialog } from './floorplan_editor'
 import { candidateKey, Palette } from './floorplan_palette'
-import { type Guide, snapEnabled, toggleSnap } from './floorplan_snap'
-import { MarkerGlyph, MarkerName, markerClasses, markerTitle } from './floorplan_stage'
 import { IconLabel } from './icon_label'
+import { MarkerGlyph, MarkerName, markerClasses, markerTitle } from './plan_markers'
+import { ScaleDistanceDialog } from './scale_distance_dialog'
 import type { StageZoom } from './zoom_viewport'
 
 /** Snap range on screen, px. */

@@ -1,7 +1,6 @@
 import { Combobox, type ComboboxOption } from '@serkonda7/solid-components'
 import {
 	IconAlertCircle,
-	IconArrowsJoin2,
 	IconBan,
 	IconCircleCheck,
 	IconCircleDashed,
@@ -59,6 +58,8 @@ interface Column {
 	board: LinkBoard
 	/** False while the tenant of a device/employee board is not linked there. */
 	usable: boolean
+	/** Device board limited to the integration's device roles (Settings). */
+	scoped: boolean
 	local: Map<number, LinkBoardLocal>
 	external: Map<string, LinkBoardExternal>
 	options: ComboboxOption[]
@@ -310,6 +311,8 @@ export function MatchingPage(): JSX.Element {
 					provider: board.provider,
 					board,
 					usable: isTopLevel(board.entity_type) || board.external_tenants.length > 0,
+					scoped:
+						board.entity_type === 'device' && integration.device_role_ids.length > 0,
 					local: new Map(board.local.map((r) => [r.id, r])),
 					external: new Map(board.external.map((r) => [r.external_id, r])),
 					options: externalOptions(board),
@@ -716,7 +719,12 @@ export function MatchingPage(): JSX.Element {
 		return (
 			<th class="matching-col" scope="col">
 				<div class="matching-col-head">
-					<span class="matching-col-title">{label}</span>
+					<span
+						class="matching-col-title"
+						title={column.scoped ? t('matching.scopedColumn') : undefined}
+					>
+						{label}
+					</span>
 					<Show
 						when={column.usable}
 						fallback={
@@ -768,7 +776,14 @@ export function MatchingPage(): JSX.Element {
 				<Show
 					when={column.usable && local()}
 					fallback={
-						<span class="text-muted" title={t('matching.tenantNotLinked')}>
+						<span
+							class="text-muted"
+							title={
+								column.usable
+									? t('matching.outOfScope')
+									: t('matching.tenantNotLinked')
+							}
+						>
 							—
 						</span>
 					}
@@ -1061,9 +1076,6 @@ export function MatchingPage(): JSX.Element {
 	return (
 		<div class="matching-page">
 			<div class="integrations-header">
-				<span class="page-header-icon" aria-hidden="true">
-					<IconArrowsJoin2 size={20} />
-				</span>
 				<div class="matching-heading">
 					<h2>{t('matching.title')}</h2>
 					<p class="link-board-hint matching-tenant-hint">
