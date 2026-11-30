@@ -232,7 +232,7 @@ export function DevicesPage(): JSX.Element {
 			sortable: true,
 			getValue: (d: DeviceListItem): JSX.Element =>
 				d.kind === 'device' && d.floorplan_id !== null ? (
-					<a href={floorplanHref(d.floorplan_id)}>{d.floorplan_name}</a>
+					<a href={floorplanHref(d.floorplan_id, { device: d.id })}>{d.floorplan_name}</a>
 				) : (
 					<span>—</span>
 				),

@@ -306,7 +306,11 @@ export function PanelRowDialog(props: PanelRowDialogProps): JSX.Element {
 									{(placement: () => FloorplanOutletJson): JSX.Element => (
 										<Hint>
 											{t('device.panel.locationFromPlan')}{' '}
-											<a href={floorplanHref(placement().drawing_id)}>
+											<a
+												href={floorplanHref(placement().drawing_id, {
+													interface: placement().interface_id,
+												})}
+											>
 												{placement().owner_name}
 											</a>
 										</Hint>

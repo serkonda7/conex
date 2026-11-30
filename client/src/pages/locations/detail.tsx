@@ -376,7 +376,11 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 											{(link: FloorplanLinkJson, index: () => number) => (
 												<>
 													<Show when={index() > 0}>{', '}</Show>
-													<a href={floorplanHref(link.drawing_id)}>
+													<a
+														href={floorplanHref(link.drawing_id, {
+															location: props.id,
+														})}
+													>
 														{link.owner_name}
 													</a>
 												</>

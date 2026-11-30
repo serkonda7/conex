@@ -30,7 +30,9 @@ export function FloorplanLinks(props: {
 					{(link: FloorplanLinkJson, index: () => number) => (
 						<>
 							<Show when={index() > 0}>{', '}</Show>
-							<a href={floorplanHref(link.drawing_id)}>{link.owner_name}</a>
+							<a href={floorplanHref(link.drawing_id, props.target)}>
+								{link.owner_name}
+							</a>
 						</>
 					)}
 				</For>
@@ -68,7 +70,15 @@ export function OutletLinks(props: {
 							<a href={`/devices/${outlet.port.device_id}`}>
 								{outlet.port.device_name} {outlet.port.name}
 							</a>{' '}
-							(<a href={floorplanHref(outlet.drawing_id)}>{outlet.owner_name}</a>)
+							(
+							<a
+								href={floorplanHref(outlet.drawing_id, {
+									interface: outlet.interface_id,
+								})}
+							>
+								{outlet.owner_name}
+							</a>
+							)
 						</>
 					)}
 				</For>

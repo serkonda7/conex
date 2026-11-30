@@ -6549,6 +6549,12 @@ a.drawn-plan-name:hover {
 	font-weight: 500;
 }
 
+/* A label a deep link points at (`?location=`), like a selected marker. */
+.drawn-plan-name.selected {
+	outline: 3px solid var(--warning);
+	outline-offset: 1px;
+}
+
 .drawn-plan-name-editing {
 	cursor: move;
 	touch-action: none;

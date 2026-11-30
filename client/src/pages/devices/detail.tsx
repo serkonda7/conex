@@ -225,7 +225,13 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 				fallback={<span>—</span>}
 			>
 				{(placed: () => FloorplanOutletJson): JSX.Element => (
-					<a href={floorplanHref(placed().drawing_id)}>{placed().owner_name}</a>
+					<a
+						href={floorplanHref(placed().drawing_id, {
+							interface: placed().interface_id,
+						})}
+					>
+						{placed().owner_name}
+					</a>
 				)}
 			</Show>
 		),
