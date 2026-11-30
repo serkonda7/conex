@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 
 // Auth comes from `auth.setup.ts` storageState — no per-test login.
 
@@ -11,6 +11,21 @@ async function openRolePopup(page: Page): Promise<Page> {
 	await expect(popup).toHaveURL(/\/device-roles\/add/)
 	await expect(popup.locator('#device-role-name')).toBeVisible()
 	return popup
+}
+
+/**
+ * Clicks a button that closes its own popup window. The window can close before
+ * Playwright finishes the click action, which then rejects with "Target page
+ * closed"; that rejection is expected once the popup is gone.
+ */
+async function clickAndWaitForClose(popup: Page, button: Locator): Promise<void> {
+	const closed = popup.waitForEvent('close')
+	await button.click().catch((error: unknown) => {
+		if (!popup.isClosed()) {
+			throw error
+		}
+	})
+	await closed
 }
 
 async function deleteDeviceRoleByName(page: Page, name: string): Promise<void> {
@@ -37,9 +52,10 @@ test('saving a device role opened from device add closes the popup and keeps the
 		const popup = await openRolePopup(page)
 
 		await popup.locator('#device-role-name').fill(roleName)
-		const closed = popup.waitForEvent('close')
-		await popup.locator('#main .form-actions button[value="create"]').click()
-		await closed
+		await clickAndWaitForClose(
+			popup,
+			popup.locator('#main .form-actions button[value="create"]'),
+		)
 
 		// Still on the opener with its typed input; the popup saved and closed.
 		await expect(page).toHaveURL(/\/devices\/add$/)
@@ -63,9 +79,10 @@ test('a device role added from the dropdown starts with the typed name and is li
 
 		await expect(popup).toHaveURL(/\/device-roles\/add\?name=/)
 		await expect(popup.locator('#device-role-name')).toHaveValue(roleName)
-		const closed = popup.waitForEvent('close')
-		await popup.locator('#main .form-actions button[value="create"]').click()
-		await closed
+		await clickAndWaitForClose(
+			popup,
+			popup.locator('#main .form-actions button[value="create"]'),
+		)
 
 		await expect(page).toHaveURL(/\/devices\/add$/)
 		// The opener loaded its roles before this one existed; reopening the
@@ -91,9 +108,7 @@ test('cancelling a device role opened from device add closes the popup and keeps
 	await page.locator('#device-name').fill('Nested Opener Device')
 	const popup = await openRolePopup(page)
 
-	const closed = popup.waitForEvent('close')
-	await popup.locator('#main .form-actions > button').first().click()
-	await closed
+	await clickAndWaitForClose(popup, popup.locator('#main .form-actions > button').first())
 
 	await expect(page).toHaveURL(/\/devices\/add$/)
 	await expect(page.locator('#device-name')).toHaveValue('Nested Opener Device')
