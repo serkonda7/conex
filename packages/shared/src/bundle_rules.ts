@@ -5,7 +5,7 @@
  */
 import {
 	BILLING_METRICS,
-	type BillingMetricConfig,
+	type BillingLineMetricConfig,
 	type BUNDLE_RULE_KINDS,
 	type BundleRuleCondition,
 	type BundleRuleGroup,
@@ -18,6 +18,8 @@ export interface BundleRuleSubject {
 	kind: (typeof BUNDLE_RULE_KINDS)[number]
 	/** The object's role and all its ancestor roles; none for employees. */
 	role_ids: readonly number[]
+	/** Of the device's type; null for VMs and employees. */
+	manufacturer_id: number | null
 	/** Devices and VMs only (null for employees). */
 	backed_up: boolean | null
 	/** Employees only (null for devices and VMs). */
@@ -25,6 +27,14 @@ export interface BundleRuleSubject {
 }
 
 type IdField = Extract<BundleRuleCondition, { ids: number[] }>['field']
+
+/** The subject's ids of an id field (none when it has no value). */
+function idsOf(field: IdField, s: BundleRuleSubject): readonly number[] {
+	if (field === 'device_role') {
+		return s.role_ids
+	}
+	return s.manufacturer_id === null ? [] : [s.manufacturer_id]
+}
 
 export function matchesCondition(c: BundleRuleCondition, s: BundleRuleSubject): boolean {
 	switch (c.field) {
@@ -36,8 +46,7 @@ export function matchesCondition(c: BundleRuleCondition, s: BundleRuleSubject): 
 			return s[c.field] === c.value
 		default: {
 			const wanted = new Set(c.ids)
-			// `device_role` is the only id field.
-			const hit = s.role_ids.some((id) => wanted.has(id))
+			const hit = idsOf(c.field, s).some((id) => wanted.has(id))
 			return c.op === 'in' ? hit : !hit
 		}
 	}
@@ -69,16 +78,37 @@ export function matchedMetrics(rules: BundleRules, s: BundleRuleSubject): Set<Ob
 	return new Set(rules.flatMap((group) => (matchesGroup(group, s) ? group.metrics : [])))
 }
 
+/** Line name of a group's flat rate: its custom name, or empty for the metric's own. */
+export function presenceLine(group: BundleRuleGroup): string {
+	return group.presence_name ?? ''
+}
+
+/** Flat-rate lines (`presenceLine`) the matching groups bill `s` in. */
+export function matchedPresenceLines(rules: BundleRules, s: BundleRuleSubject): Set<string> {
+	return new Set(
+		rules
+			.filter((group) => group.metrics.includes('presence') && matchesGroup(group, s))
+			.map(presenceLine),
+	)
+}
+
 /**
- * Every metric a bundle bills, in `BILLING_METRICS` order: the object
- * metrics of its rule groups and its contract metrics.
+ * Every line a bundle bills, in `BILLING_METRICS` order: the object metrics
+ * of its rule groups and its contract metrics. `presence` gives a line per
+ * flat-rate name, the unnamed one first, then by first use.
  */
 export function bundleMetrics(
-	contractMetrics: readonly BillingMetricConfig[],
+	contractMetrics: readonly BillingLineMetricConfig[],
 	rules: BundleRules,
-): BillingMetricConfig[] {
+): BillingLineMetricConfig[] {
 	const used = new Set<string>(rules.flatMap((group) => group.metrics))
-	return BILLING_METRICS.flatMap((metric) => {
+	const presence = [
+		...new Set(rules.filter((group) => group.metrics.includes('presence')).map(presenceLine)),
+	].sort((a, b) => Number(a !== '') - Number(b !== ''))
+	return BILLING_METRICS.flatMap((metric): BillingLineMetricConfig[] => {
+		if (metric === 'presence') {
+			return presence.map((name) => (name === '' ? { metric } : { metric, name }))
+		}
 		const config = contractMetrics.find((m) => m.metric === metric)
 		return config ? [config] : used.has(metric) ? [{ metric }] : []
 	})

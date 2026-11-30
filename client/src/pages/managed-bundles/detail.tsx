@@ -1,5 +1,5 @@
 import { bundleMetrics } from 'shared/src/bundle_rules'
-import type { BillingMetricConfig } from 'shared/src/schemas'
+import type { BillingLineMetricConfig } from 'shared/src/schemas'
 import { createSignal, For, type JSX, Show } from 'solid-js'
 import {
 	delete_managed_bundle,
@@ -14,7 +14,7 @@ import {
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
 import { t } from '../../i18n'
-import { billingMetricHint, billingMetricLabel } from '../../i18n/labels'
+import { billingLineLabel, billingMetricHint } from '../../i18n/labels'
 import { createRecord } from '../../lib/resource'
 import { BundleMatches } from './matches'
 import { useRuleOptions } from './rule_options'
@@ -31,7 +31,7 @@ export function ManagedBundleDetailPage(props: { id: number }): JSX.Element {
 	const [bundle] = createRecord(id, fetch_managed_bundle, setError)
 	const ruleOptions = useRuleOptions(setError)
 	/** Every metric the bundle bills: of its rule boxes and per contract. */
-	const metrics = (): BillingMetricConfig[] => {
+	const metrics = (): BillingLineMetricConfig[] => {
 		const b = bundle()
 		return b ? bundleMetrics(b.billing_metrics, b.device_rules) : []
 	}
@@ -66,9 +66,9 @@ export function ManagedBundleDetailPage(props: { id: number }): JSX.Element {
 						fallback={<span class="text-muted">{t('managedBundle.notBilled')}</span>}
 					>
 						<For each={metrics()}>
-							{(m: BillingMetricConfig) => (
+							{(m: BillingLineMetricConfig) => (
 								<span class="badge" title={billingMetricHint(m.metric)}>
-									{billingMetricLabel(m.metric)}
+									{billingLineLabel(m)}
 									<Show when={m.metric === 'storage' && m.step_gb}>
 										{(step: () => number) => ` · ${step()} GB`}
 									</Show>

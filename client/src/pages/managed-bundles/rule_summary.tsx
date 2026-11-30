@@ -76,6 +76,14 @@ export function RulesSummary(props: { rules: BundleRules; options: RuleOptions }
 													title={billingMetricHint(metric)}
 												>
 													{billingMetricLabel(metric)}
+													<Show
+														when={
+															metric === 'presence' &&
+															group().presence_name
+														}
+													>
+														{(name: () => string) => `: ${name()}`}
+													</Show>
 												</span>
 											)}
 										</For>

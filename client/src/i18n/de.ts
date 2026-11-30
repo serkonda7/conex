@@ -1859,7 +1859,7 @@ export const de: Messages = {
 	'billing.exceptionsTitle.other': '{count} Befunde werden nicht abgerechnet',
 	'billing.exceptionsMore': '… und {count} weitere',
 	'billing.portsWarning':
-		'Ports zählen verbundene statt aktive Ports, bis eine Quelle den Link-Status liefert.',
+		'Portzahlen stammen aus Verkabelung und Aktiviert-Einstellung statt aus dem Link-Status, bis eine Quelle ihn liefert.',
 	'billing.tabTenants': 'Nach Firma',
 	'billing.tabBundles': 'Nach Paket',
 	'billing.tabChanges': 'Änderungen (+{added} / −{removed})',
@@ -1944,12 +1944,19 @@ export const de: Messages = {
 	'managedBundle.contractMetrics': 'Je Vertrag',
 	'managedBundle.ruleMetrics': 'Abgerechnet als',
 	'managedBundle.ruleMetricsLabel': 'Abrechnung von Regel {n}',
+	'managedBundle.presenceName': 'Name der Pauschale von Regel {n}',
+	'managedBundle.presenceNamePlaceholder': 'Name der Pauschale (optional)',
+	'managedBundle.presenceNameHint':
+		'Erscheint als Abrechnungsspalte; Regeln mit verschiedenen Namen rechnen getrennte Pauschalen ab.',
 	'managedBundle.storageStep': 'GB je Einheit',
 	'managedBundle.storageStepInvalid': 'GB je Einheit muss eine ganze Zahl ab 1 sein.',
 	'managedBundle.notBilled': 'Nicht abgerechnet',
 	'billingMetric.ports': 'Verbundene Ports',
 	'billingMetric.presence': 'Pauschale bei Vorhandensein',
 	'billingMetricHint.ports': 'Verbundene Netzwerkports der zutreffenden Geräte.',
+	'billingMetric.activePorts': 'Aktive Ports',
+	'billingMetricHint.activePorts':
+		'Aktivierte Netzwerkports der zutreffenden Geräte, verbunden oder nicht.',
 	'billingMetricHint.presence':
 		'Einmal, sobald mindestens ein Objekt eine Regel erfüllt, die so abrechnet.',
 	'managedBundle.rulesTitle': 'Zuweisungsregeln',

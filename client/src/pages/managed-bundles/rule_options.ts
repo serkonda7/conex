@@ -1,22 +1,25 @@
 /**
  * Picker options and id → name lookups of the id fields of managed-bundle
- * rules (device role). Every row is loaded, not just the first page: stored
- * rules may name any of them.
+ * rules (device role, manufacturer). Every row is loaded, not just the
+ * first page: stored rules may name any of them.
  */
 import type { Result } from 'better-result'
 import type { BundleRuleIdField } from 'shared/src/schemas'
 import { createMemo } from 'solid-js'
 import { fetch_all_pages } from '../../api/client'
 import { type DeviceRoleListRow, fetch_device_roles } from '../../api/device_roles'
+import { fetch_manufacturers, type ManufacturerListRow } from '../../api/templates'
 import type { FormOption } from '../../components/form'
 import { treeIcons, treePaths } from '../../components/tree_name'
 import { deviceRoleLabel } from '../../i18n/labels'
 import { deviceRoleIcon } from '../../lib/icons'
 import { createRows, type ErrorSink } from '../../lib/resource'
 
-// Module-level loader, so pages share their cached rows.
+// Module-level loaders, so pages share their cached rows.
 const loadRoles = (): Promise<Result<DeviceRoleListRow[], Error>> =>
 	fetch_all_pages((page) => fetch_device_roles(page))
+const loadManufacturers = (): Promise<Result<ManufacturerListRow[], Error>> =>
+	fetch_all_pages((page) => fetch_manufacturers(page))
 
 export interface RuleOptions {
 	/** Picker options of an id field. */
@@ -31,6 +34,10 @@ export interface RuleOptions {
 
 export function useRuleOptions(onError?: ErrorSink): RuleOptions {
 	const [roles, { refetch: refetchRoles }] = createRows(loadRoles, onError)
+	const [manufacturers, { refetch: refetchManufacturers }] = createRows(
+		loadManufacturers,
+		onError,
+	)
 
 	const all = createMemo((): Record<BundleRuleIdField, FormOption[]> => {
 		const roleRows = roles() ?? []
@@ -42,6 +49,7 @@ export function useRuleOptions(onError?: ErrorSink): RuleOptions {
 				label: paths.get(role.id) ?? deviceRoleLabel(role),
 				icon: deviceRoleIcon(icons.get(role.id)),
 			})),
+			manufacturer: (manufacturers() ?? []).map((m) => ({ value: m.id, label: m.name })),
 		}
 	})
 	const names = createMemo(
@@ -58,6 +66,7 @@ export function useRuleOptions(onError?: ErrorSink): RuleOptions {
 	)
 	const refetch: Record<BundleRuleIdField, () => Promise<void>> = {
 		device_role: refetchRoles,
+		manufacturer: refetchManufacturers,
 	}
 
 	return {

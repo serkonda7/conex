@@ -1831,7 +1831,7 @@ export const en = {
 	'billing.exceptionsTitle.other': '{count} findings are not billed',
 	'billing.exceptionsMore': '… and {count} more',
 	'billing.portsWarning':
-		'Ports count connected ports, not active ones, until a source reports link states.',
+		'Port counts come from cabling and the enabled setting, not link states, until a source reports them.',
 	'billing.tabTenants': 'By tenant',
 	'billing.tabBundles': 'By bundle',
 	'billing.tabChanges': 'Changes (+{added} / −{removed})',
@@ -1911,12 +1911,19 @@ export const en = {
 	'managedBundle.contractMetrics': 'Per contract',
 	'managedBundle.ruleMetrics': 'Billed as',
 	'managedBundle.ruleMetricsLabel': 'Billing of rule {n}',
+	'managedBundle.presenceName': 'Name of the flat rate of rule {n}',
+	'managedBundle.presenceNamePlaceholder': 'Flat rate name (optional)',
+	'managedBundle.presenceNameHint':
+		'Shown as the billing column; rules with different names bill separate flat rates.',
 	'managedBundle.storageStep': 'GB per lot',
 	'managedBundle.storageStepInvalid': 'GB per lot must be a whole number of at least 1.',
 	'managedBundle.notBilled': 'Not billed',
 	'billingMetric.ports': 'Connected ports',
 	'billingMetric.presence': 'Flat rate when present',
 	'billingMetricHint.ports': 'Connected network ports of the matching devices.',
+	'billingMetric.activePorts': 'Active ports',
+	'billingMetricHint.activePorts':
+		'Enabled network ports of the matching devices, connected or not.',
 	'billingMetricHint.presence': 'One when at least one object matches a rule billing it.',
 	'managedBundle.rulesTitle': 'Assignment rules',
 	'managedBundle.coveredObjects': 'Covered objects',

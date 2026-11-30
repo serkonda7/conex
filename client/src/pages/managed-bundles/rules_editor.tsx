@@ -18,7 +18,9 @@ import {
 	type BundleRules,
 	OBJECT_BILLING_METRICS,
 	type ObjectBillingMetric,
+	PRESENCE_NAME_MAX,
 } from 'shared/src/schemas'
+import type { InputEventAndTarget } from 'shared/src/types'
 import { For, Index, type JSX, Match, Show, Switch } from 'solid-js'
 import { t } from '../../i18n'
 import {
@@ -66,11 +68,22 @@ export function rulesComplete(rules: BundleRules): boolean {
 
 /**
  * The complete part of the rules, as the API takes them: incomplete
- * conditions are left out, and boxes left without a condition with them.
+ * conditions are left out, and boxes left without a condition with them;
+ * flat-rate names are trimmed, blank ones dropped.
  */
 export function completeRules(rules: BundleRules): BundleRules {
 	return rules
-		.map((group) => ({ ...group, conditions: group.conditions.filter(conditionComplete) }))
+		.map((group): BundleRuleGroup => {
+			const { presence_name, ...rest } = group
+			const name = presence_name?.trim() ?? ''
+			return {
+				...rest,
+				conditions: group.conditions.filter(conditionComplete),
+				...(name !== '' && group.metrics.includes('presence')
+					? { presence_name: name }
+					: {}),
+			}
+		})
 		.filter((group) => group.conditions.length > 0)
 }
 
@@ -228,16 +241,22 @@ function ConditionRow(props: {
 	)
 }
 
-/** Checkboxes of what a box's objects are billed as, in catalog order. */
+/**
+ * Checkboxes of what a box's objects are billed as, in catalog order; a
+ * checked flat rate takes an optional custom name (a billing line of its own).
+ */
 function GroupMetrics(props: {
 	id: string
 	n: number
-	metrics: readonly ObjectBillingMetric[]
-	onChange: (metrics: ObjectBillingMetric[]) => void
+	group: BundleRuleGroup
+	onChange: (patch: Partial<BundleRuleGroup>) => void
 }): JSX.Element {
 	function toggle(metric: ObjectBillingMetric, on: boolean): void {
+		const metrics = OBJECT_BILLING_METRICS.filter((m) =>
+			m === metric ? on : props.group.metrics.includes(m),
+		)
 		props.onChange(
-			OBJECT_BILLING_METRICS.filter((m) => (m === metric ? on : props.metrics.includes(m))),
+			metrics.includes('presence') ? { metrics } : { metrics, presence_name: undefined },
 		)
 	}
 	return (
@@ -252,7 +271,7 @@ function GroupMetrics(props: {
 						<input
 							id={`${props.id}-${metric}`}
 							type="checkbox"
-							checked={props.metrics.includes(metric)}
+							checked={props.group.metrics.includes(metric)}
 							onChange={(e: Event & { currentTarget: HTMLInputElement }) =>
 								toggle(metric, e.currentTarget.checked)
 							}
@@ -261,6 +280,20 @@ function GroupMetrics(props: {
 					</label>
 				)}
 			</For>
+			<Show when={props.group.metrics.includes('presence')}>
+				<input
+					id={`${props.id}-presence-name`}
+					class="bundle-rule-presence-name"
+					aria-label={t('managedBundle.presenceName', { n: props.n })}
+					title={t('managedBundle.presenceNameHint')}
+					placeholder={t('managedBundle.presenceNamePlaceholder')}
+					maxLength={PRESENCE_NAME_MAX}
+					value={props.group.presence_name ?? ''}
+					onInput={(e: InputEventAndTarget) =>
+						props.onChange({ presence_name: e.currentTarget.value })
+					}
+				/>
+			</Show>
 		</fieldset>
 	)
 }
@@ -348,9 +381,9 @@ export function RulesEditor(props: {
 								<GroupMetrics
 									id={`${props.id}-${gi}-metric`}
 									n={gi + 1}
-									metrics={group().metrics}
-									onChange={(metrics: ObjectBillingMetric[]) =>
-										setGroup(gi, { metrics })
+									group={group()}
+									onChange={(patch: Partial<BundleRuleGroup>) =>
+										setGroup(gi, patch)
 									}
 								/>
 							</fieldset>

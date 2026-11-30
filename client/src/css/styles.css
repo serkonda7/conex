@@ -7243,6 +7243,12 @@ span.bundle-rule-op {
 	color: var(--text-secondary);
 }
 
+.app-content .form-stacked .field .bundle-rule-metrics .bundle-rule-presence-name {
+	flex: 1 1 12rem;
+	width: auto;
+	min-width: 0;
+}
+
 /* Matching objects of a bundle's rules: count heading with the search. */
 * + .bundle-matches {
 	margin-top: 1rem;

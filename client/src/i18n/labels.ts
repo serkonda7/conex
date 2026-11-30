@@ -298,6 +298,7 @@ export function deviceStatusLabel(value: string): string {
 const BILLING_METRIC_KEYS: Record<BillingLineMetric, MessageKey> = {
 	objects: 'billingMetric.objects',
 	ports: 'billingMetric.ports',
+	active_ports: 'billingMetric.activePorts',
 	presence: 'billingMetric.presence',
 	base: 'billingMetric.base',
 	m365_users: 'billingMetric.m365Users',
@@ -311,6 +312,7 @@ const BILLING_METRIC_KEYS: Record<BillingLineMetric, MessageKey> = {
 const BILLING_METRIC_HINT_KEYS: Record<BillingLineMetric, MessageKey> = {
 	objects: 'billingMetricHint.objects',
 	ports: 'billingMetricHint.ports',
+	active_ports: 'billingMetricHint.activePorts',
 	presence: 'billingMetricHint.presence',
 	base: 'billingMetricHint.base',
 	m365_users: 'billingMetricHint.m365Users',
@@ -325,6 +327,11 @@ export function billingMetricLabel(value: string): string {
 	return lookup(BILLING_METRIC_KEYS, value)
 }
 
+/** Column label of a billing line: a flat rate's custom name, else its metric's. */
+export function billingLineLabel(line: { metric: string; name?: string }): string {
+	return line.name || billingMetricLabel(line.metric)
+}
+
 /** What a billing metric counts, one sentence. */
 export function billingMetricHint(value: string): string {
 	return lookup(BILLING_METRIC_HINT_KEYS, value)
@@ -332,6 +339,7 @@ export function billingMetricHint(value: string): string {
 
 const BUNDLE_RULE_FIELD_KEYS: Record<BundleRuleField, MessageKey> = {
 	device_role: 'entity.deviceRole.one',
+	manufacturer: 'entity.manufacturer.one',
 	kind: 'bundleRule.field.kind',
 	backed_up: 'device.backedUp',
 	m365_linked: 'bundleRule.field.m365Linked',

@@ -6,7 +6,12 @@
  */
 import { Result } from 'better-result'
 import { and, asc, eq, inArray, isNull, lte, notInArray } from 'drizzle-orm'
-import { bundleMetrics, matchedMetrics, matchesBundleRules } from 'shared/src/bundle_rules'
+import {
+	bundleMetrics,
+	matchedMetrics,
+	matchedPresenceLines,
+	matchesBundleRules,
+} from 'shared/src/bundle_rules'
 import { OTHER_PORT_KINDS } from 'shared/src/ports'
 import {
 	type BillingBundleJson,
@@ -36,6 +41,11 @@ export const BILLABLE_STATUSES = ['active', 'staged']
 /** Port kinds that are no network ports (power, console, …, logical interfaces). */
 const NON_NETWORK_PORT_KINDS: string[] = [...OTHER_PORT_KINDS, 'virtual', 'bridge', 'lag']
 
+/** Metrics counting network ports of the matched devices. */
+const PORT_METRICS = ['ports', 'active_ports'] as const
+
+type PortMetric = (typeof PORT_METRICS)[number]
+
 /** One billed line: a metric of a contract. */
 export interface CountRow {
 	tenant_id: number
@@ -45,6 +55,8 @@ export interface CountRow {
 	bundle_name: string
 	service_level_name: string
 	metric: BillingLineMetric
+	/** Custom name of a `presence` line; empty for the metric's own. */
+	line_name: string
 	quantity: number
 	lots: number
 	carried: boolean
@@ -55,6 +67,7 @@ export interface ItemRow {
 	tenant_id: number
 	bundle_id: number
 	metric: BillingLineMetric
+	line_name: string
 	item_type: BillingItemType
 	item_id: string
 	ref_id: number | null
@@ -84,9 +97,14 @@ export function lotsOf(config: BillingLineMetricConfig, quantity: number): numbe
 	}
 }
 
-/** Key of the (tenant, bundle, metric) a count or item belongs to. */
-export function lineKey(row: { tenant_id: number; bundle_id: number; metric: string }): string {
-	return `${row.tenant_id}:${row.bundle_id}:${row.metric}`
+/** Key of the (tenant, bundle, metric, line name) a count or item belongs to. */
+export function lineKey(row: {
+	tenant_id: number
+	bundle_id: number
+	metric: string
+	line_name?: string
+}): string {
+	return `${row.tenant_id}:${row.bundle_id}:${row.metric}:${row.line_name ?? ''}`
 }
 
 /** Key of an item within its period. */
@@ -192,8 +210,18 @@ async function compute(period: string): Promise<BillingData> {
 	// Devices, VMs and active employees: each counts in every bundle whose
 	// rules match it, an employee for its primary tenant, once per metric of
 	// the groups it matches.
-	// Matched devices of groups billing `ports`, per tenant and bundle.
-	const portDevices = new Map<string, { tenant_id: number; bundle_id: number; ids: number[] }>()
+	// Matched devices of groups billing `ports` or `active_ports`, per
+	// tenant, bundle and metric.
+	const portDevices = new Map<
+		string,
+		{
+			tenant_id: number
+			bundle_id: number
+			metric: PortMetric
+			line_name: string
+			ids: number[]
+		}
+	>()
 	for (const o of await loadRuleObjects({ statuses: BILLABLE_STATUSES })) {
 		const type = o.kind
 		const ref = { item_type: type, ref_id: o.id, item_repr: o.name }
@@ -202,6 +230,7 @@ async function compute(period: string): Promise<BillingData> {
 				continue
 			}
 			const metrics = matchedMetrics(bundle.rules, o)
+			const presenceLines = matchedPresenceLines(bundle.rules, o)
 			if (o.tenant_id === null) {
 				exception('no_tenant', { ...ref, bundle_id: bundle.id })
 				continue
@@ -218,37 +247,42 @@ async function compute(period: string): Promise<BillingData> {
 				})
 				continue
 			}
-			for (const metric of ['objects', 'presence'] as const) {
-				if (metrics.has(metric)) {
-					items.push({
-						tenant_id: o.tenant_id,
-						bundle_id: bundle.id,
-						metric,
-						item_type: type,
-						item_id: String(o.id),
-						ref_id: o.id,
-						item_repr: o.name,
-						detail:
-							o.device_role_id === null
-								? null
-								: (roleName.get(o.device_role_id) ?? null),
-					})
-				}
-			}
-			if (o.kind === 'device' && metrics.has('ports')) {
-				const key = `${o.tenant_id}:${bundle.id}`
-				const entry = portDevices.get(key) ?? {
+			// Objects and flat rates list the object itself, a flat rate once per
+			// line name of the groups it matches.
+			const objectLines = [
+				...(metrics.has('objects') ? [{ metric: 'objects' as const, line_name: '' }] : []),
+				...[...presenceLines].map((line_name) => ({
+					metric: 'presence' as const,
+					line_name,
+				})),
+			]
+			for (const line of objectLines) {
+				items.push({
 					tenant_id: o.tenant_id,
 					bundle_id: bundle.id,
-					ids: [],
+					...line,
+					item_type: type,
+					item_id: String(o.id),
+					ref_id: o.id,
+					item_repr: o.name,
+					detail:
+						o.device_role_id === null ? null : (roleName.get(o.device_role_id) ?? null),
+				})
+			}
+			for (const metric of PORT_METRICS) {
+				if (o.kind !== 'device' || !metrics.has(metric)) {
+					continue
 				}
+				const line = { tenant_id: o.tenant_id, bundle_id: bundle.id, metric, line_name: '' }
+				const entry = portDevices.get(lineKey(line)) ?? { ...line, ids: [] }
 				entry.ids.push(o.id)
-				portDevices.set(key, entry)
+				portDevices.set(lineKey(line), entry)
 			}
 		}
 	}
 
-	// Ports: connected network ports of the matched devices.
+	// Ports: enabled network ports of the matched devices; `ports` only
+	// counts the connected ones.
 	const portDeviceIds = [...new Set([...portDevices.values()].flatMap((e) => e.ids))]
 	if (portDeviceIds.length > 0) {
 		const ports = await db
@@ -257,13 +291,13 @@ async function compute(period: string): Promise<BillingData> {
 				name: interfaces.name,
 				device_id: devices.id,
 				device_name: devices.name,
+				connected: interfaces.connected,
 			})
 			.from(interfaces)
 			.innerJoin(devices, eq(devices.id, interfaces.device_id))
 			.where(
 				and(
 					inArray(devices.id, portDeviceIds),
-					eq(interfaces.connected, 1),
 					eq(interfaces.enabled, 1),
 					isNull(interfaces.side),
 					notInArray(interfaces.kind, NON_NETWORK_PORT_KINDS),
@@ -273,13 +307,14 @@ async function compute(period: string): Promise<BillingData> {
 		for (const entry of portDevices.values()) {
 			const ids = new Set(entry.ids)
 			for (const p of ports) {
-				if (!ids.has(p.device_id)) {
+				if (!ids.has(p.device_id) || (entry.metric === 'ports' && p.connected !== 1)) {
 					continue
 				}
 				items.push({
 					tenant_id: entry.tenant_id,
 					bundle_id: entry.bundle_id,
-					metric: 'ports',
+					metric: entry.metric,
+					line_name: '',
 					item_type: 'interface',
 					item_id: String(p.id),
 					ref_id: p.device_id,
@@ -300,7 +335,12 @@ async function compute(period: string): Promise<BillingData> {
 	for (const c of contracts) {
 		const bundle = bundles.get(c.bundle_id)
 		for (const config of bundle?.metrics ?? []) {
-			const line = { tenant_id: c.tenant_id, bundle_id: c.bundle_id, metric: config.metric }
+			const line = {
+				tenant_id: c.tenant_id,
+				bundle_id: c.bundle_id,
+				metric: config.metric,
+				line_name: config.name ?? '',
+			}
 			let quantity = perLine.get(lineKey(line)) ?? 0
 			let carried = false
 			if (config.metric === 'base') {
@@ -316,7 +356,7 @@ async function compute(period: string): Promise<BillingData> {
 			counts.push({
 				...c,
 				bundle_name: bundle?.name ?? '',
-				metric: config.metric,
+				...line,
 				quantity,
 				lots: lotsOf(config, quantity),
 				carried,

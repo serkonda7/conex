@@ -1300,12 +1300,13 @@ export interface ServiceLevelTargetJson {
  * Fields a bundle rule condition tests (`matchesBundleRules` in
  * `bundle_rules.ts`):
  * - `device_role`: the object's role or one of its ancestor roles
+ * - `manufacturer`: of a device's type (VMs and employees have none)
  * - `kind`: device, virtual machine or employee
  * - `backed_up`: the device or VM is marked as backed up
  * - `m365_linked`: the employee is linked to a Microsoft 365 user
  *   (devices and VMs never match)
  */
-export const BUNDLE_RULE_ID_FIELDS = ['device_role'] as const
+export const BUNDLE_RULE_ID_FIELDS = ['device_role', 'manufacturer'] as const
 
 export type BundleRuleIdField = (typeof BUNDLE_RULE_ID_FIELDS)[number]
 
@@ -1371,16 +1372,26 @@ export type BundleRuleCondition = v.InferOutput<typeof BundleRuleConditionSchema
  * - `objects`: one lot per matching device, VM and active employee
  *   (employees count for their primary tenant)
  * - `ports`: one lot per connected network port of the matching devices
- * - `presence`: one lot when at least one object matches
+ * - `active_ports`: one lot per enabled network port of the matching
+ *   devices, connected or not
+ * - `presence`: one lot when at least one object matches; groups may name
+ *   their flat rate (`presence_name`), and each name is a line of its own
  * The contract metrics (`CONTRACT_BILLING_METRICS`) are set on the bundle:
  * - `base`: one per contract (base price)
  * - `storage`: stored backup data in GB, entered per month; one lot per
  *   started `step_gb`
  */
-export const BILLING_METRICS = ['objects', 'ports', 'presence', 'base', 'storage'] as const
+export const BILLING_METRICS = [
+	'objects',
+	'ports',
+	'active_ports',
+	'presence',
+	'base',
+	'storage',
+] as const
 
 /** Metrics counting the objects of the rule groups that bill them. */
-export const OBJECT_BILLING_METRICS = ['objects', 'ports', 'presence'] as const
+export const OBJECT_BILLING_METRICS = ['objects', 'ports', 'active_ports', 'presence'] as const
 
 export type ObjectBillingMetric = (typeof OBJECT_BILLING_METRICS)[number]
 
@@ -1424,7 +1435,12 @@ export type BillingMetricConfig = v.InferOutput<typeof BillingMetricConfigSchema
 export interface BillingLineMetricConfig {
 	metric: BillingLineMetric
 	step_gb?: number
+	/** `presence` only: the flat rate's custom name (its own line). */
+	name?: string
 }
+
+/** Most characters of a flat rate's custom name. */
+export const PRESENCE_NAME_MAX = 100
 
 /** Contract metrics of a bundle; the object metrics are set per rule group. */
 const BillingMetricsSchema = v.pipe(
@@ -1433,7 +1449,7 @@ const BillingMetricsSchema = v.pipe(
 	v.check(
 		(list) =>
 			list.every((m) => (CONTRACT_BILLING_METRICS as readonly string[]).includes(m.metric)),
-		'Objects, ports and presence are billed per rule',
+		'Objects, ports and flat rates are billed per rule',
 	),
 	v.check(
 		(list) => new Set(list.map((m) => m.metric)).size === list.length,
@@ -1441,18 +1457,32 @@ const BillingMetricsSchema = v.pipe(
 	),
 )
 
-export const BundleRuleGroupSchema = v.strictObject({
-	conditions: v.pipe(
-		v.array(BundleRuleConditionSchema),
-		v.minLength(1, 'A rule group needs a condition'),
-		v.maxLength(BUNDLE_RULE_MAX),
+export const BundleRuleGroupSchema = v.pipe(
+	v.strictObject({
+		conditions: v.pipe(
+			v.array(BundleRuleConditionSchema),
+			v.minLength(1, 'A rule group needs a condition'),
+			v.maxLength(BUNDLE_RULE_MAX),
+		),
+		/** What the group's objects are billed as; none: covered, not billed. */
+		metrics: v.pipe(
+			v.array(v.picklist(OBJECT_BILLING_METRICS)),
+			v.check((list) => new Set(list).size === list.length, 'Values must be unique'),
+		),
+		/**
+		 * Custom name of the group's flat rate (`presence`): groups sharing a
+		 * name share one line, unnamed ones the metric's own.
+		 */
+		presence_name: v.optional(
+			v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(PRESENCE_NAME_MAX)),
+			undefined,
+		),
+	}),
+	v.check(
+		(group) => group.presence_name === undefined || group.metrics.includes('presence'),
+		'Only a rule billing the flat rate can name it',
 	),
-	/** What the group's objects are billed as; none: covered, not billed. */
-	metrics: v.pipe(
-		v.array(v.picklist(OBJECT_BILLING_METRICS)),
-		v.check((list) => new Set(list).size === list.length, 'Values must be unique'),
-	),
-})
+)
 
 export type BundleRuleGroup = v.InferOutput<typeof BundleRuleGroupSchema>
 
@@ -4879,6 +4909,8 @@ export interface BillingCountJson {
 	bundle_name: string
 	service_level_name: string
 	metric: BillingLineMetric
+	/** Custom name of a `presence` line; empty for the metric's own. */
+	line_name: string
 	/** Counted objects, or GB for `storage`. */
 	quantity: number
 	lots: number
@@ -4936,6 +4968,8 @@ export const BillingItemsQuerySchema = v.object({
 	tenant: IdSchema,
 	bundle: IdSchema,
 	metric: BillingLineMetricSchema,
+	/** `line_name` of the line; empty for the metric's own. */
+	name: v.optional(v.pipe(v.string(), v.maxLength(PRESENCE_NAME_MAX)), ''),
 })
 
 export type BillingItemsQuery = v.InferOutput<typeof BillingItemsQuerySchema>
@@ -4947,6 +4981,7 @@ export interface BillingItemJson {
 	bundle_id: number
 	bundle_name: string
 	metric: BillingLineMetric
+	line_name: string
 	item_type: BillingItemType
 	item_id: string
 	ref_id: number | null

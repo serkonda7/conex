@@ -1453,6 +1453,9 @@ export const billing_counts = pgTable(
 		bundle_name: text('bundle_name').notNull(),
 		service_level_name: text('service_level_name').notNull(),
 		metric: text('metric').notNull(),
+		// Custom name of a `presence` line (a rule group's flat rate); empty
+		// for the metric's own line.
+		line_name: text('line_name').notNull().default(''),
 		// Objects counted, or GB for `storage`.
 		quantity: integer('quantity').notNull(),
 		lots: integer('lots').notNull(),
@@ -1460,7 +1463,15 @@ export const billing_counts = pgTable(
 		carried: integer('carried').notNull().default(0),
 	},
 	(table) => [
-		primaryKey({ columns: [table.period, table.tenant_id, table.bundle_id, table.metric] }),
+		primaryKey({
+			columns: [
+				table.period,
+				table.tenant_id,
+				table.bundle_id,
+				table.metric,
+				table.line_name,
+			],
+		}),
 	],
 )
 
@@ -1473,6 +1484,8 @@ export const billing_items = pgTable(
 		tenant_id: integer('tenant_id').notNull(),
 		bundle_id: integer('bundle_id').notNull(),
 		metric: text('metric').notNull(),
+		// As `billing_counts.line_name`.
+		line_name: text('line_name').notNull().default(''),
 		// `BILLING_ITEM_TYPES`; `item_id` is the conex id, or the external id
 		// of an M365 user.
 		item_type: text('item_type').notNull(),
@@ -1489,6 +1502,7 @@ export const billing_items = pgTable(
 				table.tenant_id,
 				table.bundle_id,
 				table.metric,
+				table.line_name,
 				table.item_type,
 				table.item_id,
 			],
