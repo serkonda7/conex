@@ -742,7 +742,7 @@ export const en = {
 	'managedBundle.loadingOne': 'Loading managed bundle…',
 	'managedBundle.namePlaceholder': 'Workplace',
 	'managedBundle.rolesHint':
-		'The device roles this bundle applies to are set on the roles themselves. Edit a device role to assign it to this bundle.',
+		'Roles picked here move to this bundle, also from another bundle. Child roles without an own bundle inherit it; a role taken out inherits from its parent again.',
 	'managedBundle.notFound': 'Managed bundle not found.',
 	'managedBundle.roleCount': 'Device roles',
 	'managedBundle.tenantCount': 'Tenants',

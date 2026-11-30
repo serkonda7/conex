@@ -1350,17 +1350,33 @@ const BillingMetricsSchema = v.pipe(
 	),
 )
 
-/** Managed-service bundles (`Workplace`, `Server`, …) device roles map onto. */
+/**
+ * Device roles assigned directly to a bundle (the roles' own
+ * `managed_bundle_id`), without duplicates (order is irrelevant).
+ */
+const BundleDeviceRoleIdsSchema = v.pipe(
+	v.array(IdSchema),
+	v.maxLength(500),
+	v.check((ids) => new Set(ids).size === ids.length, 'Device roles must be unique'),
+)
+
+/**
+ * Managed-service bundles (`Workplace`, `Server`, …) device roles map onto.
+ * `device_role_ids` sets which roles carry the bundle: listed roles move to
+ * it, roles left out lose it (and inherit from their parent again).
+ */
 export const ManagedBundleCreateSchema = v.strictObject({
 	name: NameSchema,
 	description: DescriptionSchema,
 	billing_metrics: v.optional(BillingMetricsSchema, [{ metric: 'objects' }]),
+	device_role_ids: v.optional(BundleDeviceRoleIdsSchema, []),
 })
 
 export const ManagedBundleUpdateSchema = v.strictObject({
 	name: v.optional(NameSchema, undefined),
 	description: NullableDescriptionSchema,
 	billing_metrics: v.optional(BillingMetricsSchema, undefined),
+	device_role_ids: v.optional(BundleDeviceRoleIdsSchema, undefined),
 })
 
 export type ManagedBundleCreate = v.InferOutput<typeof ManagedBundleCreateSchema>

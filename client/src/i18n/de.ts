@@ -750,7 +750,7 @@ export const de: Messages = {
 	'managedBundle.loadingOne': 'Managed-Paket wird geladen…',
 	'managedBundle.namePlaceholder': 'Arbeitsplatz',
 	'managedBundle.rolesHint':
-		'Die Geräterollen, für die dieses Paket gilt, werden an den Rollen selbst festgelegt. Bearbeite eine Geräterolle, um sie diesem Paket zuzuweisen.',
+		'Hier gewählte Rollen wechseln zu diesem Paket, auch aus einem anderen Paket. Unterrollen ohne eigenes Paket erben es; eine entfernte Rolle erbt wieder von ihrer übergeordneten Rolle.',
 	'managedBundle.notFound': 'Managed-Paket nicht gefunden.',
 	'managedBundle.roleCount': 'Geräterollen',
 	'managedBundle.tenantCount': 'Firmen',
