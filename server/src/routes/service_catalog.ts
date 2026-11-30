@@ -1,4 +1,6 @@
+import { vValidator } from '@hono/valibot-validator'
 import {
+	BundlePreviewSchema,
 	EntityParamsSchema,
 	ManagedBundleCreateSchema,
 	ManagedBundleListQuerySchema,
@@ -10,6 +12,8 @@ import {
 	ServiceLevelListQuerySchema,
 	ServiceLevelUpdateSchema,
 } from 'shared/src/schemas'
+import { requestScope } from '../authz'
+import { previewBundleRules } from '../db/bundle_rules'
 import {
 	createManagedBundle,
 	createPriority,
@@ -27,6 +31,7 @@ import {
 	updatePriority,
 	updateServiceLevel,
 } from '../db/service_catalog'
+import { onValidationError } from '../middleware/validation'
 import { makeCatalogApp } from './crud'
 
 /**
@@ -70,3 +75,7 @@ export const managedBundlesApp = makeCatalogApp({
 	update: updateManagedBundle,
 	remove: deleteManagedBundle,
 })
+	// Objects that (unsaved) rules match, limited to the requester's tenants.
+	.post('/preview', vValidator('json', BundlePreviewSchema, onValidationError), async (c) =>
+		c.json(await previewBundleRules(c.req.valid('json'), requestScope(c))),
+	)

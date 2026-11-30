@@ -8,7 +8,11 @@ import {
 	AUDIT_EVENTS,
 	type AuditEvent,
 	type BillingExceptionKind,
-	type BillingMetric,
+	type BillingLineMetric,
+	BUNDLE_RULE_FIELDS,
+	BUNDLE_RULE_KINDS,
+	type BundleRuleCondition,
+	type BundleRuleField,
 	CHANGE_ACTIONS,
 	CHANGE_OBJECT_TYPES,
 	type ChangeAction,
@@ -291,34 +295,91 @@ export function deviceStatusLabel(value: string): string {
 	return lookup(DEVICE_STATUS_KEYS, value)
 }
 
-const BILLING_METRIC_KEYS: Record<BillingMetric, MessageKey> = {
+const BILLING_METRIC_KEYS: Record<BillingLineMetric, MessageKey> = {
 	objects: 'billingMetric.objects',
+	ports: 'billingMetric.ports',
+	active_ports: 'billingMetric.activePorts',
+	presence: 'billingMetric.presence',
 	base: 'billingMetric.base',
+	m365_users: 'billingMetric.m365Users',
+	storage: 'billingMetric.storage',
+	// Legacy metrics, still found in stored billing periods.
 	wlan: 'billingMetric.wlan',
 	switch_ports: 'billingMetric.switchPorts',
-	m365_users: 'billingMetric.m365Users',
 	backed_up: 'billingMetric.backedUp',
-	storage: 'billingMetric.storage',
 }
 
-const BILLING_METRIC_HINT_KEYS: Record<BillingMetric, MessageKey> = {
+const BILLING_METRIC_HINT_KEYS: Record<BillingLineMetric, MessageKey> = {
 	objects: 'billingMetricHint.objects',
+	ports: 'billingMetricHint.ports',
+	active_ports: 'billingMetricHint.activePorts',
+	presence: 'billingMetricHint.presence',
 	base: 'billingMetricHint.base',
+	m365_users: 'billingMetricHint.m365Users',
+	storage: 'billingMetricHint.storage',
 	wlan: 'billingMetricHint.wlan',
 	switch_ports: 'billingMetricHint.switchPorts',
-	m365_users: 'billingMetricHint.m365Users',
 	backed_up: 'billingMetricHint.backedUp',
-	storage: 'billingMetricHint.storage',
 }
 
-/** Billing metric of a managed bundle (`objects`, `switch_ports`, …). */
+/** Billing metric of a managed bundle or billing line (`objects`, `ports`, …). */
 export function billingMetricLabel(value: string): string {
 	return lookup(BILLING_METRIC_KEYS, value)
+}
+
+/** Column label of a billing line: a flat rate's custom name, else its metric's. */
+export function billingLineLabel(line: { metric: string; name?: string }): string {
+	return line.name || billingMetricLabel(line.metric)
 }
 
 /** What a billing metric counts, one sentence. */
 export function billingMetricHint(value: string): string {
 	return lookup(BILLING_METRIC_HINT_KEYS, value)
+}
+
+const BUNDLE_RULE_FIELD_KEYS: Record<BundleRuleField, MessageKey> = {
+	device_role: 'entity.deviceRole.one',
+	manufacturer: 'entity.manufacturer.one',
+	kind: 'bundleRule.field.kind',
+	backed_up: 'device.backedUp',
+	m365_linked: 'bundleRule.field.m365Linked',
+}
+
+/** Field a managed-bundle rule condition tests (`device_role`, `name`, …). */
+export function bundleRuleFieldLabel(value: string): string {
+	return lookup(BUNDLE_RULE_FIELD_KEYS, value)
+}
+
+/** `<select>` options for every bundle rule field. */
+export function bundleRuleFieldOptions(): { value: BundleRuleField; label: string }[] {
+	return BUNDLE_RULE_FIELDS.map((value) => ({ value, label: bundleRuleFieldLabel(value) }))
+}
+
+const BUNDLE_RULE_OP_KEYS: Record<BundleRuleCondition['op'], MessageKey> = {
+	in: 'bundleRule.op.in',
+	not_in: 'bundleRule.op.notIn',
+	is: 'bundleRule.op.is',
+}
+
+/** Operator of a bundle rule condition (`in` = "is one of", `contains`, …). */
+export function bundleRuleOpLabel(value: string): string {
+	return lookup(BUNDLE_RULE_OP_KEYS, value)
+}
+
+const BUNDLE_RULE_KIND_KEYS: Record<(typeof BUNDLE_RULE_KINDS)[number], MessageKey> = {
+	device: 'entity.device.one',
+	vm: 'entity.virtualMachine.one',
+	employee: 'entity.employee.one',
+}
+
+/** Object kind of a bundle rule or match (`device` / `vm` / `employee`). */
+export function bundleRuleKindLabel(value: string): string {
+	return lookup(BUNDLE_RULE_KIND_KEYS, value)
+}
+
+/** `<select>` options for the object kinds of a bundle rule. */
+export function bundleRuleKindOptions(): { value: string; label: string }[] {
+	return BUNDLE_RULE_KINDS.map((value) => ({ value, label: bundleRuleKindLabel(value) }))
 }
 
 const BILLING_EXCEPTION_KEYS: Record<BillingExceptionKind, PluralKey> = {

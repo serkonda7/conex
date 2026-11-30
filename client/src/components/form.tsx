@@ -8,7 +8,7 @@
 
 import { Combobox, type ComboboxOption, MultiCombobox } from '@serkonda7/solid-components'
 import type { InputEventAndTarget } from 'shared/src/types'
-import { type JSX, onMount, Show } from 'solid-js'
+import { children, type JSX, onMount, Show } from 'solid-js'
 import { t, tp } from '../i18n'
 import type { FormState } from '../lib/form'
 import { type Crumb, navigate, usePageMeta } from '../lib/router'
@@ -510,6 +510,9 @@ function NoTenantWarning(props: { required: boolean }): JSX.Element {
  * record and report its `name` for the document title and breadcrumb bar;
  * `crumbs` are the ancestors when the form belongs to another object (e.g.
  * the rack a shelf sits in).
+ * An `aside` (e.g. a live preview of what the form edits) widens the page
+ * and sits in a column beside the form, which then shows as a card; on
+ * narrow screens it stacks below the form.
  */
 export function FormPage(props: {
 	form: FormState
@@ -525,6 +528,8 @@ export function FormPage(props: {
 	tenant?: 'optional' | 'required'
 	/** Edit forms: adds a delete button. */
 	onDelete?: () => void
+	/** Content of a column beside the form, outside the `<form>`. */
+	aside?: JSX.Element
 	children: JSX.Element
 }): JSX.Element {
 	usePageMeta(() => ({ name: props.name, crumbs: props.crumbs }))
@@ -532,8 +537,56 @@ export function FormPage(props: {
 		!props.form.editing && props.tenant !== undefined && newObjectTenantId() === null
 	// Scoped users cannot create shared objects: they pick one of their tenants.
 	const tenantRequired = (): boolean => props.tenant === 'required' || isScoped()
+	// Resolved once: reading `props.aside` again would build it again.
+	const aside = children(() => props.aside)
+	const hasAside = (): boolean => aside() != null
+	const form = (): JSX.Element => (
+		<form
+			class="form-stacked"
+			classList={{ card: hasAside() }}
+			onSubmit={props.onSubmit}
+			onKeyDown={(e: KeyboardEvent & { currentTarget: HTMLFormElement }): void => {
+				// Shift+Enter = Create & Add Another (newline in a textarea).
+				if (
+					e.key !== 'Enter' ||
+					!e.shiftKey ||
+					e.defaultPrevented ||
+					e.target instanceof HTMLTextAreaElement
+				) {
+					return
+				}
+				const next = e.currentTarget.querySelector<HTMLButtonElement>(
+					'button[value="add-another"]',
+				)
+				if (next && !next.disabled) {
+					e.preventDefault()
+					e.currentTarget.requestSubmit(next)
+				}
+			}}
+		>
+			{props.children}
+			<InlineError message={props.form.error()} alert />
+			<Show
+				when={props.form.editing}
+				fallback={
+					<CreateActions
+						saving={props.form.saving()}
+						cancelTo={props.cancelTo}
+						singleton={props.singleton}
+						blocked={tenantMissing() && tenantRequired()}
+					/>
+				}
+			>
+				<EditActions
+					saving={props.form.saving()}
+					cancelTo={props.cancelTo}
+					onDelete={props.onDelete}
+				/>
+			</Show>
+		</form>
+	)
 	return (
-		<div class="form-page">
+		<div class="form-page" classList={{ 'form-page-wide': hasAside() }}>
 			<Show when={props.title}>
 				<h2>{props.title}</h2>
 			</Show>
@@ -544,48 +597,12 @@ export function FormPage(props: {
 				when={props.form.loaded()}
 				fallback={<Loading message={props.loadingText ?? t('common.loading')} />}
 			>
-				<form
-					class="form-stacked"
-					onSubmit={props.onSubmit}
-					onKeyDown={(e: KeyboardEvent & { currentTarget: HTMLFormElement }): void => {
-						// Shift+Enter = Create & Add Another (newline in a textarea).
-						if (
-							e.key !== 'Enter' ||
-							!e.shiftKey ||
-							e.defaultPrevented ||
-							e.target instanceof HTMLTextAreaElement
-						) {
-							return
-						}
-						const next = e.currentTarget.querySelector<HTMLButtonElement>(
-							'button[value="add-another"]',
-						)
-						if (next && !next.disabled) {
-							e.preventDefault()
-							e.currentTarget.requestSubmit(next)
-						}
-					}}
-				>
-					{props.children}
-					<InlineError message={props.form.error()} alert />
-					<Show
-						when={props.form.editing}
-						fallback={
-							<CreateActions
-								saving={props.form.saving()}
-								cancelTo={props.cancelTo}
-								singleton={props.singleton}
-								blocked={tenantMissing() && tenantRequired()}
-							/>
-						}
-					>
-						<EditActions
-							saving={props.form.saving()}
-							cancelTo={props.cancelTo}
-							onDelete={props.onDelete}
-						/>
-					</Show>
-				</form>
+				<Show when={hasAside()} fallback={form()}>
+					<div class="form-split">
+						{form()}
+						<aside class="form-split-aside card">{aside()}</aside>
+					</div>
+				</Show>
 			</Show>
 		</div>
 	)

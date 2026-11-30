@@ -432,6 +432,7 @@ export async function createTenant(input: TenantCreate): Promise<Result<TenantDe
 		emails: input.emails,
 		phones: input.phones,
 		comments: input.comments ?? null,
+		billing_ignored: input.billing_ignored,
 	}
 	const id = await tryWrite(
 		() =>
@@ -470,6 +471,7 @@ export async function updateTenant(
 		'emails',
 		'phones',
 		'comments',
+		'billing_ignored',
 	])
 	const bundles = input.bundles
 	if (!isPatchEmpty(patch) || bundles !== undefined) {

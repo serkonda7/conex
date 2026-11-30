@@ -11,7 +11,7 @@ import type {
 	BillingCountJson,
 	BillingItemJson,
 	BillingItemsQuery,
-	BillingMetric,
+	BillingLineMetric,
 	BillingOverviewJson,
 	BillingPeriodJson,
 	BillingPeriodState,
@@ -92,7 +92,7 @@ async function storedCounts(period: string): Promise<CountRow[]> {
 		.orderBy(asc(billing_counts.tenant_name), asc(billing_counts.tenant_id))
 	return rows.map(({ period: _p, carried, ...r }) => ({
 		...r,
-		metric: r.metric as BillingMetric,
+		metric: r.metric as BillingLineMetric,
 		carried: carried === 1,
 	}))
 }
@@ -105,7 +105,7 @@ async function storedItems(period: string): Promise<ItemRow[]> {
 		.orderBy(asc(billing_items.item_repr))
 	return rows.map(({ period: _p, ...r }) => ({
 		...r,
-		metric: r.metric as BillingMetric,
+		metric: r.metric as BillingLineMetric,
 		item_type: r.item_type as ItemRow['item_type'],
 	}))
 }
@@ -142,7 +142,7 @@ async function loadPeriod(period: string): Promise<Result<PeriodData, Error>> {
 		if (period !== currentPeriod(now, day.value) && period !== duePeriod(now, day.value)) {
 			return Result.err(new NotFoundError('No snapshot for this billing period'))
 		}
-		const live = await computeBilling(period, now)
+		const live = await computeBilling(period)
 		return live.map((data) => ({
 			...data,
 			period,
@@ -236,7 +236,10 @@ export async function getBillingItems(
 		const previous = await previousRow(period)
 		const matches = (i: ItemRow): boolean =>
 			!line ||
-			(i.tenant_id === line.tenant && i.bundle_id === line.bundle && i.metric === line.metric)
+			(i.tenant_id === line.tenant &&
+				i.bundle_id === line.bundle &&
+				i.metric === line.metric &&
+				i.line_name === line.name)
 		const now = data.value.items.filter(matches)
 		const before = previous
 			? itemMap((await storedItems(previous.period)).filter(matches))
@@ -276,6 +279,7 @@ export async function getBillingChanges(period: string): Promise<Result<BillingI
 					a.tenant_name.localeCompare(b.tenant_name) ||
 					a.bundle_name.localeCompare(b.bundle_name) ||
 					a.metric.localeCompare(b.metric) ||
+					a.line_name.localeCompare(b.line_name) ||
 					a.item_repr.localeCompare(b.item_repr),
 			),
 	)
@@ -313,7 +317,7 @@ export async function takeBillingSnapshot(
 	if (existing?.state === 'final') {
 		return Result.err(new ConflictError('Billing period is final'))
 	}
-	const data = await computeBilling(period, now)
+	const data = await computeBilling(period)
 	if (Result.isError(data)) {
 		return data
 	}
@@ -384,7 +388,12 @@ export async function setBillingStorage(
 	if (snapshot?.state === 'final') {
 		return Result.err(new ConflictError('Billing period is final'))
 	}
-	const line = { tenant_id: input.tenant_id, bundle_id: input.bundle_id, metric: 'storage' }
+	const line = {
+		tenant_id: input.tenant_id,
+		bundle_id: input.bundle_id,
+		metric: 'storage',
+		line_name: '',
+	}
 	const config = loaded.value.bundles
 		.find((b) => b.id === input.bundle_id)
 		?.metrics.find((m) => m.metric === 'storage')
@@ -411,7 +420,13 @@ export async function setBillingStorage(
 				}
 				await db
 					.insert(billing_inputs)
-					.values({ ...line, period, ...values })
+					.values({
+						tenant_id: line.tenant_id,
+						bundle_id: line.bundle_id,
+						metric: line.metric,
+						period,
+						...values,
+					})
 					.onConflictDoUpdate({
 						target: [
 							billing_inputs.tenant_id,
@@ -492,6 +507,7 @@ export async function exportBillingCsv(period: string): Promise<Result<string, E
 				'quantity',
 				'lots',
 				'previous_lots',
+				'line_name',
 			],
 			r.counts.map((c) => [
 				period,
@@ -503,6 +519,7 @@ export async function exportBillingCsv(period: string): Promise<Result<string, E
 				String(c.quantity),
 				String(c.lots),
 				c.previous_lots === null ? null : String(c.previous_lots),
+				c.line_name,
 			]),
 		),
 	)

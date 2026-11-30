@@ -21,7 +21,9 @@ import {
 import {
 	ATTACHMENT_MIMES,
 	type BillingExceptionJson,
+	type BillingLineMetricConfig,
 	type BillingMetricConfig,
+	type BundleRules,
 	DEVICE_ROLE_ICONS,
 	EMPLOYEE_SALUTATIONS,
 	type EmployeeEmail,
@@ -226,6 +228,9 @@ export const tenants = pgTable(
 		emails: jsonb('emails').$type<TenantEmail[]>().notNull().default(sql`'[]'::jsonb`),
 		phones: jsonb('phones').$type<TenantPhone[]>().notNull().default(sql`'[]'::jsonb`),
 		comments: text('comments'),
+		// Not a billed customer: objects without a contract are no billing
+		// finding (`not_contracted`).
+		billing_ignored: boolean('billing_ignored').notNull().default(false),
 	},
 	(table) => [
 		index('tenants_name_idx').on(table.name),
@@ -518,20 +523,11 @@ export const device_roles = pgTable(
 		// 0/1: devices of this role may host virtual machines. The built-in
 		// `pc` and `server` roles start with it set (migration).
 		can_host_vms: integer('can_host_vms').notNull().default(0),
-		// Managed bundle the role's devices fall under; null inherits the
-		// parent role's. Delete-blocked while referenced (service layer in
-		// `db/service_catalog.ts`).
-		managed_bundle_id: integer('managed_bundle_id').references(
-			(): AnyPgColumn => managed_bundles.id,
-		),
 		// Built-in roles (`DEVICE_ROLE_KEYS`) carry their key; they are seeded
 		// by migration and can be neither renamed nor deleted.
 		key: text('key').unique(),
 	},
-	(table) => [
-		index('device_roles_parent_id_idx').on(table.parent_id),
-		index('device_roles_managed_bundle_id_idx').on(table.managed_bundle_id),
-	],
+	(table) => [index('device_roles_parent_id_idx').on(table.parent_id)],
 )
 
 // ---------------------------------------------------------------------------
@@ -546,8 +542,10 @@ export const device_roles = pgTable(
 //   one target row per priority. Targets go with their service level
 //   (cascade) and are written as a whole set.
 // - managed_bundles: managed-service bundles (`Workplace`, `Server`, …).
-//   A device falls under the bundle of its role (nearest role up the tree
-//   that sets one).
+//   `device_rules` (`BundleRules`) picks the devices, VMs and employees
+//   that fall under a bundle and the metrics each rule group bills; an
+//   object may fall under several. Roles are delete-blocked while rules
+//   reference them (service layer, `db/bundle_rules.ts`).
 // - tenant_bundles: the bundles a tenant has contracted, each with its
 //   SLA; a device's SLA is the one of its tenant's contract for its bundle.
 //   Written as a whole set with the tenant and gone with it (cascade);
@@ -606,12 +604,15 @@ export const managed_bundles = pgTable('managed_bundles', {
 	id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
 	name: text('name').notNull().unique(),
 	description: text('description'),
-	// How the bundle's monthly lots are counted (`BILLING_METRICS`), in
-	// display order; validated by `BillingMetricConfigSchema` on write.
+	// The contract metrics (`CONTRACT_BILLING_METRICS`: base price, stored
+	// data) in display order; the object metrics are set per rule group.
 	billing_metrics: jsonb('billing_metrics')
 		.$type<BillingMetricConfig[]>()
 		.notNull()
-		.default(sql`'[{"metric":"objects"}]'::jsonb`),
+		.default(sql`'[]'::jsonb`),
+	// Alternatives (OR) of condition groups (AND), each with the object
+	// metrics it bills; validated by `BundleRulesSchema` on write.
+	device_rules: jsonb('device_rules').$type<BundleRules>().notNull().default(sql`'[]'::jsonb`),
 })
 
 export const tenant_bundles = pgTable(
@@ -680,7 +681,7 @@ export const devices = pgTable(
 		asset_tag: text('asset_tag').unique(),
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
-		// 0/1: counted for the `backed_up` billing metric.
+		// 0/1: marked as backed up (bundle rule condition `backed_up`).
 		backed_up: integer('backed_up').notNull().default(0),
 		// Assigned contacts live in `device_employees`.
 		description: text('description'),
@@ -758,7 +759,7 @@ export const virtual_machines = pgTable(
 		name: text('name').notNull(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		employee_id: integer('employee_id'),
-		// 0/1: counted for the `backed_up` billing metric.
+		// 0/1: marked as backed up (bundle rule condition `backed_up`).
 		backed_up: integer('backed_up').notNull().default(0),
 		description: text('description'),
 	},
@@ -1433,7 +1434,7 @@ export const billing_periods = pgTable('billing_periods', {
 	// Bundles as column groups (`BillingBundleJson[]` without the ids'
 	// current names) and the findings that were not billed.
 	bundles: jsonb('bundles')
-		.$type<{ id: number; name: string; metrics: BillingMetricConfig[] }[]>()
+		.$type<{ id: number; name: string; metrics: BillingLineMetricConfig[] }[]>()
 		.notNull()
 		.default(sql`'[]'::jsonb`),
 	exceptions: jsonb('exceptions')
@@ -1455,6 +1456,9 @@ export const billing_counts = pgTable(
 		bundle_name: text('bundle_name').notNull(),
 		service_level_name: text('service_level_name').notNull(),
 		metric: text('metric').notNull(),
+		// Custom name of a `presence` line (a rule group's flat rate); empty
+		// for the metric's own line.
+		line_name: text('line_name').notNull().default(''),
 		// Objects counted, or GB for `storage`.
 		quantity: integer('quantity').notNull(),
 		lots: integer('lots').notNull(),
@@ -1462,7 +1466,15 @@ export const billing_counts = pgTable(
 		carried: integer('carried').notNull().default(0),
 	},
 	(table) => [
-		primaryKey({ columns: [table.period, table.tenant_id, table.bundle_id, table.metric] }),
+		primaryKey({
+			columns: [
+				table.period,
+				table.tenant_id,
+				table.bundle_id,
+				table.metric,
+				table.line_name,
+			],
+		}),
 	],
 )
 
@@ -1475,6 +1487,8 @@ export const billing_items = pgTable(
 		tenant_id: integer('tenant_id').notNull(),
 		bundle_id: integer('bundle_id').notNull(),
 		metric: text('metric').notNull(),
+		// As `billing_counts.line_name`.
+		line_name: text('line_name').notNull().default(''),
 		// `BILLING_ITEM_TYPES`; `item_id` is the conex id, or the external id
 		// of an M365 user.
 		item_type: text('item_type').notNull(),
@@ -1491,6 +1505,7 @@ export const billing_items = pgTable(
 				table.tenant_id,
 				table.bundle_id,
 				table.metric,
+				table.line_name,
 				table.item_type,
 				table.item_id,
 			],

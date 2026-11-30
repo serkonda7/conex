@@ -218,6 +218,8 @@ export const de: Messages = {
 	'noun.attachment.other': 'Bilder',
 	'noun.floorplan.one': 'Grundriss',
 	'noun.floorplan.other': 'Grundrisse',
+	'noun.object.one': 'Objekt',
+	'noun.object.other': 'Objekte',
 
 	// components
 	'form.nameRequired': 'Name ist erforderlich.',
@@ -382,6 +384,9 @@ export const de: Messages = {
 	'tenant.noRacks': 'Für diese Firma sind noch keine Racks vorhanden.',
 	'tenant.bundleNotContracted': 'Nicht vereinbart',
 	'tenant.noBundleCatalog': 'Zuerst Managed-Pakete anlegen, um sie zu vereinbaren.',
+	'tenant.billingIgnored': 'In der Abrechnung ignorieren',
+	'tenant.billingIgnoredHint':
+		'Kein abgerechneter Kunde: Objekte ohne Vertrag werden in der Abrechnung nicht gemeldet.',
 	'tenant.noDevices': 'Für diese Firma sind noch keine Geräte vorhanden.',
 	'tenant.siteRack': 'Standort / Rack',
 	'tenant.noVms': 'Für diese Firma sind noch keine virtuellen Maschinen vorhanden.',
@@ -697,9 +702,6 @@ export const de: Messages = {
 	'deviceRole.noIcon': 'Kein Symbol',
 	'deviceRole.parent': 'Übergeordnete Rolle',
 	'deviceRole.canHostVms': 'Kann VMs hosten',
-	'deviceRole.noManagedBundle': 'Kein Paket',
-	'deviceRole.inheritBundle': 'Von übergeordneter Rolle übernehmen',
-	'deviceRole.inheritedBundle': '{name} (übernommen)',
 	'deviceRole.topLevel': 'Oberste Ebene',
 	'deviceRole.children': 'Untergeordnete Rollen',
 	'deviceRole.noDeviceTypes': 'Noch keine Gerätetypen mit dieser Standardrolle vorhanden.',
@@ -749,12 +751,8 @@ export const de: Messages = {
 	'managedBundle.editTitle': 'Managed-Paket bearbeiten',
 	'managedBundle.loadingOne': 'Managed-Paket wird geladen…',
 	'managedBundle.namePlaceholder': 'Arbeitsplatz',
-	'managedBundle.rolesHint':
-		'Hier gewählte Rollen wechseln zu diesem Paket, auch aus einem anderen Paket. Unterrollen ohne eigenes Paket erben es; eine entfernte Rolle erbt wieder von ihrer übergeordneten Rolle.',
 	'managedBundle.notFound': 'Managed-Paket nicht gefunden.',
-	'managedBundle.roleCount': 'Geräterollen',
 	'managedBundle.tenantCount': 'Firmen',
-	'managedBundle.noRoles': 'Diesem Paket sind noch keine Geräterollen zugeordnet.',
 	// serviceLevel
 	'serviceLevel.empty': 'Noch keine Service-Level vorhanden. Fügen Sie oben das erste hinzu.',
 	'serviceLevel.addTitle': 'Neues Service-Level hinzufügen',
@@ -1863,8 +1861,8 @@ export const de: Messages = {
 	'billing.exceptionsTitle.one': '{count} Befund wird nicht abgerechnet',
 	'billing.exceptionsTitle.other': '{count} Befunde werden nicht abgerechnet',
 	'billing.exceptionsMore': '… und {count} weitere',
-	'billing.switchPortsWarning':
-		'Switch-Ports zählen verbundene statt aktive Ports, bis eine Quelle den Link-Status liefert.',
+	'billing.portsWarning':
+		'Portzahlen stammen aus Verkabelung und Aktiviert-Einstellung statt aus dem Link-Status, bis eine Quelle ihn liefert.',
 	'billing.tabTenants': 'Nach Firma',
 	'billing.tabBundles': 'Nach Paket',
 	'billing.tabChanges': 'Änderungen (+{added} / −{removed})',
@@ -1906,7 +1904,7 @@ export const de: Messages = {
 	'billingMetric.backedUp': 'Gesicherte Systeme',
 	'billingMetric.storage': 'Datenmenge',
 	'billingMetricHint.objects':
-		'Geräte und VMs, deren Rolle unter dieses Paket fällt (VMs ohne Host werden noch nicht abgerechnet).',
+		'Eins je Gerät, VM und aktivem Mitarbeiter, auf die die Regeln zutreffen (VMs ohne Host werden noch nicht abgerechnet; Mitarbeiter zählen für ihre primäre Firma).',
 	'billingMetricHint.base': 'Einmal je Vertrag.',
 	'billingMetricHint.wlan': 'Einmal, wenn die Firma einen Access Point hat.',
 	'billingMetricHint.switchPorts': 'Verbundene Ports der Switches der Firma.',
@@ -1945,12 +1943,59 @@ export const de: Messages = {
 	'managedBundle.billingSection': 'Abrechnung',
 	'managedBundle.billingMetrics': 'Abgerechnet nach',
 	'managedBundle.billingHint':
-		'Jede gewählte Kennzahl wird eine Spalte der monatlichen Abrechnungsmengen.',
+		'Einmal je Vertrag abgerechnet, unabhängig von den Regeln. Was zutreffende Objekte abrechnen, wird je Regel festgelegt.',
+	'managedBundle.contractMetrics': 'Je Vertrag',
+	'managedBundle.ruleMetrics': 'Abgerechnet als',
+	'managedBundle.ruleMetricsLabel': 'Abrechnung von Regel {n}',
+	'managedBundle.presenceName': 'Name der Pauschale von Regel {n}',
+	'managedBundle.presenceNamePlaceholder': 'Name der Pauschale (optional)',
+	'managedBundle.presenceNameHint':
+		'Erscheint als Abrechnungsspalte; Regeln mit verschiedenen Namen rechnen getrennte Pauschalen ab.',
 	'managedBundle.storageStep': 'GB je Einheit',
 	'managedBundle.storageStepInvalid': 'GB je Einheit muss eine ganze Zahl ab 1 sein.',
 	'managedBundle.notBilled': 'Nicht abgerechnet',
+	'billingMetric.ports': 'Verbundene Ports',
+	'billingMetric.presence': 'Pauschale bei Vorhandensein',
+	'billingMetricHint.ports': 'Verbundene Netzwerkports der zutreffenden Geräte.',
+	'billingMetric.activePorts': 'Aktive Ports',
+	'billingMetricHint.activePorts':
+		'Aktivierte Netzwerkports der zutreffenden Geräte, verbunden oder nicht.',
+	'billingMetricHint.presence':
+		'Einmal, sobald mindestens ein Objekt eine Regel erfüllt, die so abrechnet.',
+	'managedBundle.rulesTitle': 'Zuweisungsregeln',
+	'managedBundle.coveredObjects': 'Erfasste Objekte',
+	'managedBundle.rulesHeading': 'Anwenden auf Objekte, bei denen',
+	'managedBundle.rulesEmpty':
+		'Keine Regeln: Das Paket umfasst keine Geräte, VMs oder Mitarbeiter und rechnet nur Grundpreis und Datenmenge ab.',
+	'managedBundle.noRules': 'Keine Regeln',
+	'managedBundle.ruleAnd': 'und',
+	'managedBundle.ruleOr': 'oder',
+	'managedBundle.addConditionHint': 'Bedingung zu diesem Kasten hinzufügen',
+	'managedBundle.addGroup': 'Alternative',
+	'managedBundle.addGroupHint':
+		'Kasten mit Bedingungen hinzufügen; ein Objekt, auf das einer der Kästen zutrifft, fällt unter das Paket',
+	'managedBundle.addRule': 'Regel hinzufügen',
+	'managedBundle.ruleGroup': 'Regel {n}',
+	'managedBundle.ruleField': 'Feld der Bedingung {n}',
+	'managedBundle.ruleOp': 'Operator der Bedingung {n}',
+	'managedBundle.ruleValue': 'Wert der Bedingung {n}',
+	'managedBundle.removeCondition': 'Bedingung {n} entfernen',
+	'managedBundle.ruleIncomplete': 'Leere Regelbedingungen ausfüllen oder entfernen.',
+	'managedBundle.previewIncomplete':
+		'Unvollständige Bedingungen bleiben in der Vorschau unberücksichtigt.',
+	'managedBundle.matchCount.one': '{count} Objekt zutreffend',
+	'managedBundle.matchCount.other': '{count} Objekte zutreffend',
+	'managedBundle.matchesHint':
+		'Aktive und bereitgestellte Geräte und VMs sowie aktive Mitarbeiter, wie abgerechnet. Mitarbeiter erfüllen nur Regeln mit „Objektart ist Mitarbeiter“.',
+	'managedBundle.matchesEmpty':
+		'Kein aktives oder bereitgestelltes Gerät, keine VM und kein aktiver Mitarbeiter erfüllt die Regeln.',
+	'bundleRule.field.kind': 'Objektart',
+	'bundleRule.field.m365Linked': 'Mit Microsoft 365 verknüpft',
+	'bundleRule.op.in': 'ist einer von',
+	'bundleRule.op.notIn': 'ist keiner von',
+	'bundleRule.op.is': 'ist',
 	'device.backedUp': 'Gesichert',
-	'device.backedUpHint': 'Wird für die Backup-Abrechnung gezählt.',
+	'device.backedUpHint': 'Regeln von Managed-Paketen können gesicherte Objekte auswählen.',
 	'globalSettings.sectionBilling': 'Abrechnung',
 	'globalSettings.sectionBillingHint':
 		'Wann die monatlichen Abrechnungsmengen gespeichert werden.',

@@ -1,7 +1,12 @@
 import { primaryPhone } from 'shared/src/schemas'
 import { createSignal, For, type JSX, Show } from 'solid-js'
 import { type DeviceRow, fetch_devices } from '../../api/devices'
-import { delete_employee, fetch_employee } from '../../api/employees'
+import {
+	delete_employee,
+	type EmployeeRow,
+	fetch_employee,
+	fetch_employee_service,
+} from '../../api/employees'
 import { fetch_tenant, fetch_tenants, type TenantRow } from '../../api/tenancy'
 import { fetch_users, type UserJson } from '../../api/users'
 import { EmailList, PhoneList } from '../../components/contacts'
@@ -21,6 +26,7 @@ import { employeeSalutationLabel } from '../../i18n/labels'
 import { createRecord, createRows, createRowsFor } from '../../lib/resource'
 import { can, sessionTenantIds } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
+import { ManagedServicePill } from '../managed-bundles/service_pill'
 import { EmployeeStatus } from './list'
 
 /**
@@ -38,6 +44,12 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 		return employee()?.tenant_ids.find((member) => scope === null || scope.includes(member))
 	}
 	const [tenant] = createRecord(tenantId, fetch_tenant, setError)
+	// Keyed on the record so an edit (status, tenants) refetches the bundles.
+	const [service] = createRecord(
+		() => employee(),
+		(row: EmployeeRow) => fetch_employee_service(row.id),
+		setError,
+	)
 	const [tenants] = createRows(fetch_tenants, setError)
 	/** Tenants of the employee the user can see, in membership order. */
 	const memberTenants = (): TenantRow[] =>
@@ -81,6 +93,7 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 					onDelete={handleDelete}
 				/>
 				<DetailSubtitle description={employee()?.description} />
+				<ManagedServicePill service={service} />
 
 				<DetailCard label={t('employee.details')}>
 					<dt>{t('employee.tenants')}</dt>

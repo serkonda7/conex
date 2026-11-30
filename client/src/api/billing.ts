@@ -43,7 +43,12 @@ export async function fetch_billing_items(
 ): Promise<Result<BillingItemJson[], Error>> {
 	const res = await periods.items.$get({
 		param: { period },
-		query: { tenant: String(line.tenant), bundle: String(line.bundle), metric: line.metric },
+		query: {
+			tenant: String(line.tenant),
+			bundle: String(line.bundle),
+			metric: line.metric,
+			name: line.name,
+		},
 	})
 	return to_result<BillingItemJson[]>(res, t('billing.loadFailed'))
 }

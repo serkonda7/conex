@@ -7,7 +7,7 @@ import {
 	VirtualMachineUpdateSchema,
 } from 'shared/src/schemas'
 import { checkTenant, checkUpdateTenant, resolveCreateTenant, sendTenantRow } from '../authz'
-import { serviceOf } from '../db/device_roles'
+import { serviceOf } from '../db/bundle_rules'
 import { deviceTenant } from '../db/owners'
 import {
 	createVirtualMachine,
@@ -59,7 +59,7 @@ export const virtualMachinesApp = new Hono()
 		}
 		return (
 			checkTenant(c, vm.value.tenant_id) ??
-			sendResult(c, Result.ok(await serviceOf(vm.value.device_role_id, vm.value.tenant_id)))
+			sendResult(c, Result.ok(await serviceOf({ vm: vm.value.id })))
 		)
 	})
 	.patch(

@@ -19,8 +19,8 @@ import type {
 	BillingExceptionJson,
 	BillingExceptionKind,
 	BillingItemType,
-	BillingMetric,
-	BillingMetricConfig,
+	BillingLineMetric,
+	BillingLineMetricConfig,
 } from 'shared/src/types'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import {
@@ -40,7 +40,7 @@ import {
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
 import { locale, t, tp } from '../../i18n'
-import { billingExceptionLabel, billingMetricHint, billingMetricLabel } from '../../i18n/labels'
+import { billingExceptionLabel, billingLineLabel, billingMetricHint } from '../../i18n/labels'
 import { createRecord, useAction } from '../../lib/resource'
 import { navigate, queryParam } from '../../lib/router'
 import { formatTime } from '../../lib/time'
@@ -53,16 +53,23 @@ type Tab = 'tenants' | 'bundles' | 'changes'
 interface Line {
 	tenant: number
 	bundle: number
-	metric: BillingMetric
+	metric: BillingLineMetric
+	/** `line_name`: a flat rate's custom name; empty for the metric's own. */
+	name: string
 }
 
 /** Metrics whose cells list objects (the others are a fixed or typed-in value). */
-function hasItems(metric: BillingMetric): boolean {
+function hasItems(metric: BillingLineMetric): boolean {
 	return metric !== 'base' && metric !== 'storage'
 }
 
-function lineKey(tenant: number, bundle: number, metric: string): string {
-	return `${tenant}:${bundle}:${metric}`
+/** Port metrics: cabling and the enabled setting stand in for link states. */
+function countsPorts(metric: BillingLineMetric): boolean {
+	return metric === 'ports' || metric === 'active_ports' || metric === 'switch_ports'
+}
+
+function lineKey(tenant: number, bundle: number, metric: string, name: string): string {
+	return `${tenant}:${bundle}:${metric}:${name}`
 }
 
 /** `2026-11` as "November 2026" in the UI language. */
@@ -92,7 +99,14 @@ function itemHref(item: { item_type: BillingItemType; ref_id: number | null }): 
 	if (item.ref_id === null) {
 		return null
 	}
-	return item.item_type === 'vm' ? `/devices/vm/${item.ref_id}` : `/devices/${item.ref_id}`
+	switch (item.item_type) {
+		case 'vm':
+			return `/devices/vm/${item.ref_id}`
+		case 'employee':
+			return `/employees/${item.ref_id}`
+		default:
+			return `/devices/${item.ref_id}`
+	}
 }
 
 function itemTypeLabel(type: BillingItemType): string {
@@ -101,6 +115,8 @@ function itemTypeLabel(type: BillingItemType): string {
 			return tp('entity.device', 1)
 		case 'vm':
 			return tp('entity.virtualMachine', 1)
+		case 'employee':
+			return tp('entity.employee', 1)
 		case 'interface':
 			return t('billing.itemType.interface')
 		default:
@@ -219,7 +235,10 @@ function TenantGrid(props: {
 	const counts = createMemo(
 		() =>
 			new Map(
-				props.report.counts.map((c) => [lineKey(c.tenant_id, c.bundle_id, c.metric), c]),
+				props.report.counts.map((c) => [
+					lineKey(c.tenant_id, c.bundle_id, c.metric, c.line_name),
+					c,
+				]),
 			),
 	)
 	const tenants = createMemo(() => {
@@ -237,23 +256,32 @@ function TenantGrid(props: {
 				(c.customer_number ?? '').toLowerCase().includes(term),
 		)
 	})
-	const total = (bundle: number, metric: BillingMetric): number =>
+	const total = (bundle: number, config: BillingLineMetricConfig): number =>
 		props.report.counts
-			.filter((c) => c.bundle_id === bundle && c.metric === metric)
+			.filter(
+				(c) =>
+					c.bundle_id === bundle &&
+					c.metric === config.metric &&
+					c.line_name === (config.name ?? ''),
+			)
 			.reduce((sum, c) => sum + c.lots, 0)
 	const columns = (): {
 		bundle: BillingBundleJson
-		config: BillingMetricConfig
+		config: BillingLineMetricConfig
 		first: boolean
 	}[] =>
 		props.report.bundles.flatMap((bundle) =>
 			bundle.metrics.map((config, i) => ({ bundle, config, first: i === 0 })),
 		)
-	const isSelected = (tenant: number, bundle: number, metric: string): boolean =>
+	const isSelected = (line: Line): boolean =>
 		props.selected !== null &&
-		props.selected.tenant === tenant &&
-		props.selected.bundle === bundle &&
-		props.selected.metric === metric
+		lineKey(line.tenant, line.bundle, line.metric, line.name) ===
+			lineKey(
+				props.selected.tenant,
+				props.selected.bundle,
+				props.selected.metric,
+				props.selected.name,
+			)
 
 	return (
 		<div class="billing-grid-wrap">
@@ -272,19 +300,19 @@ function TenantGrid(props: {
 					</tr>
 					<tr>
 						<For each={columns()}>
-							{(col: { config: BillingMetricConfig; first: boolean }) => (
+							{(col: { config: BillingLineMetricConfig; first: boolean }) => (
 								<th
 									class="num"
 									classList={{ 'billing-group-start': col.first }}
 									title={billingMetricHint(col.config.metric)}
 								>
-									{billingMetricLabel(col.config.metric)}
-									<Show when={col.config.metric === 'switch_ports'}>
+									{billingLineLabel(col.config)}
+									<Show when={countsPorts(col.config.metric)}>
 										{' '}
 										<IconAlertTriangle
 											size={12}
 											class="billing-warn-icon"
-											aria-label={t('billing.switchPortsWarning')}
+											aria-label={t('billing.portsWarning')}
 										/>
 									</Show>
 								</th>
@@ -305,32 +333,30 @@ function TenantGrid(props: {
 								<For each={columns()}>
 									{(col: {
 										bundle: BillingBundleJson
-										config: BillingMetricConfig
+										config: BillingLineMetricConfig
 										first: boolean
 									}) => {
-										const count = (): BillingCountJson | undefined =>
-											counts().get(
-												lineKey(
-													tenant.tenant_id,
-													col.bundle.id,
-													col.config.metric,
-												),
-											)
 										const line = (): Line => ({
 											tenant: tenant.tenant_id,
 											bundle: col.bundle.id,
 											metric: col.config.metric,
+											name: col.config.name ?? '',
 										})
+										const count = (): BillingCountJson | undefined =>
+											counts().get(
+												lineKey(
+													line().tenant,
+													line().bundle,
+													line().metric,
+													line().name,
+												),
+											)
 										return (
 											<td
 												class="num"
 												classList={{
 													'billing-group-start': col.first,
-													'billing-selected': isSelected(
-														tenant.tenant_id,
-														col.bundle.id,
-														col.config.metric,
-													),
+													'billing-selected': isSelected(line()),
 												}}
 												title={
 													count()?.service_level_name ??
@@ -396,11 +422,11 @@ function TenantGrid(props: {
 						<For each={columns()}>
 							{(col: {
 								bundle: BillingBundleJson
-								config: BillingMetricConfig
+								config: BillingLineMetricConfig
 								first: boolean
 							}) => (
 								<td class="num" classList={{ 'billing-group-start': col.first }}>
-									{total(col.bundle.id, col.config.metric)}
+									{total(col.bundle.id, col.config)}
 								</td>
 							)}
 						</For>
@@ -413,7 +439,8 @@ function TenantGrid(props: {
 
 interface BundleSum {
 	bundle: string
-	metric: BillingMetric
+	metric: BillingLineMetric
+	name: string
 	level: string
 	tenants: number
 	lots: number
@@ -426,20 +453,23 @@ function BundleSummary(props: { report: BillingReportJson }): JSX.Element {
 		const sums = new Map<string, BundleSum>()
 		const order = new Map(
 			props.report.bundles.flatMap((b, i) =>
-				b.metrics.map((m, j) => [`${b.id}:${m.metric}`, i * 100 + j] as const),
+				b.metrics.map(
+					(m, j) => [`${b.id}:${m.metric}:${m.name ?? ''}`, i * 100 + j] as const,
+				),
 			),
 		)
 		const sorted = [...props.report.counts].sort(
 			(a, b) =>
-				(order.get(`${a.bundle_id}:${a.metric}`) ?? 0) -
-					(order.get(`${b.bundle_id}:${b.metric}`) ?? 0) ||
+				(order.get(`${a.bundle_id}:${a.metric}:${a.line_name}`) ?? 0) -
+					(order.get(`${b.bundle_id}:${b.metric}:${b.line_name}`) ?? 0) ||
 				a.service_level_name.localeCompare(b.service_level_name),
 		)
 		for (const c of sorted) {
-			const key = `${c.bundle_id}:${c.metric}:${c.service_level_name}`
+			const key = `${c.bundle_id}:${c.metric}:${c.line_name}:${c.service_level_name}`
 			const sum = sums.get(key) ?? {
 				bundle: c.bundle_name,
 				metric: c.metric,
+				name: c.line_name,
 				level: c.service_level_name,
 				tenants: 0,
 				lots: 0,
@@ -472,7 +502,7 @@ function BundleSummary(props: { report: BillingReportJson }): JSX.Element {
 						{(row: BundleSum) => (
 							<tr>
 								<td>{row.bundle}</td>
-								<td>{billingMetricLabel(row.metric)}</td>
+								<td>{billingLineLabel(row)}</td>
 								<td>{row.level}</td>
 								<td class="num">{row.tenants}</td>
 								<td class="num">
@@ -514,7 +544,12 @@ function ItemTable(props: { items: BillingItemJson[]; withLine?: boolean }): JSX
 								<Show when={props.withLine}>
 									<td>{item.tenant_name}</td>
 									<td>{item.bundle_name}</td>
-									<td>{billingMetricLabel(item.metric)}</td>
+									<td>
+										{billingLineLabel({
+											metric: item.metric,
+											name: item.line_name,
+										})}
+									</td>
 								</Show>
 								<td>
 									<Show
@@ -566,7 +601,8 @@ function ItemsPanel(props: {
 			(c) =>
 				c.tenant_id === props.line.tenant &&
 				c.bundle_id === props.line.bundle &&
-				c.metric === props.line.metric,
+				c.metric === props.line.metric &&
+				c.line_name === props.line.name,
 		)
 	return (
 		<section class="billing-panel" aria-labelledby="billing-panel-title">
@@ -575,7 +611,7 @@ function ItemsPanel(props: {
 					{t('billing.itemsTitle', {
 						tenant: count()?.tenant_name ?? '',
 						bundle: count()?.bundle_name ?? '',
-						metric: billingMetricLabel(props.line.metric),
+						metric: billingLineLabel(props.line),
 					})}
 					{' · '}
 					{tp('billing.lots', count()?.lots ?? 0)}
@@ -866,7 +902,7 @@ export function BillingPage(): JSX.Element {
 
 						<Show
 							when={r().bundles.some((b) =>
-								b.metrics.some((m) => m.metric === 'switch_ports'),
+								b.metrics.some((m) => countsPorts(m.metric)),
 							)}
 						>
 							<p class="billing-note">
@@ -875,7 +911,7 @@ export function BillingPage(): JSX.Element {
 									class="billing-warn-icon"
 									aria-hidden="true"
 								/>
-								{t('billing.switchPortsWarning')}
+								{t('billing.portsWarning')}
 							</p>
 						</Show>
 

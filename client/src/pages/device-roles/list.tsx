@@ -6,16 +6,14 @@ import {
 	delete_device_role,
 	fetch_device_roles,
 } from '../../api/device_roles'
-import { fetch_managed_bundles } from '../../api/service_catalog'
 import { descriptionColumn } from '../../components/data_table'
 import { IconLabel } from '../../components/icon_label'
-import { EntityListPage, idOptions, idsOf, useEntityList } from '../../components/list_page'
+import { EntityListPage, useEntityList } from '../../components/list_page'
 import { TreeName } from '../../components/tree_name'
 import { t, tp } from '../../i18n'
 import { deviceRoleLabel } from '../../i18n/labels'
 import { createCollapsedTree } from '../../lib/collapsed_tree'
 import { deviceRoleIcon } from '../../lib/icons'
-import { createRows } from '../../lib/resource'
 
 /**
  * /device-roles — device role list: search, sortable columns, nested roles
@@ -24,7 +22,6 @@ import { createRows } from '../../lib/resource'
  */
 export function DeviceRolesPage(): JSX.Element {
 	const [filterCanHostVms, setFilterCanHostVms] = createSignal<string[]>([])
-	const [filterBundle, setFilterBundle] = createSignal<string[]>([])
 	const tree = createCollapsedTree('device-roles')
 	const list = useEntityList({
 		noun: 'noun.deviceRole',
@@ -33,23 +30,12 @@ export function DeviceRolesPage(): JSX.Element {
 			// Both values chosen is the same as no filter.
 			can_host_vms:
 				filterCanHostVms().length === 1 ? filterCanHostVms()[0] === 'true' : undefined,
-			bundle: idsOf(filterBundle()),
 		}),
 		fetch: fetch_device_roles,
 		remove: delete_device_role,
 	})
 	const isCollapsed = tree.isCollapsed
 	const shown = (): DeviceRoleListRow[] => tree.visible(list.rows())
-	const [bundles] = createRows(fetch_managed_bundles, list.setError)
-	const bundleCell = (r: DeviceRoleListRow): JSX.Element => (
-		<Show when={r.managed_bundle} fallback="—">
-			{(b: () => NonNullable<DeviceRoleListRow['managed_bundle']>): JSX.Element => (
-				<a href={`/managed-bundles/${b().id}`}>
-					{b().inherited ? t('deviceRole.inheritedBundle', { name: b().name }) : b().name}
-				</a>
-			)}
-		</Show>
-	)
 
 	return (
 		<EntityListPage
@@ -66,13 +52,6 @@ export function DeviceRolesPage(): JSX.Element {
 					],
 					value: filterCanHostVms,
 					onChange: setFilterCanHostVms,
-				},
-				{
-					key: 'bundle',
-					label: tp('entity.managedBundle', 1),
-					options: idOptions(bundles()),
-					value: filterBundle,
-					onChange: setFilterBundle,
 				},
 			]}
 			columns={[
@@ -110,12 +89,6 @@ export function DeviceRolesPage(): JSX.Element {
 							<IconCheck class="bool-yes" size={18} aria-label={t('common.yes')} />
 						</Show>
 					),
-				},
-				{
-					key: 'managed_bundle',
-					label: tp('entity.managedBundle', 1),
-					sortable: true,
-					getValue: bundleCell,
 				},
 				{
 					key: 'devices',
