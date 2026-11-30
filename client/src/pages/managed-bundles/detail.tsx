@@ -1,3 +1,4 @@
+import { bundleMetrics } from 'shared/src/bundle_rules'
 import type { BillingMetricConfig } from 'shared/src/schemas'
 import { createSignal, For, type JSX, Show } from 'solid-js'
 import {
@@ -29,6 +30,11 @@ export function ManagedBundleDetailPage(props: { id: number }): JSX.Element {
 	const id = (): number => props.id
 	const [bundle] = createRecord(id, fetch_managed_bundle, setError)
 	const ruleOptions = useRuleOptions(setError)
+	/** Every metric the bundle bills: of its rule boxes and per contract. */
+	const metrics = (): BillingMetricConfig[] => {
+		const b = bundle()
+		return b ? bundleMetrics(b.billing_metrics, b.device_rules) : []
+	}
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.managedBundle',
@@ -56,10 +62,10 @@ export function ManagedBundleDetailPage(props: { id: number }): JSX.Element {
 				<p class="billing-bundle-metrics">
 					<span class="text-muted">{t('managedBundle.billingMetrics')}:</span>{' '}
 					<Show
-						when={(bundle()?.billing_metrics ?? []).length > 0}
+						when={metrics().length > 0}
 						fallback={<span class="text-muted">{t('managedBundle.notBilled')}</span>}
 					>
-						<For each={bundle()?.billing_metrics ?? []}>
+						<For each={metrics()}>
 							{(m: BillingMetricConfig) => (
 								<span class="badge" title={billingMetricHint(m.metric)}>
 									{billingMetricLabel(m.metric)}

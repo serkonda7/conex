@@ -387,7 +387,7 @@ export async function serviceOf(
 
 /** A bundle whose rules reference `id` in `field` (for `checkNoDependents`). */
 export function ruleReferences(field: BundleRuleIdField, id: number): SQL {
-	return sql`jsonb_path_exists(${managed_bundles.device_rules}, '$[*][*] ? (@.field == $f && @.ids[*] == $id)', jsonb_build_object('f', ${field}::text, 'id', ${id}::integer))`
+	return sql`jsonb_path_exists(${managed_bundles.device_rules}, '$[*].conditions[*] ? (@.field == $f && @.ids[*] == $id)', jsonb_build_object('f', ${field}::text, 'id', ${id}::integer))`
 }
 
 /** Delete guard entry: blocked while a bundle rule references the row. */
@@ -403,7 +403,7 @@ export function ruleDependent(
 export async function checkRuleIds(rules: BundleRules): Promise<string | null> {
 	const db = getDb()
 	const wanted = new Map<BundleRuleIdField, Set<number>>()
-	for (const c of rules.flat()) {
+	for (const c of rules.flatMap((group) => group.conditions)) {
 		if ('ids' in c) {
 			const set = wanted.get(c.field) ?? new Set<number>()
 			for (const id of c.ids) {

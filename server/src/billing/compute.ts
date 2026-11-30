@@ -6,7 +6,7 @@
  */
 import { Result } from 'better-result'
 import { and, asc, eq, inArray, isNull, lte, notInArray } from 'drizzle-orm'
-import { matchesBundleRules } from 'shared/src/bundle_rules'
+import { bundleMetrics, matchedMetrics, matchesBundleRules } from 'shared/src/bundle_rules'
 import { OTHER_PORT_KINDS } from 'shared/src/ports'
 import {
 	type BillingBundleJson,
@@ -14,7 +14,6 @@ import {
 	type BillingItemType,
 	type BillingLineMetric,
 	type BillingLineMetricConfig,
-	type BillingMetric,
 	STORAGE_STEP_GB_DEFAULT,
 } from 'shared/src/schemas'
 import { loadRuleObjects } from '../db/bundle_rules'
@@ -140,18 +139,18 @@ async function compute(period: string): Promise<BillingData> {
 		),
 	)
 
-	const bundleRows = await db
-		.select({
-			id: managed_bundles.id,
-			name: managed_bundles.name,
-			metrics: managed_bundles.billing_metrics,
-			rules: managed_bundles.device_rules,
-		})
-		.from(managed_bundles)
-		.orderBy(asc(managed_bundles.name), asc(managed_bundles.id))
+	const bundleRows = (
+		await db
+			.select({
+				id: managed_bundles.id,
+				name: managed_bundles.name,
+				contract_metrics: managed_bundles.billing_metrics,
+				rules: managed_bundles.device_rules,
+			})
+			.from(managed_bundles)
+			.orderBy(asc(managed_bundles.name), asc(managed_bundles.id))
+	).map((b) => ({ ...b, metrics: bundleMetrics(b.contract_metrics, b.rules) }))
 	const bundles = new Map(bundleRows.map((b) => [b.id, b]))
-	const bills = (bundleId: number, metric: BillingMetric): boolean =>
-		bundles.get(bundleId)?.metrics.some((m) => m.metric === metric) ?? false
 
 	const tenantRows = await db.select({ id: tenants.id, name: tenants.name }).from(tenants)
 	const tenantName = new Map(tenantRows.map((t) => [t.id, t.name]))
@@ -191,8 +190,9 @@ async function compute(period: string): Promise<BillingData> {
 	}
 
 	// Devices, VMs and active employees: each counts in every bundle whose
-	// rules match it, an employee for its primary tenant.
-	// Matched devices of `ports` bundles, per tenant and bundle.
+	// rules match it, an employee for its primary tenant, once per metric of
+	// the groups it matches.
+	// Matched devices of groups billing `ports`, per tenant and bundle.
 	const portDevices = new Map<string, { tenant_id: number; bundle_id: number; ids: number[] }>()
 	for (const o of await loadRuleObjects({ statuses: BILLABLE_STATUSES })) {
 		const type = o.kind
@@ -201,6 +201,7 @@ async function compute(period: string): Promise<BillingData> {
 			if (!matchesBundleRules(bundle.rules, o)) {
 				continue
 			}
+			const metrics = matchedMetrics(bundle.rules, o)
 			if (o.tenant_id === null) {
 				exception('no_tenant', { ...ref, bundle_id: bundle.id })
 				continue
@@ -218,7 +219,7 @@ async function compute(period: string): Promise<BillingData> {
 				continue
 			}
 			for (const metric of ['objects', 'presence'] as const) {
-				if (bills(bundle.id, metric)) {
+				if (metrics.has(metric)) {
 					items.push({
 						tenant_id: o.tenant_id,
 						bundle_id: bundle.id,
@@ -234,7 +235,7 @@ async function compute(period: string): Promise<BillingData> {
 					})
 				}
 			}
-			if (o.kind === 'device' && bills(bundle.id, 'ports')) {
+			if (o.kind === 'device' && metrics.has('ports')) {
 				const key = `${o.tenant_id}:${bundle.id}`
 				const entry = portDevices.get(key) ?? {
 					tenant_id: o.tenant_id,

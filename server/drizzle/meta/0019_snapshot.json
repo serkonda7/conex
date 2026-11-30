@@ -3800,7 +3800,7 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
-          "default": "'[{\"metric\":\"objects\"}]'::jsonb"
+          "default": "'[]'::jsonb"
         },
         "device_rules": {
           "name": "device_rules",

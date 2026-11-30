@@ -13,12 +13,21 @@ import {
 	type BundleRuleCondition,
 	type BundleRuleField,
 	type BundleRuleFlagField,
+	type BundleRuleGroup,
 	type BundleRuleIdField,
 	type BundleRules,
+	OBJECT_BILLING_METRICS,
+	type ObjectBillingMetric,
 } from 'shared/src/schemas'
 import { For, Index, type JSX, Match, Show, Switch } from 'solid-js'
 import { t } from '../../i18n'
-import { bundleRuleFieldOptions, bundleRuleKindOptions, bundleRuleOpLabel } from '../../i18n/labels'
+import {
+	billingMetricHint,
+	billingMetricLabel,
+	bundleRuleFieldOptions,
+	bundleRuleKindOptions,
+	bundleRuleOpLabel,
+} from '../../i18n/labels'
 import type { RuleOptions } from './rule_options'
 
 type SelectEvent = Event & { currentTarget: HTMLSelectElement }
@@ -52,7 +61,7 @@ export function conditionComplete(c: BundleRuleCondition): boolean {
 
 /** Whether every condition of the rules is complete (they can be saved). */
 export function rulesComplete(rules: BundleRules): boolean {
-	return rules.every((group) => group.every(conditionComplete))
+	return rules.every((group) => group.conditions.every(conditionComplete))
 }
 
 /**
@@ -60,7 +69,9 @@ export function rulesComplete(rules: BundleRules): boolean {
  * conditions are left out, and boxes left without a condition with them.
  */
 export function completeRules(rules: BundleRules): BundleRules {
-	return rules.map((group) => group.filter(conditionComplete)).filter((group) => group.length > 0)
+	return rules
+		.map((group) => ({ ...group, conditions: group.conditions.filter(conditionComplete) }))
+		.filter((group) => group.conditions.length > 0)
 }
 
 /** Value control of a condition, by field. */
@@ -217,10 +228,48 @@ function ConditionRow(props: {
 	)
 }
 
+/** Checkboxes of what a box's objects are billed as, in catalog order. */
+function GroupMetrics(props: {
+	id: string
+	n: number
+	metrics: readonly ObjectBillingMetric[]
+	onChange: (metrics: ObjectBillingMetric[]) => void
+}): JSX.Element {
+	function toggle(metric: ObjectBillingMetric, on: boolean): void {
+		props.onChange(
+			OBJECT_BILLING_METRICS.filter((m) => (m === metric ? on : props.metrics.includes(m))),
+		)
+	}
+	return (
+		<fieldset
+			class="bundle-rule-metrics"
+			aria-label={t('managedBundle.ruleMetricsLabel', { n: props.n })}
+		>
+			<span class="bundle-rule-metrics-label">{t('managedBundle.ruleMetrics')}</span>
+			<For each={OBJECT_BILLING_METRICS}>
+				{(metric: ObjectBillingMetric) => (
+					<label class="field-checkbox-label" title={billingMetricHint(metric)}>
+						<input
+							id={`${props.id}-${metric}`}
+							type="checkbox"
+							checked={props.metrics.includes(metric)}
+							onChange={(e: Event & { currentTarget: HTMLInputElement }) =>
+								toggle(metric, e.currentTarget.checked)
+							}
+						/>
+						<span>{billingMetricLabel(metric)}</span>
+					</label>
+				)}
+			</For>
+		</fieldset>
+	)
+}
+
 /**
  * Rules editor of the bundle form: "Apply to objects where" and a box per
- * alternative, its conditions joined by "and", the boxes by "or". Removing
- * the last condition of a box removes the box.
+ * alternative, its conditions joined by "and", the boxes by "or", each box
+ * with what its objects are billed as. Removing the last condition of a box
+ * removes the box.
  */
 export function RulesEditor(props: {
 	id: string
@@ -229,24 +278,20 @@ export function RulesEditor(props: {
 	options: RuleOptions
 }): JSX.Element {
 	const newCondition = (): BundleRuleCondition => defaultCondition('device_role')
-	function setGroup(gi: number, group: BundleRuleCondition[]): void {
+	const newGroup = (): BundleRuleGroup => ({ conditions: [newCondition()], metrics: ['objects'] })
+	function setGroup(gi: number, patch: Partial<BundleRuleGroup>): void {
 		props.onChange(
-			group.length === 0
+			patch.conditions?.length === 0
 				? props.rules.filter((_, i) => i !== gi)
-				: props.rules.map((g, i) => (i === gi ? group : g)),
+				: props.rules.map((g, i) => (i === gi ? { ...g, ...patch } : g)),
 		)
 	}
+	const conditionsOf = (gi: number): BundleRuleCondition[] => props.rules[gi]?.conditions ?? []
 	function setCondition(gi: number, ci: number, next: BundleRuleCondition): void {
-		setGroup(
-			gi,
-			(props.rules[gi] ?? []).map((c, i) => (i === ci ? next : c)),
-		)
+		setGroup(gi, { conditions: conditionsOf(gi).map((c, i) => (i === ci ? next : c)) })
 	}
 	function removeCondition(gi: number, ci: number): void {
-		setGroup(
-			gi,
-			(props.rules[gi] ?? []).filter((_, i) => i !== ci),
-		)
+		setGroup(gi, { conditions: conditionsOf(gi).filter((_, i) => i !== ci) })
 	}
 
 	return (
@@ -257,7 +302,7 @@ export function RulesEditor(props: {
 				fallback={<p class="empty">{t('managedBundle.rulesEmpty')}</p>}
 			>
 				<Index each={props.rules}>
-					{(group: () => BundleRuleCondition[], gi: number) => (
+					{(group: () => BundleRuleGroup, gi: number) => (
 						<>
 							<Show when={gi > 0}>
 								<p class="bundle-rule-or">{t('managedBundle.ruleOr')}</p>
@@ -266,7 +311,7 @@ export function RulesEditor(props: {
 								class="bundle-rule-group"
 								aria-label={t('managedBundle.ruleGroup', { n: gi + 1 })}
 							>
-								<Index each={group()}>
+								<Index each={group().conditions}>
 									{(condition: () => BundleRuleCondition, ci: number) => (
 										<>
 											<Show when={ci > 0}>
@@ -291,11 +336,23 @@ export function RulesEditor(props: {
 									type="button"
 									class="bundle-rule-add"
 									title={t('managedBundle.addConditionHint')}
-									onClick={() => setGroup(gi, [...group(), newCondition()])}
+									onClick={() =>
+										setGroup(gi, {
+											conditions: [...group().conditions, newCondition()],
+										})
+									}
 								>
 									<IconPlus size={14} aria-hidden="true" />
 									{t('managedBundle.ruleAnd')}
 								</button>
+								<GroupMetrics
+									id={`${props.id}-${gi}-metric`}
+									n={gi + 1}
+									metrics={group().metrics}
+									onChange={(metrics: ObjectBillingMetric[]) =>
+										setGroup(gi, { metrics })
+									}
+								/>
 							</fieldset>
 						</>
 					)}
@@ -305,7 +362,7 @@ export function RulesEditor(props: {
 				type="button"
 				class="bundle-rule-add"
 				title={props.rules.length > 0 ? t('managedBundle.addGroupHint') : undefined}
-				onClick={() => props.onChange([...props.rules, [newCondition()]])}
+				onClick={() => props.onChange([...props.rules, newGroup()])}
 			>
 				<IconPlus size={14} aria-hidden="true" />
 				{props.rules.length > 0 ? t('managedBundle.addGroup') : t('managedBundle.addRule')}

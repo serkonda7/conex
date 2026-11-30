@@ -1,7 +1,13 @@
-import type { BundleRuleCondition, BundleRules } from 'shared/src/schemas'
-import { Index, type JSX, Show } from 'solid-js'
+import type { BundleRuleCondition, BundleRuleGroup, BundleRules } from 'shared/src/schemas'
+import { For, Index, type JSX, Show } from 'solid-js'
 import { t } from '../../i18n'
-import { bundleRuleFieldLabel, bundleRuleKindLabel, bundleRuleOpLabel } from '../../i18n/labels'
+import {
+	billingMetricHint,
+	billingMetricLabel,
+	bundleRuleFieldLabel,
+	bundleRuleKindLabel,
+	bundleRuleOpLabel,
+} from '../../i18n/labels'
 import type { RuleOptions } from './rule_options'
 
 /** Value of a condition as read-only text: names of ids, a kind, yes or no. */
@@ -20,7 +26,7 @@ function conditionValue(c: BundleRuleCondition, options: RuleOptions): JSX.Eleme
 /**
  * Read-only rules of a bundle detail page: a box per alternative with its
  * conditions as sentences ("Device role is one of Server · Linux"), joined
- * by "and" within a box and "or" between boxes.
+ * by "and" within a box and "or" between boxes, and what the box bills.
  */
 export function RulesSummary(props: { rules: BundleRules; options: RuleOptions }): JSX.Element {
 	return (
@@ -31,13 +37,13 @@ export function RulesSummary(props: { rules: BundleRules; options: RuleOptions }
 			<div class="bundle-rules">
 				<p class="bundle-rules-heading">{t('managedBundle.rulesHeading')}</p>
 				<Index each={props.rules}>
-					{(group: () => BundleRuleCondition[], gi: number) => (
+					{(group: () => BundleRuleGroup, gi: number) => (
 						<>
 							<Show when={gi > 0}>
 								<p class="bundle-rule-or">{t('managedBundle.ruleOr')}</p>
 							</Show>
 							<ul class="bundle-rule-group bundle-rule-summary">
-								<Index each={group()}>
+								<Index each={group().conditions}>
 									{(condition: () => BundleRuleCondition, ci: number) => (
 										<li>
 											<Show when={ci > 0}>
@@ -51,6 +57,30 @@ export function RulesSummary(props: { rules: BundleRules; options: RuleOptions }
 										</li>
 									)}
 								</Index>
+								<li class="bundle-rule-metrics">
+									<span class="bundle-rule-metrics-label">
+										{t('managedBundle.ruleMetrics')}
+									</span>
+									<Show
+										when={group().metrics.length > 0}
+										fallback={
+											<span class="text-muted">
+												{t('managedBundle.notBilled')}
+											</span>
+										}
+									>
+										<For each={group().metrics}>
+											{(metric: string) => (
+												<span
+													class="badge"
+													title={billingMetricHint(metric)}
+												>
+													{billingMetricLabel(metric)}
+												</span>
+											)}
+										</For>
+									</Show>
+								</li>
 							</ul>
 						</>
 					)}

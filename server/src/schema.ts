@@ -539,10 +539,10 @@ export const device_roles = pgTable(
 //   one target row per priority. Targets go with their service level
 //   (cascade) and are written as a whole set.
 // - managed_bundles: managed-service bundles (`Workplace`, `Server`, …).
-//   `device_rules` (`BundleRules`) picks the devices and VMs that fall
-//   under a bundle; an object may fall under several. Roles, device types,
-//   manufacturers and sites are delete-blocked while rules reference them
-//   (service layer, `db/bundle_rules.ts`).
+//   `device_rules` (`BundleRules`) picks the devices, VMs and employees
+//   that fall under a bundle and the metrics each rule group bills; an
+//   object may fall under several. Roles are delete-blocked while rules
+//   reference them (service layer, `db/bundle_rules.ts`).
 // - tenant_bundles: the bundles a tenant has contracted, each with its
 //   SLA; a device's SLA is the one of its tenant's contract for its bundle.
 //   Written as a whole set with the tenant and gone with it (cascade);
@@ -601,14 +601,14 @@ export const managed_bundles = pgTable('managed_bundles', {
 	id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
 	name: text('name').notNull().unique(),
 	description: text('description'),
-	// How the bundle's monthly lots are counted (`BILLING_METRICS`), in
-	// display order; validated by `BillingMetricConfigSchema` on write.
+	// The contract metrics (`CONTRACT_BILLING_METRICS`: base price, stored
+	// data) in display order; the object metrics are set per rule group.
 	billing_metrics: jsonb('billing_metrics')
 		.$type<BillingMetricConfig[]>()
 		.notNull()
-		.default(sql`'[{"metric":"objects"}]'::jsonb`),
-	// Alternatives (OR) of condition groups (AND); validated by
-	// `BundleRulesSchema` on write.
+		.default(sql`'[]'::jsonb`),
+	// Alternatives (OR) of condition groups (AND), each with the object
+	// metrics it bills; validated by `BundleRulesSchema` on write.
 	device_rules: jsonb('device_rules').$type<BundleRules>().notNull().default(sql`'[]'::jsonb`),
 })
 

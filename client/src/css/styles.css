@@ -7220,6 +7220,29 @@ span.bundle-rule-op {
 	font-size: var(--font-size-sm);
 }
 
+/* What a rule box bills: a separated footer row of checkboxes or badges. */
+.bundle-rule-metrics {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.3rem 0.9rem;
+	min-width: 0;
+	margin: 0.2rem 0 0;
+	padding: 0.4rem 0 0;
+	border: 0;
+	border-top: 1px solid var(--border);
+}
+
+.bundle-rule-summary > li.bundle-rule-metrics {
+	gap: 0.3rem;
+}
+
+.bundle-rule-metrics-label {
+	font-size: var(--font-size-sm);
+	font-weight: 500;
+	color: var(--text-secondary);
+}
+
 /* Matching objects of a bundle's rules: count heading with the search. */
 * + .bundle-matches {
 	margin-top: 1rem;

@@ -1364,38 +1364,30 @@ export const BundleRuleConditionSchema = v.variant('field', [
 export type BundleRuleCondition = v.InferOutput<typeof BundleRuleConditionSchema>
 
 /**
- * Which devices, VMs and employees fall under a bundle: alternatives (OR)
- * of condition groups (AND). No group matches nothing.
- */
-export const BundleRulesSchema = v.pipe(
-	v.array(
-		v.pipe(
-			v.array(BundleRuleConditionSchema),
-			v.minLength(1, 'A rule group needs a condition'),
-			v.maxLength(BUNDLE_RULE_MAX),
-		),
-	),
-	v.maxLength(BUNDLE_RULE_MAX),
-)
-
-export type BundleRules = v.InferOutput<typeof BundleRulesSchema>
-
-/**
  * How a bundle's monthly lots are counted (`/billing`). A bundle bills one
- * or more metrics, each at most once; the device metrics count the objects
- * its rules match (`device_rules`):
+ * or more metrics, each at most once. The object metrics
+ * (`OBJECT_BILLING_METRICS`) are picked per rule group and count the objects
+ * of the groups billing them:
  * - `objects`: one lot per matching device, VM and active employee
  *   (employees count for their primary tenant)
  * - `ports`: one lot per connected network port of the matching devices
  * - `presence`: one lot when at least one object matches
+ * The contract metrics (`CONTRACT_BILLING_METRICS`) are set on the bundle:
  * - `base`: one per contract (base price)
  * - `storage`: stored backup data in GB, entered per month; one lot per
  *   started `step_gb`
  */
 export const BILLING_METRICS = ['objects', 'ports', 'presence', 'base', 'storage'] as const
 
-/** Metrics counting the objects a bundle's rules match. */
-export const DEVICE_BILLING_METRICS: readonly BillingMetric[] = ['objects', 'ports', 'presence']
+/** Metrics counting the objects of the rule groups that bill them. */
+export const OBJECT_BILLING_METRICS = ['objects', 'ports', 'presence'] as const
+
+export type ObjectBillingMetric = (typeof OBJECT_BILLING_METRICS)[number]
+
+/** Metrics billed per contract, whatever the rules match. */
+export const CONTRACT_BILLING_METRICS = ['base', 'storage'] as const
+
+export type ContractBillingMetric = (typeof CONTRACT_BILLING_METRICS)[number]
 
 export const BillingMetricSchema = v.picklist(BILLING_METRICS)
 
@@ -1434,24 +1426,58 @@ export interface BillingLineMetricConfig {
 	step_gb?: number
 }
 
+/** Contract metrics of a bundle; the object metrics are set per rule group. */
 const BillingMetricsSchema = v.pipe(
 	v.array(BillingMetricConfigSchema),
-	v.maxLength(BILLING_METRICS.length),
+	v.maxLength(CONTRACT_BILLING_METRICS.length),
+	v.check(
+		(list) =>
+			list.every((m) => (CONTRACT_BILLING_METRICS as readonly string[]).includes(m.metric)),
+		'Objects, ports and presence are billed per rule',
+	),
 	v.check(
 		(list) => new Set(list.map((m) => m.metric)).size === list.length,
 		'Each billing metric may appear only once',
 	),
 )
 
+export const BundleRuleGroupSchema = v.strictObject({
+	conditions: v.pipe(
+		v.array(BundleRuleConditionSchema),
+		v.minLength(1, 'A rule group needs a condition'),
+		v.maxLength(BUNDLE_RULE_MAX),
+	),
+	/** What the group's objects are billed as; none: covered, not billed. */
+	metrics: v.pipe(
+		v.array(v.picklist(OBJECT_BILLING_METRICS)),
+		v.check((list) => new Set(list).size === list.length, 'Values must be unique'),
+	),
+})
+
+export type BundleRuleGroup = v.InferOutput<typeof BundleRuleGroupSchema>
+
+/**
+ * Which devices, VMs and employees fall under a bundle and how they are
+ * billed: alternatives (OR) of condition groups (AND), each with the
+ * metrics it bills. No group matches nothing.
+ */
+export const BundleRulesSchema = v.pipe(
+	v.array(BundleRuleGroupSchema),
+	v.maxLength(BUNDLE_RULE_MAX),
+)
+
+export type BundleRules = v.InferOutput<typeof BundleRulesSchema>
+
 /**
  * Managed-service bundles (`Workplace`, `Server`, …). `device_rules` picks
- * the devices, VMs and employees that fall under the bundle; an object may match
- * several bundles and then counts in each.
+ * the devices, VMs and employees that fall under the bundle and what they
+ * bill; an object may match several bundles and then counts in each.
+ * `billing_metrics` holds the contract metrics (`base`, `storage`).
  */
 export const ManagedBundleCreateSchema = v.strictObject({
 	name: NameSchema,
 	description: DescriptionSchema,
-	billing_metrics: v.optional(BillingMetricsSchema, [{ metric: 'objects' }]),
+	billing_metrics: v.optional(BillingMetricsSchema, []),
 	device_rules: v.optional(BundleRulesSchema, []),
 })
 
