@@ -384,6 +384,9 @@ export const de: Messages = {
 	'tenant.noRacks': 'Für diese Firma sind noch keine Racks vorhanden.',
 	'tenant.bundleNotContracted': 'Nicht vereinbart',
 	'tenant.noBundleCatalog': 'Zuerst Managed-Pakete anlegen, um sie zu vereinbaren.',
+	'tenant.billingIgnored': 'In der Abrechnung ignorieren',
+	'tenant.billingIgnoredHint':
+		'Kein abgerechneter Kunde: Objekte ohne Vertrag werden in der Abrechnung nicht gemeldet.',
 	'tenant.noDevices': 'Für diese Firma sind noch keine Geräte vorhanden.',
 	'tenant.siteRack': 'Standort / Rack',
 	'tenant.noVms': 'Für diese Firma sind noch keine virtuellen Maschinen vorhanden.',

@@ -284,6 +284,8 @@ export const TenantCreateSchema = v.strictObject({
 	emails: v.optional(TenantEmailsSchema, []),
 	phones: v.optional(TenantPhonesSchema, []),
 	bundles: v.optional(TenantBundlesSchema, []),
+	/** Not billed: objects without a contract raise no billing finding. */
+	billing_ignored: v.optional(v.boolean(), false),
 	comments: CommentsSchema,
 })
 
@@ -299,6 +301,7 @@ export const TenantUpdateSchema = v.strictObject({
 	phones: v.optional(TenantPhonesSchema, undefined),
 	/** Replaces the stored contracts when present. */
 	bundles: v.optional(TenantBundlesSchema, undefined),
+	billing_ignored: v.optional(v.boolean(), undefined),
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
 })
 
@@ -4866,7 +4869,8 @@ export type BillingItemType = (typeof BILLING_ITEM_TYPES)[number]
 
 /**
  * Findings that are not billed:
- * - `not_contracted`: an object falls under a bundle its tenant has no contract for
+ * - `not_contracted`: an object falls under a bundle its tenant has no contract
+ *   for (not raised for tenants ignored in billing)
  * - `backup_not_contracted`: legacy (stored periods): backed up, but no
  *   contracted bundle billed backups
  * - `no_tenant`: an object falling under a bundle has no tenant

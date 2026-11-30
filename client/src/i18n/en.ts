@@ -382,6 +382,9 @@ export const en = {
 	'tenant.noRacks': 'No racks for this tenant yet.',
 	'tenant.bundleNotContracted': 'Not contracted',
 	'tenant.noBundleCatalog': 'Define managed bundles first to contract them.',
+	'tenant.billingIgnored': 'Ignore in billing',
+	'tenant.billingIgnoredHint':
+		'Not a billed customer: objects without a contract are not reported in billing.',
 	'tenant.noDevices': 'No devices for this tenant yet.',
 	'tenant.siteRack': 'Site / Rack',
 	'tenant.noVms': 'No virtual machines for this tenant yet.',

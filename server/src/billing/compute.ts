@@ -170,8 +170,11 @@ async function compute(period: string): Promise<BillingData> {
 	).map((b) => ({ ...b, metrics: bundleMetrics(b.contract_metrics, b.rules) }))
 	const bundles = new Map(bundleRows.map((b) => [b.id, b]))
 
-	const tenantRows = await db.select({ id: tenants.id, name: tenants.name }).from(tenants)
+	const tenantRows = await db
+		.select({ id: tenants.id, name: tenants.name, billing_ignored: tenants.billing_ignored })
+		.from(tenants)
 	const tenantName = new Map(tenantRows.map((t) => [t.id, t.name]))
+	const ignoredTenants = new Set(tenantRows.filter((t) => t.billing_ignored).map((t) => t.id))
 
 	const contracts = await db
 		.select({
@@ -240,6 +243,9 @@ async function compute(period: string): Promise<BillingData> {
 				continue
 			}
 			if (!contracted.has(`${o.tenant_id}:${bundle.id}`)) {
+				if (ignoredTenants.has(o.tenant_id)) {
+					continue
+				}
 				exception('not_contracted', {
 					...ref,
 					tenant_id: o.tenant_id,

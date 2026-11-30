@@ -228,6 +228,9 @@ export const tenants = pgTable(
 		emails: jsonb('emails').$type<TenantEmail[]>().notNull().default(sql`'[]'::jsonb`),
 		phones: jsonb('phones').$type<TenantPhone[]>().notNull().default(sql`'[]'::jsonb`),
 		comments: text('comments'),
+		// Not a billed customer: objects without a contract are no billing
+		// finding (`not_contracted`).
+		billing_ignored: boolean('billing_ignored').notNull().default(false),
 	},
 	(table) => [
 		index('tenants_name_idx').on(table.name),
