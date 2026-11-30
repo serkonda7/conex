@@ -1,8 +1,9 @@
-import { IconCube, IconDevices } from '@tabler/icons-solidjs'
+import { IconCube, IconDevices, IconUser } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import type { BundleRules } from 'shared/src/schemas'
 import type { Page } from 'shared/src/types'
 import { type Accessor, createEffect, createSignal, type JSX, onCleanup, Show } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import { type BundleMatchJson, preview_managed_bundle_rules } from '../../api/service_catalog'
 import { DataTable, type DataTableColumn } from '../../components/data_table'
 import { Empty, InlineError } from '../../components/feedback'
@@ -39,12 +40,24 @@ function fetchMatches(
 	return preview_managed_bundle_rules(q)
 }
 
+const MATCH_HREFS: Record<BundleMatchJson['kind'], string> = {
+	device: '/devices',
+	vm: '/devices/vm',
+	employee: '/employees',
+}
+
+const MATCH_ICONS: Record<BundleMatchJson['kind'], typeof IconDevices> = {
+	device: IconDevices,
+	vm: IconCube,
+	employee: IconUser,
+}
+
 function matchHref(m: BundleMatchJson): string {
-	return m.kind === 'vm' ? `/devices/vm/${m.id}` : `/devices/${m.id}`
+	return `${MATCH_HREFS[m.kind]}/${m.id}`
 }
 
 /**
- * Billable devices and VMs (active, staged) that `rules` match, as a
+ * Billable devices and VMs (active, staged) and active employees that `rules` match, as a
  * searchable table paged on the server: "N matching objects". The bundle
  * form passes its unsaved rules (complete conditions only) and debounces
  * them; `incomplete` notes that conditions were left out.
@@ -82,7 +95,7 @@ export function BundleMatches(props: {
 						aria-label={bundleRuleKindLabel(m.kind)}
 						title={bundleRuleKindLabel(m.kind)}
 					>
-						{m.kind === 'vm' ? <IconCube size={14} /> : <IconDevices size={14} />}
+						<Dynamic component={MATCH_ICONS[m.kind]} size={14} />
 					</span>{' '}
 					<a href={matchHref(m)}>{m.name}</a>
 				</>
@@ -92,9 +105,13 @@ export function BundleMatches(props: {
 			key: 'role',
 			label: tp('entity.deviceRole', 1),
 			getValue: (m: BundleMatchJson): JSX.Element => (
-				<a href={`/device-roles/${m.device_role_id}`}>
-					{props.roleLabel?.(m.device_role_id) ?? m.device_role_name}
-				</a>
+				<Show when={m.device_role_id} fallback="—">
+					{(id: () => number) => (
+						<a href={`/device-roles/${id()}`}>
+							{props.roleLabel?.(id()) ?? m.device_role_name}
+						</a>
+					)}
+				</Show>
 			),
 		},
 		{

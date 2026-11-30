@@ -215,11 +215,12 @@ async function compute(period: string, nowS: number): Promise<BillingData> {
 		})
 	}
 
-	// Devices and VMs: each counts in every bundle whose rules match it.
+	// Devices, VMs and active employees: each counts in every bundle whose
+	// rules match it, an employee for its primary tenant.
 	// Matched devices of `ports` bundles, per tenant and bundle.
 	const portDevices = new Map<string, { tenant_id: number; bundle_id: number; ids: number[] }>()
 	for (const o of await loadRuleObjects({ statuses: BILLABLE_STATUSES })) {
-		const type = o.kind === 'vm' ? ('vm' as const) : ('device' as const)
+		const type = o.kind
 		const ref = { item_type: type, ref_id: o.id, item_repr: o.name }
 		for (const bundle of bundleRows) {
 			if (!matchesBundleRules(bundle.rules, o)) {
@@ -251,7 +252,10 @@ async function compute(period: string, nowS: number): Promise<BillingData> {
 						item_id: String(o.id),
 						ref_id: o.id,
 						item_repr: o.name,
-						detail: roleName.get(o.device_role_id) ?? null,
+						detail:
+							o.device_role_id === null
+								? null
+								: (roleName.get(o.device_role_id) ?? null),
 					})
 				}
 			}

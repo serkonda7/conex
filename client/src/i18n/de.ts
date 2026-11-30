@@ -1901,7 +1901,7 @@ export const de: Messages = {
 	'billingMetric.backedUp': 'Gesicherte Systeme',
 	'billingMetric.storage': 'Datenmenge',
 	'billingMetricHint.objects':
-		'Eins je Gerät und VM, auf die die Regeln zutreffen (VMs ohne Host werden noch nicht abgerechnet).',
+		'Eins je Gerät, VM und aktivem Mitarbeiter, auf die die Regeln zutreffen (VMs ohne Host werden noch nicht abgerechnet; Mitarbeiter zählen für ihre primäre Firma).',
 	'billingMetricHint.base': 'Einmal je Vertrag.',
 	'billingMetricHint.wlan': 'Einmal, wenn die Firma einen Access Point hat.',
 	'billingMetricHint.switchPorts': 'Verbundene Ports der Switches der Firma.',
@@ -1952,7 +1952,7 @@ export const de: Messages = {
 	'managedBundle.deviceRules': 'Geräteregeln',
 	'managedBundle.rulesHeading': 'Anwenden auf Objekte, bei denen',
 	'managedBundle.rulesEmpty':
-		'Keine Regeln: Das Paket umfasst keine Geräte oder VMs und rechnet nur Grundpreis, M365-Benutzer und Datenmenge ab.',
+		'Keine Regeln: Das Paket umfasst keine Geräte, VMs oder Mitarbeiter und rechnet nur Grundpreis, M365-Benutzer und Datenmenge ab.',
 	'managedBundle.noRules': 'Keine Regeln',
 	'managedBundle.ruleAnd': 'und',
 	'managedBundle.ruleOr': 'oder',
@@ -1972,10 +1972,12 @@ export const de: Messages = {
 		'Unvollständige Bedingungen bleiben in der Vorschau unberücksichtigt.',
 	'managedBundle.matchCount.one': '{count} Objekt zutreffend',
 	'managedBundle.matchCount.other': '{count} Objekte zutreffend',
-	'managedBundle.matchesHint': 'Aktive und bereitgestellte Geräte und VMs, wie abgerechnet.',
+	'managedBundle.matchesHint':
+		'Aktive und bereitgestellte Geräte und VMs sowie aktive Mitarbeiter, wie abgerechnet. Mitarbeiter erfüllen nur Regeln mit „Objektart ist Mitarbeiter“.',
 	'managedBundle.matchesEmpty':
-		'Kein aktives oder bereitgestelltes Gerät und keine VM erfüllt die Regeln.',
+		'Kein aktives oder bereitgestelltes Gerät, keine VM und kein aktiver Mitarbeiter erfüllt die Regeln.',
 	'bundleRule.field.kind': 'Objektart',
+	'bundleRule.field.m365Linked': 'Mit Microsoft 365 verknüpft',
 	'bundleRule.op.in': 'ist einer von',
 	'bundleRule.op.notIn': 'ist keiner von',
 	'bundleRule.op.contains': 'enthält',

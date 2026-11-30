@@ -6,7 +6,7 @@ import type { QueryResource } from '../../lib/resource'
 type ServiceBundle = DeviceServiceJson['bundles'][number]
 
 /**
- * Pills above the detail card of a device or VM: every managed bundle whose
+ * Pills above the detail card of a device, VM or employee: every managed bundle whose
  * rules match it, each with the SLA its tenant contracted for that bundle;
  * hidden when no bundle applies.
  */

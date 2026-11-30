@@ -7,11 +7,13 @@
 import { MultiCombobox } from '@serkonda7/solid-components'
 import { IconPlus, IconTrash } from '@tabler/icons-solidjs'
 import {
+	BUNDLE_RULE_FLAG_FIELDS,
 	BUNDLE_RULE_ID_FIELDS,
 	BUNDLE_RULE_ID_OPS,
 	BUNDLE_RULE_NAME_OPS,
 	type BundleRuleCondition,
 	type BundleRuleField,
+	type BundleRuleFlagField,
 	type BundleRuleIdField,
 	type BundleRules,
 } from 'shared/src/schemas'
@@ -25,10 +27,14 @@ type SelectEvent = Event & { currentTarget: HTMLSelectElement }
 type IdCondition = Extract<BundleRuleCondition, { ids: number[] }>
 type NameCondition = Extract<BundleRuleCondition, { field: 'name' }>
 type KindCondition = Extract<BundleRuleCondition, { field: 'kind' }>
-type BackedUpCondition = Extract<BundleRuleCondition, { field: 'backed_up' }>
+type FlagCondition = Extract<BundleRuleCondition, { field: BundleRuleFlagField }>
 
 function isIdField(field: string): field is BundleRuleIdField {
 	return (BUNDLE_RULE_ID_FIELDS as readonly string[]).includes(field)
+}
+
+function isFlagField(field: string): field is BundleRuleFlagField {
+	return (BUNDLE_RULE_FLAG_FIELDS as readonly string[]).includes(field)
 }
 
 /** A new condition on `field` with its default operator and an empty value. */
@@ -36,14 +42,12 @@ function defaultCondition(field: BundleRuleField): BundleRuleCondition {
 	if (isIdField(field)) {
 		return { field, op: 'in', ids: [] }
 	}
-	switch (field) {
-		case 'kind':
-			return { field, op: 'is', value: 'device' }
-		case 'name':
-			return { field, op: 'contains', value: '' }
-		default:
-			return { field: 'backed_up', op: 'is', value: true }
+	if (isFlagField(field)) {
+		return { field, op: 'is', value: true } as FlagCondition
 	}
+	return field === 'kind'
+		? { field, op: 'is', value: 'device' }
+		: { field, op: 'contains', value: '' }
 }
 
 /** Whether a condition has its value: at least one id, or a non-blank text. */
@@ -88,8 +92,8 @@ function ConditionValue(props: {
 		props.condition.field === 'name' ? props.condition : undefined
 	const kindCondition = (): KindCondition | undefined =>
 		props.condition.field === 'kind' ? props.condition : undefined
-	const backedUpCondition = (): BackedUpCondition | undefined =>
-		props.condition.field === 'backed_up' ? props.condition : undefined
+	const flagCondition = (): FlagCondition | undefined =>
+		isFlagField(props.condition.field) ? (props.condition as FlagCondition) : undefined
 	return (
 		<Switch>
 			<Match when={idCondition()}>
@@ -149,8 +153,8 @@ function ConditionValue(props: {
 					</select>
 				)}
 			</Match>
-			<Match when={backedUpCondition()}>
-				{(c: () => BackedUpCondition) => (
+			<Match when={flagCondition()}>
+				{(c: () => FlagCondition) => (
 					<select
 						id={props.id}
 						class="bundle-rule-value"

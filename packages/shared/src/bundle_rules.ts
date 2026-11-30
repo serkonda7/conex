@@ -1,20 +1,24 @@
 /**
- * Matching of managed-bundle rules (`BundleRules`) against a device or VM.
+ * Matching of managed-bundle rules (`BundleRules`) against a device, VM or
+ * employee.
  * Pure, so the server (billing, preview, device service) and tests share it.
  */
-import type { BundleRuleCondition, BundleRules } from './schemas'
+import type { BUNDLE_RULE_KINDS, BundleRuleCondition, BundleRules } from './schemas'
 
-/** What a rule condition can test of a device or VM. */
+/** What a rule condition can test of a device, VM or employee. */
 export interface BundleRuleSubject {
-	kind: 'device' | 'vm'
-	/** The object's role and all its ancestor roles. */
+	kind: (typeof BUNDLE_RULE_KINDS)[number]
+	/** The object's role and all its ancestor roles; none for employees. */
 	role_ids: readonly number[]
 	device_type_id: number | null
 	manufacturer_id: number | null
 	/** Of the device, or of the host device of a VM. */
 	site_id: number | null
 	name: string
-	backed_up: boolean
+	/** Devices and VMs only (null for employees). */
+	backed_up: boolean | null
+	/** Employees only (null for devices and VMs). */
+	m365_linked: boolean | null
 }
 
 type IdField = Extract<BundleRuleCondition, { ids: number[] }>['field']
@@ -36,8 +40,10 @@ export function matchesCondition(c: BundleRuleCondition, s: BundleRuleSubject): 
 	switch (c.field) {
 		case 'kind':
 			return s.kind === c.value
+		// A field the subject's kind lacks (null) matches neither yes nor no.
 		case 'backed_up':
-			return s.backed_up === c.value
+		case 'm365_linked':
+			return s[c.field] === c.value
 		case 'name': {
 			const name = s.name.toLocaleLowerCase()
 			const text = c.value.toLocaleLowerCase()
@@ -61,9 +67,21 @@ export function matchesCondition(c: BundleRuleCondition, s: BundleRuleSubject): 
 	}
 }
 
-/** Some group whose conditions all hold; no group matches nothing. */
+/** Whether a group asks for employees (`kind is employee`): they are opt-in. */
+function wantsEmployees(group: readonly BundleRuleCondition[]): boolean {
+	return group.some((c) => c.field === 'kind' && c.value === 'employee')
+}
+
+/**
+ * Some group whose conditions all hold; no group matches nothing. Employees
+ * match only groups with `kind is employee`.
+ */
 export function matchesBundleRules(rules: BundleRules, s: BundleRuleSubject): boolean {
-	return rules.some((group) => group.every((c) => matchesCondition(c, s)))
+	return rules.some(
+		(group) =>
+			(s.kind !== 'employee' || wantsEmployees(group)) &&
+			group.every((c) => matchesCondition(c, s)),
+	)
 }
 
 /** Ids a rule set references in `field`, e.g. to block deleting a role in use. */

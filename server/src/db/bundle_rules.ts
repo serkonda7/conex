@@ -1,9 +1,9 @@
 /**
- * Managed-bundle rules against the inventory: which devices and VMs fall
- * under which bundle (billing, the rule preview, a device's service) and
- * the delete guards of the catalog rows the rules reference.
+ * Managed-bundle rules against the inventory: which devices, VMs and
+ * employees fall under which bundle (billing, the rule preview, a device's
+ * service) and the delete guards of the catalog rows the rules reference.
  */
-import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { type BundleRuleSubject, matchesBundleRules } from 'shared/src/bundle_rules'
 import type {
 	BundleMatchJson,
@@ -16,6 +16,9 @@ import {
 	device_roles,
 	device_types,
 	devices,
+	employee_tenants,
+	employees,
+	external_links,
 	managed_bundles,
 	manufacturers,
 	service_levels,
@@ -28,21 +31,28 @@ import { getDb } from './connection'
 import type { Page } from './list'
 import { pageOf } from './list'
 
-/** A device or VM with what rules test and what the preview shows. */
+/** A device, VM or employee with what rules test and what the preview shows. */
 export interface RuleObject extends BundleRuleSubject {
 	id: number
+	/** Devices and VMs: their status; employees: `active` / `inactive`. */
 	status: string
+	/** Employees: their primary tenant. */
 	tenant_id: number | null
-	device_role_id: number
+	/** Null for employees. */
+	device_role_id: number | null
 	/** VMs only: null = hostless. */
 	host_device_id: number | null
 }
 
-/** Which objects to load: a status filter and/or one device or VM. */
+/**
+ * Which objects to load: a status filter (employees: `active` /
+ * `inactive`) and/or one device, VM or employee.
+ */
 interface ObjectFilter {
 	statuses?: readonly string[]
 	device?: number
 	vm?: number
+	employee?: number
 }
 
 /** Each role's id followed by its ancestors' (cycle-safe). */
@@ -64,13 +74,18 @@ async function roleLineages(): Promise<Map<number, number[]>> {
 	return out
 }
 
-/** Devices and VMs as rule subjects; VMs take the site of their host. */
+/**
+ * Devices, VMs and employees as rule subjects; VMs take the site of their
+ * host, employees the tenant of their primary membership.
+ */
 export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleObject[]> {
 	const db = getDb()
 	const lineages = await roleLineages()
-	const onlyVm = filter.vm !== undefined && filter.device === undefined
-	const onlyDevice = filter.device !== undefined && filter.vm === undefined
-	const deviceRows = onlyVm
+	const single =
+		filter.device !== undefined || filter.vm !== undefined || filter.employee !== undefined
+	const load = (kind: 'device' | 'vm' | 'employee'): boolean =>
+		!single || filter[kind] !== undefined
+	const deviceRows = !load('device')
 		? []
 		: await db
 				.select({
@@ -92,7 +107,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 						filter.device === undefined ? undefined : eq(devices.id, filter.device),
 					),
 				)
-	const vmRows = onlyDevice
+	const vmRows = !load('vm')
 		? []
 		: await db
 				.select({
@@ -123,6 +138,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				kind: 'device',
 				role_ids: roleIds(d.device_role_id),
 				backed_up: d.backed_up === 1,
+				m365_linked: null,
 				host_device_id: null,
 			}),
 		),
@@ -134,9 +150,76 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				device_type_id: null,
 				manufacturer_id: null,
 				backed_up: v.backed_up === 1,
+				m365_linked: null,
 			}),
 		),
+		...(load('employee') ? await loadEmployeeObjects(filter) : []),
 	]
+}
+
+/**
+ * Employees as rule subjects: every one, or the one with id
+ * `filter.employee`; with `filter.statuses`, only those in `active` /
+ * `inactive` (so billing and the preview skip inactive employees).
+ */
+async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> {
+	const db = getDb()
+	const only = filter.employee
+	const actives = filter.statuses
+		? (['active', 'inactive'] as const)
+				.filter((s) => filter.statuses?.includes(s))
+				.map((s) => (s === 'active' ? 1 : 0))
+		: undefined
+	const [rows, memberships, links] = await Promise.all([
+		db
+			.select({ id: employees.id, name: employees.name, active: employees.active })
+			.from(employees)
+			.where(
+				and(
+					only === undefined ? undefined : eq(employees.id, only),
+					actives === undefined ? undefined : inArray(employees.active, actives),
+				),
+			),
+		db
+			.select({
+				employee_id: employee_tenants.employee_id,
+				tenant_id: employee_tenants.tenant_id,
+			})
+			.from(employee_tenants)
+			.where(only === undefined ? undefined : eq(employee_tenants.employee_id, only))
+			// Descending, so the primary (lowest position) membership is set last.
+			.orderBy(desc(employee_tenants.position), desc(employee_tenants.tenant_id)),
+		db
+			.select({ employee_id: external_links.entity_id })
+			.from(external_links)
+			.where(
+				and(
+					eq(external_links.provider, 'm365'),
+					eq(external_links.entity_type, 'employee'),
+					eq(external_links.state, 'linked'),
+					only === undefined ? undefined : eq(external_links.entity_id, only),
+				),
+			),
+	])
+	const primaryTenant = new Map(memberships.map((m) => [m.employee_id, m.tenant_id]))
+	const linked = new Set(links.map((l) => l.employee_id))
+	return rows.map(
+		(e): RuleObject => ({
+			kind: 'employee',
+			id: e.id,
+			name: e.name,
+			status: e.active === 1 ? 'active' : 'inactive',
+			tenant_id: primaryTenant.get(e.id) ?? null,
+			device_role_id: null,
+			role_ids: [],
+			device_type_id: null,
+			manufacturer_id: null,
+			site_id: null,
+			host_device_id: null,
+			backed_up: null,
+			m365_linked: linked.has(e.id),
+		}),
+	)
 }
 
 /** Every bundle with its rules, by name. */
@@ -153,7 +236,7 @@ export function loadBundleRules(): Promise<
 		.orderBy(asc(managed_bundles.name), asc(managed_bundles.id))
 }
 
-/** Statuses the preview lists: the billed ones (`BILLABLE_STATUSES`). */
+/** Device and VM statuses the preview lists: the billed ones (`BILLABLE_STATUSES`). */
 const PREVIEW_STATUSES = ['active', 'staged']
 
 /**
@@ -206,12 +289,14 @@ async function describe(objects: RuleObject[]): Promise<BundleMatchJson[]> {
 	const siteIds = ids((o) => o.site_id)
 	const tenantIds = ids((o) => o.tenant_id)
 	const [roles, types, siteNames, tenantNames] = await Promise.all([
-		named(
-			db
-				.select({ id: device_roles.id, name: device_roles.name })
-				.from(device_roles)
-				.where(inArray(device_roles.id, roleIds)),
-		),
+		roleIds.length === 0
+			? new Map<number, string>()
+			: named(
+					db
+						.select({ id: device_roles.id, name: device_roles.name })
+						.from(device_roles)
+						.where(inArray(device_roles.id, roleIds)),
+				),
 		typeIds.length === 0
 			? new Map<number, string>()
 			: named(
@@ -250,7 +335,7 @@ async function describe(objects: RuleObject[]): Promise<BundleMatchJson[]> {
 		name: o.name,
 		status: o.status,
 		device_role_id: o.device_role_id,
-		device_role_name: roles.get(o.device_role_id) ?? '',
+		device_role_name: o.device_role_id === null ? null : (roles.get(o.device_role_id) ?? ''),
 		device_type: o.device_type_id === null ? null : (types.get(o.device_type_id) ?? null),
 		site_name: o.site_id === null ? null : (siteNames.get(o.site_id) ?? null),
 		tenant_id: o.tenant_id,
@@ -259,12 +344,13 @@ async function describe(objects: RuleObject[]): Promise<BundleMatchJson[]> {
 }
 
 /**
- * Managed service of a device or VM: every bundle whose rules match it,
- * with the SLA its tenant contracted for that bundle (null without tenant
- * or contract). Empty when the object does not exist.
+ * Managed service of a device, VM or employee: every bundle whose rules
+ * match it, with the SLA its tenant (an employee's primary one) contracted
+ * for that bundle (null without tenant or contract). Empty when the object
+ * does not exist.
  */
 export async function serviceOf(
-	target: { device: number } | { vm: number },
+	target: { device: number } | { vm: number } | { employee: number },
 ): Promise<DeviceServiceJson> {
 	const [object] = await loadRuleObjects(target)
 	if (!object) {

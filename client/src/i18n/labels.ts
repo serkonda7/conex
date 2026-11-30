@@ -338,6 +338,7 @@ const BUNDLE_RULE_FIELD_KEYS: Record<BundleRuleField, MessageKey> = {
 	kind: 'bundleRule.field.kind',
 	name: 'common.name',
 	backed_up: 'device.backedUp',
+	m365_linked: 'bundleRule.field.m365Linked',
 }
 
 /** Field a managed-bundle rule condition tests (`device_role`, `name`, …). */
@@ -368,9 +369,10 @@ export function bundleRuleOpLabel(value: string): string {
 const BUNDLE_RULE_KIND_KEYS: Record<(typeof BUNDLE_RULE_KINDS)[number], MessageKey> = {
 	device: 'entity.device.one',
 	vm: 'entity.virtualMachine.one',
+	employee: 'entity.employee.one',
 }
 
-/** Object kind of a bundle rule or match (`device` / `vm`). */
+/** Object kind of a bundle rule or match (`device` / `vm` / `employee`). */
 export function bundleRuleKindLabel(value: string): string {
 	return lookup(BUNDLE_RULE_KIND_KEYS, value)
 }

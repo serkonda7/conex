@@ -12,6 +12,7 @@ function conditionValue(c: BundleRuleCondition, options: RuleOptions): JSX.Eleme
 		case 'kind':
 			return <strong>{bundleRuleKindLabel(c.value)}</strong>
 		case 'backed_up':
+		case 'm365_linked':
 			return <strong>{c.value ? t('common.yes') : t('common.no')}</strong>
 		default:
 			return <strong>{c.ids.map((id) => options.name(c.field, id)).join(' · ')}</strong>

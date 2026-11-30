@@ -1872,7 +1872,7 @@ export const en = {
 	'billingMetric.backedUp': 'Backed-up systems',
 	'billingMetric.storage': 'Stored data',
 	'billingMetricHint.objects':
-		'One per device and VM the rules match (VMs without host are not billed yet).',
+		'One per device, VM and active employee the rules match (VMs without host are not billed yet; employees count for their primary tenant).',
 	'billingMetricHint.base': 'One per contract.',
 	'billingMetricHint.wlan': 'One when the tenant has an access point.',
 	'billingMetricHint.switchPorts': "Connected ports of the tenant's switches.",
@@ -1918,7 +1918,7 @@ export const en = {
 	'managedBundle.deviceRules': 'Device rules',
 	'managedBundle.rulesHeading': 'Apply to objects where',
 	'managedBundle.rulesEmpty':
-		'No rules: the bundle covers no devices or VMs and only bills the base price, M365 users and stored data.',
+		'No rules: the bundle covers no devices, VMs or employees and only bills the base price, M365 users and stored data.',
 	'managedBundle.noRules': 'No rules',
 	'managedBundle.ruleAnd': 'and',
 	'managedBundle.ruleOr': 'or',
@@ -1937,9 +1937,12 @@ export const en = {
 	'managedBundle.previewIncomplete': 'Incomplete conditions are left out of the preview.',
 	'managedBundle.matchCount.one': '{count} matching object',
 	'managedBundle.matchCount.other': '{count} matching objects',
-	'managedBundle.matchesHint': 'Active and staged devices and VMs, as billed.',
-	'managedBundle.matchesEmpty': 'No active or staged device or VM matches the rules.',
+	'managedBundle.matchesHint':
+		'Active and staged devices and VMs and active employees, as billed. Employees only match rules with “Object kind is Employee”.',
+	'managedBundle.matchesEmpty':
+		'No active or staged device or VM and no active employee matches the rules.',
 	'bundleRule.field.kind': 'Object kind',
+	'bundleRule.field.m365Linked': 'Linked to Microsoft 365',
 	'bundleRule.op.in': 'is one of',
 	'bundleRule.op.notIn': 'is none of',
 	'bundleRule.op.contains': 'contains',

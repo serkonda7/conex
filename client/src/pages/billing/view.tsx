@@ -97,7 +97,14 @@ function itemHref(item: { item_type: BillingItemType; ref_id: number | null }): 
 	if (item.ref_id === null) {
 		return null
 	}
-	return item.item_type === 'vm' ? `/devices/vm/${item.ref_id}` : `/devices/${item.ref_id}`
+	switch (item.item_type) {
+		case 'vm':
+			return `/devices/vm/${item.ref_id}`
+		case 'employee':
+			return `/employees/${item.ref_id}`
+		default:
+			return `/devices/${item.ref_id}`
+	}
 }
 
 function itemTypeLabel(type: BillingItemType): string {
@@ -106,6 +113,8 @@ function itemTypeLabel(type: BillingItemType): string {
 			return tp('entity.device', 1)
 		case 'vm':
 			return tp('entity.virtualMachine', 1)
+		case 'employee':
+			return tp('entity.employee', 1)
 		case 'interface':
 			return t('billing.itemType.interface')
 		default:

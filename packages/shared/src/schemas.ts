@@ -1302,15 +1302,27 @@ export interface ServiceLevelTargetJson {
  * - `device_role`: the object's role or one of its ancestor roles
  * - `device_type`, `manufacturer`: of a device (VMs have none)
  * - `site`: of a device, or of the host device of a VM
- * - `kind`: device or virtual machine
+ * - `kind`: device, virtual machine or employee
  * - `name`: the object's name, case-insensitive
- * - `backed_up`: the object is marked as backed up
+ * - `backed_up`: the device or VM is marked as backed up
+ * - `m365_linked`: the employee is linked to a Microsoft 365 user
+ *   (devices and VMs never match)
  */
 export const BUNDLE_RULE_ID_FIELDS = ['device_role', 'device_type', 'manufacturer', 'site'] as const
 
 export type BundleRuleIdField = (typeof BUNDLE_RULE_ID_FIELDS)[number]
 
-export const BUNDLE_RULE_FIELDS = [...BUNDLE_RULE_ID_FIELDS, 'kind', 'name', 'backed_up'] as const
+/** Yes/no fields (`op: 'is'`, boolean value). */
+export const BUNDLE_RULE_FLAG_FIELDS = ['backed_up', 'm365_linked'] as const
+
+export type BundleRuleFlagField = (typeof BUNDLE_RULE_FLAG_FIELDS)[number]
+
+export const BUNDLE_RULE_FIELDS = [
+	...BUNDLE_RULE_ID_FIELDS,
+	'kind',
+	'name',
+	...BUNDLE_RULE_FLAG_FIELDS,
+] as const
 
 export type BundleRuleField = (typeof BUNDLE_RULE_FIELDS)[number]
 
@@ -1323,7 +1335,12 @@ export const BUNDLE_RULE_NAME_OPS = [
 	'ends_with',
 ] as const
 
-export const BUNDLE_RULE_KINDS = ['device', 'vm'] as const
+/**
+ * Object kinds rules match. Employees are opt-in: a rule group matches them
+ * only when it has `kind is employee`, so groups without a kind condition
+ * keep matching devices and VMs only.
+ */
+export const BUNDLE_RULE_KINDS = ['device', 'vm', 'employee'] as const
 
 /** Most conditions per group, and groups per bundle. */
 export const BUNDLE_RULE_MAX = 20
@@ -1351,18 +1368,20 @@ export const BundleRuleConditionSchema = v.variant('field', [
 		op: v.picklist(BUNDLE_RULE_NAME_OPS),
 		value: v.pipe(v.string(), v.trim(), v.minLength(1, 'Enter a text'), v.maxLength(200)),
 	}),
-	v.strictObject({
-		field: v.literal('backed_up'),
-		op: v.literal('is'),
-		value: v.boolean(),
-	}),
+	...BUNDLE_RULE_FLAG_FIELDS.map((field) =>
+		v.strictObject({
+			field: v.literal(field),
+			op: v.literal('is'),
+			value: v.boolean(),
+		}),
+	),
 ])
 
 export type BundleRuleCondition = v.InferOutput<typeof BundleRuleConditionSchema>
 
 /**
- * Which devices and VMs fall under a bundle: alternatives (OR) of condition
- * groups (AND). No group matches nothing.
+ * Which devices, VMs and employees fall under a bundle: alternatives (OR)
+ * of condition groups (AND). No group matches nothing.
  */
 export const BundleRulesSchema = v.pipe(
 	v.array(
@@ -1381,7 +1400,8 @@ export type BundleRules = v.InferOutput<typeof BundleRulesSchema>
  * How a bundle's monthly lots are counted (`/billing`). A bundle bills one
  * or more metrics, each at most once; the device metrics count the objects
  * its rules match (`device_rules`):
- * - `objects`: one lot per matching device and VM
+ * - `objects`: one lot per matching device, VM and active employee
+ *   (employees count for their primary tenant)
  * - `ports`: one lot per connected network port of the matching devices
  * - `presence`: one lot when at least one object matches
  * - `base`: one per contract (base price)
@@ -1448,7 +1468,7 @@ const BillingMetricsSchema = v.pipe(
 
 /**
  * Managed-service bundles (`Workplace`, `Server`, …). `device_rules` picks
- * the devices and VMs that fall under the bundle; an object may match
+ * the devices, VMs and employees that fall under the bundle; an object may match
  * several bundles and then counts in each.
  */
 export const ManagedBundleCreateSchema = v.strictObject({
@@ -1475,8 +1495,9 @@ export const ManagedBundleListQuerySchema = v.object({
 })
 
 /**
- * `POST /managed-bundles/preview`: the billable objects (`active`, `staged`)
- * that `device_rules` match, paged and searchable by name.
+ * `POST /managed-bundles/preview`: the billable objects (devices and VMs
+ * `active` or `staged`, active employees) that `device_rules` match, paged
+ * and searchable by name.
  */
 export const BundlePreviewSchema = v.strictObject({
 	device_rules: BundleRulesSchema,
@@ -1487,14 +1508,16 @@ export const BundlePreviewSchema = v.strictObject({
 
 export type BundlePreview = v.InferOutput<typeof BundlePreviewSchema>
 
-/** A device or VM a bundle's rules match. */
+/** A device, VM or employee a bundle's rules match. */
 export interface BundleMatchJson {
 	kind: (typeof BUNDLE_RULE_KINDS)[number]
 	id: number
 	name: string
+	/** Devices and VMs: their status; employees: `active` / `inactive`. */
 	status: string
-	device_role_id: number
-	device_role_name: string
+	/** Null for employees. */
+	device_role_id: number | null
+	device_role_name: string | null
 	/** Device: `Manufacturer Model`; null for VMs. */
 	device_type: string | null
 	site_name: string | null
@@ -1506,8 +1529,9 @@ export type ManagedBundleListQuery = v.InferOutput<typeof ManagedBundleListQuery
 
 /**
  * `GET /devices/:id/service`: the bundles whose rules match a device (or
- * VM), each with the SLA its tenant contracted for it (null without
- * contract).
+ * VM, or employee via `GET /employees/:id/service`), each with the SLA its
+ * tenant contracted for it (null without contract; an employee's tenant is
+ * its primary one).
  */
 export interface DeviceServiceJson {
 	bundles: {
@@ -4803,7 +4827,7 @@ export const BILLING_PERIOD_STATES = ['draft', 'final'] as const
 export type BillingPeriodState = (typeof BILLING_PERIOD_STATES)[number]
 
 /** Kinds of objects behind a count. */
-export const BILLING_ITEM_TYPES = ['device', 'vm', 'interface', 'm365_user'] as const
+export const BILLING_ITEM_TYPES = ['device', 'vm', 'employee', 'interface', 'm365_user'] as const
 
 export type BillingItemType = (typeof BILLING_ITEM_TYPES)[number]
 
