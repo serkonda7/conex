@@ -11,8 +11,13 @@ the solid-components table and `usePagedList` (`client/src/lib/paged_list.ts`).
   kept in `localStorage`. 200 is the server's limit.
 - **Page state:** not in the URL, because the page remounts when its path changes.
   Each history entry remembers its page, so going back lands where the user
-  left. Search, filters and sort are not remembered, so the page only comes back
-  for the same query.
+  left. Search and filters are not remembered, so the page only comes back for
+  the same query.
+- **Sort:** each sortable table keeps its sort column and direction in
+  `localStorage` through `useSort` (`client/src/components/list_page.tsx`),
+  keyed per table (the noun for entity lists), so it survives edit pages and
+  reloads. Clearing the sort forgets it. On entity lists, a remembered column
+  that is gone or no longer sortable falls back to the default.
 - **Changing the query:** a new search, filter or sort goes to page 1. A page past
   the end (rows deleted) moves to the last page.
 - **Loading:** the previous rows stay until the next page arrives; the loading line

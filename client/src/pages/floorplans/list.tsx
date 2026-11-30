@@ -28,7 +28,7 @@ export function FloorplansPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [search, setSearch] = createSignal('')
 	const filters = useListFilters<FloorplanDrawingListJson>({ search, setSearch })
-	const { sort, order, handleSort, clearSort } = useSort<DrawingSort>(undefined)
+	const { sort, order, handleSort, clearSort } = useSort<DrawingSort>('floorplans', undefined)
 
 	const plans = usePagedList({
 		query: () => ({

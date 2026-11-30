@@ -134,7 +134,11 @@ export function AuditLogPage(): JSX.Element {
 		],
 	})
 
-	const { sort, order, handleSort, clearSort } = useSort<AuditLogSort>('created_at', 'desc')
+	const { sort, order, handleSort, clearSort } = useSort<AuditLogSort>(
+		'audit-log',
+		'created_at',
+		'desc',
+	)
 
 	const entries = usePagedList({
 		query: () => ({

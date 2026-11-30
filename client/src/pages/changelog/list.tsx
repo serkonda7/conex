@@ -55,7 +55,11 @@ export function ChangelogPage(): JSX.Element {
 		],
 	})
 
-	const { sort, order, handleSort, clearSort } = useSort<ChangelogSort>('created_at', 'desc')
+	const { sort, order, handleSort, clearSort } = useSort<ChangelogSort>(
+		'changelog',
+		'created_at',
+		'desc',
+	)
 
 	const changes = usePagedList({
 		query: () => ({
