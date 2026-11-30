@@ -1,5 +1,5 @@
 /**
- * Detail-grid row of a site's or location's drawn floor plan: a link to it,
+ * Detail-grid row of a site's or location's floor plan: a link to it,
  * or for an editor without one a button that creates it and opens the
  * editor. Kept apart from `drawn_plan.tsx`, so owner pages do not load the
  * editor.
@@ -29,12 +29,12 @@ export function DrawnPlanLink(props: { owner: DrawingOwner; onError: ErrorSink }
 			return res
 		})
 		if (ok && id !== undefined) {
-			navigate(`/floorplans-v2/${id}?edit=1`)
+			navigate(`/floorplans/${id}?edit=1`)
 		}
 	}
 	return (
 		<Show when={!ref.loading && (ref() || can('edit'))}>
-			<dt>{t('entity.drawnFloorplan.one')}</dt>
+			<dt>{t('entity.floorplan.one')}</dt>
 			<dd>
 				<Show
 					when={ref()}
@@ -50,7 +50,7 @@ export function DrawnPlanLink(props: { owner: DrawingOwner; onError: ErrorSink }
 					}
 				>
 					{(found: () => { id: number }) => (
-						<a href={`/floorplans-v2/${found().id}`}>{t('drawnPlan.open')}</a>
+						<a href={`/floorplans/${found().id}`}>{t('drawnPlan.open')}</a>
 					)}
 				</Show>
 			</dd>

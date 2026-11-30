@@ -2,7 +2,7 @@ import { Result } from 'better-result'
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import { portKindsCompatible } from 'shared/src/ports'
 import type { ExpandedInterface, TemplateSyncApply, TemplateSyncPreview } from 'shared/src/schemas'
-import { cables, device_roles, devices, floorplan_placements, interfaces } from '../schema'
+import { cables, device_roles, devices, floorplan_drawing_placements, interfaces } from '../schema'
 import { buildPreview, planSync, type SyncPlan } from '../services/template_sync'
 import { expandStubs } from '../services/templates'
 import { createChanges, deleteChanges, logChanges, logUpdate, updateChanges } from './changelog'
@@ -90,9 +90,9 @@ export async function getTemplateSync(
 	}
 	const ids = state.value.ports.map((port) => port.id)
 	const placements = await getDb()
-		.select({ id: floorplan_placements.interface_id })
-		.from(floorplan_placements)
-		.where(inArray(floorplan_placements.interface_id, ids))
+		.select({ id: floorplan_drawing_placements.interface_id })
+		.from(floorplan_drawing_placements)
+		.where(inArray(floorplan_drawing_placements.interface_id, ids))
 	const placed = new Set(placements.flatMap((row) => row.id ?? []))
 	return Result.ok({
 		...buildPreview(state.value.expected, state.value.ports, placed),
@@ -244,8 +244,8 @@ async function writePlan(deviceId: number, state: SyncState, plan: SyncPlan): Pr
 	}
 	if (unplaced.length > 0) {
 		await db
-			.delete(floorplan_placements)
-			.where(inArray(floorplan_placements.interface_id, unplaced))
+			.delete(floorplan_drawing_placements)
+			.where(inArray(floorplan_drawing_placements.interface_id, unplaced))
 	}
 	await insertAt(frontCreated)
 	if (plan.removed.length > 0) {

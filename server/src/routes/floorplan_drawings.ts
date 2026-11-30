@@ -6,6 +6,7 @@ import {
 	FloorplanDrawingListQuerySchema,
 	FloorplanDrawingOwnerQuerySchema,
 	FloorplanDrawingPutSchema,
+	FloorplanLinksQuerySchema,
 	FloorplanOutletsQuerySchema,
 } from 'shared/src/schemas'
 import { checkTenant, listTenantScope, loadScoped, requestScope } from '../authz'
@@ -17,12 +18,12 @@ import {
 	getDrawingWithTenant,
 	listDrawingCandidates,
 	listDrawingLocations,
-	listDrawingOutlets,
 	listDrawingStack,
 	listDrawings,
 	putDrawing,
 } from '../db/floorplan_drawings'
-import { deviceTenant, ownerTenant } from '../db/owners'
+import { listFloorplanLinks, listOutlets } from '../db/floorplan_markers'
+import { deviceTenant, interfaceTenant, ownerTenant, rackTenant } from '../db/owners'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
@@ -38,9 +39,9 @@ async function gateDrawing(c: Context, id: number): Promise<Response | null> {
 }
 
 /**
- * Drawn floor plans (v2) of sites and locations. Tenant scope comes from the
- * owning site or location; markers are further filtered to the requester's
- * scope by the service.
+ * Floor plans of sites and locations. Tenant scope comes from the owning
+ * site or location; markers are further filtered to the requester's scope
+ * by the service.
  */
 export const floorplanDrawingsApp = new Hono()
 	.use(authMiddleware)
@@ -77,10 +78,22 @@ export const floorplanDrawingsApp = new Hono()
 			const { device } = c.req.valid('query')
 			return (
 				checkTenant(c, await deviceTenant(device)) ??
-				c.json(await listDrawingOutlets(device, requestScope(c)))
+				c.json(await listOutlets(device, requestScope(c)))
 			)
 		},
 	)
+	.get('/links', vValidator('query', FloorplanLinksQuerySchema, onValidationError), async (c) => {
+		const query = c.req.valid('query')
+		const tenant =
+			query.location !== undefined
+				? await ownerTenant({ location_id: query.location })
+				: query.rack !== undefined
+					? await rackTenant(query.rack)
+					: query.interface !== undefined
+						? await interfaceTenant(query.interface)
+						: await deviceTenant(query.device ?? 0)
+		return checkTenant(c, tenant) ?? c.json(await listFloorplanLinks(query, requestScope(c)))
+	})
 	.post(
 		'/',
 		requirePermissionMiddleware('edit'),

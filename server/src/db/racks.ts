@@ -22,10 +22,11 @@ import {
 } from '../schema'
 import { checkBounds, faceOf, getOccupancy, type OccupantSpan } from '../services/occupancy'
 import { removeAttachmentFiles } from '../storage'
-import { type AttachmentRow, deleteOwnerAttachments, prunePlacements } from './attachments'
+import { type AttachmentRow, deleteOwnerAttachments } from './attachments'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { NotFoundError } from './errors'
+import { prunePlacements } from './floorplan_markers'
 import type { ListParams, Page, TenantFilterParams } from './list'
 import {
 	checkExists,

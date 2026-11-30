@@ -1,31 +1,33 @@
 import { createSignal, type JSX, Show } from 'solid-js'
-import { type AttachmentJson, fetch_attachment } from '../../api/attachments'
+import { type FloorplanDrawingJson, fetch_drawing } from '../../api/floorplan_drawings'
 import { fetch_location, fetch_site } from '../../api/tenancy'
 import { DetailShell } from '../../components/detail_page'
-import { Empty, InlineError } from '../../components/feedback'
-import { FloorplanView } from '../../components/floorplan'
+import { DrawnPlanView } from '../../components/drawn_plan'
+import { InlineError } from '../../components/feedback'
 import { t } from '../../i18n'
 import { createDerived, createRecord } from '../../lib/resource'
 import type { Crumb } from '../../lib/router'
 import { siteTrail } from '../../lib/trails'
 
 /**
- * /floorplans/:id — the floor plan of a site or location (`id` is the
- * marked image's attachment id): the plan with its areas and markers, and
- * the editor. The owner's page links here from its details.
+ * /floorplans/:id — the floor plan of a site or location: the drawing
+ * with its markers, and the editor. The owner's page links here.
  */
 export function FloorplanDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const [attachment] = createRecord(() => props.id, fetch_attachment, setError)
-	const [ownerSite] = createRecord(() => attachment()?.site_id, fetch_site, setError)
-	const [location] = createRecord(() => attachment()?.location_id, fetch_location, setError)
+	const [drawing, { mutate }] = createRecord(() => props.id, fetch_drawing, setError)
+	const [ownerSite] = createRecord(() => drawing()?.site_id, fetch_site, setError)
+	const [location] = createRecord(() => drawing()?.location_id, fetch_location, setError)
 	const [locationSite] = createRecord(() => location()?.site_id, fetch_site, setError)
-	const name = (): string | undefined => ownerSite()?.name ?? location()?.name
-	// Floor plans › site › location and its parents › owner (linked) › this page.
+	const title = (): string | undefined => {
+		const loaded = drawing()
+		return loaded ? t('drawnPlan.pageName', { name: loaded.owner_name }) : undefined
+	}
+	// Floor plans › site › location and its parents › this page.
 	const ownerTrail = createDerived(
 		() => ({
 			site: ownerSite() ?? locationSite(),
-			location: attachment()?.location_id ?? null,
+			location: drawing()?.location_id ?? null,
 		}),
 		({ site, location: locationId }): Promise<Crumb[]> => siteTrail(site, locationId),
 	)
@@ -33,22 +35,19 @@ export function FloorplanDetailPage(props: { id: number }): JSX.Element {
 	return (
 		<div>
 			<DetailShell
-				name={
-					name() === undefined
-						? undefined
-						: t('floorplan.pageName', { name: name() ?? '' })
-				}
+				name={title()}
 				crumbs={ownerTrail()}
-				record={attachment}
-				loadingText={t('floorplan.loading')}
-				emptyText={t('floorplan.notFound')}
+				record={drawing}
+				loadingText={t('drawnPlan.loading')}
+				emptyText={t('drawnPlan.notFound')}
 			>
-				<Show
-					when={attachment()?.is_floorplan ? attachment() : undefined}
-					fallback={<Empty message={t('floorplan.notFound')} />}
-				>
-					{(marked: () => AttachmentJson) => (
-						<FloorplanView attachment={marked()} title={name() ?? ''} />
+				<Show when={drawing()}>
+					{(loaded: () => FloorplanDrawingJson) => (
+						<DrawnPlanView
+							drawing={loaded()}
+							title={title() ?? ''}
+							on_saved={(saved: FloorplanDrawingJson) => mutate(saved)}
+						/>
 					)}
 				</Show>
 			</DetailShell>

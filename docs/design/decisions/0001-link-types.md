@@ -21,7 +21,6 @@ Exceptions:
 
 - Sidebar, top bar, stat cards, rack blocks and floor plan markers may use their
   own styling.
-- SVG floor plan areas call `goTo` from a `<g>`.
 - The skip link uses `#main`.
 - Links may open forms for objects without a detail page (rack shelves) and in
   hint text.

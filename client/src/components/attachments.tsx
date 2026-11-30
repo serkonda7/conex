@@ -1,36 +1,25 @@
 /**
  * Image attachments of a site, location or rack: a thumbnail grid
  * (CSS-scaled originals) with upload by button or drop, and a lightbox per
- * image to edit its description, mark it as the floor plan (not for
- * racks), replace the file or delete it. Type and size are checked here before uploading; the server
- * checks them again from the bytes. The page loads the images once
- * (`createOwnerImages`) and uses them for its link to the floor plan page.
+ * image to edit its description, replace the file or delete it. Type and
+ * size are checked here before uploading; the server checks them again from
+ * the bytes. The page loads the images once (`createOwnerImages`). A floor
+ * plan picks its reference image among them in its editor.
  */
-import {
-	IconPencil,
-	IconReplace,
-	IconStar,
-	IconStarFilled,
-	IconTrash,
-	IconUpload,
-} from '@tabler/icons-solidjs'
-import { Result } from 'better-result'
+import { IconPencil, IconReplace, IconTrash, IconUpload } from '@tabler/icons-solidjs'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MIMES } from 'shared/src/schemas'
 import { createSignal, For, type JSX, Show } from 'solid-js'
-import { Dynamic } from 'solid-js/web'
 import {
 	type AttachmentJson,
 	type AttachmentOwner,
 	attachment_file_url,
 	delete_attachment,
 	fetch_attachments,
-	fetch_floorplan,
 	replace_attachment_file,
 	update_attachment,
 	upload_attachment,
 } from '../api/attachments'
 import { locale, t, tp } from '../i18n'
-import { removeConfirmingFloorplan } from '../lib/floorplan_delete'
 import { createRowsFor, type ErrorSink, type QueryResource, useAction } from '../lib/resource'
 import { can } from '../lib/session'
 import { Empty, InlineError, Loading } from './feedback'
@@ -71,109 +60,24 @@ function pickFiles(multiple: boolean, onPick: (files: File[]) => void): void {
 	input.click()
 }
 
-/** The images of one owner, shared by its floor-plan and images sections. */
+/** The images of one owner. */
 export interface OwnerImages {
 	owner: AttachmentOwner
 	rows: QueryResource<AttachmentJson[]>
-	/** The image marked as the floor plan, if any. */
-	floorplan: () => AttachmentJson | undefined
-	/** Whether the owner can have a floor plan (sites and locations, not racks). */
-	has_floorplan: boolean
 }
 
 /** Loads the images of `owner`; a failed fetch reports to `onError`. */
 export function createOwnerImages(owner: AttachmentOwner, onError?: ErrorSink): OwnerImages {
 	const [rows] = createRowsFor(() => owner, fetch_attachments, onError)
-	return {
-		owner,
-		rows,
-		floorplan: () => rows()?.find((row) => row.is_floorplan),
-		has_floorplan: !('rack_id' in owner),
-	}
+	return { owner, rows }
 }
 
 /**
- * Asks before a mark change discards floor-plan content: marking `row`
- * clears the current floor plan, unmarking clears `row` itself. Only
- * plans with areas or markers ask. True to go on.
- */
-async function confirmMarkChange(
-	row: AttachmentJson,
-	current: AttachmentJson | undefined,
-): Promise<Result<boolean, Error>> {
-	const cleared = row.is_floorplan ? row : current
-	if (!cleared) {
-		return Result.ok(true)
-	}
-	const plan = await fetch_floorplan(cleared.id)
-	if (Result.isError(plan)) {
-		return plan
-	}
-	const { areas, placements } = plan.value
-	if (plan.value.has_hidden_content) {
-		return Result.ok(
-			window.confirm(
-				row.is_floorplan
-					? t('floorplan.confirmUnmarkHidden', { name: row.filename })
-					: t('floorplan.confirmReplaceHidden', {
-							name: row.filename,
-							current: cleared.filename,
-						}),
-			),
-		)
-	}
-	if (areas.length === 0 && placements.length === 0) {
-		return Result.ok(true)
-	}
-	const counts = {
-		name: row.filename,
-		areas: tp('floorplan.areaCount', areas.length),
-		markers: tp('floorplan.markerCount', placements.length),
-	}
-	return Result.ok(
-		window.confirm(
-			row.is_floorplan
-				? t('floorplan.confirmUnmark', counts)
-				: t('floorplan.confirmReplace', { ...counts, current: cleared.filename }),
-		),
-	)
-}
-
-/** Toggles the floor-plan mark of `row` after `confirmMarkChange`; true when changed. */
-async function toggleFloorplan(
-	row: AttachmentJson,
-	current: AttachmentJson | undefined,
-	action: ReturnType<typeof useAction>,
-): Promise<boolean> {
-	if (action.pending()) {
-		return false
-	}
-	let changed = false
-	const ok = await action.run(async () => {
-		const confirmed = await confirmMarkChange(row, current)
-		if (Result.isError(confirmed)) {
-			return confirmed
-		}
-		if (!confirmed.value) {
-			return Result.ok(undefined)
-		}
-		const updated = await update_attachment(row.id, { is_floorplan: !row.is_floorplan })
-		changed = Result.isOk(updated)
-		return updated
-	})
-	return ok && changed
-}
-
-/**
- * Lightbox: the full image (zoomable), its facts, and the edit / floor-plan /
- * replace / delete actions.
+ * Lightbox: the full image (zoomable), its facts, and the edit / replace /
+ * delete actions.
  */
 function AttachmentLightbox(props: {
 	attachment: AttachmentJson
-	/** The owner's current floor plan, for the mark confirmation. */
-	floorplan: AttachmentJson | undefined
-	/** Shows the floor-plan mark action. */
-	has_floorplan: boolean
 	on_deleted: () => void
 	on_close: () => void
 }): JSX.Element {
@@ -199,10 +103,6 @@ function AttachmentLightbox(props: {
 		}
 	}
 
-	async function toggleMark(): Promise<void> {
-		await toggleFloorplan(props.attachment, props.floorplan, action)
-	}
-
 	function replace(): void {
 		pickFiles(false, async (files: File[]) => {
 			const file = files[0]
@@ -223,17 +123,7 @@ function AttachmentLightbox(props: {
 		if (!window.confirm(t('list.confirmDelete', { noun: tp('noun.attachment', 1), name }))) {
 			return
 		}
-		let deleted = false
-		const ok = await action.run(async () => {
-			const res = await removeConfirmingFloorplan(
-				delete_attachment,
-				props.attachment.id,
-				name,
-			)
-			deleted = Result.isOk(res) && res.value
-			return res
-		})
-		if (ok && deleted) {
+		if (await action.run(() => delete_attachment(props.attachment.id))) {
 			props.on_deleted()
 		}
 	}
@@ -300,17 +190,6 @@ function AttachmentLightbox(props: {
 								{t('attachment.editDescription')}
 							</IconLabel>
 						</button>
-						<Show when={props.has_floorplan}>
-							<button type="button" disabled={action.pending()} onClick={toggleMark}>
-								<IconLabel
-									icon={props.attachment.is_floorplan ? IconStarFilled : IconStar}
-								>
-									{props.attachment.is_floorplan
-										? t('floorplan.unmark')
-										: t('floorplan.mark')}
-								</IconLabel>
-							</button>
-						</Show>
 						<button type="button" disabled={action.pending()} onClick={replace}>
 							<IconLabel icon={IconReplace}>{t('attachment.replace')}</IconLabel>
 						</button>
@@ -335,8 +214,7 @@ function AttachmentLightbox(props: {
 /**
  * "Images" section of a site, location or rack detail page. `id` is the
  * heading anchor. Editors upload through the button or by dropping files
- * onto the grid, and mark the floor plan with the star on its thumbnail
- * (sites and locations only).
+ * onto the grid.
  */
 export function AttachmentsSection(props: { id: string; images: OwnerImages }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -344,7 +222,6 @@ export function AttachmentsSection(props: { id: string; images: OwnerImages }): 
 	const [openId, setOpenId] = createSignal<number | null>(null)
 	const [dragging, setDragging] = createSignal(false)
 	const upload = useAction(setError)
-	const mark = useAction(setError)
 	const open = (): AttachmentJson | undefined => rows()?.find((row) => row.id === openId())
 
 	/** Uploads the valid files one by one; the first rejected file is reported. */
@@ -389,10 +266,6 @@ export function AttachmentsSection(props: { id: string; images: OwnerImages }): 
 
 	function afterDelete(): void {
 		setOpenId(null)
-	}
-
-	async function toggleMark(row: AttachmentJson): Promise<void> {
-		await toggleFloorplan(row, props.images.floorplan(), mark)
 	}
 
 	return (
@@ -458,53 +331,6 @@ export function AttachmentsSection(props: { id: string; images: OwnerImages }): 
 												{row.description || row.filename}
 											</span>
 										</button>
-										<Show when={props.images.has_floorplan}>
-											<Show
-												when={can('edit')}
-												fallback={
-													<Show when={row.is_floorplan}>
-														<span
-															class="attachment-star"
-															title={t('entity.floorplan.one')}
-														>
-															<IconStarFilled size={16} />
-															<span class="visually-hidden">
-																{t('entity.floorplan.one')}
-															</span>
-														</span>
-													</Show>
-												}
-											>
-												<button
-													type="button"
-													class="attachment-star"
-													classList={{ marked: row.is_floorplan }}
-													disabled={mark.pending()}
-													aria-pressed={row.is_floorplan}
-													title={
-														row.is_floorplan
-															? t('floorplan.unmark')
-															: t('floorplan.mark')
-													}
-													aria-label={t(
-														row.is_floorplan
-															? 'floorplan.unmarkNamed'
-															: 'floorplan.markNamed',
-														{ name: row.filename },
-													)}
-													onClick={() => void toggleMark(row)}
-												>
-													<Dynamic
-														component={
-															row.is_floorplan
-																? IconStarFilled
-																: IconStar
-														}
-														size={16}
-													/>
-												</button>
-											</Show>
-										</Show>
 									</li>
 								)}
 							</For>
@@ -520,8 +346,6 @@ export function AttachmentsSection(props: { id: string; images: OwnerImages }): 
 				{(attachment: () => AttachmentJson) => (
 					<AttachmentLightbox
 						attachment={attachment()}
-						floorplan={props.images.floorplan()}
-						has_floorplan={props.images.has_floorplan}
 						on_deleted={afterDelete}
 						on_close={() => setOpenId(null)}
 					/>

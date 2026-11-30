@@ -1,5 +1,5 @@
 /**
- * Two-step delete for objects that may carry floor-plan data or contained
+ * Two-step delete for objects that may carry a floor plan or contained
  * rows (a site's locations, a tenant's sites): the server answers the first
  * attempt with a 409 impact summary (`DeleteImpactError`); a second confirm
  * lists what goes with the object, then the delete is retried with
@@ -13,9 +13,9 @@ import { t, tp } from '../i18n'
 /** Delete call that takes the floor-plan confirmation flag. */
 export type RemoveFn = (id: number, opts?: DeleteQuery) => Promise<Result<unknown, Error>>
 
-/** Second confirm: names the contents and floor-plan data that would be deleted too. */
+/** Second confirm: names the contents and floor plans that would be deleted too. */
 function confirmImpact(name: string, error: DeleteImpactError): boolean {
-	const { areas, placements, linkedFrom, drawings } = error.floorplan
+	const { drawings } = error.floorplan
 	const contents = error.contents
 	const parts = [
 		contents && contents.sites > 0 ? tp('delete.siteCount', contents.sites) : null,
@@ -23,10 +23,7 @@ function confirmImpact(name: string, error: DeleteImpactError): boolean {
 			? tp('delete.siteGroupCount', contents.site_groups)
 			: null,
 		contents && contents.locations > 0 ? tp('delete.locationCount', contents.locations) : null,
-		areas > 0 ? tp('floorplan.areaCount', areas) : null,
-		placements > 0 ? tp('floorplan.markerCount', placements) : null,
-		linkedFrom > 0 ? tp('floorplan.linkedCount', linkedFrom) : null,
-		drawings > 0 ? t('drawnPlan.impact') : null,
+		drawings > 0 ? tp('floorplan.impact', drawings) : null,
 	].filter((part) => part !== null)
 	const key = contents ? 'delete.confirmContents' : 'floorplan.confirmDelete'
 	return window.confirm(t(key, { name, impact: parts.join(', ') }))

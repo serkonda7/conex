@@ -13,7 +13,6 @@ import type {
 	InterfaceJson,
 } from 'server/src/db/devices'
 import type {
-	DeleteQuery,
 	DeviceCreate,
 	DeviceListQuery,
 	DeviceMigrate,
@@ -164,14 +163,8 @@ export async function migrate_device(
 }
 
 /** `opts.confirm` also deletes the device's floor-plan area (see `DeleteImpactError`). */
-export async function delete_device(
-	id: number,
-	opts?: DeleteQuery,
-): Promise<Result<unknown, Error>> {
-	const res = await client.devices[':id'].$delete({
-		...by_id(id),
-		query: to_query({ confirm: opts?.confirm }),
-	})
+export async function delete_device(id: number): Promise<Result<unknown, Error>> {
+	const res = await client.devices[':id'].$delete(by_id(id))
 	return to_result<unknown>(res, failed.delete('noun.device'))
 }
 

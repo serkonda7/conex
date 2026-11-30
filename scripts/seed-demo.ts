@@ -1,14 +1,18 @@
 import path from 'node:path'
 import zlib from 'node:zlib'
-import type { DeviceRoleIcon, LocationType } from '../packages/shared/src/schemas'
-import { initConfig, load_config_file } from '../server/src/config'
 import {
-	createAttachment,
-	putPlan,
-	sweepAttachmentFiles,
-	updateAttachment,
-} from '../server/src/db/attachments'
+	DEFAULT_MARKER_ELEVATION,
+	DEFAULT_OPENING_HEIGHT,
+	DEFAULT_WALL_HEIGHT,
+	type DeviceRoleIcon,
+	type FloorplanOpening,
+	type FloorplanWall,
+	type LocationType,
+} from '../packages/shared/src/schemas'
+import { initConfig, load_config_file } from '../server/src/config'
+import { createAttachment, sweepAttachmentFiles } from '../server/src/db/attachments'
 import { closeDb, getDb, getSqlClient, initDb } from '../server/src/db/connection'
+import { createDrawing, putDrawing } from '../server/src/db/floorplan_drawings'
 import { fullAccessRoleId } from '../server/src/db/roles'
 import {
 	cables,
@@ -55,11 +59,10 @@ async function one<T>(query: PromiseLike<T[]>): Promise<T> {
 // This script is intentionally destructive: it is the local demo reset command.
 // Ids restart at 1 so demo URLs stay stable across resets.
 await getSqlClient().unsafe(`
-	TRUNCATE floorplan_placements, floorplan_areas, attachments, cables, interfaces, devices,
+	TRUNCATE attachments, cables, interfaces, devices,
 		shelves, racks, rack_types, locations, sites, site_groups, device_type_interfaces, device_types,
 		manufacturers, sessions, auth_states, users, tenants, tenant_groups, employee_tenants, employees,
-		integrations, sync_runs, external_links, object_changes, audit_log, floorplan_calibrations,
-		floorplan_drawings, floorplan_drawing_placements, virtual_machines, device_employees,
+		integrations, sync_runs, external_links, object_changes, audit_log, floorplan_drawings, floorplan_drawing_placements, virtual_machines, device_employees,
 		panel_jacks, tenant_bundles, user_tenants, calendar_sync_mappings, billing_inputs,
 		billing_periods, billing_counts, billing_items
 	RESTART IDENTITY
@@ -649,8 +652,8 @@ function grayPng(
 }
 
 // Ground floor plan: three rooms along the top, a hallway, the treatment
-// room and the waiting room below. Coordinates are normalized like the
-// plan's areas, so the walls and the areas line up.
+// room and the waiting room below. Coordinates are normalized to the
+// reference image; on the drawn plan one image pixel is one centimeter.
 type Rect = [x0: number, y0: number, x1: number, y1: number]
 const planWidth = 1200
 const planHeight = 800
@@ -685,37 +688,99 @@ const groundFloorPng = grayPng(planWidth, planHeight, (x, y) => {
 	)
 	return onWall ? 40 : floor
 })
-const rectPoints = ([x0, y0, x1, y1]: Rect): [number, number][] => [
-	[x0, y0],
-	[x1, y0],
-	[x1, y1],
-	[x0, y1],
+/** Normalized image point to plan centimeters. */
+const cm = (nx: number, ny: number): [number, number] => [
+	Math.round(nx * planWidth),
+	Math.round(ny * planHeight),
 ]
-const center = ([x0, y0, x1, y1]: Rect): { x: number; y: number } => ({
-	x: (x0 + x1) / 2,
-	y: (y0 + y1) / 2,
+const rectPoints = ([x0, y0, x1, y1]: Rect): [number, number][] => [
+	cm(x0, y0),
+	cm(x1, y0),
+	cm(x1, y1),
+	cm(x0, y1),
+]
+const center = ([x0, y0, x1, y1]: Rect): { x: number; y: number } => {
+	const [x, y] = cm((x0 + x1) / 2, (y0 + y1) / 2)
+	return { x, y }
+}
+const wallOf = (a: [number, number], b: [number, number]): FloorplanWall => ({
+	a: cm(...a),
+	b: cm(...b),
+	thickness: 10,
+	height: DEFAULT_WALL_HEIGHT,
+})
+// The room outlines, the hallway between the rows included.
+const walls: FloorplanWall[] = [
+	wallOf([0.04, 0.06], [0.96, 0.06]),
+	wallOf([0.04, 0.44], [0.96, 0.44]),
+	wallOf([0.04, 0.58], [0.96, 0.58]),
+	wallOf([0.04, 0.94], [0.96, 0.94]),
+	wallOf([0.04, 0.06], [0.04, 0.94]),
+	wallOf([0.96, 0.06], [0.96, 0.94]),
+	wallOf([0.38, 0.06], [0.38, 0.44]),
+	wallOf([0.7, 0.06], [0.7, 0.44]),
+	wallOf([0.5, 0.58], [0.5, 0.94]),
+]
+// The doors of `doors`, on the hallway walls (1: top row, 2: bottom row).
+const openings: FloorplanOpening[] = doors.map(([x0, y0, x1]) => {
+	const [start] = cm(0.04, 0)
+	const [middle] = cm((x0 + x1) / 2, 0)
+	return {
+		wall: y0 < 0.5 ? 1 : 2,
+		kind: 'door',
+		offset: middle - start,
+		width: Math.round((x1 - x0) * planWidth),
+		hinge: 'start',
+		side: y0 < 0.5 ? 'left' : 'right',
+		...DEFAULT_OPENING_HEIGHT.door,
+	}
 })
 
-const groundFloorPlan = (
+const groundFloorImage = (
 	await createAttachment(
 		{ location_id: dentistFloor.id },
 		{ name: 'ground-floor.png', bytes: groundFloorPng },
 		{ description: 'Ground floor plan', created_by: null },
 	)
 ).unwrap()
-await updateAttachment(groundFloorPlan.id, { is_floorplan: true }).then((result) => result.unwrap())
-await putPlan(groundFloorPlan.id, {
-	areas: [
+const groundFloorPlan = (
+	await createDrawing({ location_id: dentistFloor.id, width: planWidth, height: planHeight })
+).unwrap()
+await putDrawing(groundFloorPlan.id, {
+	width: planWidth,
+	height: planHeight,
+	reference: { attachment_id: groundFloorImage.id, x: 0, y: 0, width: planWidth },
+	level: null,
+	offset: { x: 0, y: 0 },
+	walls,
+	openings,
+	pillars: [],
+	partitions: [],
+	stairs: [],
+	trays: [],
+	desks: [],
+	desk_groups: [],
+	rooms: [
 		{ location_id: dentistEmpfang.id, points: rectPoints(rooms.empfang as Rect) },
 		{ location_id: dentistBackoffice.id, points: rectPoints(rooms.backoffice as Rect) },
 		{ location_id: dentistRoom.id, points: rectPoints(rooms.itCloset as Rect) },
 		{ location_id: dentistBehandlung1.id, points: rectPoints(rooms.behandlung1 as Rect) },
 	],
 	placements: [
-		{ rack_id: dentistRack.id, ...center(rooms.itCloset as Rect) },
-		{ device_id: dentistEmpfangClient.id, ...center(rooms.empfang as Rect) },
-		{ device_id: dentistBackofficeClient.id, ...center(rooms.backoffice as Rect) },
-		{ device_id: dentistBehandlung1Client.id, ...center(rooms.behandlung1 as Rect) },
+		{
+			rack_id: dentistRack.id,
+			...center(rooms.itCloset as Rect),
+			elevation: DEFAULT_MARKER_ELEVATION.rack,
+		},
+		...[
+			[dentistEmpfangClient, rooms.empfang],
+			[dentistBackofficeClient, rooms.backoffice],
+			[dentistBehandlung1Client, rooms.behandlung1],
+		].map(([device, room]) => ({
+			device_id: (device as { id: number }).id,
+			...center(room as Rect),
+			elevation: DEFAULT_MARKER_ELEVATION.device,
+		})),
 	],
 }).then((result) => result.unwrap())
 

@@ -7,12 +7,12 @@
 import { Result } from 'better-result'
 import { and, asc, eq, getTableColumns, inArray, notExists, or, type SQL, sql } from 'drizzle-orm'
 import type { PanelJackCreate, PanelJackJson, PanelJackUpdate } from 'shared/src/schemas'
-import { devices, floorplan_placements, interfaces, panel_jacks } from '../schema'
-import { inferOutletLocations } from './attachments'
+import { devices, floorplan_drawing_placements, interfaces, panel_jacks } from '../schema'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { getDevice, type InterfaceJson, toInterfaceJson } from './devices'
 import { ConflictError, NotFoundError } from './errors'
+import { inferOutletLocations } from './floorplan_markers'
 import { exists, insertedId, subquery, tryWrite } from './list'
 
 const NOT_FOUND = 'Jack not found'
@@ -93,12 +93,12 @@ async function jackPorts(
 	// A placed port or jack sets the location from its floor plan
 	// (`inferOutletLocations`); else the ports must agree on theirs.
 	const placed = await exists(
-		floorplan_placements,
+		floorplan_drawing_placements,
 		jackId === null
-			? inArray(floorplan_placements.interface_id, ids)
+			? inArray(floorplan_drawing_placements.interface_id, ids)
 			: or(
-					inArray(floorplan_placements.interface_id, ids),
-					eq(floorplan_placements.jack_id, jackId),
+					inArray(floorplan_drawing_placements.interface_id, ids),
+					eq(floorplan_drawing_placements.jack_id, jackId),
 				),
 	)
 	if (placed) {
@@ -150,30 +150,36 @@ async function fillJack(
 	if (added.length > 0) {
 		const [first] = await getDb()
 			.select()
-			.from(floorplan_placements)
-			.where(inArray(floorplan_placements.interface_id, added))
-			.orderBy(asc(floorplan_placements.interface_id))
+			.from(floorplan_drawing_placements)
+			.where(inArray(floorplan_drawing_placements.interface_id, added))
+			.orderBy(asc(floorplan_drawing_placements.interface_id))
 			.limit(1)
 		if (first) {
 			await getDb()
-				.delete(floorplan_placements)
-				.where(inArray(floorplan_placements.interface_id, added))
-			if (!(await exists(floorplan_placements, eq(floorplan_placements.jack_id, jackId)))) {
-				await getDb().insert(floorplan_placements).values({
-					attachment_id: first.attachment_id,
+				.delete(floorplan_drawing_placements)
+				.where(inArray(floorplan_drawing_placements.interface_id, added))
+			if (
+				!(await exists(
+					floorplan_drawing_placements,
+					eq(floorplan_drawing_placements.jack_id, jackId),
+				))
+			) {
+				await getDb().insert(floorplan_drawing_placements).values({
+					drawing_id: first.drawing_id,
 					jack_id: jackId,
 					x: first.x,
 					y: first.y,
+					elevation: first.elevation,
 				})
 			}
 		}
 	}
 	const [marker] = await getDb()
-		.select({ attachment_id: floorplan_placements.attachment_id })
-		.from(floorplan_placements)
-		.where(eq(floorplan_placements.jack_id, jackId))
+		.select({ drawing_id: floorplan_drawing_placements.drawing_id })
+		.from(floorplan_drawing_placements)
+		.where(eq(floorplan_drawing_placements.jack_id, jackId))
 	if (marker) {
-		await inferOutletLocations([marker.attachment_id])
+		await inferOutletLocations([marker.drawing_id])
 	}
 }
 

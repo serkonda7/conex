@@ -28,7 +28,6 @@ import {
 	IconPlugConnected,
 	IconReceipt2,
 	IconReportAnalytics,
-	IconRuler2,
 	IconSettings,
 	IconShieldLock,
 	IconStack3,
@@ -115,12 +114,6 @@ const FloorplanDetailPage = lazyPage(() =>
 )
 const FloorplansPage = lazyPage(() =>
 	import('../pages/floorplans/list').then((m) => m.FloorplansPage),
-)
-const DrawnFloorplanDetailPage = lazyPage(() =>
-	import('../pages/floorplans_v2/detail').then((m) => m.DrawnFloorplanDetailPage),
-)
-const DrawnFloorplansPage = lazyPage(() =>
-	import('../pages/floorplans_v2/list').then((m) => m.DrawnFloorplansPage),
 )
 const GlobalSettingsPage = lazyPage(() =>
 	import('../pages/global_settings/view').then((m) => m.GlobalSettingsPage),
@@ -317,7 +310,7 @@ export const SECTIONS: readonly Section[] = [
 		edit: TenantEditPage,
 	},
 	{
-		// Plans are marked as such on their site or location (its images).
+		// Floor plans are created from their site's or location's page.
 		path: 'floorplans',
 		noun: (n: number): string => tp('entity.floorplan', n),
 		permission: 'view',
@@ -325,16 +318,6 @@ export const SECTIONS: readonly Section[] = [
 		hideAddInNav: true,
 		list: FloorplansPage,
 		detail: FloorplanDetailPage,
-	},
-	{
-		// Drawn floor plans (v2), created from their site's or location's page.
-		path: 'floorplans-v2',
-		noun: (n: number): string => tp('entity.drawnFloorplan', n),
-		permission: 'view',
-		icon: IconRuler2,
-		hideAddInNav: true,
-		list: DrawnFloorplansPage,
-		detail: DrawnFloorplanDetailPage,
 	},
 	{
 		path: 'employees',

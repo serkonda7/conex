@@ -3,10 +3,10 @@
  * image floor plan editor and the drawn floor plan editor.
  */
 import { createMemo, For, type JSX, Show } from 'solid-js'
-import type { FloorplanCandidateJson } from '../api/attachments'
+import type { FloorplanCandidateJson } from '../api/floorplan_drawings'
 import { t } from '../i18n'
 import { Loading } from './feedback'
-import { MarkerGlyph } from './floorplan_stage'
+import { MarkerGlyph } from './plan_markers'
 
 /** Stable key of a rack, device, outlet port or jack, shared by candidates and markers. */
 export function candidateKey(candidate: {

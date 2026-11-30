@@ -36,15 +36,14 @@ import type {
 	RackFaceplatesResponse,
 } from 'shared/src/schemas'
 import {
-	attachments,
 	device_employees,
 	device_roles,
 	device_type_interfaces,
 	device_types,
 	devices,
 	employees,
-	floorplan_areas,
-	floorplan_placements,
+	floorplan_drawing_placements,
+	floorplan_drawings,
 	interfaces,
 	locations,
 	manufacturers,
@@ -58,7 +57,6 @@ import {
 import { checkBounds, checkOverlap, type Face, faceOf } from '../services/occupancy'
 import { isOutOfSync } from '../services/template_sync'
 import { expandStub, expandStubs } from '../services/templates'
-import { checkFloorplanDelete, prunePlacements } from './attachments'
 import { cableEnds, deviceHasCables } from './cables'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { type DbHandle, getDb, withTransaction } from './connection'
@@ -66,6 +64,7 @@ import { checkDeviceRoleExists, deviceRoleSubtrees } from './device_roles'
 import { checkEmployeeAssignments } from './employees'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
 import { deleteExternalLinks } from './external_links'
+import { prunePlacements } from './floorplan_markers'
 import type { ListParams, Page, TenantFilterParams } from './list'
 import {
 	checkExists,
@@ -579,14 +578,12 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 				)
 	const hosts = alias(devices, 'host')
 	const scope = params.scopeTenantIds
-	// The plan a device is placed on (at most one, as a marker or an area)
-	// and its owner; a plan whose owner lies outside the scope is left out,
-	// as in `listFloorplanLinks`.
-	const deviceArea = alias(floorplan_areas, 'device_area')
+	// The plan a device is placed on (at most one) and its owner; a plan
+	// whose owner lies outside the scope is left out, as in `listFloorplanLinks`.
 	const planSites = alias(sites, 'plan_site')
 	const planLocations = alias(locations, 'plan_location')
 	const planVisible = and(
-		isNotNull(attachments.id),
+		isNotNull(floorplan_drawings.id),
 		scopeCondition(sql`coalesce(${planSites.tenant_id}, ${planLocations.tenant_id})`, scope),
 	)
 	const deviceBranch = db
@@ -641,7 +638,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			),
 			floorplan_id: sql<
 				number | null
-			>`CASE WHEN ${planVisible} THEN ${attachments.id} END`.as('floorplan_id'),
+			>`CASE WHEN ${planVisible} THEN ${floorplan_drawings.id} END`.as('floorplan_id'),
 			floorplan_name: scopedName(
 				sql`coalesce(${planSites.name}, ${planLocations.name})`,
 				planVisible,
@@ -655,17 +652,16 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		.leftJoin(shelves, eq(shelves.id, devices.shelf_id))
 		.leftJoin(sites, eq(sites.id, devices.site_id))
 		.leftJoin(locations, eq(locations.id, devices.location_id))
-		.leftJoin(floorplan_placements, eq(floorplan_placements.device_id, devices.id))
-		.leftJoin(deviceArea, eq(deviceArea.device_id, devices.id))
 		.leftJoin(
-			attachments,
-			eq(
-				attachments.id,
-				sql`coalesce(${floorplan_placements.attachment_id}, ${deviceArea.attachment_id})`,
-			),
+			floorplan_drawing_placements,
+			eq(floorplan_drawing_placements.device_id, devices.id),
 		)
-		.leftJoin(planSites, eq(planSites.id, attachments.site_id))
-		.leftJoin(planLocations, eq(planLocations.id, attachments.location_id))
+		.leftJoin(
+			floorplan_drawings,
+			eq(floorplan_drawings.id, floorplan_drawing_placements.drawing_id),
+		)
+		.leftJoin(planSites, eq(planSites.id, floorplan_drawings.site_id))
+		.leftJoin(planLocations, eq(planLocations.id, floorplan_drawings.location_id))
 		.where(deviceWhere)
 	const vmBranch = db
 		.select({
@@ -1460,11 +1456,8 @@ export async function swapDevices(
 	return Result.ok([after[0] as DeviceRow, after[1] as DeviceRow])
 }
 
-/** An area outlining the device on a floor plan needs `confirmFloorplan`. */
-export async function deleteDevice(
-	id: number,
-	confirmFloorplan = false,
-): Promise<Result<DeviceRow, Error>> {
+/** Deletes a device with its ports and jacks; its floor-plan marker goes with it. */
+export async function deleteDevice(id: number): Promise<Result<DeviceRow, Error>> {
 	const current = await getDevice(id)
 	if (Result.isError(current)) {
 		return current
@@ -1480,10 +1473,6 @@ export async function deleteDevice(
 		return Result.err(
 			new ConflictError('Device still hosts virtual machines; move or delete them first'),
 		)
-	}
-	const floorplan = await checkFloorplanDelete({ device_id: id }, confirmFloorplan)
-	if (Result.isError(floorplan)) {
-		return floorplan
 	}
 	const deleted = await tryWrite(() =>
 		withTransaction(async () => {
@@ -1948,10 +1937,12 @@ export async function updateInterface(
 /** The outlet lies on a floor plan, by itself or through its jack. */
 async function isPlacedOutlet(iface: InterfaceJson): Promise<boolean> {
 	const placement = await findOne(
-		floorplan_placements,
+		floorplan_drawing_placements,
 		or(
-			eq(floorplan_placements.interface_id, iface.id),
-			iface.jack_id === null ? undefined : eq(floorplan_placements.jack_id, iface.jack_id),
+			eq(floorplan_drawing_placements.interface_id, iface.id),
+			iface.jack_id === null
+				? undefined
+				: eq(floorplan_drawing_placements.jack_id, iface.jack_id),
 		),
 	)
 	return placement !== undefined

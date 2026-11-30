@@ -1,6 +1,6 @@
 /**
- * Drawn floor plan (v2) of a site or location, the body of
- * `/floorplans-v2/:id`: the sheet with its walls, doors, windows, pillars,
+ * Floor plan of a site or location, the body of
+ * `/floorplans/:id`: the sheet with its walls, doors, windows, pillars,
  * room dividers, stairs, cable trays, desks, desk groups and rooms over the optional reference
  * image, and the rack, device and outlet markers. A marker links to its rack
  * or device; an outlet opens its popover (trace and connect) like on image
@@ -52,13 +52,20 @@ import {
 	WallLayer,
 } from './drawn_plan_stage'
 import { InlineError, Loading } from './feedback'
-import { markerNamesVisible, toggleMarkerNames } from './floorplan_layers'
 import { isOutlet, type OutletPlacement, OutletPopover } from './floorplan_outlet'
-import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './floorplan_stage'
 import { IconLabel } from './icon_label'
 import { RowMenu, useRowMenu } from './list_page'
 import { MoreActionsButton } from './more_actions_button'
 import { PlanFullscreenTitle } from './plan_fullscreen'
+import {
+	MarkerGlyph,
+	MarkerName,
+	markerClasses,
+	markerHref,
+	markerNamesVisible,
+	markerTitle,
+	toggleMarkerNames,
+} from './plan_markers'
 import { createStageZoom, type StageZoom } from './zoom_viewport'
 
 /** The 3D view, in its own chunk with three.js. */
@@ -405,12 +412,12 @@ export function DrawnPlanView(props: {
 	})
 	const { openMenu, closeMenu, toggleMenu } = useRowMenu()
 	const handleDelete = useDetailDelete({
-		noun: 'noun.drawnFloorplan',
+		noun: 'noun.floorplan',
 		name: () => props.title,
 		id: props.drawing.id,
 		remove: delete_drawing,
 		setError,
-		listRoute: '/floorplans-v2',
+		listRoute: '/floorplans',
 	})
 
 	return (

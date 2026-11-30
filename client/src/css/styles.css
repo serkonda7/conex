@@ -3642,62 +3642,6 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 	padding-left: calc(var(--tree-depth, 0) * 1rem);
 }
 
-/* Location detail: read-only floor plan thumbnail linking to the plan. */
-.floorplan-preview {
-	position: relative;
-	display: inline-block;
-	max-width: 100%;
-	border: 1px solid var(--border);
-	border-radius: 0.35rem;
-	overflow: hidden;
-	background-color: var(--bg-raised);
-	vertical-align: top;
-}
-
-.floorplan-preview:hover {
-	border-color: var(--border-strong);
-}
-
-.floorplan-preview-canvas {
-	position: relative;
-	transform-origin: 0 0;
-}
-
-.floorplan-preview img {
-	display: block;
-	max-width: 100%;
-	max-height: 20rem;
-}
-
-.floorplan-preview-area {
-	fill: color-mix(in srgb, var(--link) 10%, transparent);
-	stroke: var(--link);
-	stroke-width: 1.5;
-	vector-effect: non-scaling-stroke;
-}
-
-.floorplan-preview-area.current {
-	fill: color-mix(in srgb, var(--primary-text) 28%, transparent);
-	stroke: var(--primary-text);
-	stroke-width: 2.5;
-}
-
-.floorplan-preview-dot {
-	position: absolute;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	/* Kept at its size when the canvas is zoomed in. */
-	transform: translate(-50%, -50%) scale(calc(1 / var(--zoom, 1)));
-	background-color: var(--text-secondary);
-	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
-}
-
-.floorplan-preview-dot.rack {
-	border-radius: 1px;
-	background-color: var(--link);
-}
-
 /* Device type detail: flat component table, one tinted band per class. */
 .component-section {
 	margin: 1.1rem 0;
@@ -4010,23 +3954,6 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 	position: relative;
 }
 
-.attachment-star {
-	position: absolute;
-	top: 0.55rem;
-	right: 0.55rem;
-	display: inline-flex;
-	padding: 0.25rem;
-	color: var(--text-secondary);
-	background-color: rgba(0, 0, 0, 0.55);
-	border: 1px solid var(--border-strong);
-	border-radius: 999px;
-}
-
-span.attachment-star,
-.attachment-star.marked {
-	color: #f5c518;
-}
-
 /* Zoom viewport: the stage, shrink-wrapped by the viewport, with the zoom
    bar below. Zoom scales and shifts the stage inside the viewport; overlay
    pieces scale back by --inv-zoom to keep their size, so they anchor at
@@ -4106,16 +4033,6 @@ span.attachment-star,
 	background-color: var(--bg-surface);
 }
 
-/* Floor plan: the image capped in height in a zoom viewport, with areas
-   and markers on top, all positioned in normalized (0..1) coordinates. */
-.floorplan-frame {
-	margin: 0.6rem 0;
-}
-
-.floorplan-frame .zoom-stage > img {
-	max-height: 60vh;
-}
-
 /* Fill layout: the viewport is a box as wide as the frame; the stage is
    sized by the component and placed by its transform alone. */
 .zoom-frame.zoom-fill {
@@ -4146,65 +4063,6 @@ span.attachment-star,
 	color: var(--text-muted);
 }
 
-/* Area colors per layer (site, location types). */
-.floorplan-layer-area-site {
-	--area-color: #74caff;
-}
-
-.floorplan-layer-area-building {
-	--area-color: #b39ddb;
-}
-
-.floorplan-layer-area-floor {
-	--area-color: #4dd0c4;
-}
-
-.floorplan-layer-area-room {
-	--area-color: #f5c16e;
-}
-
-.floorplan-layer-area-desk {
-	--area-color: #f48fb1;
-}
-
-.floorplan-layer-area-other {
-	--area-color: #a0a0a0;
-}
-
-/* A device's area (a machine), on the device layer. */
-.floorplan-layer-marker-device {
-	--area-color: #81c784;
-}
-
-.floorplan-swatch {
-	display: inline-grid;
-	place-items: center;
-	flex: none;
-	width: 0.85rem;
-	height: 0.85rem;
-	border: 2px solid var(--area-color, var(--link));
-	border-radius: 0.15rem;
-	background-color: color-mix(in srgb, var(--area-color, var(--link)) 30%, transparent);
-}
-
-.floorplan-swatch-marker {
-	width: 1rem;
-	height: 1rem;
-	border: 0;
-	background: none;
-}
-
-.floorplan-layers {
-	/* Wraps within the image's width instead of widening the stage column. */
-	contain: inline-size;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.35rem;
-	margin: 0 0 0.4rem;
-	padding: 0;
-	border: 0;
-}
-
 .floorplan-layer-toggle {
 	display: inline-flex;
 	align-items: center;
@@ -4218,74 +4076,7 @@ span.attachment-star,
 	border-style: dashed;
 }
 
-.floorplan-layer-toggle[aria-pressed="false"] .floorplan-swatch {
-	opacity: 0.35;
-}
-
-.floorplan-layer-count {
-	color: var(--text-muted);
-}
-
-.floorplan-overlay {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-}
-
-.floorplan-area polygon {
-	fill: color-mix(in srgb, var(--area-color, var(--link)) 14%, transparent);
-	stroke: var(--area-color, var(--link));
-	stroke-width: calc(2px * var(--line-zoom, 1));
-	vector-effect: non-scaling-stroke;
-	cursor: pointer;
-}
-
-.floorplan-area:hover polygon {
-	fill: color-mix(in srgb, var(--area-color, var(--link)) 28%, transparent);
-}
-
-.floorplan-area.selected polygon {
-	fill: color-mix(in srgb, var(--area-color, var(--link)) 32%, transparent);
-}
-
-.floorplan-area-label {
-	position: absolute;
-	transform-origin: 0 0;
-	transform: scale(var(--inv-zoom)) translate(-50%, -50%);
-	max-width: 40%;
-	padding: 0.05rem 0.4rem;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	font-size: var(--font-size-sm);
-	font-weight: 600;
-	color: var(--text);
-	background-color: rgba(0, 0, 0, 0.6);
-	border-radius: 0.25rem;
-	text-decoration: none;
-}
-
-.floorplan-area-label.selected {
-	outline: 2px solid var(--primary);
-}
-
 /* A device's label leads with its role glyph. */
-.floorplan-area-label.floorplan-area-device {
-	display: flex;
-	align-items: center;
-	gap: 0.25rem;
-}
-
-.floorplan-area-label-text {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.floorplan-area.floorplan-area-inactive,
-.floorplan-area-label.floorplan-area-inactive {
-	opacity: 0.75;
-}
 
 .floorplan-marker {
 	position: absolute;
@@ -4342,30 +4133,6 @@ span.attachment-star,
 	background-color: rgba(0, 0, 0, 0.6);
 	border-radius: 0.25rem;
 	pointer-events: none;
-}
-
-/* Count bubble of markers too close to tell apart; a click zooms in. */
-.floorplan-cluster {
-	position: absolute;
-	transform-origin: 0 0;
-	transform: scale(var(--inv-zoom)) translate(-50%, -50%);
-	display: grid;
-	place-items: center;
-	min-width: 1.9rem;
-	height: 1.9rem;
-	padding: 0 0.35rem;
-	font-weight: 600;
-	color: var(--primary-contrast);
-	background-color: var(--primary);
-	border: 2px solid var(--bg-surface);
-	border-radius: 999px;
-	box-shadow: var(--shadow);
-}
-
-.floorplan-cluster:hover,
-.floorplan-cluster:focus-visible {
-	z-index: 1;
-	background-color: var(--primary-hover);
 }
 
 /* Outlet (patch-panel rear port): smaller socket, filled grey while free
@@ -4436,45 +4203,6 @@ span.attachment-star,
 }
 
 /* Legend of the outlets' cabling colours, at the right end of the layer bar. */
-.floorplan-status-legend {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.25rem 0.75rem;
-	margin-left: auto;
-	font-size: var(--font-size-sm);
-	color: var(--text-secondary);
-}
-
-.floorplan-status-legend ul {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.25rem 0.75rem;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.floorplan-status-legend li {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-}
-
-.floorplan-status-legend-group {
-	font-weight: 600;
-}
-
-.floorplan-status-dot {
-	width: 0.7rem;
-	height: 0.7rem;
-	border-radius: 0.2rem;
-	background-color: var(--text-muted);
-}
-
-.floorplan-status-dot.floorplan-status-cabled {
-	background-color: var(--success);
-}
 
 .floorplan-popover-port {
 	display: grid;
@@ -4565,91 +4293,6 @@ span.attachment-star,
 	margin: 0.6rem 0;
 }
 
-/* Area target picker: one search over locations and devices, grouped by kind. */
-.modal.floorplan-target-picker {
-	--modal-width: 36rem;
-}
-
-.floorplan-targets {
-	max-height: 24rem;
-	overflow-y: auto;
-	margin-top: 0.75rem;
-	border-top: 1px solid var(--border);
-}
-
-.floorplan-targets h3 {
-	position: sticky;
-	top: 0;
-	z-index: 1;
-	margin: 0;
-	padding: 0.5rem 0.5rem 0.25rem;
-	background-color: var(--bg-surface);
-	color: var(--text-muted);
-	font-size: var(--font-size-sm);
-	font-weight: 600;
-	letter-spacing: 0.05em;
-	text-transform: uppercase;
-}
-
-.floorplan-targets ul {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-}
-
-.floorplan-target {
-	display: grid;
-	grid-template-columns: 1.25rem minmax(0, 1fr) auto;
-	align-items: center;
-	column-gap: 0.6rem;
-	width: 100%;
-	padding: 0.3rem 0.5rem;
-	border: 0;
-	border-radius: 0.25rem;
-	background-color: transparent;
-	text-align: left;
-}
-
-/* Hover follows the pointer through `active`, so it needs no own style. */
-.floorplan-target:hover {
-	background-color: transparent;
-}
-
-.floorplan-target.active {
-	background-color: var(--bg-hover);
-	box-shadow: inset 2px 0 0 var(--primary);
-}
-
-.floorplan-target-icon {
-	display: inline-flex;
-	align-items: center;
-	color: var(--text-secondary);
-}
-
-.floorplan-target-text {
-	display: grid;
-	min-width: 0;
-}
-
-.floorplan-target-text > * {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.floorplan-target-text small,
-.floorplan-target-detail {
-	color: var(--text-muted);
-}
-
-.floorplan-target-detail {
-	display: flex;
-	align-items: center;
-	gap: 0.45rem;
-	white-space: nowrap;
-}
-
-.floorplan-palette-actions button.active,
 .floorplan-kinds button.active {
 	background-color: var(--bg-hover);
 	border-color: var(--primary);
@@ -4659,51 +4302,6 @@ span.attachment-star,
 	display: flex;
 	gap: 0.4rem;
 	margin-bottom: 0.5rem;
-}
-
-/* View and editor share the layout (stage left, side panel right), so the
-   image keeps its size when switching modes. The stage column is only as
-   wide as the image, so the panel sits right next to the plan. */
-.floorplan-layout {
-	display: grid;
-	grid-template-columns: minmax(0, max-content) 16rem;
-	justify-content: start;
-	gap: 0.75rem;
-	align-items: start;
-}
-
-.floorplan-area.floorplan-area-editing.selected polygon {
-	stroke-dasharray: 6 3;
-}
-
-.floorplan-draft {
-	fill: rgba(116, 202, 255, 0.2);
-	stroke: var(--link);
-	stroke-width: 2;
-	stroke-dasharray: 4 3;
-	vector-effect: non-scaling-stroke;
-}
-
-/* Objects the side panel's search does not match fade back. */
-.floorplan-area.floorplan-dimmed {
-	opacity: 0.2;
-}
-
-.floorplan-area-label.floorplan-dimmed,
-.floorplan-marker.floorplan-dimmed,
-.floorplan-cluster.floorplan-dimmed {
-	opacity: 0.25;
-}
-
-.floorplan-search-matches {
-	margin: 0.3rem 0 0.4rem;
-	font-size: var(--font-size-sm);
-}
-
-.floorplan-area-label-handle {
-	cursor: move;
-	touch-action: none;
-	user-select: none;
 }
 
 .floorplan-handle {
@@ -4721,21 +4319,6 @@ span.attachment-star,
 
 .floorplan-handle-vertex {
 	cursor: move;
-}
-
-.floorplan-handle-midpoint {
-	width: 0.6rem;
-	height: 0.6rem;
-	border-width: 1px;
-	border-radius: 50%;
-	opacity: 0.75;
-	cursor: copy;
-}
-
-.floorplan-handle-close {
-	border-radius: 50%;
-	background-color: var(--primary);
-	cursor: pointer;
 }
 
 .floorplan-draw-layer {
@@ -4786,16 +4369,8 @@ span.attachment-star,
 	border-radius: 0.35rem;
 }
 
-.floorplan-palette-actions {
-	margin-bottom: 0.6rem;
-}
-
 .floorplan-draw-toggle {
 	width: 100%;
-}
-
-.floorplan-snap-toggle {
-	margin-top: 0.4rem;
 }
 
 /* Undo and redo, left of Cancel in the page header. */
@@ -4807,14 +4382,6 @@ span.attachment-star,
 .floorplan-history-button {
 	display: inline-grid;
 	place-items: center;
-}
-
-/* Selection box of a Shift + drag on the plan. */
-.floorplan-select-box {
-	position: absolute;
-	border: 1px dashed var(--primary-text);
-	background-color: color-mix(in srgb, var(--primary) 12%, transparent);
-	pointer-events: none;
 }
 
 /* Snapping: alignment guides of a dragged marker and the point an area snapped to. */
@@ -4868,12 +4435,6 @@ span.attachment-star,
 	cursor: grab;
 }
 
-@media (max-width: 800px) {
-	.floorplan-layout {
-		grid-template-columns: minmax(0, 1fr);
-	}
-}
-
 .floorplan-side-tabs {
 	margin: 0.2rem 0 0.5rem;
 }
@@ -4884,90 +4445,13 @@ span.attachment-star,
 	font-size: var(--font-size-sm);
 }
 
-.floorplan-objects li {
-	display: flex;
-	align-items: center;
-	gap: 0.2rem;
-	margin-bottom: 0.2rem;
-}
-
-.floorplan-object {
-	display: flex;
-	flex: 1;
-	align-items: center;
-	gap: 0.4rem;
-	min-width: 0;
-	text-align: left;
-}
-
-.floorplan-object span {
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-
-.floorplan-object-hidden .floorplan-object {
-	color: var(--text-muted);
-	border-style: dashed;
-}
-
-.floorplan-objects li.selected .floorplan-object {
-	border-color: var(--primary);
-	background-color: var(--bg-hover);
-}
-
-.floorplan-object-rename {
-	flex: 1;
-	min-width: 0;
-}
-
-.floorplan-object-action {
-	display: grid;
-	place-items: center;
-	flex: none;
-	width: 1.5rem;
-	height: 1.5rem;
-	padding: 0;
-}
-
 .floorplan-hint {
 	color: var(--text-muted);
 	font-size: var(--font-size-base);
 }
 
-.floorplan-palette-actions .floorplan-hint {
-	margin: 0.4rem 0 0;
-	font-size: var(--font-size-sm);
-}
-
 /* Scale and origin: the metric grid under the overlays, the origin
    crosshair, the pointer readout and the editor's calibration tools. */
-.floorplan-grid {
-	pointer-events: none;
-}
-
-.floorplan-grid line {
-	/* Neutral grey reads on light and dark plan images alike. */
-	stroke: rgba(128, 128, 128, 0.45);
-	stroke-width: calc(1px * var(--line-zoom, 1));
-	vector-effect: non-scaling-stroke;
-}
-
-.floorplan-grid line.floorplan-grid-axis {
-	stroke: color-mix(in srgb, var(--primary) 70%, transparent);
-	stroke-width: calc(1.5px * var(--line-zoom, 1));
-}
-
-.floorplan-origin {
-	position: absolute;
-	transform-origin: 0 0;
-	transform: scale(var(--inv-zoom)) translate(-50%, -50%);
-	width: 1rem;
-	height: 1rem;
-	border: 2px solid var(--primary);
-	border-radius: 50%;
-	pointer-events: none;
-}
 
 .floorplan-readout {
 	/* Right-aligned so the changing width does not move the other controls. */
@@ -4984,46 +4468,6 @@ span.attachment-star,
 
 .floorplan-scale-line-draft {
 	stroke-dasharray: 4 3;
-}
-
-.floorplan-handle-scale {
-	border-radius: 50%;
-	cursor: move;
-}
-
-.floorplan-handle-origin {
-	width: 1rem;
-	height: 1rem;
-	border-radius: 50%;
-	background-color: transparent;
-	cursor: move;
-}
-
-.floorplan-scale-label {
-	position: absolute;
-	transform-origin: 0 0;
-	transform: scale(var(--inv-zoom)) translate(-50%, -150%);
-	padding: 0 0.35rem;
-	font-size: var(--font-size-sm);
-	white-space: nowrap;
-	border-color: var(--primary);
-	background-color: var(--primary);
-	color: var(--primary-contrast);
-}
-
-.floorplan-calibration {
-	display: grid;
-	gap: 0.4rem;
-	margin-top: 0.4rem;
-}
-
-.floorplan-calibration-state {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 0.4rem;
-	margin: 0.4rem 0 0;
-	font-size: var(--font-size-sm);
 }
 
 /* Two-column detail layout: facts/stats left, main content right. */
@@ -6702,7 +6146,7 @@ a.rack-shelf-plate:hover {
 	color: var(--error);
 }
 
-/* Drawn floor plan (v2): the sheet in a fill-layout zoom viewport with the
+/* Floor plan: the sheet in a fill-layout zoom viewport with the
    walls drawn in sheet centimeters (SVG user units) and HTML overlay pieces
    on top. Line widths of guides stay on screen size through
    non-scaling-stroke and --line-zoom. */
@@ -7642,10 +7086,6 @@ button.billing-cell-button:hover {
 
 .plan-fullscreen .app-content {
 	padding: 0.6rem 1rem;
-}
-
-.plan-fullscreen .floorplan-frame .zoom-stage > img {
-	max-height: calc(100dvh - 10rem);
 }
 
 /* A drawn plan leaves room for the page header and the zoom bar; while

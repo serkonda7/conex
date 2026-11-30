@@ -16,6 +16,8 @@
  * and center) with the other objects' boxes on each axis, shown as guides,
  * or takes the grid step.
  */
+import { createSignal } from 'solid-js'
+import { readStored, writeStored } from '../lib/storage'
 import {
 	constrainAngle,
 	direction,
@@ -24,7 +26,31 @@ import {
 	projectOnSegment,
 	roundTo,
 } from './drawn_plan_geometry'
-import type { Guide } from './floorplan_snap'
+
+const STORAGE_KEY = 'conex:floorplan-snap'
+
+const [snap, setSnap] = createSignal(readStored(STORAGE_KEY) !== 'false')
+
+/** Snapping is on (the default); kept per browser, Alt skips it for one drag. */
+export function snapEnabled(): boolean {
+	return snap()
+}
+
+export function toggleSnap(): void {
+	const next = !snap()
+	setSnap(next)
+	writeStored(STORAGE_KEY, String(next))
+}
+
+/** Alignment guide: a vertical (`x`) or horizontal (`y`) line. */
+export interface Guide {
+	axis: 'x' | 'y'
+	/** Position of the line on its axis. */
+	at: number
+	/** Extent of the line along the other axis. */
+	from: number
+	to: number
+}
 
 /** A line a point lands on within the snap range or `reach` (cm). */
 export interface SnapLine {
