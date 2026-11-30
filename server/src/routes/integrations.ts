@@ -17,6 +17,7 @@ import {
 	type ExternalTenantListItem,
 	ExternalTenantQuerySchema,
 	IntegrationCreateSchema,
+	IntegrationDeviceRolesSchema,
 	IntegrationEntityParamsSchema,
 	type IntegrationModeJson,
 	IntegrationParamsSchema,
@@ -53,6 +54,7 @@ import { exists } from '../db/list'
 import { deviceTenant, employeeTenants } from '../db/owners'
 import { deviceBoard, employeeBoard, tenantBoard } from '../integrations/board'
 import { createExternalDevice } from '../integrations/create_device'
+import { setDeviceRoleIds } from '../integrations/device_scope'
 import { importExternalDevice } from '../integrations/import_device'
 import { importExternalEmployees } from '../integrations/import_employees'
 import {
@@ -404,6 +406,27 @@ export const integrationsApp = new Hono()
 		requirePermissionMiddleware('integrations.manage'),
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		async (c) => sendResult(c, await deleteIntegration(c.req.valid('param').provider)),
+	)
+	.put(
+		'/:provider/device-roles',
+		requirePermissionMiddleware('integrations.manage'),
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('json', IntegrationDeviceRolesSchema, onValidationError),
+		async (c) => {
+			// Shared configuration: global like the rest of the integration's settings.
+			const denied = requireGlobalPermission(c, 'integrations.manage')
+			if (denied) {
+				return denied
+			}
+			const res = await setDeviceRoleIds(
+				c.req.valid('param').provider,
+				c.req.valid('json').role_ids,
+			)
+			return sendResult(
+				c,
+				res.map((role_ids) => ({ role_ids })),
+			)
+		},
 	)
 	.post(
 		'/:provider/test',

@@ -3808,6 +3808,17 @@ export const IntegrationUpdateSchema = v.variant('provider', [
 ])
 
 /**
+ * `PUT /integrations/:provider/device-roles`: the device roles whose devices
+ * (and those of their descendant roles) the integration matches. Empty
+ * matches every device.
+ */
+export const IntegrationDeviceRolesSchema = v.strictObject({
+	role_ids: v.pipe(v.array(IdSchema), v.maxLength(500)),
+})
+
+export type IntegrationDeviceRolesInput = v.InferOutput<typeof IntegrationDeviceRolesSchema>
+
+/**
  * "Test connection" body: the unsaved form values. Missing secrets fall back
  * to the stored ones of an existing integration.
  */
@@ -4089,6 +4100,11 @@ export interface IntegrationJson {
 	/** Per secret field of the provider: whether a value is stored. */
 	secrets_set: Record<string, boolean>
 	capabilities: IntegrationCapabilities
+	/**
+	 * Device roles the integration matches devices of (descendant roles
+	 * included); empty matches every device.
+	 */
+	device_role_ids: number[]
 	enabled: boolean
 	created_at: number
 	updated_at: number

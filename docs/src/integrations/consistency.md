@@ -81,6 +81,13 @@ Mandanten (bei UniFi Standorte) und Geräte werden manuell oder durch die Synchr
 Gegenstück verknüpft. Ignorierte Objekte werden weder als fehlend noch als Vorschlag
 gemeldet.
 
+Unter **Abgeglichene Geräte** in den Einstellungen einer Integration lassen sich die
+Geräterollen festlegen, deren Geräte das externe System kennt (z. B. Switch, Access Point
+und Firewall für UniFi; PC und Server für Octoja). Unterrollen zählen mit. Geräte anderer
+Rollen erscheinen dann weder im Abgleich noch im Bericht und werden nicht automatisch
+verknüpft; bereits verknüpfte Geräte bleiben sichtbar. Ohne Auswahl werden alle Geräte
+abgeglichen.
+
 ## Befunde
 
 ### Verknüpfte Objekte

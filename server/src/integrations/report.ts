@@ -55,6 +55,7 @@ import {
 	sync_runs,
 	tenants,
 } from '../schema'
+import { deviceRoleScope, inDeviceScope } from './device_scope'
 import {
 	deviceScopeLinks,
 	type ExternalLinkRow,
@@ -92,6 +93,7 @@ export interface LocalDeviceRow {
 	status: string
 	tenant_id: number | null
 	site_id: number | null
+	device_role_id: number
 	manufacturer: string
 	model: string
 }
@@ -106,6 +108,7 @@ export async function localDevices(where: SQL | undefined): Promise<LocalDeviceR
 			status: devices.status,
 			tenant_id: devices.tenant_id,
 			site_id: devices.site_id,
+			device_role_id: devices.device_role_id,
 			manufacturer: manufacturers.name,
 			model: device_types.model,
 		})
@@ -534,6 +537,8 @@ export async function buildReport(
 			? siteBase(siteById.get(key))
 			: { tenant_id: key, tenant_name: tenantName.get(key) ?? null }
 	const deviceLinks = await listLinks(provider, 'device')
+	// Unlinked devices outside the integration's role scope are not expected there.
+	const roleScope = await deviceRoleScope(provider)
 	const linkByDevice = new Map<number, ExternalLinkRow>()
 	const ignoredLocalDevices = new Set<number>()
 	const takenExternal = new Set<string>()
@@ -563,7 +568,12 @@ export async function buildReport(
 		}
 		const link = linkByDevice.get(device.id)
 		if (!link) {
-			if (key !== null && liveGroups.has(key) && !ignoredLocalDevices.has(device.id)) {
+			if (
+				key !== null &&
+				liveGroups.has(key) &&
+				!ignoredLocalDevices.has(device.id) &&
+				inDeviceScope(roleScope, device.device_role_id)
+			) {
 				const list = unlinkedByGroup.get(key) ?? []
 				list.push(device)
 				unlinkedByGroup.set(key, list)

@@ -1286,6 +1286,25 @@ export const integrations = pgTable('integrations', {
 	last_error: text('last_error'),
 })
 
+// Device roles an integration matches (each with its descendant roles):
+// devices of other roles are left off its matching board, report and auto
+// links, unless already linked. No rows: every device is matched.
+export const integration_device_roles = pgTable(
+	'integration_device_roles',
+	{
+		integration_id: integer('integration_id')
+			.notNull()
+			.references(() => integrations.id, { onDelete: 'cascade' }),
+		device_role_id: integer('device_role_id')
+			.notNull()
+			.references(() => device_roles.id, { onDelete: 'cascade' }),
+	},
+	(table) => [
+		primaryKey({ columns: [table.integration_id, table.device_role_id] }),
+		index('integration_device_roles_device_role_id_idx').on(table.device_role_id),
+	],
+)
+
 export const external_links = pgTable(
 	'external_links',
 	{
