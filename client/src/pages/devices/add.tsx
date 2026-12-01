@@ -1,8 +1,10 @@
+import { Result } from 'better-result'
+import { elevationSpans, nextFreePosition } from 'shared/src/rack_spans'
 import type { DeviceFace } from 'shared/src/types'
 import { createEffect, createSignal, type JSX, on, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import { create_device, type DeviceRow, fetch_device } from '../../api/devices'
-import { fetch_rack, fetch_racks } from '../../api/racks'
+import { fetch_elevation, fetch_rack, fetch_racks } from '../../api/racks'
 import { fetch_shelf } from '../../api/shelves'
 import { fetch_locations, fetch_sites } from '../../api/tenancy'
 import {
@@ -245,12 +247,57 @@ export function DeviceAddPage(): JSX.Element {
 	// Create & Add Another keeps the shared fields (type, role, place) and
 	// clears the ones chosen per device, as a clone does: the next device
 	// cannot share the serial, device ID or U position.
-	function resetForNext(): void {
+	function resetForNext(saved: DeviceRow): void {
 		setName('')
 		setSerial('')
 		setDeviceId('')
 		setPositionU('')
 		setEmployeeIds([])
+		void prefillNextPosition(saved)
+	}
+
+	/** Rack and bottom-U of the device created before the last one. */
+	let previousMount: { rack_id: number; position_u: number } | null = null
+
+	// The next device of a rack-mounted series goes to the nearest free U
+	// next to the one just created: upwards, or downwards once the series
+	// has stepped down (or there is no room above).
+	async function prefillNextPosition(saved: DeviceRow): Promise<void> {
+		const previous = previousMount
+		if (saved.rack_id === null || saved.position_u === null) {
+			previousMount = null
+			return
+		}
+		previousMount = { rack_id: saved.rack_id, position_u: saved.position_u }
+		const elevation = await fetch_elevation(saved.rack_id)
+		if (Result.isError(elevation)) {
+			return
+		}
+		const spans = elevationSpans(elevation.value)
+		const placed = elevation.value.units
+			.flatMap((unit) => unit.devices ?? (unit.device ? [unit.device] : []))
+			.find((device) => device.id === saved.id)
+		if (!placed || placed.u_height === 0) {
+			return
+		}
+		const span = {
+			position_u: placed.position_u,
+			height_u: placed.u_height,
+			face: placed.face,
+			is_full_depth: placed.is_full_depth,
+		}
+		const down =
+			previous !== null &&
+			previous.rack_id === saved.rack_id &&
+			previous.position_u > saved.position_u
+		const height = elevation.value.height_u
+		const next =
+			nextFreePosition(span, spans, height, down ? 'down' : 'up') ??
+			nextFreePosition(span, spans, height, down ? 'up' : 'down')
+		// The user may have moved on to another rack meanwhile.
+		if (next !== null && rackId() === String(saved.rack_id) && positionU() === '') {
+			setPositionU(String(next))
+		}
 	}
 
 	const shelfName = (): string =>

@@ -1,4 +1,5 @@
 import { Result } from 'better-result'
+import { spansConflict } from 'shared/src/rack_spans'
 import { ConflictError } from '../db/errors'
 
 /**
@@ -44,11 +45,6 @@ function spanRange(span: Pick<OccupantSpan, 'position_u' | 'height_u'>): [number
 	return [span.position_u, span.position_u + span.height_u - 1]
 }
 
-/** True when two inclusive U ranges share at least one U. */
-function rangesOverlap(a: [number, number], b: [number, number]): boolean {
-	return a[0] <= b[1] && b[0] <= a[1]
-}
-
 /**
  * Rejects a span that sticks out of the rack (`position_u < 1` or the top
  * above `rackHeight`). Pure range check, no store access.
@@ -84,14 +80,7 @@ export function checkOverlap(
 		if (other.id === excludeId || other.id === candidate.id) {
 			continue
 		}
-		const sameFace =
-			candidate.face === undefined ||
-			other.face === undefined ||
-			candidate.face === null ||
-			other.face === null ||
-			candidate.face === other.face
-		const depthConflict = candidate.is_full_depth === true || other.is_full_depth === true
-		if (rangesOverlap(range, spanRange(other)) && (sameFace || depthConflict)) {
+		if (spansConflict(candidate, other)) {
 			const [first, last] = range
 			return Result.err(
 				new ConflictError(

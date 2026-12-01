@@ -128,8 +128,8 @@ export interface SubmitFormOptions<T> {
 	save: (values: FormValues) => Promise<Result<T, Error>>
 	/** Route opened after a successful save. */
 	navigateTo: string
-	/** Called instead of navigation for Create & Add Another. */
-	onSuccess?: () => void
+	/** Called with the saved entity instead of navigation for Create & Add Another. */
+	onSuccess?: (saved: T) => void
 }
 
 /** The first failed check, or null when the name and form checks pass. */
@@ -162,7 +162,7 @@ export async function submit_form<T>(opts: SubmitFormOptions<T>): Promise<void> 
 		return
 	}
 	if (opts.onSuccess) {
-		opts.onSuccess()
+		opts.onSuccess(res.value)
 		return
 	}
 	navigate(opts.navigateTo)
