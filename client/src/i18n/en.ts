@@ -1561,8 +1561,6 @@ export const en = {
 	'integration.unlinkFailed': 'Failed to remove the link',
 	'integration.createExternal': 'Create in {provider}',
 	'integration.importToConex': 'Create in conex',
-	'integration.confirmImportEmployees.one': 'Create {count} employee in conex and link it?',
-	'integration.confirmImportEmployees.other': 'Create {count} employees in conex and link them?',
 	'integration.importEmployeesFailed': 'Failed to create the employees in conex',
 	'integration.importDeviceTitle': 'Create "{name}" in conex',
 	'integration.importDeviceSource': 'In {provider}: {source}',
