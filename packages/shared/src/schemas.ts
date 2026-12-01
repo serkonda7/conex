@@ -4376,6 +4376,8 @@ export interface TenantIntegrationStatus {
 	links: {
 		link: ExternalLinkJson
 		external: ExternalTenantJson | null
+		/** Page of the external tenant in the provider's web UI; null when unsupported. */
+		url: string | null
 		site: { id: number; name: string } | null
 	}[]
 	finding_counts: Partial<Record<FindingKind, number>>

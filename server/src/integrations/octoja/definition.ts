@@ -19,6 +19,9 @@ export const octojaDefinition: ProviderDefinition<'octoja'> = {
 	},
 	incremental: false,
 	secretLabels: { password: 'Password' },
+	tenantUrl(baseUrl: string, externalTenantId: string): string {
+		return `${baseUrl}/customers/${encodeURIComponent(externalTenantId)}`
+	},
 	build(
 		config: IntegrationConfig,
 		secrets: IntegrationSecrets<'octoja'>,

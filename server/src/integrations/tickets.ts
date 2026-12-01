@@ -22,12 +22,13 @@ import { devices, employee_tenants, employees, priorities, tenants } from '../sc
 import { nowSeconds } from '../util/time'
 import { linkOf } from './links'
 import { normalizeName } from './match'
-import { providerDefinition } from './registry'
 import {
 	enabledProviderFor,
 	enabledProviderMethod,
+	externalTenantUrl,
 	getIntegrationRow,
 	providerMethod,
+	webBaseUrl,
 } from './store'
 import type { ExternalTicket } from './types'
 
@@ -149,10 +150,8 @@ export async function listTickets(
 	if (Result.isError(row)) {
 		return row
 	}
-	const base_url = row.value.base_url?.replace(/\/+$/, '').replace(/\/backend$/i, '') ?? null
-	const tenantUrl = providerDefinition(provider).tenantUrl
-	const company_url =
-		base_url !== null && tenantUrl ? tenantUrl(base_url, company.external_id) : null
+	const base_url = webBaseUrl(row.value)
+	const company_url = externalTenantUrl(provider, row.value, company.external_id)
 	const key = `${provider}:${company.external_id}`
 	const cached = ticketCache.get(key)
 	if (cached && nowSeconds() - cached.fetched_at < TICKET_CACHE_SECONDS) {

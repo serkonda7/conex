@@ -1,5 +1,6 @@
 import {
 	type FindingKind,
+	type IntegrationProvider,
 	primaryEmail,
 	type TenantBundleJson,
 	websiteUrl,
@@ -39,6 +40,7 @@ import {
 	RelatedTabs,
 	useDetailDelete,
 } from '../../components/detail_page'
+import { ExternalSystemLink, providerIcon } from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { Markdown } from '../../components/markdown'
 import { t, tp } from '../../i18n'
@@ -65,6 +67,7 @@ import {
 } from '../integrations/cards'
 import { M365TenantCard } from '../integrations/m365'
 import { rackHeightColumn } from '../racks/columns'
+import { TICKET_PROVIDER } from '../tickets/add'
 import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
 
 /** Changes listed in the "Recent changes" card. */
@@ -271,7 +274,12 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 					editHref={`/tenants/${props.id}/edit`}
 					onDelete={handleDelete}
 				/>
-				<Subheading tenantId={props.id} tenant={tenant()} group={group} />
+				<Subheading
+					tenantId={props.id}
+					tenant={tenant()}
+					group={group}
+					integrations={integrations() ?? []}
+				/>
 
 				<div class="tenant-dashboard">
 					<div>
@@ -311,8 +319,30 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 	)
 }
 
+/** Page of a linked external tenant in a provider's web UI. */
+interface ExternalTenantPage {
+	provider: IntegrationProvider
+	url: string
+}
+
 /**
- * Customer number, link to the company in the ticket system, tenant group
+ * Pages of the tenant in the integrations' web UIs. The ticket system is left
+ * out: `TenantCompanyLink` shows it, also to users without integration access.
+ */
+function externalTenantPages(integrations: TenantIntegration[]): ExternalTenantPage[] {
+	return integrations.flatMap((entry: TenantIntegration) =>
+		entry.integration.provider === TICKET_PROVIDER
+			? []
+			: (entry.status?.links ?? []).flatMap((link) =>
+					link.url === null
+						? []
+						: [{ provider: entry.integration.provider, url: link.url }],
+				),
+	)
+}
+
+/**
+ * Customer number, links to the tenant in external systems, tenant group
  * and managed bundles, separated by dots (CSS skips empty parts: the
  * company link renders nothing when the tenant is not linked).
  */
@@ -320,6 +350,7 @@ function Subheading(props: {
 	tenantId: number
 	tenant: TenantDetail | null | undefined
 	group: QueryResource<TenantGroupRow | null>
+	integrations: TenantIntegration[]
 }): JSX.Element {
 	const groupId = (): number | null | undefined => props.tenant?.tenant_group_id
 	const hasGroup = (): boolean => groupId() !== null && groupId() !== undefined
@@ -332,6 +363,17 @@ function Subheading(props: {
 			<span>
 				<TenantCompanyLink tenantId={props.tenantId} />
 			</span>
+			<For each={externalTenantPages(props.integrations)}>
+				{(page: ExternalTenantPage): JSX.Element => (
+					<span>
+						<ExternalSystemLink
+							href={page.url}
+							label={providerLabel(page.provider)}
+							iconUrl={providerIcon(page.provider)}
+						/>
+					</span>
+				)}
+			</For>
 			<Show when={hasGroup()}>
 				<span>
 					<RecordLink id={groupId()} record={props.group} base="/tenant-groups" />

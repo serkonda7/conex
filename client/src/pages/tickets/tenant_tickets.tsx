@@ -4,6 +4,7 @@ import type { ExternalTicketJson, TicketListJson } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
 import { fetch_tickets } from '../../api/integrations'
 import { DataTable, type DataTableColumn } from '../../components/data_table'
+import { ExternalSystemLink, providerIcon } from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { useSort } from '../../components/list_page'
 import { PriorityPill } from '../../components/priority_pill'
@@ -50,31 +51,14 @@ export function TenantCompanyLink(props: { tenantId: number }): JSX.Element {
 		() => (can('tickets.create') ? props.tenantId : null),
 		fetchTenantTickets,
 	)
-	const [iconFailed, setIconFailed] = createSignal(false)
-	const label = (): string => providerLabel(TICKET_PROVIDER)
 	return (
 		<Show when={list()?.company_url}>
 			{(url: () => string) => (
-				<a
-					class="external-system-link"
+				<ExternalSystemLink
 					href={url()}
-					target="_blank"
-					rel="noopener noreferrer"
-					title={t('common.openInExternal', { target: label() })}
-				>
-					<Show when={!iconFailed() && list()?.base_url}>
-						{(base: () => string) => (
-							<img
-								src={`${base()}/favicon.png`}
-								alt=""
-								width="16"
-								height="16"
-								onError={() => setIconFailed(true)}
-							/>
-						)}
-					</Show>
-					{label()}
-				</a>
+					label={providerLabel(TICKET_PROVIDER)}
+					iconUrl={providerIcon(TICKET_PROVIDER)}
+				/>
 			)}
 		</Show>
 	)
