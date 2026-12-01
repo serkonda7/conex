@@ -521,9 +521,12 @@ export function MatchingPage(): JSX.Element {
 	function leftover(column: Column): number {
 		return leftoverRows(column).length
 	}
-	/** Ignored external objects are hidden in the cells but can be restored here. */
+	/**
+	 * Ignored external objects are hidden in the cells but can be restored here.
+	 * Inactive ones are left out: they are ignored by default and stay so.
+	 */
 	function ignoredExternal(column: Column): LinkBoardExternal[] {
-		return column.board.external.filter((e) => e.state === 'ignored')
+		return column.board.external.filter((e) => e.state === 'ignored' && e.active)
 	}
 	/** External devices and employees with a suggested counterpart are linked, not imported. */
 	function importable(column: Column): LinkBoardExternal[] {
