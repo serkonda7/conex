@@ -1276,6 +1276,37 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 	margin: 0;
 }
 
+/* Dot between the subheading's parts, whichever of them are shown. */
+.tenant-subheading > :not(:empty) ~ :not(:empty)::before {
+	content: "·";
+	margin-right: 0.6rem;
+	color: var(--text-secondary);
+}
+
+.tenant-bundles {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem;
+}
+
+/* The flex gap already spaces the dot from the first pill. */
+.tenant-subheading > :not(:empty) ~ .tenant-bundles::before {
+	margin-right: 0;
+}
+
+/* Link to an external system, led by that system's favicon. */
+.external-system-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+}
+
+.external-system-link img {
+	width: 1rem;
+	height: 1rem;
+}
+
 .app-content .detail-header {
 	border-bottom: none;
 	padding-bottom: 0;

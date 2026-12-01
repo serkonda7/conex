@@ -4070,6 +4070,8 @@ export interface TicketListJson {
 	linked: boolean
 	/** Base URL of the external system (no trailing slash); null when not linked. */
 	base_url: string | null
+	/** Page of the linked company in the external system; null when not linked or unsupported. */
+	company_url: string | null
 	fetched_at: number | null
 	tickets: ExternalTicketJson[]
 }

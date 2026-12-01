@@ -1,5 +1,6 @@
+import type { Result } from 'better-result'
 import { priorityLabel } from 'shared/src/priority'
-import type { ExternalTicketJson } from 'shared/src/types'
+import type { ExternalTicketJson, TicketListJson } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
 import { fetch_tickets } from '../../api/integrations'
 import { DataTable, type DataTableColumn } from '../../components/data_table'
@@ -34,6 +35,51 @@ function sortValue(ticket: ExternalTicketJson, key: TicketSort): number | string
 /** Tickets listed before "Show all". */
 const PREVIEW_ROWS = 5
 
+/** Shared loader: the tickets card and the company link reuse one query. */
+function fetchTenantTickets(tenant: number): Promise<Result<TicketListJson, Error>> {
+	return fetch_tickets(TICKET_PROVIDER, tenant)
+}
+
+/**
+ * Link to the tenant's linked company in the ticket system, with that
+ * system's favicon (`tickets.create`, like the tickets card); nothing when
+ * the tenant is not linked.
+ */
+export function TenantCompanyLink(props: { tenantId: number }): JSX.Element {
+	const [list] = createRecord(
+		() => (can('tickets.create') ? props.tenantId : null),
+		fetchTenantTickets,
+	)
+	const [iconFailed, setIconFailed] = createSignal(false)
+	const label = (): string => providerLabel(TICKET_PROVIDER)
+	return (
+		<Show when={list()?.company_url}>
+			{(url: () => string) => (
+				<a
+					class="external-system-link"
+					href={url()}
+					target="_blank"
+					rel="noopener noreferrer"
+					title={t('common.openInExternal', { target: label() })}
+				>
+					<Show when={!iconFailed() && list()?.base_url}>
+						{(base: () => string) => (
+							<img
+								src={`${base()}/favicon.png`}
+								alt=""
+								width="16"
+								height="16"
+								onError={() => setIconFailed(true)}
+							/>
+						)}
+					</Show>
+					{label()}
+				</a>
+			)}
+		</Show>
+	)
+}
+
 /**
  * Card with the open external tickets of a tenant on its detail page
  * (`tickets.create`); the first few rows until "Show all".
@@ -45,7 +91,7 @@ export function TenantTickets(props: { tenantId: number }): JSX.Element {
 	const [showAll, setShowAll] = createSignal(false)
 	const [list] = createRecord(
 		() => (can('tickets.create') ? props.tenantId : null),
-		(tenant: number) => fetch_tickets(TICKET_PROVIDER, tenant),
+		fetchTenantTickets,
 		setError,
 	)
 

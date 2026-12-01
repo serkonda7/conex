@@ -44,6 +44,7 @@ export const de: Messages = {
 	'common.viewIn': '{target} →',
 	'common.showAll': 'Alle {count} anzeigen',
 	'common.openIn': '{target} öffnen →',
+	'common.openInExternal': 'In {target} öffnen',
 	'common.editNamed': 'Bearbeiten: {name}',
 	'common.moreActionsFor': 'Weitere Aktionen für {name}',
 	'common.actionsFor': 'Aktionen für {name}',

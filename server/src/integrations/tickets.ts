@@ -22,6 +22,7 @@ import { devices, employee_tenants, employees, priorities, tenants } from '../sc
 import { nowSeconds } from '../util/time'
 import { linkOf } from './links'
 import { normalizeName } from './match'
+import { providerDefinition } from './registry'
 import {
 	enabledProviderFor,
 	enabledProviderMethod,
@@ -136,19 +137,29 @@ export async function listTickets(
 	}
 	const company = await linkOf(provider, 'tenant', tenant.id)
 	if (!company) {
-		return Result.ok({ linked: false, base_url: null, fetched_at: null, tickets: [] })
+		return Result.ok({
+			linked: false,
+			base_url: null,
+			company_url: null,
+			fetched_at: null,
+			tickets: [],
+		})
 	}
 	const row = await getIntegrationRow(provider)
 	if (Result.isError(row)) {
 		return row
 	}
 	const base_url = row.value.base_url?.replace(/\/+$/, '').replace(/\/backend$/i, '') ?? null
+	const tenantUrl = providerDefinition(provider).tenantUrl
+	const company_url =
+		base_url !== null && tenantUrl ? tenantUrl(base_url, company.external_id) : null
 	const key = `${provider}:${company.external_id}`
 	const cached = ticketCache.get(key)
 	if (cached && nowSeconds() - cached.fetched_at < TICKET_CACHE_SECONDS) {
 		return Result.ok({
 			linked: true,
 			base_url,
+			company_url,
 			fetched_at: cached.fetched_at,
 			tickets: await withPriorities(cached.tickets),
 		})
@@ -175,6 +186,7 @@ export async function listTickets(
 	return Result.ok({
 		linked: true,
 		base_url,
+		company_url,
 		fetched_at: entry.fetched_at,
 		tickets: await withPriorities(entry.tickets),
 	})

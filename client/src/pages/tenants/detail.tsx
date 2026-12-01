@@ -65,7 +65,7 @@ import {
 } from '../integrations/cards'
 import { M365TenantCard } from '../integrations/m365'
 import { rackHeightColumn } from '../racks/columns'
-import { TenantTickets } from '../tickets/tenant_tickets'
+import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
 
 /** Changes listed in the "Recent changes" card. */
 const RECENT_CHANGES = 5
@@ -271,7 +271,7 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 					editHref={`/tenants/${props.id}/edit`}
 					onDelete={handleDelete}
 				/>
-				<Subheading tenant={tenant()} group={group} />
+				<Subheading tenantId={props.id} tenant={tenant()} group={group} />
 
 				<div class="tenant-dashboard">
 					<div>
@@ -311,32 +311,39 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 	)
 }
 
-/** Customer number, tenant group and managed bundles. */
+/**
+ * Customer number, link to the company in the ticket system, tenant group
+ * and managed bundles, separated by dots (CSS skips empty parts: the
+ * company link renders nothing when the tenant is not linked).
+ */
 function Subheading(props: {
+	tenantId: number
 	tenant: TenantDetail | null | undefined
 	group: QueryResource<TenantGroupRow | null>
 }): JSX.Element {
 	const groupId = (): number | null | undefined => props.tenant?.tenant_group_id
 	const hasGroup = (): boolean => groupId() !== null && groupId() !== undefined
-	const hasNumber = (): boolean => Boolean(props.tenant?.customer_number)
 	const hasBundles = (): boolean => (props.tenant?.bundles?.length ?? 0) > 0
 	return (
 		<div class="tenant-subheading">
-			<Show when={hasNumber()}>
+			<Show when={props.tenant?.customer_number}>
 				<span class="page-subtitle">#{props.tenant?.customer_number}</span>
 			</Show>
-			<Show when={hasGroup() && hasNumber()}>
-				<span class="page-subtitle">·</span>
-			</Show>
+			<span>
+				<TenantCompanyLink tenantId={props.tenantId} />
+			</span>
 			<Show when={hasGroup()}>
-				<RecordLink id={groupId()} record={props.group} base="/tenant-groups" />
+				<span>
+					<RecordLink id={groupId()} record={props.group} base="/tenant-groups" />
+				</span>
 			</Show>
-			<Show when={hasBundles() && (hasNumber() || hasGroup())}>
-				<span class="page-subtitle">·</span>
+			<Show when={hasBundles()}>
+				<span class="tenant-bundles">
+					<For each={groupByLevel(props.tenant?.bundles ?? [])}>
+						{(group: LevelGroup): JSX.Element => <BundleLevelPill group={group} />}
+					</For>
+				</span>
 			</Show>
-			<For each={groupByLevel(props.tenant?.bundles ?? [])}>
-				{(group: LevelGroup): JSX.Element => <BundleLevelPill group={group} />}
-			</For>
 		</div>
 	)
 }

@@ -42,6 +42,7 @@ export const en = {
 	'common.viewIn': 'View in {target} →',
 	'common.showAll': 'Show all {count}',
 	'common.openIn': 'Open {target} →',
+	'common.openInExternal': 'Open in {target}',
 	'common.editNamed': 'Edit: {name}',
 	'common.moreActionsFor': 'More actions for {name}',
 	'common.actionsFor': 'Actions for {name}',
