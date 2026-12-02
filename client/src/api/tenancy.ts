@@ -205,7 +205,7 @@ export async function delete_site(id: number, opts?: DeleteQuery): Promise<Resul
 
 export type LocationSort = LocationListQuery['sort']
 
-/** `type` defaults to `other` and `level` to none server-side. */
+/** `type` defaults to `other` and `level` to none server-side; the tenant is the site's. */
 export type LocationCreateInput = Omit<LocationCreate, 'type' | 'level'> & {
 	type?: LocationType
 	level?: number | null
@@ -239,9 +239,7 @@ export async function fetch_location(id: number): Promise<Result<LocationRow, Er
 export async function create_location(
 	input: LocationCreateInput,
 ): Promise<Result<LocationRow, Error>> {
-	const res = await client.locations.$post({
-		json: { ...input, tenant_id: input.tenant_id ?? null },
-	})
+	const res = await client.locations.$post({ json: input })
 	return to_result<LocationRow>(res, failed.create('noun.location'))
 }
 

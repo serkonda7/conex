@@ -510,7 +510,7 @@ export const en = {
 	'location.selectSiteFirst': 'Select a site first.',
 	'location.sitePlaceholder': 'Site…',
 	'location.storey': 'Storey',
-	'location.notStacked': 'Not stacked',
+	'location.storeyNr': 'Nr',
 	'location.notFound': 'Location not found.',
 	'location.details': 'Location details',
 	'location.related': 'Related objects',

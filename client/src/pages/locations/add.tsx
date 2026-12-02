@@ -1,4 +1,4 @@
-import { createSignal, type JSX, Show } from 'solid-js'
+import { createSignal, type JSX } from 'solid-js'
 import { create_location, fetch_locations, fetch_sites, type LocationType } from '../../api/tenancy'
 import {
 	DescriptionField,
@@ -8,7 +8,6 @@ import {
 	SelectField,
 } from '../../components/form'
 import { t, tp } from '../../i18n'
-import { locationTypeOptions } from '../../i18n/labels'
 import {
 	type FormValues,
 	is_add_another_submit,
@@ -18,9 +17,9 @@ import {
 } from '../../lib/form'
 import { createRows, createRowsFor } from '../../lib/resource'
 import { parseId, queryParam } from '../../lib/router'
-import { newObjectTenantId, useNewObjectSites } from '../../lib/tenant_context'
+import { useNewObjectSites } from '../../lib/tenant_context'
 import { locationOptions } from './options'
-import { canHaveStorey, StoreyField, storeyValue } from './storey'
+import { LocationTypeField, storeyValue } from './storey'
 
 /** /locations/add — NetBox-style location create form. */
 export function LocationAddPage(): JSX.Element {
@@ -59,8 +58,7 @@ export function LocationAddPage(): JSX.Element {
 					type: locationType(),
 					site_id: Number(siteId()),
 					parent_id: parseId(parentId()),
-					tenant_id: newObjectTenantId(),
-					level: storeyValue(storey(), parentId(), locationType()),
+					level: storeyValue(storey(), locationType()),
 					description: text(description()),
 				}),
 			navigateTo: '/locations',
@@ -87,15 +85,12 @@ export function LocationAddPage(): JSX.Element {
 				onInput={setName}
 				autofocus
 			/>
-			<SelectField
-				id="location-type"
-				label={t('common.type')}
-				required
-				value={locationType()}
-				onChange={(value: string): void => {
-					setLocationType(value as LocationType)
-				}}
-				options={locationTypeOptions()}
+			<LocationTypeField
+				prefix="location"
+				type={locationType()}
+				onType={setLocationType}
+				storey={storey()}
+				onStorey={setStorey}
 			/>
 			<SelectField
 				id="location-site"
@@ -115,9 +110,6 @@ export function LocationAddPage(): JSX.Element {
 				options={locationOptions(parents() ?? [])}
 				emptyLabel={t('site.topLevel')}
 			/>
-			<Show when={canHaveStorey(parentId(), locationType())}>
-				<StoreyField id="location-storey" value={storey()} onInput={setStorey} />
-			</Show>
 			<DescriptionField
 				id="location-description"
 				value={description()}

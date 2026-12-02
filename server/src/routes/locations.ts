@@ -3,6 +3,7 @@ import { Result } from 'better-result'
 import {
 	type DeleteQuery,
 	EntityParamsSchema,
+	type LocationCreate,
 	LocationCreateSchema,
 	type LocationListQuery,
 	LocationListQuerySchema,
@@ -15,6 +16,7 @@ import {
 	deleteLocation,
 	getLocation,
 	listLocations,
+	siteTenant,
 	updateLocation,
 } from '../db/tenancy'
 import { onValidationError } from '../middleware/validation'
@@ -30,6 +32,8 @@ const baseLocationsApp = makeTenantApp({
 	create: createLocation,
 	get: getLocation,
 	update: updateLocation,
+	// A location belongs to the tenant of its site.
+	createTenant: (body: LocationCreate) => siteTenant(body.site_id),
 	remove: (id: number, query: DeleteQuery) => deleteLocation(id, query.confirm === 'floorplan'),
 	filters: (q: LocationListQuery) => ({ site: q.site, parent: q.parent, type: q.type }),
 })

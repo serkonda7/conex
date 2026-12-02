@@ -372,7 +372,6 @@ export const LocationCreateSchema = v.strictObject({
 	type: v.optional(LocationTypeSchema, 'other'),
 	site_id: IdSchema,
 	parent_id: NullableIdSchema,
-	tenant_id: NullableIdSchema,
 	level: v.optional(FloorLevelSchema, null),
 	description: DescriptionSchema,
 })
@@ -397,7 +396,6 @@ export const LocationUpdateSchema = v.strictObject({
 	// site_id is immutable after create: moving a subtree across sites
 	// would silently re-parent every descendant.
 	parent_id: NullableIdSchema,
-	tenant_id: NullableIdSchema,
 	level: v.optional(FloorLevelSchema, undefined),
 	description: NullableDescriptionSchema,
 })

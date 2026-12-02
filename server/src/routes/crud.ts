@@ -31,6 +31,14 @@ interface CrudOptions<Row> {
 	// biome-ignore lint/suspicious/noExplicitAny: factory bridges heterogeneous db signatures
 	update: (id: number, input: any) => Promise<Result<unknown, Error>>
 	remove: (id: number, query: DeleteQuery) => Promise<Result<unknown, Error>>
+	/**
+	 * Rows whose tenant follows a parent (locations: their site): the tenant
+	 * a create body gets, checked against the requester's scope instead of a
+	 * `tenant_id` in the body. `undefined` when the parent is missing, which
+	 * `create` then reports.
+	 */
+	// biome-ignore lint/suspicious/noExplicitAny: validated create bodies vary per entity
+	createTenant?: (body: any) => Promise<number | null | undefined>
 	/** Extra list filters picked from the validated query, e.g. `(q) => ({ group: q.group })`. */
 	// biome-ignore lint/suspicious/noExplicitAny: validated query shapes vary per entity
 	filters?: (query: any) => Record<string, unknown>
@@ -94,6 +102,10 @@ export function makeTenantApp(
 			async (c) => {
 				const body = c.req.valid('json') as Record<string, unknown> & {
 					tenant_id?: number | null
+				}
+				if (opts.createTenant) {
+					const derived = await opts.createTenant(body)
+					return checkTenant(c, derived) ?? sendCreated(c, await opts.create(body))
 				}
 				const tenant = resolveCreateTenant(c, body.tenant_id)
 				if (tenant instanceof Response) {

@@ -512,7 +512,7 @@ export const de: Messages = {
 	'location.selectSiteFirst': 'Bitte zuerst einen Standort auswählen.',
 	'location.sitePlaceholder': 'Standort…',
 	'location.storey': 'Geschoss',
-	'location.notStacked': 'Nicht gestapelt',
+	'location.storeyNr': 'Nr',
 	'location.notFound': 'Bereich nicht gefunden.',
 	'location.details': 'Details des Bereichs',
 	'location.related': 'Verknüpfte Objekte',

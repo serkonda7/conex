@@ -543,11 +543,6 @@ export async function deleteTenant(
 			'Tenant still has users; reassign them before deleting',
 		],
 		[
-			locations,
-			and(eq(locations.tenant_id, id), notInArray(locations.site_id, siteIds)) as SQL,
-			"Tenant still has locations at other tenants' sites; move or delete them first",
-		],
-		[
 			sites,
 			and(inArray(sites.site_group_id, ids(ownGroups)), notInArray(sites.id, siteIds)) as SQL,
 			"Tenant's site groups still contain other tenants' sites; move them first",
@@ -688,7 +683,16 @@ export async function updateSite(id: number, input: SiteUpdate): Promise<Result<
 	])
 	if (!isPatchEmpty(patch)) {
 		const written = await tryWrite(() =>
-			getDb().update(sites).set(patch).where(eq(sites.id, id)),
+			withTransaction(async () => {
+				await getDb().update(sites).set(patch).where(eq(sites.id, id))
+				// Locations belong to the tenant of their site.
+				if (patch.tenant_id !== undefined && patch.tenant_id !== current.value.tenant_id) {
+					await getDb()
+						.update(locations)
+						.set({ tenant_id: patch.tenant_id })
+						.where(eq(locations.site_id, id))
+				}
+			}),
 		)
 		if (Result.isError(written)) {
 			return written
@@ -1089,8 +1093,8 @@ async function checkLocationParent(
 }
 
 /**
- * A storey needs a building (a parent location, or the site for a top-level
- * floor), and no other floor of that building may have it. `id` is the
+ * Only floors have a storey, and no other floor of their building (the
+ * parent location, or the site for a top-level floor) may have it. `id` is the
  * location itself when it already exists.
  */
 async function checkStorey(
@@ -1101,10 +1105,8 @@ async function checkStorey(
 	if (level === null) {
 		return Result.ok(undefined)
 	}
-	if (location.parent_id === null && location.type !== 'floor') {
-		return Result.err(
-			new ValidationError('Only a floor or a location inside another one can have a storey'),
-		)
+	if (location.type !== 'floor') {
+		return Result.err(new ValidationError('Only a floor can have a storey'))
 	}
 	const [taken] = await getDb()
 		.select({ name: locations.name })
@@ -1128,14 +1130,21 @@ async function checkStorey(
 		: Result.ok(undefined)
 }
 
+/** Tenant of a site, `undefined` when the site does not exist. */
+export async function siteTenant(siteId: number): Promise<number | null | undefined> {
+	const [site] = await getDb()
+		.select({ tenant_id: sites.tenant_id })
+		.from(sites)
+		.where(eq(sites.id, siteId))
+		.limit(1)
+	return site?.tenant_id
+}
+
+/** A location belongs to the tenant of its site. */
 export async function createLocation(input: LocationCreate): Promise<Result<LocationRow, Error>> {
-	const site = await checkExists(sites, input.site_id, 'Site not found')
-	if (Result.isError(site)) {
-		return site
-	}
-	const tenantCheck = await checkTenantExists(input.tenant_id)
-	if (Result.isError(tenantCheck)) {
-		return tenantCheck
+	const tenantId = await siteTenant(input.site_id)
+	if (tenantId === undefined) {
+		return Result.err(new NotFoundError('Site not found'))
 	}
 	const parentId = input.parent_id ?? null
 	if (parentId !== null) {
@@ -1147,7 +1156,7 @@ export async function createLocation(input: LocationCreate): Promise<Result<Loca
 	const row: Omit<LocationRow, 'id'> = {
 		site_id: input.site_id,
 		parent_id: parentId,
-		tenant_id: input.tenant_id ?? null,
+		tenant_id: tenantId,
 		name: input.name,
 		type: input.type,
 		level: input.level,
@@ -1175,10 +1184,6 @@ export async function updateLocation(
 		return current
 	}
 	const node = current.value
-	const tenantCheck = await checkTenantExists(input.tenant_id)
-	if (Result.isError(tenantCheck)) {
-		return tenantCheck
-	}
 	const effectiveParent = input.parent_id !== undefined ? input.parent_id : node.parent_id
 	if (effectiveParent !== null) {
 		const parent = await checkLocationParent(node.site_id, effectiveParent, id)
@@ -1199,14 +1204,7 @@ export async function updateLocation(
 	if (Result.isError(storey)) {
 		return storey
 	}
-	const patch = pickDefined(input, [
-		'name',
-		'type',
-		'parent_id',
-		'tenant_id',
-		'level',
-		'description',
-	])
+	const patch = pickDefined(input, ['name', 'type', 'parent_id', 'level', 'description'])
 	if (!isPatchEmpty(patch)) {
 		// A new parent can take placed racks and devices out of a plan's scope.
 		const written = await tryWrite(() =>

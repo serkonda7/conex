@@ -1,40 +1,63 @@
 /**
- * Storey of a location in its building (the parent location, or the site
- * for a top-level floor): orders the floors and stacks their floor plans.
+ * Type of a location, with the storey of a floor inline: the storey places
+ * the floor in its building (the parent location, or the site for a
+ * top-level floor), ordering the floors and stacking their floor plans.
  */
 
+import { Combobox } from '@serkonda7/solid-components'
 import { MAX_FLOOR_LEVEL, MIN_FLOOR_LEVEL } from 'shared/src/schemas'
-import type { JSX } from 'solid-js'
+import type { InputEventAndTarget } from 'shared/src/types'
+import { type JSX, Show } from 'solid-js'
 import type { LocationType } from '../../api/tenancy'
-import { Hint, TextField } from '../../components/form'
+import { Field } from '../../components/form'
 import { t } from '../../i18n'
+import { locationTypeOptions } from '../../i18n/labels'
 
-/** Only a location inside another one, or a top-level floor, has a building to stack in. */
-export function canHaveStorey(parentId: string, type: LocationType): boolean {
-	return parentId !== '' || type === 'floor'
+/** Only floors have a storey. */
+export function canHaveStorey(type: LocationType): boolean {
+	return type === 'floor'
 }
 
-/** The storey to save: none when the field is empty or the location cannot have one. */
-export function storeyValue(raw: string, parentId: string, type: LocationType): number | null {
-	return raw.trim() === '' || !canHaveStorey(parentId, type) ? null : Number(raw)
+/** The storey to save: none when the field is empty or the location is no floor. */
+export function storeyValue(raw: string, type: LocationType): number | null {
+	return raw.trim() === '' || !canHaveStorey(type) ? null : Number(raw)
 }
 
-export function StoreyField(props: {
-	id: string
-	value: string
-	onInput: (value: string) => void
+/** Type select; for a floor, its storey input sits beside it. */
+export function LocationTypeField(props: {
+	/** Id prefix: `<prefix>-type` and `<prefix>-storey`. */
+	prefix: string
+	type: LocationType
+	onType: (value: LocationType) => void
+	storey: string
+	onStorey: (value: string) => void
 }): JSX.Element {
 	return (
-		<TextField
-			id={props.id}
-			label={t('location.storey')}
-			type="number"
-			min={MIN_FLOOR_LEVEL}
-			max={MAX_FLOOR_LEVEL}
-			step={1}
-			placeholder={t('location.notStacked')}
-			value={props.value}
-			onInput={props.onInput}
-		/>
+		<Field label={t('common.type')} for={`${props.prefix}-type`} required>
+			<div class="field-inline">
+				<Combobox
+					id={`${props.prefix}-type`}
+					value={props.type}
+					onChange={(value: string): void => props.onType(value as LocationType)}
+					options={locationTypeOptions()}
+					required
+					searchLabel={t('common.search')}
+					noMatchesLabel={t('common.noMatchingObjects')}
+				/>
+				<Show when={canHaveStorey(props.type)}>
+					<label for={`${props.prefix}-storey`}>{t('location.storeyNr')}</label>
+					<input
+						id={`${props.prefix}-storey`}
+						class="field-inline-number"
+						type="number"
+						min={MIN_FLOOR_LEVEL}
+						max={MAX_FLOOR_LEVEL}
+						step={1}
+						value={props.storey}
+						onInput={(e: InputEventAndTarget) => props.onStorey(e.currentTarget.value)}
+					/>
+				</Show>
+			</div>
+		</Field>
 	)
 }

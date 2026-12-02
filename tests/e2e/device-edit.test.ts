@@ -38,12 +38,10 @@ test('device edit only offers the sites, locations and racks of its tenant', asy
 	const ownLocationId = await post(page, 'locations', {
 		name: ownLocation,
 		site_id: ownSiteId,
-		tenant_id: tenantId,
 	})
 	const otherLocationId = await post(page, 'locations', {
 		name: otherLocation,
-		site_id: ownSiteId,
-		tenant_id: otherId,
+		site_id: otherSiteId,
 	})
 
 	const ownRack = `E2E Edit Own Rack ${suffix}`

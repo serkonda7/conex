@@ -1,9 +1,8 @@
-import { createSignal, type JSX, Show } from 'solid-js'
+import { createSignal, type JSX } from 'solid-js'
 import {
 	fetch_location,
 	fetch_locations,
 	fetch_site,
-	fetch_tenants,
 	type LocationRow,
 	type LocationType,
 	update_location,
@@ -14,22 +13,19 @@ import {
 	NameField,
 	ReadOnlyField,
 	SelectField,
-	TenantSelectField,
 } from '../../components/form'
 import { t, tp } from '../../i18n'
-import { locationTypeOptions } from '../../i18n/labels'
 import { type FormValues, id_value, submit_form, text, useEntityForm } from '../../lib/form'
-import { createRecord, createRows, createRowsFor } from '../../lib/resource'
+import { createRecord, createRowsFor } from '../../lib/resource'
 import { parseId, useFormReturnRoute } from '../../lib/router'
 import { locationOptions } from './options'
-import { canHaveStorey, StoreyField, storeyValue } from './storey'
+import { LocationTypeField, storeyValue } from './storey'
 
 /** /locations/:id/edit — location edit form. Saves back to the list when opened from it, else to the detail page. */
 export function LocationEditPage(props: { id: number }): JSX.Element {
 	const [name, setName] = createSignal('')
 	const [locationType, setLocationType] = createSignal<LocationType>('other')
 	const [parentId, setParentId] = createSignal('')
-	const [tenantId, setTenantId] = createSignal('')
 	const [storey, setStorey] = createSignal('')
 	const [description, setDescription] = createSignal('')
 	const form = useEntityForm({
@@ -39,14 +35,12 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 			setName(row.name)
 			setLocationType(row.type)
 			setParentId(id_value(row.parent_id))
-			setTenantId(id_value(row.tenant_id))
 			setStorey(row.level === null ? '' : String(row.level))
 			setDescription(row.description ?? '')
 		},
 	})
 	// The site is immutable; parent options stay within it.
 	const siteId = (): number | undefined => form.record()?.site_id
-	const [tenants] = createRows(fetch_tenants, form.setError)
 	const [siblings] = createRowsFor(
 		siteId,
 		(key: number) => fetch_locations({ site: [key] }),
@@ -66,8 +60,7 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 					name: values.name,
 					type: locationType(),
 					parent_id: parseId(parentId()),
-					tenant_id: parseId(tenantId()),
-					level: storeyValue(storey(), parentId(), locationType()),
+					level: storeyValue(storey(), locationType()),
 					description: text(description()) ?? null,
 				}),
 			navigateTo: backTo(),
@@ -95,15 +88,12 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 				onInput={setName}
 				autofocus
 			/>
-			<SelectField
-				id="location-edit-type"
-				label={t('common.type')}
-				required
-				value={locationType()}
-				onChange={(value: string): void => {
-					setLocationType(value as LocationType)
-				}}
-				options={locationTypeOptions()}
+			<LocationTypeField
+				prefix="location-edit"
+				type={locationType()}
+				onType={setLocationType}
+				storey={storey()}
+				onStorey={setStorey}
 			/>
 			<SelectField
 				id="location-edit-parent"
@@ -112,15 +102,6 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 				onChange={setParentId}
 				options={locationOptions(siblings() ?? [], props.id)}
 				emptyLabel={t('site.topLevel')}
-			/>
-			<Show when={canHaveStorey(parentId(), locationType())}>
-				<StoreyField id="location-edit-storey" value={storey()} onInput={setStorey} />
-			</Show>
-			<TenantSelectField
-				id="location-edit-tenant"
-				value={tenantId()}
-				onChange={setTenantId}
-				tenants={tenants()}
 			/>
 			<DescriptionField
 				id="location-edit-description"

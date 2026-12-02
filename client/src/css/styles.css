@@ -1990,6 +1990,29 @@ tbody tr:last-child td {
 	width: auto;
 }
 
+/* Two controls on one field row, e.g. a location's type and a floor's
+   storey: the first one takes the remaining width. */
+.field-inline {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+}
+
+.field-inline > label {
+	font-weight: 500;
+	color: #d6d6d6;
+	white-space: nowrap;
+}
+
+.app-content .form-stacked .field .field-inline > .combobox {
+	flex: 1;
+	min-width: 0;
+}
+
+.app-content .form-stacked .field .field-inline-number {
+	width: 8rem;
+}
+
 /* Blocks spanning the control column without a label of their own. */
 .form-wide {
 	display: flex;
