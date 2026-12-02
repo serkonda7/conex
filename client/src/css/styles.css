@@ -4384,17 +4384,6 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 	margin: 0.6rem 0;
 }
 
-.floorplan-kinds button.active {
-	background-color: var(--bg-hover);
-	border-color: var(--primary);
-}
-
-.floorplan-kinds {
-	display: flex;
-	gap: 0.4rem;
-	margin-bottom: 0.5rem;
-}
-
 .floorplan-handle {
 	position: absolute;
 	transform-origin: 0 0;
@@ -4444,14 +4433,22 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 	border-radius: 999px;
 }
 
+/* Fields of the selection, in the selection card over the stage. */
 .floorplan-inspector {
-	/* Wraps within the image's width instead of widening the stage column. */
-	contain: inline-size;
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	align-items: end;
-	gap: 0.6rem;
-	margin-bottom: 0.6rem;
+	gap: 0.5rem;
+}
+
+.floorplan-inspector > button {
+	grid-column: 1 / -1;
+}
+
+.floorplan-inspector input,
+.floorplan-inspector select {
+	width: 100%;
+	min-width: 0;
 }
 
 .floorplan-inspector label {
@@ -4538,16 +4535,6 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 	margin-bottom: 0.2rem;
 	text-align: left;
 	cursor: grab;
-}
-
-.floorplan-side-tabs {
-	margin: 0.2rem 0 0.5rem;
-}
-
-.floorplan-side-tab {
-	flex: 1;
-	padding: 0.2rem 0.4rem;
-	font-size: var(--font-size-sm);
 }
 
 .floorplan-hint {
@@ -6263,6 +6250,250 @@ a.rack-shelf-plate:hover {
 	max-height: 70vh;
 }
 
+/* While editing, the catalog dock below the stage stays in view. */
+.floorplan-editor .drawn-plan-frame .zoom-viewport {
+	max-height: min(70vh, calc(100dvh - 22rem));
+}
+
+/* Plan view: the floors and view panels left of the stage. */
+.drawn-plan-layout {
+	display: grid;
+	grid-template-columns: 12.5rem minmax(0, 1fr);
+	gap: 0.75rem;
+	align-items: start;
+}
+
+.drawn-plan-side {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	margin: 0.6rem 0;
+}
+
+.drawn-plan-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	padding: 0.6rem;
+	background-color: var(--bg-surface);
+	border: 1px solid var(--border);
+	border-radius: 0.6rem;
+}
+
+.drawn-plan-panel-head {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0 0.2rem 0.2rem;
+}
+
+.drawn-plan-panel-head h3 {
+	flex: 1;
+	margin: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: var(--font-size-sm);
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-muted);
+}
+
+.drawn-plan-panel-link {
+	display: inline-flex;
+	color: var(--text-muted);
+}
+
+.drawn-plan-panel-link:hover {
+	color: var(--link);
+}
+
+.drawn-plan-floors {
+	display: flex;
+	flex-direction: column;
+	gap: 0.2rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.drawn-plan-floor {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+	padding: 0.35rem 0.45rem;
+	border: 1px solid transparent;
+	border-radius: 0.45rem;
+	color: var(--text);
+	text-decoration: none;
+}
+
+.drawn-plan-floor:hover {
+	background-color: var(--bg-hover);
+}
+
+.drawn-plan-floor.active {
+	background-color: color-mix(in srgb, var(--primary) 18%, transparent);
+	border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+	font-weight: 600;
+}
+
+.drawn-plan-floor-level {
+	flex: none;
+	min-width: 1.6rem;
+	padding: 0.05rem 0.3rem;
+	border: 1px solid var(--border);
+	border-radius: 0.3rem;
+	background-color: var(--bg-default);
+	font-size: var(--font-size-sm);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.drawn-plan-floor.active .drawn-plan-floor-level {
+	background-color: var(--primary);
+	border-color: var(--primary);
+	color: var(--primary-contrast);
+}
+
+.drawn-plan-floor-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.drawn-plan-floor-beneath {
+	flex: none;
+	color: var(--link);
+}
+
+.drawn-plan-floor-steps {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0.4rem;
+	margin-top: 0.3rem;
+}
+
+.drawn-plan-floor-steps button {
+	display: inline-flex;
+	justify-content: center;
+	padding: 0.3rem;
+}
+
+.drawn-plan-view-modes {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0.2rem;
+	padding: 0.2rem;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background-color: var(--bg-default);
+}
+
+.drawn-plan-view-modes button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.35rem;
+	padding: 0.3rem 0.4rem;
+	border: 1px solid transparent;
+	border-radius: 0.35rem;
+	background: none;
+	color: var(--text-secondary);
+	font-weight: 600;
+}
+
+.drawn-plan-view-modes button:hover {
+	color: var(--text);
+}
+
+.drawn-plan-view-modes button.active {
+	background-color: var(--bg-surface);
+	border-color: var(--border);
+	color: var(--text);
+}
+
+.drawn-plan-layers {
+	display: flex;
+	flex-direction: column;
+	margin-top: 0.3rem;
+}
+
+.drawn-plan-layer {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+	padding: 0.25rem 0.3rem;
+	border: none;
+	border-radius: 0.35rem;
+	background: none;
+	color: var(--text);
+	text-align: left;
+}
+
+.drawn-plan-layer:hover:not(:disabled) {
+	background-color: var(--bg-hover);
+}
+
+.drawn-plan-layer > span:first-of-type {
+	flex: 1;
+}
+
+.drawn-plan-layer[aria-pressed="false"] {
+	color: var(--text-muted);
+}
+
+.drawn-plan-layer:disabled {
+	opacity: 0.5;
+}
+
+.drawn-plan-swatch {
+	flex: none;
+	width: 0.65rem;
+	height: 0.65rem;
+	border-radius: 0.15rem;
+}
+
+.drawn-plan-layer[aria-pressed="false"] .drawn-plan-swatch {
+	opacity: 0.35;
+}
+
+.drawn-plan-swatch-rooms {
+	background-color: color-mix(in srgb, var(--link) 45%, transparent);
+}
+
+.drawn-plan-swatch-desks {
+	background-color: var(--text-secondary);
+}
+
+.drawn-plan-swatch-network {
+	background-color: var(--primary);
+}
+
+.drawn-plan-swatch-labels {
+	background-color: var(--text);
+}
+
+.drawn-plan-swatch-underlay {
+	background-color: color-mix(in srgb, var(--text) 35%, transparent);
+}
+
+@media (max-width: 900px) {
+	.drawn-plan-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.drawn-plan-side {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+		margin-bottom: 0;
+	}
+}
+
 .drawn-plan-svg {
 	position: absolute;
 	inset: 0;
@@ -6766,35 +6997,179 @@ a.drawn-plan-name:hover {
 	border: 1px solid var(--border-strong);
 }
 
-/* Quick actions below the selection, at screen size. */
-.drawn-plan-actions {
+/* Drawn plan editor: the tool rail, the hint bar and the selection card
+   float over the stage at screen size (`.zoom-overlay`); the catalog dock
+   lies below it. */
+.zoom-overlay {
 	position: absolute;
-	transform-origin: 0 0;
-	--actions-x: 0.75rem;
-	--actions-y: 0.75rem;
-	transform: scale(var(--inv-zoom)) translate(var(--actions-x), var(--actions-y));
+	inset: 0;
+	pointer-events: none;
+}
+
+.zoom-overlay > * {
+	pointer-events: auto;
+}
+
+.drawn-plan-rail {
+	position: absolute;
+	top: 0.6rem;
+	left: 0.6rem;
 	display: flex;
-	gap: 0.15rem;
-	padding: 0.15rem;
-	background-color: var(--bg-raised);
-	border: 1px solid var(--border-strong);
-	border-radius: 0.35rem;
+	flex-direction: column;
+	gap: 0.2rem;
+	padding: 0.25rem;
+	background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+	border: 1px solid var(--border);
+	border-radius: 0.6rem;
 	box-shadow: var(--shadow);
 }
 
-.drawn-plan-actions-left {
-	--actions-x: calc(-100% - 0.75rem);
+.drawn-plan-rail-button {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 2.1rem;
+	height: 2.1rem;
+	padding: 0;
+	border: none;
+	border-radius: 0.45rem;
+	background: none;
+	color: var(--text-secondary);
 }
 
-.drawn-plan-actions-up {
-	--actions-y: calc(-100% - 0.75rem);
+/* The rail tool's key, in the button's corner like the tiles' number keys. */
+.drawn-plan-rail-button .drawn-plan-key {
+	position: absolute;
+	right: 0.05rem;
+	bottom: 0.05rem;
+	padding: 0 0.15rem;
+	border: none;
+	color: inherit;
+	font-size: 0.6rem;
+	line-height: 1;
+	opacity: 0.7;
+}
+
+.drawn-plan-rail-button:hover {
+	background-color: var(--bg-hover);
+	color: var(--text);
+}
+
+.drawn-plan-rail-button.active {
+	background-color: var(--primary);
+	color: var(--primary-contrast);
+}
+
+.drawn-plan-rail-button.drawn-plan-rail-danger.active {
+	background-color: var(--error-bg);
+	color: var(--error);
+	box-shadow: inset 0 0 0 1px var(--error);
+}
+
+.drawn-plan-rail-button.drawn-plan-rail-toggle.active {
+	background-color: var(--primary-tint);
+	color: var(--primary-text);
+}
+
+.drawn-plan-rail-separator {
+	height: 1px;
+	margin: 0.15rem;
+	background-color: var(--border);
+}
+
+/* What the active tool does next; it lets the pointer through to the stage. */
+.zoom-overlay > .drawn-plan-hintbar {
+	position: absolute;
+	left: 50%;
+	bottom: 0.6rem;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	width: max-content;
+	max-width: min(46rem, calc(100% - 1.2rem));
+	padding: 0.35rem 0.8rem;
+	background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+	border: 1px solid var(--border);
+	border-radius: 1rem;
+	box-shadow: var(--shadow);
+	color: var(--text-secondary);
+	font-size: var(--font-size-sm);
+	pointer-events: none;
+}
+
+.drawn-plan-hintbar strong {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	color: var(--text);
+	white-space: nowrap;
+}
+
+.drawn-plan-hintbar strong svg {
+	color: var(--primary-text);
+}
+
+/* The selection's name, fields and actions, beside it in the viewport. */
+.drawn-plan-card {
+	position: absolute;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	width: min(18rem, calc(100% - 1.5rem));
+	overflow: auto;
+	background-color: var(--bg-surface);
+	border: 1px solid var(--border-strong);
+	border-radius: 0.6rem;
+	box-shadow: var(--shadow);
+	cursor: auto;
+}
+
+.drawn-plan-card-head {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.5rem 0.65rem 0.4rem;
+}
+
+.drawn-plan-card-head strong {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.drawn-plan-card-icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 1.7rem;
+	height: 1.7rem;
+	border-radius: 0.4rem;
+	background-color: var(--primary-tint);
+	color: var(--primary-text);
+}
+
+.drawn-plan-card-body {
+	padding: 0 0.65rem 0.6rem;
+}
+
+.drawn-plan-card-actions {
+	position: sticky;
+	bottom: 0;
+	display: flex;
+	gap: 0.15rem;
+	padding: 0.25rem;
+	background-color: var(--bg-surface);
+	border-top: 1px solid var(--border);
 }
 
 .drawn-plan-action {
+	flex: 1;
 	display: inline-grid;
 	place-items: center;
-	padding: 0.25rem;
+	padding: 0.35rem;
 	border: none;
+	border-radius: 0.35rem;
 	background: none;
 	color: var(--text);
 }
@@ -6803,12 +7178,382 @@ a.drawn-plan-name:hover {
 	background-color: var(--bg-hover);
 }
 
-/* Stage left, side panel right; the stage fills its column. */
-.drawn-plan-layout {
+.drawn-plan-action-danger:hover {
+	background-color: var(--error-bg);
+	color: var(--error);
+}
+
+/* Pick up and demolish: what a click would take lights up. */
+.drawn-plan-demolishing .editable,
+.drawn-plan-demolishing .floorplan-marker-editing,
+.drawn-plan-demolishing .drawn-plan-name-editing,
+.drawn-plan-picking .editable,
+.drawn-plan-picking .drawn-plan-name-editing {
+	cursor: pointer;
+}
+
+.drawn-plan-demolishing .editable:hover,
+.drawn-plan-demolishing .floorplan-marker-editing:hover,
+.drawn-plan-demolishing .drawn-plan-name-editing:hover {
+	filter: drop-shadow(0 0 0.3rem var(--error));
+}
+
+.drawn-plan-picking .editable:hover,
+.drawn-plan-picking .drawn-plan-name-editing:hover {
+	filter: drop-shadow(0 0 0.3rem var(--primary-text));
+}
+
+/* Catalog dock: modes left, the mode's tiles or panes, the active tool's fields right. */
+.drawn-plan-dock {
 	display: grid;
-	grid-template-columns: 17rem minmax(0, 1fr);
-	gap: 0.75rem;
+	grid-template-columns: auto minmax(0, 1fr) 17rem;
+	height: 10.5rem;
+	background-color: var(--bg-surface);
+	border: 1px solid var(--border);
+	border-radius: 0.6rem;
+	overflow: hidden;
+}
+
+.drawn-plan-modes {
+	display: flex;
+	flex-direction: column;
+	gap: 0.2rem;
+	padding: 0.5rem;
+	background-color: var(--bg-default);
+	border-right: 1px solid var(--border);
+}
+
+.drawn-plan-mode {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.35rem 0.7rem 0.35rem 0.55rem;
+	border: none;
+	border-radius: 0.45rem;
+	background: none;
+	color: var(--text-secondary);
+	font-weight: 600;
+	text-align: left;
+	white-space: nowrap;
+}
+
+.drawn-plan-mode:hover {
+	background-color: var(--bg-hover);
+	color: var(--text);
+}
+
+.drawn-plan-mode.active {
+	background-color: var(--primary);
+	color: var(--primary-contrast);
+}
+
+.drawn-plan-mode-badge {
+	min-width: 1.3rem;
+	margin-left: auto;
+	padding: 0 0.35rem;
+	border-radius: 999px;
+	background-color: var(--warning);
+	color: var(--bg-base);
+	font-size: var(--font-size-sm);
+	text-align: center;
+}
+
+.drawn-plan-catalog {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+.drawn-plan-categories {
+	display: flex;
+	gap: 0.25rem;
+	padding: 0.3rem 0.6rem 0;
+	border-bottom: 1px solid var(--border);
+}
+
+.drawn-plan-category {
+	padding: 0.3rem 0.6rem;
+	border: none;
+	border-bottom: 2px solid transparent;
+	border-radius: 0;
+	background: none;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+	font-weight: 600;
+}
+
+.drawn-plan-category:hover {
+	background: none;
+	color: var(--text);
+}
+
+.drawn-plan-category.active {
+	border-bottom-color: var(--primary-text);
+	background: none;
+	color: var(--text);
+}
+
+.drawn-plan-tiles {
+	display: flex;
+	flex: 1;
+	gap: 0.5rem;
+	min-height: 0;
+	padding: 0.5rem 0.6rem;
+	overflow-x: auto;
+}
+
+.drawn-plan-tile {
+	position: relative;
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	width: 6.5rem;
+	padding: 0 0 0.35rem;
+	border: 2px solid transparent;
+	border-radius: 0.6rem;
+	background-color: var(--bg-raised);
+	color: var(--text);
+	text-align: left;
+	overflow: hidden;
+	cursor: pointer;
+}
+
+.drawn-plan-tile[draggable="true"] {
+	cursor: grab;
+}
+
+.drawn-plan-tile:hover {
+	background-color: var(--bg-hover);
+}
+
+.drawn-plan-tile.active {
+	border-color: var(--primary);
+	background-color: var(--primary-tint);
+}
+
+.drawn-plan-tile .drawn-plan-key {
+	position: absolute;
+	top: 0.25rem;
+	left: 0.25rem;
+	margin: 0;
+	background-color: var(--bg-surface);
+}
+
+.drawn-plan-tile-name {
+	padding: 0.3rem 0.5rem 0;
+	font-size: var(--font-size-sm);
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+.drawn-plan-tile-sub {
+	padding: 0 0.5rem;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+	line-height: 1.2;
+}
+
+/* Number key that picks the tool, in the corner of its tile. */
+.drawn-plan-key {
+	padding: 0 0.3rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 0.25rem;
+	color: var(--text-secondary);
+	font-family: inherit;
+	font-size: var(--font-size-sm);
+	line-height: 1.3;
+}
+
+/* Tile drawings: walls light, rooms in the primary tint, objects raised. */
+.drawn-plan-thumb {
+	display: block;
+	width: 100%;
+	height: 3.6rem;
+	padding: 0.3rem 0.6rem;
+	background-color: var(--bg-default);
+}
+
+.drawn-plan-thumb-wall {
+	fill: none;
+	stroke: var(--text);
+	stroke-width: 5;
+	stroke-linecap: square;
+}
+
+.drawn-plan-thumb-line {
+	fill: none;
+	stroke: var(--text-secondary);
+	stroke-width: 2.5;
+}
+
+.drawn-plan-thumb-room {
+	fill: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.drawn-plan-thumb-dot {
+	fill: var(--primary-text);
+}
+
+.drawn-plan-thumb-leaf {
+	fill: none;
+	stroke: var(--text);
+	stroke-width: 2.5;
+	stroke-linecap: round;
+}
+
+.drawn-plan-thumb-swing {
+	fill: none;
+	stroke: var(--text-muted);
+	stroke-width: 1.5;
+	stroke-dasharray: 3 2.5;
+}
+
+.drawn-plan-thumb-frame {
+	fill: var(--bg-default);
+	stroke: var(--text);
+	stroke-width: 1.5;
+}
+
+.drawn-plan-thumb-glass {
+	stroke: var(--link);
+	stroke-width: 2;
+}
+
+.drawn-plan-thumb-object {
+	fill: var(--bg-hover);
+	stroke: var(--text-secondary);
+	stroke-width: 1.5;
+}
+
+.drawn-plan-thumb-tread {
+	fill: none;
+	stroke: var(--text-muted);
+	stroke-width: 1.2;
+}
+
+.drawn-plan-thumb-solid {
+	fill: var(--text-secondary);
+}
+
+.drawn-plan-thumb-chair {
+	fill: var(--border-strong);
+}
+
+.drawn-plan-thumb-tray {
+	fill: none;
+	stroke: var(--warning);
+	stroke-width: 5;
+	stroke-dasharray: 8 4;
+}
+
+/* Network mode: the cable tray tile, then the unplaced objects in columns. */
+.drawn-plan-network {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+
+.drawn-plan-network > .drawn-plan-tiles {
+	flex: none;
+}
+
+.floorplan-palette.drawn-plan-objects {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.4rem;
+	min-width: 0;
+	max-height: none;
+	padding: 0.5rem 0.6rem;
+	border: none;
+	border-left: 1px solid var(--border);
+	border-radius: 0;
+	overflow: hidden;
+}
+
+.drawn-plan-objects .floorplan-palette-search {
+	width: min(16rem, 100%);
+}
+
+.drawn-plan-objects .floorplan-hint {
+	margin: 0;
+}
+
+.drawn-plan-palette-list {
+	flex: 1;
+	min-height: 0;
+	columns: 13rem;
+	column-gap: 1rem;
+	overflow-x: auto;
+}
+
+/* Plan mode: sheet, reference image and building side by side. */
+.drawn-plan-plan-pane {
+	flex: 1;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
 	align-items: start;
+	gap: 0.4rem 1rem;
+	padding: 0.5rem 0.6rem;
+	overflow-y: auto;
+}
+
+.drawn-plan-plan-pane h5 {
+	margin: 0 0 0.4rem;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+}
+
+.drawn-plan-plan-pane .floorplan-hint {
+	font-size: var(--font-size-sm);
+}
+
+.drawn-plan-options {
+	padding: 0.5rem 0.75rem;
+	background-color: var(--bg-default);
+	border-left: 1px solid var(--border);
+	overflow-y: auto;
+}
+
+.drawn-plan-options-title {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	margin: 0 0 0.5rem;
+	font-size: var(--font-size-base);
+}
+
+.drawn-plan-options-title svg {
+	color: var(--primary-text);
+}
+
+.drawn-plan-options .floorplan-hint {
+	margin: 0;
+	font-size: var(--font-size-sm);
+}
+
+@media (max-width: 900px) {
+	.drawn-plan-dock {
+		grid-template-columns: minmax(0, 1fr);
+		height: auto;
+	}
+
+	.drawn-plan-modes {
+		flex-direction: row;
+		overflow-x: auto;
+		border-right: none;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.drawn-plan-catalog {
+		height: 9rem;
+	}
+
+	.drawn-plan-options {
+		border-left: none;
+		border-top: 1px solid var(--border);
+	}
 }
 
 .drawn-plan-tools {
@@ -6868,51 +7613,6 @@ a.drawn-plan-name:hover {
 
 .drawn-plan-upload:focus-within {
 	outline: 2px solid var(--primary);
-}
-
-/* Draw tab: elements look like the Add tab's palette items; the active one is highlighted. */
-.drawn-plan-element {
-	cursor: pointer;
-}
-
-.drawn-plan-element[draggable="true"] {
-	cursor: grab;
-}
-
-.drawn-plan-element.active {
-	border-color: var(--primary);
-	background-color: var(--primary);
-	color: var(--primary-contrast);
-}
-
-/* Number key that picks the element, at the end of its palette entry. */
-.drawn-plan-key {
-	margin-left: auto;
-	padding: 0 0.3rem;
-	border: 1px solid var(--border-strong);
-	border-radius: 0.25rem;
-	color: var(--text-secondary);
-	font-family: inherit;
-	font-size: var(--font-size-sm);
-	line-height: 1.3;
-}
-
-.drawn-plan-element.active .drawn-plan-key {
-	border-color: var(--primary-contrast);
-	color: var(--primary-contrast);
-}
-
-/* Tabs size to their labels, so a longer one ("Add (12)") does not wrap. */
-.drawn-plan-tab {
-	flex: 1 1 auto;
-	padding: 0.2rem 0.35rem;
-	white-space: nowrap;
-}
-
-@media (max-width: 900px) {
-	.drawn-plan-layout {
-		grid-template-columns: minmax(0, 1fr);
-	}
 }
 
 /* ---------------------------------------------------------------------------
@@ -7404,14 +8104,13 @@ span.bundle-rule-op {
 }
 
 /* A drawn plan leaves room for the page header and the zoom bar; while
-   editing also for the inspector below the stage, reserved even with
-   nothing selected so the stage keeps its size. */
+   editing also for the catalog dock below the stage. */
 .plan-fullscreen .drawn-plan-frame .zoom-viewport {
 	max-height: calc(100dvh - 9rem);
 }
 
 .plan-fullscreen .floorplan-editor .drawn-plan-frame .zoom-viewport {
-	max-height: calc(100dvh - 13rem);
+	max-height: calc(100dvh - 20rem);
 }
 
 .plan-fullscreen .drawn-plan-3d {

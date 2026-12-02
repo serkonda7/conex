@@ -606,6 +606,8 @@ export function DrawnPlanStage(props: {
 	onPointerLeave?: () => void
 	/** Items of the bar below, after the zoom buttons and before the readout. */
 	bar?: JSX.Element
+	/** Pieces floating over the viewport at screen size (tool rail, selection card). */
+	overlay?: JSX.Element
 }): JSX.Element {
 	const clipId = `drawn-plan-sheet-${createUniqueId()}`
 	const referenceHeight = (reference: StageReference): number =>
@@ -623,6 +625,7 @@ export function DrawnPlanStage(props: {
 			handlers={props.handlers}
 			onPointerMove={props.onPointerMove}
 			onPointerLeave={props.onPointerLeave}
+			overlay={props.overlay}
 			bar={
 				<>
 					{props.bar}

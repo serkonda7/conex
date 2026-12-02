@@ -3,8 +3,9 @@
  * or of a site's top-level floors, share the building's frame through their
  * offsets (a sheet point `p` lies at `p + offset` in the building). A plan lists the
  * other floors of its building, may show one of them faded beneath its
- * drawing (the underlay, a view setting kept while the page is open, shared
- * by the view and the editor), and the editor may snap to it and offers the
+ * drawing (the underlay: on or off per browser, by default the floor
+ * directly below, else the one picked while the page is open; shared by the
+ * view and the editor), and the editor may snap to it and offers the
  * stairs arriving from the floor directly below as ghosts to take over.
  */
 import { IconMagnet, IconStack2 } from '@tabler/icons-solidjs'
@@ -85,13 +86,31 @@ export function floorBelow(
 				.at(-1)
 }
 
+const UNDERLAY_STORAGE_KEY = 'conex:drawn-plan-underlay'
+
+const [underlayShown, setUnderlayShown] = createSignal(readStored(UNDERLAY_STORAGE_KEY) === 'true')
+
+/** Whether a floor shows beneath the plan (off by default, kept per browser). */
+export function underlayVisible(): boolean {
+	return underlayShown()
+}
+
+export function setUnderlayVisible(shown: boolean): void {
+	setUnderlayShown(shown)
+	writeStored(UNDERLAY_STORAGE_KEY, String(shown))
+}
+
 /** The other floors of a plan's building and the one shown beneath it. */
 export interface FloorStack {
 	floors: Accessor<FloorplanStackFloorJson[]>
-	/** The floor chosen as the underlay, while it is still one of `floors`. */
+	/**
+	 * The floor shown beneath, while that is on: the one picked, while it is
+	 * still one of `floors`, else the floor directly below.
+	 */
 	underlay: Accessor<FloorplanStackFloorJson | undefined>
 	/** The underlay's plan, once loaded. */
 	underlayDrawing: Accessor<FloorplanDrawingJson | null>
+	/** Shows floor `id` beneath; `null` shows none. */
 	setUnderlay: (id: number | null) => void
 }
 
@@ -108,14 +127,22 @@ export function createFloorStack(
 	const floors = (): FloorplanStackFloorJson[] => rows() ?? []
 	const [chosen, setChosen] = createSignal<number | null>(null)
 	const underlay = createMemo(() =>
-		floors().find((floor: FloorplanStackFloorJson) => floor.id === chosen()),
+		underlayShown()
+			? (floors().find((floor: FloorplanStackFloorJson) => floor.id === chosen()) ??
+				floorBelow(floors(), drawing().level))
+			: undefined,
 	)
 	const [underlayDrawing] = createFloorDrawing(() => underlay()?.id, onError)
 	return {
 		floors,
 		underlay,
 		underlayDrawing: () => (underlay() ? (underlayDrawing() ?? null) : null),
-		setUnderlay: setChosen,
+		setUnderlay: (id: number | null) => {
+			if (id !== null) {
+				setChosen(id)
+			}
+			setUnderlayVisible(id !== null)
+		},
 	}
 }
 

@@ -11,7 +11,7 @@
  * same zoom, always in 2D. A deep link (`floorplan_link`) zooms the 2D view
  * to its marker or the rooms and desks of its location and highlights them.
  */
-import { IconCube, IconInfoCircle, IconPencil, IconPhoto, IconTag } from '@tabler/icons-solidjs'
+import { IconInfoCircle, IconPencil, IconPhoto, IconTag } from '@tabler/icons-solidjs'
 import {
 	createEffect,
 	createMemo,
@@ -38,6 +38,7 @@ import { readStored, writeStored } from '../lib/storage'
 import { useDetailDelete } from './detail_page'
 import { DrawnPlanEditor } from './drawn_plan_editor'
 import { type Point, polygonCenter } from './drawn_plan_geometry'
+import { FloorsPanel, layerVisible, ViewPanel } from './drawn_plan_panels'
 import {
 	createFloorStack,
 	type FloorStack,
@@ -88,8 +89,7 @@ const MODE_STORAGE_KEY = 'conex:drawn-plan-3d'
 
 const [shown3d, setShown3d] = createSignal(readStored(MODE_STORAGE_KEY) === 'true')
 
-function toggle3d(): void {
-	const next = !shown3d()
+function setMode3d(next: boolean): void {
 	setShown3d(next)
 	writeStored(MODE_STORAGE_KEY, String(next))
 }
@@ -159,8 +159,9 @@ export function planLabels(
 const FOCUS_MARGIN = 0.1
 
 /**
- * The plan as viewed, in 2D or 3D: inert walls, linked markers, toggles for
- * the mode, the reference image and the names. The markers and labels
+ * The plan as viewed, in 2D or 3D: inert walls, linked markers, the floors
+ * and view panels beside it (mode and layers) and toggles for the reference
+ * image and the marker names below. The markers and labels
  * `focus` points at are highlighted; once the 2D stage is measured it zooms
  * to them when `take_zoom` says so (only the first time, not again after
  * editing).
@@ -209,6 +210,23 @@ function DrawnPlanViewer(props: {
 			),
 			locationNames(props.drawing.linked_locations),
 		)
+	/** Labels of the shown layers. */
+	const shownLabels = (): PlanLabel[] =>
+		layerVisible('labels')
+			? labels().filter((label: PlanLabel) =>
+					layerVisible(label.kind === 'room' ? 'rooms' : 'desks'),
+				)
+			: []
+	/** The drawing without the hidden layers, for the 3D view. */
+	const shownDrawing = createMemo(
+		(): FloorplanDrawingJson => ({
+			...props.drawing,
+			rooms: layerVisible('rooms') ? props.drawing.rooms : [],
+			desks: layerVisible('desks') ? props.drawing.desks : [],
+			desk_groups: layerVisible('desks') ? props.drawing.desk_groups : [],
+			placements: layerVisible('network') ? props.drawing.placements : [],
+		}),
+	)
 	const focusedPlacements = createMemo((): Set<number> => {
 		const focus = props.focus
 		return new Set(
@@ -257,16 +275,6 @@ function DrawnPlanViewer(props: {
 	/** The bar's toggles; a function, as each mode mounts its own copy. */
 	const toggles = (): JSX.Element => (
 		<>
-			<button
-				type="button"
-				class="floorplan-layer-toggle floorplan-names-toggle"
-				aria-pressed={shown3d()}
-				title={t(shown3d() ? 'drawnPlan.show2d' : 'drawnPlan.show3d')}
-				onClick={toggle3d}
-			>
-				<IconCube size={12} aria-hidden="true" />
-				<span>{t('drawnPlan.view3d')}</span>
-			</button>
 			<Show when={props.drawing.reference}>
 				<button
 					type="button"
@@ -281,7 +289,7 @@ function DrawnPlanViewer(props: {
 					<span>{t('drawnPlan.reference')}</span>
 				</button>
 			</Show>
-			<Show when={props.drawing.placements.length > 0}>
+			<Show when={layerVisible('network') && props.drawing.placements.length > 0}>
 				<button
 					type="button"
 					class="floorplan-layer-toggle floorplan-names-toggle"
@@ -305,158 +313,184 @@ function DrawnPlanViewer(props: {
 			<Show when={empty()}>
 				<p class="floorplan-hint">{t('drawnPlan.empty')}</p>
 			</Show>
-			<Show
-				when={!shown3d()}
-				fallback={
-					<Suspense fallback={<Loading message={t('common.loading')} />}>
-						<DrawnPlan3D
-							drawing={props.drawing}
-							labels={labels()}
-							reference_opacity={referenceVisible() ? referenceOpacity() : null}
-							bar={toggles()}
-						/>
-					</Suspense>
-				}
-			>
-				<DrawnPlanStage
-					sheet={{ width: props.drawing.width, height: props.drawing.height }}
-					zoom={props.zoom}
-					reference={referenceVisible() ? props.drawing.reference : null}
-					reference_opacity={referenceOpacity()}
-					grid={null}
-					pointer={pointer()}
-					ref={(el: HTMLDivElement) => {
-						stage = el
-					}}
-					onPointerMove={trackPointer}
-					onPointerLeave={() => setPointer(null)}
-					underlay={
-						<Show when={props.stack.underlayDrawing()}>
-							{(below: () => FloorplanDrawingJson) => (
-								<UnderlayLayer drawing={below()} offset={props.drawing.offset} />
-							)}
-						</Show>
-					}
-					walls={
-						<>
-							<RoomLayer rooms={stageItems('room', props.drawing.rooms)} />
-							<StairLayer
-								stairs={props.drawing.stairs.map((stair, i: number) => ({
-									key: `stair:${i}`,
-									stair,
-								}))}
-							/>
-							<DeskLayer desks={stageItems('desk', props.drawing.desks)} />
-							<DeskGroupLayer
-								groups={stageItems('group', props.drawing.desk_groups)}
-							/>
-							<TrayLayer trays={stageItems('tray', props.drawing.trays)} />
-							<PartitionLayer
-								partitions={stageItems('partition', props.drawing.partitions)}
-							/>
-							<WallLayer walls={drawingWalls(props.drawing)} />
-							<PillarLayer pillars={stageItems('pillar', props.drawing.pillars)} />
-						</>
-					}
-					bar={
-						<>
-							{toggles()}
-							<UnderlayPicker stack={props.stack} />
-						</>
-					}
-				>
-					<For each={labels()}>
-						{(label: PlanLabel) => (
-							<Show
-								when={label.location_id}
-								fallback={
-									<span
-										class="drawn-plan-name"
-										classList={{
-											'drawn-plan-name-desk': label.kind === 'desk',
-											selected: labelFocused(label),
-										}}
-										style={at({ x: label.at[0], y: label.at[1] })}
+			<div class="drawn-plan-layout">
+				<aside class="drawn-plan-side">
+					<FloorsPanel drawing={props.drawing} stack={props.stack} />
+					<ViewPanel stack={props.stack} shown3d={shown3d()} on_mode={setMode3d} />
+				</aside>
+				<div class="drawn-plan-main">
+					<Show
+						when={!shown3d()}
+						fallback={
+							<Suspense fallback={<Loading message={t('common.loading')} />}>
+								<DrawnPlan3D
+									drawing={shownDrawing()}
+									labels={shownLabels()}
+									reference_opacity={
+										referenceVisible() ? referenceOpacity() : null
+									}
+									bar={toggles()}
+								/>
+							</Suspense>
+						}
+					>
+						<DrawnPlanStage
+							sheet={{ width: props.drawing.width, height: props.drawing.height }}
+							zoom={props.zoom}
+							reference={referenceVisible() ? props.drawing.reference : null}
+							reference_opacity={referenceOpacity()}
+							grid={null}
+							pointer={pointer()}
+							ref={(el: HTMLDivElement) => {
+								stage = el
+							}}
+							onPointerMove={trackPointer}
+							onPointerLeave={() => setPointer(null)}
+							underlay={
+								<Show when={props.stack.underlayDrawing()}>
+									{(below: () => FloorplanDrawingJson) => (
+										<UnderlayLayer
+											drawing={below()}
+											offset={props.drawing.offset}
+										/>
+									)}
+								</Show>
+							}
+							walls={
+								<>
+									<Show when={layerVisible('rooms')}>
+										<RoomLayer
+											rooms={stageItems('room', props.drawing.rooms)}
+										/>
+									</Show>
+									<StairLayer
+										stairs={props.drawing.stairs.map((stair, i: number) => ({
+											key: `stair:${i}`,
+											stair,
+										}))}
+									/>
+									<Show when={layerVisible('desks')}>
+										<DeskLayer
+											desks={stageItems('desk', props.drawing.desks)}
+										/>
+										<DeskGroupLayer
+											groups={stageItems('group', props.drawing.desk_groups)}
+										/>
+									</Show>
+									<TrayLayer trays={stageItems('tray', props.drawing.trays)} />
+									<PartitionLayer
+										partitions={stageItems(
+											'partition',
+											props.drawing.partitions,
+										)}
+									/>
+									<WallLayer walls={drawingWalls(props.drawing)} />
+									<PillarLayer
+										pillars={stageItems('pillar', props.drawing.pillars)}
+									/>
+								</>
+							}
+							bar={
+								<>
+									{toggles()}
+									<UnderlayPicker stack={props.stack} />
+								</>
+							}
+						>
+							<For each={shownLabels()}>
+								{(label: PlanLabel) => (
+									<Show
+										when={label.location_id}
+										fallback={
+											<span
+												class="drawn-plan-name"
+												classList={{
+													'drawn-plan-name-desk': label.kind === 'desk',
+													selected: labelFocused(label),
+												}}
+												style={at({ x: label.at[0], y: label.at[1] })}
+											>
+												{label.text}
+											</span>
+										}
 									>
-										{label.text}
-									</span>
-								}
-							>
-								{(id: () => number) => (
-									<a
-										href={`/locations/${id()}`}
-										class="drawn-plan-name"
-										classList={{
-											'drawn-plan-name-desk': label.kind === 'desk',
-											selected: labelFocused(label),
-										}}
-										style={at({ x: label.at[0], y: label.at[1] })}
-										title={label.text}
-										draggable={false}
+										{(id: () => number) => (
+											<a
+												href={`/locations/${id()}`}
+												class="drawn-plan-name"
+												classList={{
+													'drawn-plan-name-desk': label.kind === 'desk',
+													selected: labelFocused(label),
+												}}
+												style={at({ x: label.at[0], y: label.at[1] })}
+												title={label.text}
+												draggable={false}
+											>
+												{label.text}
+											</a>
+										)}
+									</Show>
+								)}
+							</For>
+							<For each={layerVisible('network') ? props.drawing.placements : []}>
+								{(placement: FloorplanDrawingPlacementJson) => (
+									<Show
+										when={isOutlet(placement) ? placement : undefined}
+										fallback={
+											<a
+												href={markerHref(placement)}
+												class="floorplan-marker"
+												classList={{
+													...markerClasses(placement),
+													selected: focusedPlacements().has(placement.id),
+												}}
+												style={at(placement)}
+												title={markerTitle(placement)}
+												aria-label={markerTitle(placement)}
+												draggable={false}
+											>
+												<MarkerGlyph placement={placement} size={16} />
+												<MarkerName placement={placement} />
+											</a>
+										}
 									>
-										{label.text}
-									</a>
+										{(outletPlacement: () => OutletPlacement) => (
+											<button
+												type="button"
+												class="floorplan-marker"
+												classList={{
+													...markerClasses(placement),
+													selected: focusedPlacements().has(placement.id),
+												}}
+												style={at(placement)}
+												title={markerTitle(placement)}
+												aria-label={markerTitle(placement)}
+												onClick={() => setOutlet(outletPlacement())}
+											>
+												<MarkerGlyph placement={placement} size={16} />
+												<MarkerName placement={placement} />
+											</button>
+										)}
+									</Show>
+								)}
+							</For>
+							<Show when={outlet()}>
+								{(open: () => OutletPlacement) => (
+									// The popover positions itself in normalized coordinates.
+									<OutletPopover
+										placement={{
+											...open(),
+											x: open().x / props.drawing.width,
+											y: open().y / props.drawing.height,
+										}}
+										on_close={() => setOutlet(null)}
+									/>
 								)}
 							</Show>
-						)}
-					</For>
-					<For each={props.drawing.placements}>
-						{(placement: FloorplanDrawingPlacementJson) => (
-							<Show
-								when={isOutlet(placement) ? placement : undefined}
-								fallback={
-									<a
-										href={markerHref(placement)}
-										class="floorplan-marker"
-										classList={{
-											...markerClasses(placement),
-											selected: focusedPlacements().has(placement.id),
-										}}
-										style={at(placement)}
-										title={markerTitle(placement)}
-										aria-label={markerTitle(placement)}
-										draggable={false}
-									>
-										<MarkerGlyph placement={placement} size={16} />
-										<MarkerName placement={placement} />
-									</a>
-								}
-							>
-								{(outletPlacement: () => OutletPlacement) => (
-									<button
-										type="button"
-										class="floorplan-marker"
-										classList={{
-											...markerClasses(placement),
-											selected: focusedPlacements().has(placement.id),
-										}}
-										style={at(placement)}
-										title={markerTitle(placement)}
-										aria-label={markerTitle(placement)}
-										onClick={() => setOutlet(outletPlacement())}
-									>
-										<MarkerGlyph placement={placement} size={16} />
-										<MarkerName placement={placement} />
-									</button>
-								)}
-							</Show>
-						)}
-					</For>
-					<Show when={outlet()}>
-						{(open: () => OutletPlacement) => (
-							// The popover positions itself in normalized coordinates.
-							<OutletPopover
-								placement={{
-									...open(),
-									x: open().x / props.drawing.width,
-									y: open().y / props.drawing.height,
-								}}
-								on_close={() => setOutlet(null)}
-							/>
-						)}
+						</DrawnPlanStage>
 					</Show>
-				</DrawnPlanStage>
-			</Show>
+				</div>
+			</div>
 		</div>
 	)
 }

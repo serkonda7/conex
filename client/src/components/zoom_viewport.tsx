@@ -254,6 +254,11 @@ export function ZoomViewport(props: {
 	class?: string
 	/** Items of the bar below, after the zoom buttons. */
 	bar?: JSX.Element
+	/**
+	 * Pieces floating over the viewport at screen size, not zoomed or panned
+	 * with the stage; presses on them do not pan.
+	 */
+	overlay?: JSX.Element
 	/** Stage element, to map pointer positions to stage coordinates. */
 	ref?: (el: HTMLDivElement) => void
 	/** Extra handlers of the stage. */
@@ -298,9 +303,9 @@ export function ZoomViewport(props: {
 		return { x: e.clientX - box.left, y: e.clientY - box.top }
 	}
 
-	/** Presses inside an open popover on the stage are its own. */
+	/** Presses inside an open popover on the stage, or on the overlay, are their own. */
 	const inPopover = (e: Event): boolean =>
-		(e.target as Element).closest('.floorplan-popover') !== null
+		(e.target as Element).closest('.floorplan-popover, .zoom-overlay') !== null
 
 	const onWheel = (e: WheelEvent): void => {
 		// Plain wheel scrolls the page; Ctrl + wheel (and trackpad pinch) zooms.
@@ -564,6 +569,7 @@ export function ZoomViewport(props: {
 				<Show when={forcedPan()}>
 					<div class="zoom-pan-cover" />
 				</Show>
+				<div class="zoom-overlay">{props.overlay}</div>
 			</div>
 			<div class="zoom-bar">
 				<ZoomControls zoom={props.zoom} keyPan={props.keyPan} />

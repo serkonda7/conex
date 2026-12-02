@@ -9,19 +9,28 @@
  *   handles on its ends, a room on its corners, a desk group on its divider
  *   ends (drag to rotate); walls (and dividers, trays) joined at a moved end follow
  *   it, and so do the corners of rooms lying on a changed wall's faces
- *   (`drawn_plan_rooms`). Off the selection's bottom right corner (top or left near the
- *   sheet's edges) sit quick actions (rotate 90°, flip, a door's hinge,
- *   duplicate, delete); a desk, desk group or stairs shows its distances
+ *   (`drawn_plan_rooms`). A desk, desk group or stairs shows its distances
  *   to the nearest objects on each side, a door or window to the ends of
- *   its stretch of wall. The inspector below the stage edits the selection
+ *   its stretch of wall. The selection card floats beside the selection
+ *   (below it, or above where there is more room): its fields edit it
  *   (length, thickness, width, heights, swing, steps, depth, rotation,
- *   linked locations, label) and deletes it.
+ *   linked locations, label), its actions rotate 90°, flip, turn a door's
+ *   hinge, duplicate and delete it.
+ * - Layout: the tool rail over the stage (select, pick up, demolish, snap),
+ *   a hint bar for the active tool, and the catalog dock below the stage:
+ *   Build (walls & rooms, doors & windows, stairs & pillars), Furnish
+ *   (desks), Network (cable trays and the unplaced racks, devices and
+ *   outlets) and Plan (sheet, reference image, building), next to the
+ *   active tool's fields.
+ * - Pick up: a click on an element makes its tool active with its
+ *   settings (thickness, height, width, size, shape). Demolish: a click
+ *   deletes it.
  * - Several items: Shift + click adds an item to the selection or takes it
  *   out, a drag over the empty sheet selects what lies wholly inside (doors
  *   and windows with their wall; Shift adds to the selection). A drag on
- *   one of them moves them all, snapped like one object; their quick
- *   actions turn them 90° around their box's middle, duplicate them beside
- *   it and delete them, and the arrow keys, Ctrl + D and Delete work on
+ *   one of them moves them all, snapped like one object; the selection
+ *   card turns them 90° around their box's middle, duplicates them beside
+ *   it and deletes them, and the arrow keys, Ctrl + D and Delete work on
  *   them too. Walls, dividers and trays joined to them stretch along.
  * - Drawing tools stay picked after each element, until Escape or another
  *   tool; the element just put down is selected.
@@ -32,7 +41,7 @@
  *   next line's length in cm toward the pointer; Enter puts it down.
  * - Door / sliding door / window: a click on a wall puts one there.
  * - Pillar: a click puts one there, at the shape, size and rotation set
- *   beside the stage.
+ *   in the dock.
  * - Stairs: shape (straight, L, U), turn and width are set beside the
  *   stage. Straight: a drag from the foot to the head, snapped flush against
  *   walls and objects; or a click at the foot, one at each turn (a landing),
@@ -51,14 +60,14 @@
  *   draws its back edge instead (the desk lies to the left of it, "Flip
  *   side" turns it over).
  * - Desk group: a click puts three desks around a divider there, at the
- *   rotation and size set beside the stage.
+ *   rotation and size set in the dock.
  * - Room: a click inside closed walls (not snapped to a face or corner)
  *   fills the room up to their faces; otherwise each click adds a corner;
  *   clicking the first corner, a double click or Enter closes it, Escape
  *   drops it.
  * - Room with walls: a drag (or a click on each of two opposite corners)
  *   draws a rectangle on the walls' center lines; walls are built where
- *   none lie yet, at the thickness and height set beside the stage, and the
+ *   none lie yet, at the thickness and height set in the dock, and the
  *   room fills them.
  * - Snap (toggle; Alt skips it, `drawn_plan_snap`): wall corners snap to
  *   wall ends, then onto walls; pillars, stairs, desks, desk groups and
@@ -71,7 +80,8 @@
  *   multiples of 15°; Shift frees the angle.
  * - Keys: V does what Escape does (the browser keeps Escape in fullscreen):
  *   drops what is being drawn, then the tool, then the selection. 1–9 pick
- *   the Draw tab's elements (unless typing a length), Ctrl + D duplicates the
+ *   the catalog's tools (unless typing a length), I picks up an element's
+ *   style and X demolishes, Ctrl + D duplicates the
  *   selection beside it (again on the copy repeats the step), the arrow
  *   keys nudge it (10 cm, Shift 1 m, Alt 1 cm).
  * - Reference image: one of the owner's images (or a new upload) under the
@@ -82,18 +92,25 @@
  * - Undo / redo (Ctrl + Z, Ctrl + Shift + Z or Ctrl + Y, and the buttons).
  */
 import {
+	IconArmchair,
 	IconArrowBackUp,
 	IconArrowForwardUp,
 	IconArrowsHorizontal,
 	IconArrowsMove,
 	IconBorderOuter,
+	IconColorPicker,
 	IconCopy,
 	IconDesk,
 	IconDoor,
 	IconFlipHorizontal,
 	IconFlipVertical,
+	IconHammer,
+	IconLayoutGrid,
 	IconMagnet,
+	IconMap,
+	IconMapPin,
 	IconPhotoUp,
+	IconPointer,
 	IconPolygon,
 	IconRotateClockwise,
 	IconRoute,
@@ -101,6 +118,7 @@ import {
 	IconSeparatorVertical,
 	IconSquareFilled,
 	IconStairsUp,
+	IconTopologyRing,
 	IconTopologyStar3,
 	IconTrash,
 	IconWall,
@@ -164,7 +182,7 @@ import {
 	Show,
 	Switch,
 } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { Dynamic, Portal } from 'solid-js/web'
 import {
 	type AttachmentJson,
 	type AttachmentOwner,
@@ -341,9 +359,6 @@ type DraggedStair = { a: Point; b: Point; turns: Point[]; width: number }
 
 const DRAG_PX = 4
 
-/** Share of the sheet's width (height) past which the quick actions sit left of (above) the selection. */
-const ACTIONS_EDGE = 0.85
-
 /** Longest desk put down with one click, cm. */
 const MAX_DESK_LENGTH = 1000
 
@@ -494,6 +509,8 @@ function movedRunEnds<T extends Run>(
 
 type Tool =
 	| 'select'
+	| 'pick'
+	| 'demolish'
 	| 'wall'
 	| 'partition'
 	| 'pillar'
@@ -512,102 +529,305 @@ function isOpeningKind(value: unknown): value is OpeningKind {
 	return value === 'door' || value === 'sliding_door' || value === 'window'
 }
 
-/** Palette label, delete label and icon of each kind of opening. */
+/** Catalog label, name and icon of each kind of opening. */
 const OPENING_UI: Record<
 	OpeningKind,
-	{ tool: MessageKey; name: MessageKey; remove: MessageKey; icon: typeof IconDoor }
+	{ tool: MessageKey; name: MessageKey; icon: typeof IconDoor }
 > = {
 	door: {
 		tool: 'drawnPlan.toolDoor',
 		name: 'drawnPlan.door',
-		remove: 'drawnPlan.deleteDoor',
 		icon: IconDoor,
 	},
 	sliding_door: {
 		tool: 'drawnPlan.toolSlidingDoor',
 		name: 'drawnPlan.slidingDoor',
-		remove: 'drawnPlan.deleteSlidingDoor',
 		icon: IconArrowsHorizontal,
 	},
 	window: {
 		tool: 'drawnPlan.toolWindow',
 		name: 'drawnPlan.window',
-		remove: 'drawnPlan.deleteWindow',
 		icon: IconWindow,
 	},
 }
 
-/** A tool of the Draw tab's palette. */
-interface PaletteTool {
-	tool: Exclude<Tool, 'select' | 'image' | 'calibrate' | 'align'>
-	icon: typeof IconDoor
-	label: MessageKey
-	hint: MessageKey
-}
+/** A tool that draws on the sheet, picked from the dock's catalog. */
+type DrawTool = Exclude<Tool, 'select' | 'pick' | 'demolish' | 'image' | 'calibrate' | 'align'>
 
-/**
- * The Draw tab's palette, most used first: the first nine get the number
- * keys 1–9.
- */
-const PALETTE_TOOLS: PaletteTool[] = [
-	{ tool: 'wall', icon: IconWall, label: 'drawnPlan.toolWall', hint: 'drawnPlan.wallHint' },
+/** Icon, name and hint of each drawing tool. */
+const DRAW_TOOLS: Record<DrawTool, { icon: typeof IconDoor; label: MessageKey; hint: MessageKey }> =
 	{
-		tool: 'door',
-		icon: OPENING_UI.door.icon,
-		label: OPENING_UI.door.tool,
-		hint: 'drawnPlan.openingPlaceHint',
-	},
-	{
-		tool: 'window',
-		icon: OPENING_UI.window.icon,
-		label: OPENING_UI.window.tool,
-		hint: 'drawnPlan.openingPlaceHint',
-	},
-	{ tool: 'desk', icon: IconDesk, label: 'drawnPlan.toolDesk', hint: 'drawnPlan.deskHint' },
-	{
-		tool: 'deskGroup',
-		icon: IconTopologyStar3,
-		label: 'drawnPlan.toolDeskGroup',
-		hint: 'drawnPlan.deskGroupHint',
-	},
-	{ tool: 'room', icon: IconPolygon, label: 'drawnPlan.toolRoom', hint: 'drawnPlan.roomHint' },
-	{
-		tool: 'roomWalls',
-		icon: IconBorderOuter,
-		label: 'drawnPlan.toolRoomWalls',
-		hint: 'drawnPlan.roomWallsHint',
-	},
-	{ tool: 'tray', icon: IconRoute, label: 'drawnPlan.toolTray', hint: 'drawnPlan.trayHint' },
-	{
-		tool: 'sliding_door',
-		icon: OPENING_UI.sliding_door.icon,
-		label: OPENING_UI.sliding_door.tool,
-		hint: 'drawnPlan.openingPlaceHint',
-	},
-	{
-		tool: 'stairs',
-		icon: IconStairsUp,
-		label: 'drawnPlan.toolStairs',
-		hint: 'drawnPlan.stairsHint',
-	},
-	{
-		tool: 'partition',
-		icon: IconSeparatorVertical,
-		label: 'drawnPlan.toolPartition',
-		hint: 'drawnPlan.partitionHint',
-	},
-	{
-		tool: 'pillar',
-		icon: IconSquareFilled,
-		label: 'drawnPlan.toolPillar',
-		hint: 'drawnPlan.pillarHint',
-	},
+		wall: { icon: IconWall, label: 'drawnPlan.toolWall', hint: 'drawnPlan.wallHint' },
+		roomWalls: {
+			icon: IconBorderOuter,
+			label: 'drawnPlan.toolRoomWalls',
+			hint: 'drawnPlan.roomWallsHint',
+		},
+		room: { icon: IconPolygon, label: 'drawnPlan.toolRoom', hint: 'drawnPlan.roomHint' },
+		partition: {
+			icon: IconSeparatorVertical,
+			label: 'drawnPlan.toolPartition',
+			hint: 'drawnPlan.partitionHint',
+		},
+		door: {
+			icon: OPENING_UI.door.icon,
+			label: OPENING_UI.door.tool,
+			hint: 'drawnPlan.openingPlaceHint',
+		},
+		window: {
+			icon: OPENING_UI.window.icon,
+			label: OPENING_UI.window.tool,
+			hint: 'drawnPlan.openingPlaceHint',
+		},
+		sliding_door: {
+			icon: OPENING_UI.sliding_door.icon,
+			label: OPENING_UI.sliding_door.tool,
+			hint: 'drawnPlan.openingPlaceHint',
+		},
+		stairs: { icon: IconStairsUp, label: 'drawnPlan.toolStairs', hint: 'drawnPlan.stairsHint' },
+		pillar: {
+			icon: IconSquareFilled,
+			label: 'drawnPlan.toolPillar',
+			hint: 'drawnPlan.pillarHint',
+		},
+		desk: { icon: IconDesk, label: 'drawnPlan.toolDesk', hint: 'drawnPlan.deskHint' },
+		deskGroup: {
+			icon: IconTopologyStar3,
+			label: 'drawnPlan.toolDeskGroup',
+			hint: 'drawnPlan.deskGroupHint',
+		},
+		tray: { icon: IconRoute, label: 'drawnPlan.toolTray', hint: 'drawnPlan.trayHint' },
+	}
+
+/** The tools the number keys 1–9 pick, most used first. */
+const SHORTCUT_TOOLS: Tool[] = [
+	'wall',
+	'door',
+	'window',
+	'desk',
+	'deskGroup',
+	'room',
+	'roomWalls',
+	'tray',
+	'sliding_door',
 ]
 
-/** Tools of the Draw tab with a number key (1–9), in palette order. */
-const SHORTCUT_TOOLS: Tool[] = PALETTE_TOOLS.slice(0, 9).map((entry) => entry.tool)
+/** Tools of the rail over the stage that act on what is already drawn, with their key. */
+const RAIL_TOOLS: { tool: 'select' | 'pick' | 'demolish'; key: string; icon: typeof IconDoor }[] = [
+	{ tool: 'select', key: 'V', icon: IconPointer },
+	{ tool: 'pick', key: 'I', icon: IconColorPicker },
+	{ tool: 'demolish', key: 'X', icon: IconHammer },
+]
 
-/** The number key of a tool, shown on its palette entry. */
+/** Modes of the catalog dock below the stage. */
+type DockMode = 'build' | 'furnish' | 'network' | 'plan'
+
+/** Categories of the dock's Build mode. */
+type BuildCategory = 'walls' | 'openings' | 'structure'
+
+/** A tile of the catalog: a drawing tool, for stairs with the shape they get. */
+interface CatalogTile {
+	tool: DrawTool
+	stair?: 'straight' | 'L' | 'U'
+}
+
+const DOCK_MODES: { value: DockMode; icon: typeof IconDoor; label: MessageKey }[] = [
+	{ value: 'build', icon: IconWall, label: 'drawnPlan.modeBuild' },
+	{ value: 'furnish', icon: IconArmchair, label: 'drawnPlan.modeFurnish' },
+	{ value: 'network', icon: IconTopologyRing, label: 'drawnPlan.modeNetwork' },
+	{ value: 'plan', icon: IconMap, label: 'drawnPlan.modePlan' },
+]
+
+const BUILD_CATEGORIES: { value: BuildCategory; label: MessageKey }[] = [
+	{ value: 'walls', label: 'drawnPlan.categoryWalls' },
+	{ value: 'openings', label: 'drawnPlan.categoryOpenings' },
+	{ value: 'structure', label: 'drawnPlan.categoryStructure' },
+]
+
+const BUILD_TILES: Record<BuildCategory, CatalogTile[]> = {
+	walls: [{ tool: 'wall' }, { tool: 'roomWalls' }, { tool: 'room' }, { tool: 'partition' }],
+	openings: [{ tool: 'door' }, { tool: 'window' }, { tool: 'sliding_door' }],
+	structure: [
+		{ tool: 'stairs', stair: 'straight' },
+		{ tool: 'stairs', stair: 'L' },
+		{ tool: 'stairs', stair: 'U' },
+		{ tool: 'pillar' },
+	],
+}
+
+const FURNISH_TILES: CatalogTile[] = [{ tool: 'desk' }, { tool: 'deskGroup' }]
+
+const NETWORK_TILES: CatalogTile[] = [{ tool: 'tray' }]
+
+/** Mode (and Build category) of the dock that holds `tool`; `null` for the rail's tools. */
+function catalogPlace(tool: Tool): { mode: DockMode; category?: BuildCategory } | null {
+	const holds = (tiles: CatalogTile[]): boolean =>
+		tiles.some((tile: CatalogTile) => tile.tool === tool)
+	const category = BUILD_CATEGORIES.find((entry) => holds(BUILD_TILES[entry.value]))
+	if (category) {
+		return { mode: 'build', category: category.value }
+	}
+	if (holds(FURNISH_TILES)) {
+		return { mode: 'furnish' }
+	}
+	if (holds(NETWORK_TILES)) {
+		return { mode: 'network' }
+	}
+	return tool === 'image' || tool === 'calibrate' || tool === 'align' ? { mode: 'plan' } : null
+}
+
+/** Drawing tool of each kind of selected item, for its name and icon. */
+const KIND_TOOLS: Record<Exclude<SelectedKind, 'opening' | 'marker'>, DrawTool> = {
+	wall: 'wall',
+	pillar: 'pillar',
+	partition: 'partition',
+	stair: 'stairs',
+	tray: 'tray',
+	desk: 'desk',
+	deskGroup: 'deskGroup',
+	room: 'room',
+}
+
+const SELECTED_KINDS = new Set<string>([
+	'wall',
+	'opening',
+	'pillar',
+	'partition',
+	'stair',
+	'tray',
+	'desk',
+	'deskGroup',
+	'room',
+	'marker',
+])
+
+/** The item a stage key (`kind:id`) names. */
+function itemOfKey(key: string): Selected | null {
+	const [kind, id] = key.split(':')
+	return SELECTED_KINDS.has(kind) ? { kind: kind as SelectedKind, id: Number(id) } : null
+}
+
+/** Treads of a stairs thumbnail: `count` lines `across`, from `from` on, `step` apart. */
+function thumbTreads(from: Point, across: Point, step: Point, count: number): string {
+	return Array.from({ length: count }, (_, i: number) => {
+		const x = from[0] + step[0] * i
+		const y = from[1] + step[1] * i
+		return `M${x} ${y}l${across[0]} ${across[1]}`
+	}).join('')
+}
+
+/** Small drawing of what a catalog tile draws. */
+function TileThumb(props: { tile: CatalogTile }): JSX.Element {
+	return (
+		<svg class="drawn-plan-thumb" viewBox="0 0 80 56" aria-hidden="true">
+			<Switch>
+				<Match when={props.tile.tool === 'wall'}>
+					<path class="drawn-plan-thumb-wall" d="M12 46V12h56" />
+					<circle class="drawn-plan-thumb-dot" cx="68" cy="12" r="4" />
+				</Match>
+				<Match when={props.tile.tool === 'roomWalls'}>
+					<rect class="drawn-plan-thumb-room" x="14" y="12" width="52" height="32" />
+					<rect class="drawn-plan-thumb-wall" x="14" y="12" width="52" height="32" />
+				</Match>
+				<Match when={props.tile.tool === 'room'}>
+					<rect class="drawn-plan-thumb-line" x="10" y="8" width="60" height="40" />
+					<rect class="drawn-plan-thumb-room" x="16" y="14" width="48" height="28" />
+				</Match>
+				<Match when={props.tile.tool === 'partition'}>
+					<path class="drawn-plan-thumb-line" d="M12 40h56M40 40V14" />
+				</Match>
+				<Match when={props.tile.tool === 'door'}>
+					<path class="drawn-plan-thumb-wall" d="M6 44h20M56 44h18" />
+					<path class="drawn-plan-thumb-leaf" d="M26 44V14" />
+					<path class="drawn-plan-thumb-swing" d="M26 14a30 30 0 0 1 30 30" />
+				</Match>
+				<Match when={props.tile.tool === 'window'}>
+					<path class="drawn-plan-thumb-wall" d="M6 28h16M58 28h16" />
+					<rect class="drawn-plan-thumb-frame" x="22" y="24" width="36" height="8" />
+					<path class="drawn-plan-thumb-glass" d="M22 28h36" />
+				</Match>
+				<Match when={props.tile.tool === 'sliding_door'}>
+					<path class="drawn-plan-thumb-wall" d="M6 36h14M60 36h14" />
+					<path class="drawn-plan-thumb-leaf" d="M20 32h24M36 40h24" />
+					<path class="drawn-plan-thumb-swing" d="M44 20h14m-4-4 4 4-4 4" />
+				</Match>
+				<Match when={props.tile.stair === 'straight'}>
+					<rect class="drawn-plan-thumb-object" x="10" y="14" width="60" height="28" />
+					<path
+						class="drawn-plan-thumb-tread"
+						d={thumbTreads([18, 14], [0, 28], [7, 0], 8)}
+					/>
+					<path class="drawn-plan-thumb-swing" d="M14 28h48m-6-5 6 5-6 5" />
+				</Match>
+				<Match when={props.tile.stair === 'L'}>
+					<path class="drawn-plan-thumb-object" d="M10 8h28v40H10zM38 8h32v26H38z" />
+					<path
+						class="drawn-plan-thumb-tread"
+						d={thumbTreads([10, 42], [28, 0], [0, -6], 4)}
+					/>
+					<path
+						class="drawn-plan-thumb-tread"
+						d={thumbTreads([46, 8], [0, 26], [6, 0], 4)}
+					/>
+				</Match>
+				<Match when={props.tile.stair === 'U'}>
+					<rect class="drawn-plan-thumb-object" x="10" y="8" width="60" height="40" />
+					<path class="drawn-plan-thumb-line" d="M40 22v26" />
+					<path
+						class="drawn-plan-thumb-tread"
+						d={thumbTreads([10, 44], [30, 0], [0, -6], 4)}
+					/>
+					<path
+						class="drawn-plan-thumb-tread"
+						d={thumbTreads([40, 44], [30, 0], [0, -6], 4)}
+					/>
+				</Match>
+				<Match when={props.tile.tool === 'pillar'}>
+					<rect class="drawn-plan-thumb-solid" x="31" y="19" width="18" height="18" />
+				</Match>
+				<Match when={props.tile.tool === 'desk'}>
+					<rect
+						class="drawn-plan-thumb-object"
+						x="16"
+						y="12"
+						width="48"
+						height="22"
+						rx="2"
+					/>
+					<circle class="drawn-plan-thumb-chair" cx="40" cy="44" r="6" />
+				</Match>
+				<Match when={props.tile.tool === 'deskGroup'}>
+					<g transform="translate(40 30)">
+						<For each={[0, 120, 240]}>
+							{(angle: number) => (
+								<rect
+									class="drawn-plan-thumb-object"
+									x="-7"
+									y="-26"
+									width="14"
+									height="22"
+									transform={`rotate(${angle})`}
+								/>
+							)}
+						</For>
+					</g>
+				</Match>
+				<Match when={props.tile.tool === 'tray'}>
+					<path class="drawn-plan-thumb-tray" d="M12 46V14h56" />
+				</Match>
+			</Switch>
+		</svg>
+	)
+}
+
+/** Width of the selection card, its gap to the selection and the viewport's edge, px. */
+const CARD_WIDTH = 288
+const CARD_GAP = 12
+
+/** Least height the card gets beside the selection before it moves to the viewport's corner, px. */
+const CARD_MIN_HEIGHT = 160
+
+/** The number key of a tool, shown on its tile. */
 function ToolKey(props: { tool: Tool }): JSX.Element {
 	const index = (): number => SHORTCUT_TOOLS.indexOf(props.tool)
 	return (
@@ -616,9 +836,6 @@ function ToolKey(props: { tool: Tool }): JSX.Element {
 		</Show>
 	)
 }
-
-/** Tabs of the side panel: drawing elements, adding objects, and the plan's sheet and image. */
-type SideTab = 'draw' | 'add' | 'plan'
 
 type SelectedKind =
 	| 'wall'
@@ -924,7 +1141,7 @@ function toPut(state: Snapshot): FloorplanDrawingPut {
 	}
 }
 
-/** A number field of the inspector or side panel that commits on change. */
+/** A number field of the selection card or the dock that commits on change. */
 function NumberField(props: {
 	label: string
 	value: number
@@ -1118,7 +1335,7 @@ function PillarFields(props: {
 	)
 }
 
-/** A text field of the inspector that commits on change. */
+/** A text field of the selection card that commits on change. */
 function TextField(props: {
 	label: string
 	value: string
@@ -1281,7 +1498,7 @@ export function DrawnPlanEditor(props: {
 	const [placements, setPlacements] = createSignal<FloorplanDrawingPlacementJson[]>(
 		props.drawing.placements,
 	)
-	/** The selected items: one is edited in the inspector, more move, turn, duplicate and delete together. */
+	/** The selected items: one is edited in the selection card, more move, turn, duplicate and delete together. */
 	const [selection, setSelection] = createSignal<Selected[]>([])
 	/** The one selected item, `null` while none or several are selected. */
 	const selected = createMemo((): Selected | null => {
@@ -1355,7 +1572,8 @@ export function DrawnPlanEditor(props: {
 	const [undoStack, setUndoStack] = createSignal<Snapshot[]>([])
 	const [redoStack, setRedoStack] = createSignal<Snapshot[]>([])
 	const [search, setSearch] = createSignal('')
-	const [tab, setTab] = createSignal<SideTab>('draw')
+	const [mode, setMode] = createSignal<DockMode>('build')
+	const [buildCategory, setBuildCategory] = createSignal<BuildCategory>('walls')
 	const [dragged, setDragged] = createSignal<string | null>(null)
 	const [sequence, setSequence] = createSignal<number | null>(null)
 	const [stage, setStage] = createSignal<HTMLDivElement>()
@@ -1407,7 +1625,7 @@ export function DrawnPlanEditor(props: {
 		() => new Set(placements().map((p: FloorplanDrawingPlacementJson) => candidateKey(p))),
 	)
 
-	/** Candidates not yet on the draft, for the Add tab's count. */
+	/** Candidates not yet on the draft, for the Network mode's count. */
 	const freeCount = createMemo(
 		() =>
 			(candidates() ?? []).filter(
@@ -2721,7 +2939,7 @@ export function DrawnPlanEditor(props: {
 		])
 	}
 
-	/** New stairs along `path` (foot, turns, head) at the width set beside the stage, treads and risers. */
+	/** New stairs along `path` (foot, turns, head) at the width set in the dock, treads and risers. */
 	function newStair(path: Point[], width: number = stairWidth()): FloorplanStair {
 		const line = { ...pathStair(path), width }
 		const steps = defaultSteps(
@@ -3620,20 +3838,6 @@ export function DrawnPlanEditor(props: {
 	const actionsBox = (): Box | null => itemsBox() ?? selectionBox()
 
 	/**
-	 * Corner of the selection's box the actions sit off: the bottom right one,
-	 * or the left or top one near the sheet's right or bottom edge, where the
-	 * stage would cut them off.
-	 */
-	const actionsCorner = createMemo(() => {
-		const box = actionsBox()
-		const { width, height } = sheet()
-		return {
-			left: box !== null && box.x1 > width * ACTIONS_EDGE,
-			up: box !== null && box.y1 > height * ACTIONS_EDGE,
-		}
-	})
-
-	/**
 	 * Distances to show for the selection: from a pillar, desk, desk group or stairs
 	 * to the nearest object on each side (from the middle of each side of
 	 * its box), from a door or window to what ends its stretch of wall (a
@@ -3773,7 +3977,7 @@ export function DrawnPlanEditor(props: {
 		}
 	}
 
-	/** Door or window being dragged from the Draw tab, if any. */
+	/** Door or window being dragged from the catalog, if any. */
 	const draggedOpening = (): OpeningKind | null => {
 		const kind = dragged()?.match(/^opening:(.+)$/)?.[1]
 		return isOpeningKind(kind) ? kind : null
@@ -4353,8 +4557,15 @@ export function DrawnPlanEditor(props: {
 		const shortcut = SHORTCUT_TOOLS[Number(e.key) - 1]
 		if (shortcut && !mod && !e.altKey) {
 			e.preventDefault()
-			setTab('draw')
+			revealTool(shortcut)
 			setTool(tool() === shortcut ? 'select' : shortcut)
+			return
+		}
+		const rail = RAIL_TOOLS.find((entry) => entry.key.toLowerCase() === e.key.toLowerCase())
+		// V already dropped the tool above, like Escape.
+		if (rail && rail.tool !== 'select' && !mod && !e.altKey) {
+			e.preventDefault()
+			setTool(tool() === rail.tool ? 'select' : rail.tool)
 		}
 	}
 	onMount(() => window.addEventListener('keydown', onKeyDown))
@@ -4562,6 +4773,1385 @@ export function DrawnPlanEditor(props: {
 		</button>
 	)
 
+	/** Shows the dock's mode and category holding `next`, so the picked tool is in view. */
+	function revealTool(next: Tool): void {
+		const place = catalogPlace(next)
+		if (place) {
+			setMode(place.mode)
+			if (place.category) {
+				setBuildCategory(place.category)
+			}
+		}
+	}
+
+	/** True while the tool draws on the sheet, which a layer over it takes the presses for. */
+	const drawsOnSheet = (): boolean =>
+		tool() !== 'select' && tool() !== 'pick' && tool() !== 'demolish'
+
+	/**
+	 * Takes the settings of `item` for its drawing tool and makes that tool
+	 * the active one, so the next one drawn is alike; markers have none.
+	 */
+	function pickUp(item: Selected): void {
+		const find = <T extends { id: number }>(all: T[]): T | undefined =>
+			all.find((x: T) => x.id === item.id)
+		let next: Tool | null = null
+		if (item.kind === 'wall') {
+			const wall = find(walls())
+			if (wall) {
+				setThickness(wall.thickness)
+				setWallHeight(wall.height)
+				next = 'wall'
+			}
+		} else if (item.kind === 'opening') {
+			next = find(openings())?.kind ?? null
+		} else if (item.kind === 'pillar') {
+			const pillar = find(pillars())
+			if (pillar) {
+				setNewPillar({
+					shape: pillar.shape,
+					width: pillar.width,
+					depth: pillar.depth,
+					rotation: pillar.rotation,
+				})
+				next = 'pillar'
+			}
+		} else if (item.kind === 'partition') {
+			const partition = find(partitions())
+			if (partition) {
+				setPartitionThickness(partition.thickness)
+				setPartitionHeight(partition.height)
+				next = 'partition'
+			}
+		} else if (item.kind === 'stair') {
+			const stair = find(stairs())
+			if (stair) {
+				const shape = stairKind(stair)
+				setStairWidth(stair.width)
+				if (shape.kind !== 'custom') {
+					setStairShapeChoice(shape.kind)
+				}
+				if (shape.turn) {
+					setStairTurnChoice(shape.turn)
+				}
+				next = 'stairs'
+			}
+		} else if (item.kind === 'tray') {
+			const tray = find(trays())
+			if (tray) {
+				setTrayWidth(tray.width)
+				setTrayElevation(tray.elevation)
+				next = 'tray'
+			}
+		} else if (item.kind === 'desk') {
+			const desk = find(desks())
+			if (desk) {
+				setDeskLength(Math.round(distance(desk.a, desk.b)))
+				setDeskDepth(desk.depth)
+				next = 'desk'
+			}
+		} else if (item.kind === 'deskGroup') {
+			const group = find(deskGroups())
+			if (group) {
+				setNewGroup({
+					rotation: group.rotation,
+					arm: group.arm,
+					depth: group.depth,
+					curve: group.curve,
+				})
+				next = 'deskGroup'
+			}
+		} else if (item.kind === 'room') {
+			next = 'room'
+		}
+		if (next) {
+			revealTool(next)
+			setTool(next)
+		}
+	}
+
+	/**
+	 * A press on the item of stage key `key` with the pick-up or demolish
+	 * tool: picks it up or deletes it. False with any other tool, whose own
+	 * press goes on.
+	 */
+	function railPress(e: PointerEvent, key: string): boolean {
+		const item = itemOfKey(key)
+		const current = tool()
+		if (!item || (current !== 'pick' && current !== 'demolish')) {
+			return false
+		}
+		e.preventDefault()
+		e.stopPropagation()
+		if (current === 'pick') {
+			pickUp(item)
+		} else {
+			setSelection([item])
+			deleteSelected()
+		}
+		return true
+	}
+
+	/** `press`, preceded by the pick-up and demolish tools' `railPress`. */
+	const withRailTool =
+		(press: (e: PointerEvent, key: string) => void) =>
+		(e: PointerEvent, key: string): void => {
+			if (!railPress(e, key)) {
+				press(e, key)
+			}
+		}
+
+	/** Icon and name of the active tool. */
+	const toolUi = (): { icon: typeof IconDoor; label: MessageKey } => {
+		const current = tool()
+		switch (current) {
+			case 'select':
+				return { icon: IconPointer, label: 'drawnPlan.toolSelect' }
+			case 'pick':
+				return { icon: IconColorPicker, label: 'drawnPlan.toolPick' }
+			case 'demolish':
+				return { icon: IconHammer, label: 'drawnPlan.toolDemolish' }
+			case 'image':
+				return { icon: IconPhotoUp, label: 'drawnPlan.moveImage' }
+			case 'calibrate':
+				return { icon: IconRulerMeasure, label: 'drawnPlan.calibrate' }
+			case 'align':
+				return { icon: IconArrowsMove, label: 'drawnPlan.alignFloor' }
+			default:
+				return DRAW_TOOLS[current]
+		}
+	}
+
+	/** Icon and name of the selection, in the head of the selection card. */
+	const selectionHead = (): { icon: typeof IconDoor; label: string } => {
+		const current = selected()
+		if (multiple() || !current) {
+			return {
+				icon: IconLayoutGrid,
+				label: tp('drawnPlan.itemsSelected', selection().length),
+			}
+		}
+		if (current.kind === 'opening') {
+			const kind = openings().find((o: EditOpening) => o.id === current.id)?.kind ?? 'door'
+			return { icon: OPENING_UI[kind].icon, label: t(OPENING_UI[kind].name) }
+		}
+		if (current.kind === 'marker') {
+			const marker = placements().find(
+				(p: FloorplanDrawingPlacementJson) => p.id === current.id,
+			)
+			return { icon: IconMapPin, label: marker?.name ?? '' }
+		}
+		const entry = DRAW_TOOLS[KIND_TOOLS[current.kind]]
+		const room =
+			current.kind === 'room' ? rooms().find((r: EditRoom) => r.id === current.id) : undefined
+		return { icon: entry.icon, label: (room && labelOf(room)) || t(entry.label) }
+	}
+
+	/**
+	 * Where the selection card floats in the viewport: below the selection's
+	 * box, or above it when there is more room there, kept inside the
+	 * viewport; in its top right corner when the box fills it.
+	 */
+	const cardStyle = (box: Box): JSX.CSSProperties => {
+		const { width, height } = zoom.size()
+		const scale = zoom.scale()
+		const offset = zoom.offset()
+		const view = zoom.view()
+		const x = (cm: number): number => offset.x + (cm / sheet().width) * width * scale
+		const y = (cm: number): number => offset.y + (cm / sheet().height) * height * scale
+		const roomBelow = view.height - y(box.y1) - CARD_GAP
+		const roomAbove = y(box.y0) - CARD_GAP
+		if (Math.max(roomBelow, roomAbove) < CARD_MIN_HEIGHT) {
+			return {
+				right: `${CARD_GAP}px`,
+				top: `${CARD_GAP}px`,
+				'max-height': `${view.height - 2 * CARD_GAP}px`,
+			}
+		}
+		const half = Math.min(CARD_WIDTH, view.width - 2 * CARD_GAP) / 2
+		const center = Math.min(
+			Math.max((x(box.x0) + x(box.x1)) / 2, half + CARD_GAP),
+			view.width - half - CARD_GAP,
+		)
+		return roomBelow >= roomAbove
+			? {
+					left: `${center}px`,
+					top: `${Math.max(y(box.y1), 0) + CARD_GAP}px`,
+					transform: 'translateX(-50%)',
+					'max-height': `${roomBelow - CARD_GAP}px`,
+				}
+			: {
+					left: `${center}px`,
+					top: `${Math.min(y(box.y0), view.height) - CARD_GAP}px`,
+					transform: 'translate(-50%, -100%)',
+					'max-height': `${roomAbove - CARD_GAP}px`,
+				}
+	}
+
+	/** Whether `tile` is the active tool (stairs: of its shape). */
+	const tileActive = (tile: CatalogTile): boolean =>
+		tool() === tile.tool && (tile.stair === undefined || stairShapeChoice() === tile.stair)
+
+	/** Picks `tile`'s tool, or drops it when it is the active one. */
+	function pickTile(tile: CatalogTile): void {
+		if (tileActive(tile)) {
+			setTool('select')
+			return
+		}
+		if (tile.stair) {
+			setStairShapeChoice(tile.stair)
+		}
+		setTool(tile.tool)
+	}
+
+	function tileButton(tile: CatalogTile): JSX.Element {
+		const entry = DRAW_TOOLS[tile.tool]
+		const opening = isOpeningKind(tile.tool) ? tile.tool : null
+		return (
+			<button
+				type="button"
+				class="drawn-plan-tile"
+				classList={{ active: tileActive(tile) }}
+				aria-pressed={tileActive(tile)}
+				title={t(entry.hint)}
+				draggable={opening ? 'true' : undefined}
+				onDragStart={(e: DragEvent) => {
+					if (!opening) {
+						return
+					}
+					e.dataTransfer?.setData('text/plain', `opening:${opening}`)
+					setTool('select')
+					setDragged(`opening:${opening}`)
+				}}
+				onDragEnd={() => {
+					if (opening) {
+						setDragged(null)
+						setHover(null)
+					}
+				}}
+				onClick={() => pickTile(tile)}
+			>
+				<TileThumb tile={tile} />
+				<span class="drawn-plan-tile-name">{t(entry.label)}</span>
+				<Show when={tile.stair}>
+					{(kind: () => string) => (
+						<span class="drawn-plan-tile-sub">{stairShapeLabel(kind())}</span>
+					)}
+				</Show>
+				<ToolKey tool={tile.tool} />
+			</button>
+		)
+	}
+
+	/** Pieces floating over the stage: the tool rail, the hint bar and the selection card. */
+	function overlay(): JSX.Element {
+		return (
+			<>
+				<div class="drawn-plan-rail" role="toolbar" aria-label={t('drawnPlan.tools')}>
+					<For each={RAIL_TOOLS}>
+						{(entry: (typeof RAIL_TOOLS)[number]): JSX.Element => {
+							const Icon = entry.icon
+							const label = (): string => t(toolLabelOf(entry.tool))
+							return (
+								<button
+									type="button"
+									class="drawn-plan-rail-button"
+									classList={{
+										active: tool() === entry.tool,
+										'drawn-plan-rail-danger': entry.tool === 'demolish',
+									}}
+									aria-pressed={tool() === entry.tool}
+									aria-label={label()}
+									aria-keyshortcuts={entry.key}
+									title={t('drawnPlan.withKey', {
+										name: label(),
+										key: entry.key,
+									})}
+									onClick={() =>
+										setTool(tool() === entry.tool ? 'select' : entry.tool)
+									}
+								>
+									<Icon size={18} aria-hidden="true" />
+									<kbd class="drawn-plan-key">{entry.key}</kbd>
+								</button>
+							)
+						}}
+					</For>
+					<span class="drawn-plan-rail-separator" />
+					<button
+						type="button"
+						class="drawn-plan-rail-button drawn-plan-rail-toggle"
+						classList={{ active: snapEnabled() }}
+						aria-pressed={snapEnabled()}
+						aria-label={t('drawnPlan.snap')}
+						title={t('drawnPlan.snapHint')}
+						onClick={toggleSnap}
+					>
+						<IconMagnet size={18} aria-hidden="true" />
+					</button>
+				</div>
+				<Show when={tool() !== 'select'}>
+					<div class="drawn-plan-hintbar" aria-live="polite">
+						<strong>
+							<Dynamic component={toolUi().icon} size={14} aria-hidden="true" />
+							{t(toolUi().label)}
+						</strong>
+						<span>{toolHint()}</span>
+					</div>
+				</Show>
+				<Show when={!dragging() && !marquee() ? actionsBox() : null}>
+					{(box: () => Box) => (
+						<section
+							class="drawn-plan-card"
+							aria-label={t('drawnPlan.selectionActions')}
+							style={cardStyle(box())}
+							onPointerDown={(e: PointerEvent) => e.stopPropagation()}
+						>
+							<header class="drawn-plan-card-head">
+								<span class="drawn-plan-card-icon">
+									<Dynamic
+										component={selectionHead().icon}
+										size={16}
+										aria-hidden="true"
+									/>
+								</span>
+								<strong>{selectionHead().label}</strong>
+							</header>
+							<Show when={!multiple()}>
+								<div class="drawn-plan-card-body">{inspector()}</div>
+							</Show>
+							<div class="drawn-plan-card-actions" role="toolbar">
+								<Show when={multiple() || canRotate(selected() as Selected)}>
+									<button
+										type="button"
+										class="drawn-plan-action"
+										aria-label={t('drawnPlan.rotate')}
+										title={t('drawnPlan.rotate')}
+										onClick={() =>
+											multiple() ? rotateItems() : rotateSelected()
+										}
+									>
+										<IconRotateClockwise size={16} />
+									</button>
+								</Show>
+								<Show when={!multiple() && canFlip(selected() as Selected)}>
+									<button
+										type="button"
+										class="drawn-plan-action"
+										aria-label={flipLabel(selected() as Selected)}
+										title={flipLabel(selected() as Selected)}
+										onClick={flipSelected}
+									>
+										<IconFlipVertical size={16} />
+									</button>
+								</Show>
+								<Show when={selectedDoor()}>
+									{(opening: () => EditOpening) => (
+										<button
+											type="button"
+											class="drawn-plan-action"
+											aria-label={hingeLabel(opening())}
+											title={hingeLabel(opening())}
+											onClick={() => flipHinge(opening())}
+										>
+											<IconFlipHorizontal size={16} />
+										</button>
+									)}
+								</Show>
+								<button
+									type="button"
+									class="drawn-plan-action"
+									aria-label={t('drawnPlan.duplicate')}
+									title={t('drawnPlan.duplicate')}
+									onClick={() =>
+										multiple() ? duplicateItems() : duplicateSelected()
+									}
+								>
+									<IconCopy size={16} />
+								</button>
+								<button
+									type="button"
+									class="drawn-plan-action drawn-plan-action-danger"
+									aria-label={t('common.delete')}
+									title={t('drawnPlan.deleteHint')}
+									onClick={deleteSelected}
+								>
+									<IconTrash size={16} />
+								</button>
+							</div>
+						</section>
+					)}
+				</Show>
+			</>
+		)
+	}
+
+	/** Name of a rail tool. */
+	function toolLabelOf(value: 'select' | 'pick' | 'demolish'): MessageKey {
+		return value === 'select'
+			? 'drawnPlan.toolSelect'
+			: value === 'pick'
+				? 'drawnPlan.toolPick'
+				: 'drawnPlan.toolDemolish'
+	}
+
+	/** The catalog below the stage: modes, their tiles or panes, and the active tool's fields. */
+	function dock(): JSX.Element {
+		return (
+			<section class="drawn-plan-dock" aria-label={t('drawnPlan.catalog')}>
+				<div class="drawn-plan-modes">
+					<For each={DOCK_MODES}>
+						{(entry: (typeof DOCK_MODES)[number]): JSX.Element => {
+							const Icon = entry.icon
+							return (
+								<button
+									type="button"
+									class="drawn-plan-mode"
+									classList={{ active: mode() === entry.value }}
+									aria-pressed={mode() === entry.value}
+									onClick={() => setMode(entry.value)}
+								>
+									<Icon size={16} aria-hidden="true" />
+									<span>{t(entry.label)}</span>
+									<Show when={entry.value === 'network' && freeCount() > 0}>
+										<span
+											class="drawn-plan-mode-badge"
+											title={tp('drawnPlan.unplacedCount', freeCount())}
+										>
+											{freeCount()}
+										</span>
+									</Show>
+								</button>
+							)
+						}}
+					</For>
+				</div>
+				<div class="drawn-plan-catalog">
+					<Switch>
+						<Match when={mode() === 'build'}>
+							<div class="drawn-plan-categories">
+								<For each={BUILD_CATEGORIES}>
+									{(entry: (typeof BUILD_CATEGORIES)[number]): JSX.Element => (
+										<button
+											type="button"
+											class="drawn-plan-category"
+											classList={{ active: buildCategory() === entry.value }}
+											aria-pressed={buildCategory() === entry.value}
+											onClick={() => setBuildCategory(entry.value)}
+										>
+											{t(entry.label)}
+										</button>
+									)}
+								</For>
+							</div>
+							<div class="drawn-plan-tiles">
+								<For each={BUILD_TILES[buildCategory()]}>{tileButton}</For>
+							</div>
+						</Match>
+						<Match when={mode() === 'furnish'}>
+							<div class="drawn-plan-tiles">
+								<For each={FURNISH_TILES}>{tileButton}</For>
+							</div>
+						</Match>
+						<Match when={mode() === 'network'}>
+							<div class="drawn-plan-network">
+								<div class="drawn-plan-tiles">
+									<For each={NETWORK_TILES}>{tileButton}</For>
+								</div>
+								<div class="floorplan-palette drawn-plan-objects">
+									{objectsPane()}
+								</div>
+							</div>
+						</Match>
+						<Match when={mode() === 'plan'}>
+							<div class="drawn-plan-plan-pane">{planPane()}</div>
+						</Match>
+					</Switch>
+				</div>
+				<aside class="drawn-plan-options">
+					<h5 class="drawn-plan-options-title">
+						<Dynamic component={toolUi().icon} size={16} aria-hidden="true" />
+						{t(toolUi().label)}
+					</h5>
+					<Show when={tool() === 'select'} fallback={toolFields()}>
+						<p class="floorplan-hint">{t('drawnPlan.drawHint')}</p>
+					</Show>
+				</aside>
+			</section>
+		)
+	}
+
+	/** Fields of the active tool, in the dock's options column. */
+	function toolFields(): JSX.Element {
+		return (
+			<>
+				<Show when={tool() === 'wall' || tool() === 'roomWalls'}>
+					<div class="drawn-plan-fields">
+						<NumberField
+							label={t('drawnPlan.newWallThickness')}
+							step={0.5}
+							value={thickness()}
+							min={MIN_WALL_THICKNESS}
+							max={MAX_WALL_THICKNESS}
+							on_commit={setThickness}
+						/>
+						<NumberField
+							label={t('drawnPlan.newWallHeight')}
+							value={wallHeight()}
+							min={MIN_WALL_HEIGHT}
+							max={MAX_DRAWING_HEIGHT}
+							on_commit={setWallHeight}
+						/>
+					</div>
+				</Show>
+				<Show when={tool() === 'partition'}>
+					<div class="drawn-plan-fields">
+						<NumberField
+							label={t('drawnPlan.newPartitionThickness')}
+							step={0.5}
+							value={partitionThickness()}
+							min={MIN_PARTITION_THICKNESS}
+							max={MAX_PARTITION_THICKNESS}
+							on_commit={setPartitionThickness}
+						/>
+						<NumberField
+							label={t('drawnPlan.newPartitionHeight')}
+							value={partitionHeight()}
+							min={MIN_PARTITION_HEIGHT}
+							max={MAX_DRAWING_HEIGHT}
+							on_commit={setPartitionHeight}
+						/>
+					</div>
+				</Show>
+				<Show when={tool() === 'pillar'}>
+					<div class="drawn-plan-fields">
+						<PillarFields
+							pillar={newPillar()}
+							on_commit={(patch: Partial<NewPillar>) =>
+								setNewPillar(reshaped(newPillar(), patch))
+							}
+						/>
+					</div>
+				</Show>
+				<Show when={tool() === 'tray'}>
+					<div class="drawn-plan-fields">
+						<NumberField
+							label={t('drawnPlan.newTrayWidth')}
+							value={trayWidth()}
+							min={MIN_TRAY_WIDTH}
+							max={MAX_TRAY_WIDTH}
+							on_commit={setTrayWidth}
+						/>
+						<NumberField
+							label={t('drawnPlan.newTrayElevation')}
+							value={trayElevation()}
+							min={0}
+							max={MAX_DRAWING_HEIGHT}
+							on_commit={setTrayElevation}
+						/>
+					</div>
+				</Show>
+				<Show when={tool() === 'desk'}>
+					<div class="drawn-plan-fields">
+						<NumberField
+							label={t('drawnPlan.length')}
+							value={deskLength()}
+							min={MIN_DESK_DEPTH}
+							max={MAX_DESK_LENGTH}
+							on_commit={setDeskLength}
+						/>
+						<NumberField
+							label={t('drawnPlan.depth')}
+							value={deskDepth()}
+							min={MIN_DESK_DEPTH}
+							max={MAX_DESK_DEPTH}
+							on_commit={setDeskDepth}
+						/>
+					</div>
+				</Show>
+				<Show when={tool() === 'deskGroup'}>
+					<div class="drawn-plan-fields">
+						<DeskGroupFields
+							group={newGroup()}
+							on_commit={(patch: Partial<NewDeskGroup>) =>
+								setNewGroup(resized(newGroup(), patch))
+							}
+						/>
+					</div>
+				</Show>
+				<Show when={tool() === 'stairs'}>
+					<div class="drawn-plan-fields">
+						<StairShapeFields
+							kind={stairShapeChoice()}
+							turn={stairShapeChoice() === 'straight' ? null : stairTurnChoice()}
+							on_kind={setStairShapeChoice}
+							on_turn={setStairTurnChoice}
+						/>
+						<NumberField
+							label={t('drawnPlan.width')}
+							value={stairWidth()}
+							min={MIN_STAIR_WIDTH}
+							max={MAX_STAIR_WIDTH}
+							on_commit={setStairWidth}
+						/>
+					</div>
+				</Show>
+			</>
+		)
+	}
+
+	/** What the active tool does next, in the hint bar over the stage. */
+	function toolHint(): JSX.Element {
+		return (
+			<Switch fallback={t('drawnPlan.drawHint')}>
+				<Match when={tool() === 'pick'}>{t('drawnPlan.pickHint')}</Match>
+				<Match when={tool() === 'demolish'}>{t('drawnPlan.demolishHint')}</Match>
+				<Match when={tool() === 'image'}>{t('drawnPlan.moveImageHint')}</Match>
+				<Match when={tool() === 'calibrate'}>
+					{t(calibration() ? 'floorplan.scaleSecondHint' : 'drawnPlan.calibrateHint')}
+				</Match>
+				<Match when={tool() === 'align'}>{t('drawnPlan.alignFloorHint')}</Match>
+				<Match when={tool() === 'wall'}>
+					{t(chain() ? 'drawnPlan.wallNextHint' : 'drawnPlan.wallHint')}
+				</Match>
+				<Match when={tool() === 'partition'}>
+					{t(chain() ? 'drawnPlan.wallNextHint' : 'drawnPlan.partitionHint')}
+				</Match>
+				<Match when={tool() === 'pillar'}>{t('drawnPlan.pillarHint')}</Match>
+				<Match when={isOpeningKind(tool())}>{t('drawnPlan.openingHint')}</Match>
+				<Match when={tool() === 'stairs'}>
+					{t(
+						stairDraft()
+							? 'drawnPlan.stairsNextHint'
+							: stairShapeChoice() === 'straight'
+								? 'drawnPlan.stairsHint'
+								: 'drawnPlan.stairsFootprintHint',
+					)}
+				</Match>
+				<Match when={tool() === 'tray'}>
+					{t(chain() ? 'drawnPlan.wallNextHint' : 'drawnPlan.trayHint')}
+				</Match>
+				<Match when={tool() === 'desk'}>
+					{t(lineStart() ? 'drawnPlan.deskNextHint' : 'drawnPlan.deskHint')}
+				</Match>
+				<Match when={tool() === 'deskGroup'}>{t('drawnPlan.deskGroupHint')}</Match>
+				<Match when={tool() === 'room'}>
+					{t(roomDraft() ? 'drawnPlan.roomNextHint' : 'drawnPlan.roomHint')}
+				</Match>
+				<Match when={tool() === 'roomWalls'}>
+					{t(rectStart() ? 'drawnPlan.roomWallsNextHint' : 'drawnPlan.roomWallsHint')}
+				</Match>
+			</Switch>
+		)
+	}
+
+	/** The unplaced racks, devices and outlets, in the dock's Network mode. */
+	function objectsPane(): JSX.Element {
+		return (
+			<>
+				<Show when={sequence() !== null}>
+					<p class="floorplan-hint">{t('floorplan.sequenceActive')}</p>
+				</Show>
+				<input
+					type="search"
+					class="floorplan-palette-search"
+					value={search()}
+					placeholder={t('floorplan.paletteSearch')}
+					aria-label={t('floorplan.paletteSearch')}
+					onInput={(e: InputEvent & { currentTarget: HTMLInputElement }) =>
+						setSearch(e.currentTarget.value)
+					}
+				/>
+				<div class="drawn-plan-palette-list">
+					<Palette
+						search={search()}
+						candidates={candidates()}
+						loading={candidates.loading}
+						placed={placed()}
+						sequence={sequence()}
+						on_sequence={(panelId: number | null) => {
+							setTool('select')
+							setSequence(panelId)
+						}}
+						on_drag={setDragged}
+						on_place={(candidate: FloorplanCandidateJson) => {
+							const [cx, cy] = zoom.viewCenter()
+							addPlacement(candidate, [cx * sheet().width, cy * sheet().height])
+						}}
+					/>
+				</div>
+			</>
+		)
+	}
+
+	/** The sheet, the reference image and the building, in the dock's Plan mode. */
+	function planPane(): JSX.Element {
+		return (
+			<>
+				<section>
+					<h5>{t('drawnPlan.sheet')}</h5>
+					<div class="drawn-plan-fields">
+						<NumberField
+							label={t('drawnPlan.sheetWidth')}
+							value={sheet().width / 100}
+							min={1}
+							max={MAX_DRAWING_CM / 100}
+							step={0.1}
+							on_commit={(value: number) => setSheetSide('width', value)}
+						/>
+						<NumberField
+							label={t('drawnPlan.sheetHeight')}
+							value={sheet().height / 100}
+							min={1}
+							max={MAX_DRAWING_CM / 100}
+							step={0.1}
+							on_commit={(value: number) => setSheetSide('height', value)}
+						/>
+					</div>
+				</section>
+				<section>
+					<h5>{t('drawnPlan.reference')}</h5>
+					<div class="drawn-plan-fields">
+						<label>
+							<span>{t('drawnPlan.referenceImage')}</span>
+							<select
+								class="drawn-plan-control"
+								value={String(reference()?.attachment.id ?? '')}
+								onChange={(e: Event & { currentTarget: HTMLSelectElement }) => {
+									const id = Number(e.currentTarget.value)
+									chooseReference(
+										(images() ?? []).find(
+											(image: AttachmentJson) => image.id === id,
+										) ?? null,
+									)
+								}}
+							>
+								<option value="">{t('drawnPlan.noReference')}</option>
+								<For each={images() ?? []}>
+									{(image: AttachmentJson) => (
+										<option value={String(image.id)}>
+											{image.description || image.filename}
+										</option>
+									)}
+								</For>
+							</select>
+						</label>
+						<label class="drawn-plan-upload">
+							<IconLabel icon={IconPhotoUp}>
+								{t('drawnPlan.uploadReference')}
+							</IconLabel>
+							<input
+								type="file"
+								class="drawn-plan-upload-input"
+								accept="image/png,image/jpeg"
+								onChange={(e: Event & { currentTarget: HTMLInputElement }) => {
+									const file = e.currentTarget.files?.[0]
+									e.currentTarget.value = ''
+									if (file) {
+										void uploadReference(file)
+									}
+								}}
+							/>
+						</label>
+					</div>
+					<Show when={reference()}>
+						<label class="drawn-plan-opacity">
+							<span>{t('drawnPlan.opacity')}</span>
+							<input
+								type="range"
+								min="0.1"
+								max="1"
+								step="0.05"
+								value={String(referenceOpacity())}
+								onInput={(e: InputEvent & { currentTarget: HTMLInputElement }) =>
+									setReferenceOpacity(Number(e.currentTarget.value))
+								}
+							/>
+						</label>
+						<div class="drawn-plan-tools">
+							{toolButton('image', IconPhotoUp, t('drawnPlan.moveImage'))}
+							{toolButton('calibrate', IconRulerMeasure, t('drawnPlan.calibrate'))}
+						</div>
+						<button
+							type="button"
+							class="floorplan-draw-toggle"
+							onClick={fitSheetToImage}
+						>
+							{t('drawnPlan.fitSheet')}
+						</button>
+					</Show>
+				</section>
+				<section>
+					<h5>{t('drawnPlan.building')}</h5>
+					<Show
+						when={props.drawing.building}
+						fallback={<p class="floorplan-hint">{t('drawnPlan.noBuilding')}</p>}
+					>
+						{(building: () => { name: string }) => (
+							<>
+								<p class="floorplan-hint">
+									{t('drawnPlan.buildingHint', { name: building().name })}
+								</p>
+								<div class="drawn-plan-fields">
+									<label>
+										<span>{t('drawnPlan.storey')}</span>
+										<input
+											type="number"
+											class="drawn-plan-control"
+											value={level() === null ? '' : String(level())}
+											min={MIN_FLOOR_LEVEL}
+											max={MAX_FLOOR_LEVEL}
+											step={1}
+											placeholder={t('drawnPlan.notStacked')}
+											onChange={(
+												e: Event & {
+													currentTarget: HTMLInputElement
+												},
+											) => {
+												commitLevel(e.currentTarget.value)
+												e.currentTarget.value =
+													level() === null ? '' : String(level())
+											}}
+										/>
+									</label>
+									<NumberField
+										label={t('drawnPlan.offsetX')}
+										value={sheetOffset().x / 100}
+										min={-MAX_DRAWING_CM / 100}
+										max={MAX_DRAWING_CM / 100}
+										step={0.01}
+										on_commit={(value: number) => setOffsetAxis('x', value)}
+									/>
+									<NumberField
+										label={t('drawnPlan.offsetY')}
+										value={sheetOffset().y / 100}
+										min={-MAX_DRAWING_CM / 100}
+										max={MAX_DRAWING_CM / 100}
+										step={0.01}
+										on_commit={(value: number) => setOffsetAxis('y', value)}
+									/>
+								</div>
+								<Show
+									when={props.stack.underlay()}
+									fallback={
+										<Show when={props.stack.floors().length > 0}>
+											<p class="floorplan-hint">
+												{t('drawnPlan.pickUnderlayHint')}
+											</p>
+										</Show>
+									}
+								>
+									<div class="drawn-plan-tools">
+										{toolButton(
+											'align',
+											IconArrowsMove,
+											t('drawnPlan.alignFloor'),
+										)}
+									</div>
+								</Show>
+								<Show when={ghostStairs().length > 0}>
+									<p class="floorplan-hint">
+										{tp('drawnPlan.arrivingStairs', ghostStairs().length)}
+									</p>
+								</Show>
+							</>
+						)}
+					</Show>
+				</section>
+			</>
+		)
+	}
+
+	/** Fields of the selected item, in the selection card. */
+	function inspector(): JSX.Element {
+		return (
+			<Switch>
+				<Match when={selectedWall()}>
+					{(wall: () => EditWall) => (
+						<div class="floorplan-inspector">
+							<NumberField
+								label={t('drawnPlan.length')}
+								value={wallLength(wall())}
+								min={MIN_WALL}
+								max={MAX_DRAWING_CM}
+								on_commit={(value: number) => setWallLength(wall(), value)}
+							/>
+							<NumberField
+								label={t('drawnPlan.thickness')}
+								step={0.5}
+								value={wall().thickness}
+								min={MIN_WALL_THICKNESS}
+								max={MAX_WALL_THICKNESS}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchWall(wall().id, { thickness: value })
+								}}
+							/>
+							<NumberField
+								label={t('drawnPlan.height')}
+								value={wall().height}
+								min={MIN_WALL_HEIGHT}
+								max={MAX_DRAWING_HEIGHT}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchWall(wall().id, { height: value })
+								}}
+							/>
+						</div>
+					)}
+				</Match>
+				<Match when={selectedOpening()}>
+					{(opening: () => EditOpening) => (
+						<div class="floorplan-inspector">
+							<label>
+								<span>{t('common.type')}</span>
+								<select
+									value={opening().kind}
+									onChange={(e: Event & { currentTarget: HTMLSelectElement }) => {
+										const kind = e.currentTarget.value
+										if (isOpeningKind(kind)) {
+											checkpoint()
+											patchOpening(opening().id, {
+												kind,
+												...switchedHeights(opening(), kind),
+											})
+										}
+									}}
+								>
+									<For each={['door', 'sliding_door', 'window'] as const}>
+										{(kind: OpeningKind) => (
+											<option value={kind}>{t(OPENING_UI[kind].name)}</option>
+										)}
+									</For>
+								</select>
+							</label>
+							<NumberField
+								label={t('drawnPlan.width')}
+								value={opening().width}
+								step={0.5}
+								min={MIN_OPENING_WIDTH}
+								max={MAX_OPENING_WIDTH}
+								on_commit={(value: number) => {
+									const wall = walls().find(
+										(w: EditWall) => w.id === opening().wall_id,
+									)
+									const width = wall ? Math.min(value, wallLength(wall)) : value
+									checkpoint()
+									patchOpening(opening().id, {
+										width,
+										offset: wall
+											? clampOffset(wall, width, opening().offset)
+											: opening().offset,
+									})
+								}}
+							/>
+							<Show when={opening().kind === 'window'}>
+								<NumberField
+									label={t('drawnPlan.sill')}
+									value={opening().sill}
+									min={0}
+									max={MAX_DRAWING_HEIGHT}
+									on_commit={(value: number) => {
+										checkpoint()
+										patchOpening(opening().id, { sill: value })
+									}}
+								/>
+							</Show>
+							<NumberField
+								label={t('drawnPlan.height')}
+								value={opening().height}
+								min={MIN_OPENING_HEIGHT}
+								max={MAX_DRAWING_HEIGHT}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchOpening(opening().id, { height: value })
+								}}
+							/>
+							<Show when={opening().kind !== 'window'}>
+								<button type="button" onClick={() => flipHinge(opening())}>
+									{hingeLabel(opening())}
+								</button>
+								<button
+									type="button"
+									onClick={() => {
+										checkpoint()
+										patchOpening(opening().id, {
+											side: opening().side === 'left' ? 'right' : 'left',
+										})
+									}}
+								>
+									{t(
+										opening().kind === 'sliding_door'
+											? 'drawnPlan.flipSlideSide'
+											: 'drawnPlan.flipSwing',
+									)}
+								</button>
+							</Show>
+						</div>
+					)}
+				</Match>
+				<Match when={selectedPillar()}>
+					{(pillar: () => EditPillar) => (
+						<div class="floorplan-inspector">
+							<PillarFields
+								pillar={pillar()}
+								on_commit={(patch: Partial<NewPillar>) =>
+									reshapePillar(pillar(), patch)
+								}
+							/>
+							<NumberField
+								label={t('drawnPlan.height')}
+								value={pillar().height}
+								min={MIN_WALL_HEIGHT}
+								max={MAX_DRAWING_HEIGHT}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchPillar(pillar().id, { height: value })
+								}}
+							/>
+						</div>
+					)}
+				</Match>
+				<Match when={selectedPartition()}>
+					{(partition: () => EditPartition) => (
+						<div class="floorplan-inspector">
+							<NumberField
+								label={t('drawnPlan.length')}
+								value={distance(partition().a, partition().b)}
+								min={MIN_WALL}
+								max={MAX_DRAWING_CM}
+								on_commit={(value: number) => {
+									const to = lengthened(partition().a, partition().b, value)
+									checkpoint()
+									setPartitions((all: EditPartition[]) =>
+										movedRunEnds(all, runEndsAt(all, partition().b), to),
+									)
+								}}
+							/>
+							<NumberField
+								label={t('drawnPlan.thickness')}
+								step={0.5}
+								value={partition().thickness}
+								min={MIN_PARTITION_THICKNESS}
+								max={MAX_PARTITION_THICKNESS}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchPartition(partition().id, { thickness: value })
+								}}
+							/>
+							<NumberField
+								label={t('drawnPlan.height')}
+								value={partition().height}
+								min={MIN_PARTITION_HEIGHT}
+								max={MAX_DRAWING_HEIGHT}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchPartition(partition().id, { height: value })
+								}}
+							/>
+						</div>
+					)}
+				</Match>
+				<Match when={selectedStair()}>
+					{(stair: () => EditStair) => (
+						<div class="floorplan-inspector">
+							<StairShapeFields
+								kind={stairKind(stair()).kind}
+								turn={stairKind(stair()).turn}
+								on_kind={(kind: 'straight' | 'L' | 'U') =>
+									changeStairKind(
+										stair(),
+										kind,
+										stairKind(stair()).turn ?? 'left',
+									)
+								}
+								on_turn={(turn: StairTurn) => {
+									const { kind } = stairKind(stair())
+									if (kind === 'L' || kind === 'U') {
+										changeStairKind(stair(), kind, turn)
+									}
+								}}
+							/>
+							<Switch>
+								<Match when={stair().turns.length === 0}>
+									<NumberField
+										label={t('drawnPlan.length')}
+										value={distance(stair().a, stair().b)}
+										min={MIN_WALL}
+										max={MAX_DRAWING_CM}
+										on_commit={(value: number) =>
+											setStairLength(stair(), value)
+										}
+									/>
+								</Match>
+								<Match when={stairKind(stair()).kind === 'U'}>
+									<NumberField
+										label={t('drawnPlan.stairFlightLength')}
+										value={flightLengths(stair())[0] ?? 0}
+										min={MIN_WALL}
+										max={MAX_DRAWING_CM}
+										on_commit={(value: number) =>
+											setFlightLengths(stair(), [0, 2], value)
+										}
+									/>
+									<NumberField
+										label={t('drawnPlan.stairMiddleLength')}
+										value={flightLengths(stair())[1] ?? 0}
+										min={stair().width}
+										max={MAX_DRAWING_CM}
+										on_commit={(value: number) =>
+											setFlightLengths(
+												stair(),
+												[1],
+												Math.max(stair().width, value),
+											)
+										}
+									/>
+								</Match>
+								<Match when={true}>
+									<Index each={flightLengths(stair())}>
+										{(length: () => number, index: number) => (
+											<NumberField
+												label={t('drawnPlan.stairFlight', {
+													number: index + 1,
+												})}
+												value={length()}
+												min={MIN_WALL}
+												max={MAX_DRAWING_CM}
+												on_commit={(value: number) =>
+													setFlightLengths(stair(), [index], value)
+												}
+											/>
+										)}
+									</Index>
+								</Match>
+							</Switch>
+							<NumberField
+								label={t('drawnPlan.width')}
+								value={stair().width}
+								min={MIN_STAIR_WIDTH}
+								max={MAX_STAIR_WIDTH}
+								on_commit={(value: number) => {
+									const shape = stairWithWidth(stair(), value)
+									if (stairOnSheet(shape)) {
+										checkpoint()
+										reshapeStair(stair().id, shape)
+									}
+								}}
+							/>
+							<NumberField
+								label={t('drawnPlan.steps')}
+								value={stair().steps}
+								min={MIN_STAIR_STEPS}
+								max={MAX_STAIR_STEPS}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchStair(stair().id, { steps: Math.round(value) })
+								}}
+							/>
+							<NumberField
+								label={t('drawnPlan.stairRise')}
+								value={stair().rise}
+								min={MIN_STAIR_RISE}
+								max={MAX_DRAWING_HEIGHT}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchStair(stair().id, { rise: value })
+								}}
+							/>
+							<button
+								type="button"
+								onClick={() => {
+									checkpoint()
+									patchStair(stair().id, reversedStair(stair()))
+								}}
+							>
+								{t('drawnPlan.flipStairs')}
+							</button>
+						</div>
+					)}
+				</Match>
+				<Match when={selectedTray()}>
+					{(tray: () => EditTray) => (
+						<div class="floorplan-inspector">
+							<NumberField
+								label={t('drawnPlan.length')}
+								value={distance(tray().a, tray().b)}
+								min={MIN_WALL}
+								max={MAX_DRAWING_CM}
+								on_commit={(value: number) => {
+									const to = lengthened(tray().a, tray().b, value)
+									checkpoint()
+									setTrays((all: EditTray[]) =>
+										movedRunEnds(all, runEndsAt(all, tray().b), to),
+									)
+								}}
+							/>
+							<NumberField
+								label={t('drawnPlan.width')}
+								value={tray().width}
+								min={MIN_TRAY_WIDTH}
+								max={MAX_TRAY_WIDTH}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchTray(tray().id, { width: value })
+								}}
+							/>
+							<NumberField
+								label={t('drawnPlan.mountingHeight')}
+								value={tray().elevation}
+								min={0}
+								max={MAX_DRAWING_HEIGHT}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchTray(tray().id, { elevation: value })
+								}}
+							/>
+						</div>
+					)}
+				</Match>
+				<Match when={selectedDesk()}>
+					{(desk: () => EditDesk) => (
+						<div class="floorplan-inspector">
+							<NumberField
+								label={t('drawnPlan.length')}
+								value={distance(desk().a, desk().b)}
+								min={MIN_WALL}
+								max={MAX_DRAWING_CM}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchDesk(desk().id, {
+										b: lengthened(desk().a, desk().b, value),
+									})
+								}}
+							/>
+							<NumberField
+								label={t('drawnPlan.depth')}
+								value={desk().depth}
+								min={MIN_DESK_DEPTH}
+								max={MAX_DESK_DEPTH}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchDesk(desk().id, { depth: value })
+								}}
+							/>
+							<NumberField
+								label={t('drawnPlan.height')}
+								value={desk().height}
+								min={MIN_DESK_HEIGHT}
+								max={MAX_DESK_HEIGHT}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchDesk(desk().id, { height: value })
+								}}
+							/>
+							<LocationField
+								value={desk().location_id}
+								locations={linkLocations() ?? []}
+								known={knownLocations()}
+								on_commit={(location_id: number | undefined) => {
+									checkpoint()
+									patchDesk(desk().id, { location_id })
+								}}
+							/>
+							<button
+								type="button"
+								onClick={() => {
+									checkpoint()
+									patchDesk(desk().id, { a: desk().b, b: desk().a })
+								}}
+							>
+								{t('drawnPlan.flipDesk')}
+							</button>
+						</div>
+					)}
+				</Match>
+				<Match when={selectedGroup()}>
+					{(group: () => EditDeskGroup) => (
+						<div class="floorplan-inspector">
+							<DeskGroupFields
+								group={group()}
+								on_commit={(patch: Partial<NewDeskGroup>) =>
+									resizeDeskGroup(group(), patch)
+								}
+							/>
+							<NumberField
+								label={t('drawnPlan.height')}
+								value={group().height}
+								min={MIN_DESK_HEIGHT}
+								max={MAX_DESK_HEIGHT}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchDeskGroup(group().id, { height: value })
+								}}
+							/>
+							<For each={DESK_GROUP_DESKS}>
+								{(index: number) => (
+									<LocationField
+										label={t('drawnPlan.deskNumber', {
+											number: index + 1,
+										})}
+										value={group().location_ids[index] ?? undefined}
+										locations={linkLocations() ?? []}
+										known={knownLocations()}
+										on_commit={(id: number | undefined) =>
+											linkGroupDesk(group(), index, id)
+										}
+									/>
+								)}
+							</For>
+						</div>
+					)}
+				</Match>
+				<Match when={selectedRoom()}>
+					{(room: () => EditRoom) => (
+						<div class="floorplan-inspector">
+							<LocationField
+								value={room().location_id}
+								locations={linkLocations() ?? []}
+								known={knownLocations()}
+								on_commit={(location_id: number | undefined) => {
+									checkpoint()
+									patchRoom(room().id, { location_id })
+								}}
+							/>
+							<TextField
+								label={t('drawnPlan.roomLabel')}
+								value={room().label ?? ''}
+								placeholder={
+									room().location_id === undefined
+										? undefined
+										: knownLocations().get(room().location_id as number)
+								}
+								max={100}
+								on_commit={(label: string) => {
+									checkpoint()
+									patchRoom(room().id, { label: label || undefined })
+								}}
+							/>
+						</div>
+					)}
+				</Match>
+				<Match when={selectedMarker()}>
+					{(marker: () => FloorplanDrawingPlacementJson) => (
+						<div class="floorplan-inspector">
+							<NumberField
+								label={t('drawnPlan.mountingHeight')}
+								value={marker().elevation}
+								min={0}
+								max={MAX_DRAWING_HEIGHT}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchPlacement(marker().id, { elevation: value })
+								}}
+							/>
+						</div>
+					)}
+				</Match>
+			</Switch>
+		)
+	}
+
 	return (
 		<div class="floorplan-editor">
 			<Show when={props.actions_mount}>
@@ -4605,1804 +6195,679 @@ export function DrawnPlanEditor(props: {
 				)}
 			</Show>
 			<InlineError message={error()} />
-			<div class="drawn-plan-layout">
-				<aside class="floorplan-palette drawn-plan-panel" aria-label={t('drawnPlan.tools')}>
-					<div class="floorplan-kinds floorplan-side-tabs">
-						<button
-							type="button"
-							class="floorplan-side-tab drawn-plan-tab"
-							aria-pressed={tab() === 'draw'}
-							classList={{ active: tab() === 'draw' }}
-							onClick={() => setTab('draw')}
-						>
-							{t('drawnPlan.drawTab')}
-						</button>
-						<button
-							type="button"
-							class="floorplan-side-tab drawn-plan-tab"
-							aria-pressed={tab() === 'add'}
-							classList={{ active: tab() === 'add' }}
-							onClick={() => setTab('add')}
-						>
-							{t('drawnPlan.addTab', { count: freeCount() })}
-						</button>
-						<button
-							type="button"
-							class="floorplan-side-tab drawn-plan-tab"
-							aria-pressed={tab() === 'plan'}
-							classList={{ active: tab() === 'plan' }}
-							onClick={() => setTab('plan')}
-						>
-							{t('drawnPlan.planTab')}
-						</button>
-					</div>
-					<Switch>
-						<Match when={tab() === 'draw'}>
-							<section>
-								<h5>{t('drawnPlan.elements')}</h5>
-								<ul>
-									<For each={PALETTE_TOOLS}>
-										{(entry: PaletteTool) => {
-											const Icon = entry.icon
-											const value = entry.tool
-											const opening = isOpeningKind(value) ? value : null
-											return (
-												<li>
-													<button
-														type="button"
-														class="floorplan-palette-item drawn-plan-element"
-														classList={{ active: tool() === value }}
-														aria-pressed={tool() === value}
-														title={t(entry.hint)}
-														draggable={opening ? 'true' : undefined}
-														onDragStart={(e: DragEvent) => {
-															if (!opening) {
-																return
-															}
-															e.dataTransfer?.setData(
-																'text/plain',
-																`opening:${opening}`,
-															)
-															setTool('select')
-															setDragged(`opening:${opening}`)
-														}}
-														onDragEnd={() => {
-															if (opening) {
-																setDragged(null)
-																setHover(null)
-															}
-														}}
-														onClick={() =>
-															setTool(
-																tool() === value ? 'select' : value,
-															)
-														}
-													>
-														<Icon size={14} />
-														<span>{t(entry.label)}</span>
-														<ToolKey tool={value} />
-													</button>
-												</li>
-											)
-										}}
+			<div
+				class="drawn-plan-workspace"
+				classList={{
+					'drawn-plan-demolishing': tool() === 'demolish',
+					'drawn-plan-picking': tool() === 'pick',
+				}}
+			>
+				<DrawnPlanStage
+					sheet={sheet()}
+					zoom={zoom}
+					reference={reference()}
+					reference_opacity={referenceOpacity()}
+					grid={gridStep()}
+					pointer={pointer()}
+					overlay={overlay()}
+					ref={setStage}
+					onPointerMove={(e: PointerEvent) => setPointer(stagePoint(e))}
+					onPointerLeave={() => setPointer(null)}
+					underlay={
+						<Show when={props.stack.underlayDrawing()}>
+							{(other: () => FloorplanDrawingJson) => (
+								<UnderlayLayer drawing={other()} offset={sheetOffset()} />
+							)}
+						</Show>
+					}
+					handlers={{
+						onPointerDown: (e: PointerEvent) => {
+							if (tool() !== 'select') {
+								return
+							}
+							// Touch keeps panning the zoomed sheet; a mouse or pen draws a selection box.
+							if (e.pointerType !== 'touch' && e.button === 0) {
+								startMarquee(e)
+							} else {
+								setSelected(null)
+							}
+						},
+						onDragOver: (e: DragEvent) => {
+							if (dragged() !== null) {
+								e.preventDefault()
+							}
+							if (draggedOpening()) {
+								setHover(stagePoint(e))
+							}
+						},
+						onDragLeave: () => {
+							if (draggedOpening()) {
+								setHover(null)
+							}
+						},
+						onDrop,
+					}}
+					bar={
+						<>
+							<label class="floorplan-grid-size">
+								<span>{t('floorplan.gridSize')}</span>
+								<select
+									value={String(gridStep())}
+									onChange={(e: Event & { currentTarget: HTMLSelectElement }) => {
+										const value = Number(e.currentTarget.value)
+										setGridStep(
+											GRID_STEPS.find((step) => step === value) ??
+												DEFAULT_GRID_STEP,
+										)
+									}}
+								>
+									<For each={GRID_STEPS}>
+										{(step: GridStep) => (
+											<option value={String(step)}>
+												{formatLength(step)}
+											</option>
+										)}
 									</For>
-								</ul>
-							</section>
-							<Show when={tool() === 'wall' || tool() === 'roomWalls'}>
-								<div class="drawn-plan-fields">
-									<NumberField
-										label={t('drawnPlan.newWallThickness')}
-										step={0.5}
-										value={thickness()}
-										min={MIN_WALL_THICKNESS}
-										max={MAX_WALL_THICKNESS}
-										on_commit={setThickness}
-									/>
-									<NumberField
-										label={t('drawnPlan.newWallHeight')}
-										value={wallHeight()}
-										min={MIN_WALL_HEIGHT}
-										max={MAX_DRAWING_HEIGHT}
-										on_commit={setWallHeight}
-									/>
-								</div>
-							</Show>
-							<Show when={tool() === 'partition'}>
-								<div class="drawn-plan-fields">
-									<NumberField
-										label={t('drawnPlan.newPartitionThickness')}
-										step={0.5}
-										value={partitionThickness()}
-										min={MIN_PARTITION_THICKNESS}
-										max={MAX_PARTITION_THICKNESS}
-										on_commit={setPartitionThickness}
-									/>
-									<NumberField
-										label={t('drawnPlan.newPartitionHeight')}
-										value={partitionHeight()}
-										min={MIN_PARTITION_HEIGHT}
-										max={MAX_DRAWING_HEIGHT}
-										on_commit={setPartitionHeight}
-									/>
-								</div>
-							</Show>
-							<Show when={tool() === 'pillar'}>
-								<div class="drawn-plan-fields">
-									<PillarFields
-										pillar={newPillar()}
-										on_commit={(patch: Partial<NewPillar>) =>
-											setNewPillar(reshaped(newPillar(), patch))
-										}
-									/>
-								</div>
-							</Show>
-							<Show when={tool() === 'tray'}>
-								<div class="drawn-plan-fields">
-									<NumberField
-										label={t('drawnPlan.newTrayWidth')}
-										value={trayWidth()}
-										min={MIN_TRAY_WIDTH}
-										max={MAX_TRAY_WIDTH}
-										on_commit={setTrayWidth}
-									/>
-									<NumberField
-										label={t('drawnPlan.newTrayElevation')}
-										value={trayElevation()}
-										min={0}
-										max={MAX_DRAWING_HEIGHT}
-										on_commit={setTrayElevation}
-									/>
-								</div>
-							</Show>
-							<Show when={tool() === 'desk'}>
-								<div class="drawn-plan-fields">
-									<NumberField
-										label={t('drawnPlan.length')}
-										value={deskLength()}
-										min={MIN_DESK_DEPTH}
-										max={MAX_DESK_LENGTH}
-										on_commit={setDeskLength}
-									/>
-									<NumberField
-										label={t('drawnPlan.depth')}
-										value={deskDepth()}
-										min={MIN_DESK_DEPTH}
-										max={MAX_DESK_DEPTH}
-										on_commit={setDeskDepth}
-									/>
-								</div>
-							</Show>
-							<Show when={tool() === 'deskGroup'}>
-								<div class="drawn-plan-fields">
-									<DeskGroupFields
-										group={newGroup()}
-										on_commit={(patch: Partial<NewDeskGroup>) =>
-											setNewGroup(resized(newGroup(), patch))
-										}
-									/>
-								</div>
-							</Show>
-							<Show when={tool() === 'stairs'}>
-								<div class="drawn-plan-fields">
-									<StairShapeFields
-										kind={stairShapeChoice()}
-										turn={
-											stairShapeChoice() === 'straight'
-												? null
-												: stairTurnChoice()
-										}
-										on_kind={setStairShapeChoice}
-										on_turn={setStairTurnChoice}
-									/>
-									<NumberField
-										label={t('drawnPlan.width')}
-										value={stairWidth()}
-										min={MIN_STAIR_WIDTH}
-										max={MAX_STAIR_WIDTH}
-										on_commit={setStairWidth}
-									/>
-								</div>
-							</Show>
-							<p class="floorplan-hint">
-								<Switch fallback={t('drawnPlan.drawHint')}>
-									<Match when={tool() === 'wall'}>
-										{t(
-											chain()
-												? 'drawnPlan.wallNextHint'
-												: 'drawnPlan.wallHint',
-										)}
-									</Match>
-									<Match when={tool() === 'partition'}>
-										{t(
-											chain()
-												? 'drawnPlan.wallNextHint'
-												: 'drawnPlan.partitionHint',
-										)}
-									</Match>
-									<Match when={tool() === 'pillar'}>
-										{t('drawnPlan.pillarHint')}
-									</Match>
-									<Match when={isOpeningKind(tool())}>
-										{t('drawnPlan.openingHint')}
-									</Match>
-									<Match when={tool() === 'stairs'}>
-										{t(
-											stairDraft()
-												? 'drawnPlan.stairsNextHint'
-												: stairShapeChoice() === 'straight'
-													? 'drawnPlan.stairsHint'
-													: 'drawnPlan.stairsFootprintHint',
-										)}
-									</Match>
-									<Match when={tool() === 'tray'}>
-										{t(
-											chain()
-												? 'drawnPlan.wallNextHint'
-												: 'drawnPlan.trayHint',
-										)}
-									</Match>
-									<Match when={tool() === 'desk'}>
-										{t(
-											lineStart()
-												? 'drawnPlan.deskNextHint'
-												: 'drawnPlan.deskHint',
-										)}
-									</Match>
-									<Match when={tool() === 'deskGroup'}>
-										{t('drawnPlan.deskGroupHint')}
-									</Match>
-									<Match when={tool() === 'room'}>
-										{t(
-											roomDraft()
-												? 'drawnPlan.roomNextHint'
-												: 'drawnPlan.roomHint',
-										)}
-									</Match>
-									<Match when={tool() === 'roomWalls'}>
-										{t(
-											rectStart()
-												? 'drawnPlan.roomWallsNextHint'
-												: 'drawnPlan.roomWallsHint',
-										)}
-									</Match>
-								</Switch>
-							</p>
-						</Match>
-						<Match when={tab() === 'add'}>
-							<Show when={sequence() !== null}>
-								<p class="floorplan-hint">{t('floorplan.sequenceActive')}</p>
-							</Show>
-							<input
-								type="search"
-								class="floorplan-palette-search"
-								value={search()}
-								placeholder={t('floorplan.paletteSearch')}
-								aria-label={t('floorplan.paletteSearch')}
-								onInput={(e: InputEvent & { currentTarget: HTMLInputElement }) =>
-									setSearch(e.currentTarget.value)
-								}
+								</select>
+							</label>
+							<UnderlayPicker stack={props.stack} />
+							<UnderlaySnapToggle stack={props.stack} />
+						</>
+					}
+					walls={
+						<>
+							<RoomLayer
+								rooms={stageRooms()}
+								selected={selectedKeys()}
+								on_press={withRailTool(pressRoom)}
 							/>
-							<Palette
-								search={search()}
-								candidates={candidates()}
-								loading={candidates.loading}
-								placed={placed()}
-								sequence={sequence()}
-								on_sequence={(panelId: number | null) => {
-									setTool('select')
-									setSequence(panelId)
-								}}
-								on_drag={setDragged}
-								on_place={(candidate: FloorplanCandidateJson) => {
-									const [cx, cy] = zoom.viewCenter()
-									addPlacement(candidate, [
-										cx * sheet().width,
-										cy * sheet().height,
-									])
-								}}
+							<Show when={tool() === 'select'}>
+								<GhostStairLayer stairs={ghostStairs()} on_adopt={adoptStair} />
+							</Show>
+							<StairLayer
+								stairs={stageStairs()}
+								selected={selectedKeys()}
+								on_press={withRailTool(pressStair)}
 							/>
-						</Match>
-						<Match when={tab() === 'plan'}>
-							<h5>{t('drawnPlan.sheet')}</h5>
-							<div class="drawn-plan-fields">
-								<NumberField
-									label={t('drawnPlan.sheetWidth')}
-									value={sheet().width / 100}
-									min={1}
-									max={MAX_DRAWING_CM / 100}
-									step={0.1}
-									on_commit={(value: number) => setSheetSide('width', value)}
-								/>
-								<NumberField
-									label={t('drawnPlan.sheetHeight')}
-									value={sheet().height / 100}
-									min={1}
-									max={MAX_DRAWING_CM / 100}
-									step={0.1}
-									on_commit={(value: number) => setSheetSide('height', value)}
-								/>
-							</div>
-
-							<h5>{t('drawnPlan.reference')}</h5>
-							<div class="drawn-plan-fields">
-								<label>
-									<span>{t('drawnPlan.referenceImage')}</span>
-									<select
-										class="drawn-plan-control"
-										value={String(reference()?.attachment.id ?? '')}
-										onChange={(
-											e: Event & { currentTarget: HTMLSelectElement },
-										) => {
-											const id = Number(e.currentTarget.value)
-											chooseReference(
-												(images() ?? []).find(
-													(image: AttachmentJson) => image.id === id,
-												) ?? null,
-											)
-										}}
-									>
-										<option value="">{t('drawnPlan.noReference')}</option>
-										<For each={images() ?? []}>
-											{(image: AttachmentJson) => (
-												<option value={String(image.id)}>
-													{image.description || image.filename}
-												</option>
+							<DeskLayer
+								desks={stageDesks()}
+								selected={selectedKeys()}
+								on_press={withRailTool(pressDesk)}
+							/>
+							<DeskGroupLayer
+								groups={stageGroups()}
+								selected={selectedKeys()}
+								on_press={withRailTool(pressDeskGroup)}
+							/>
+							<TrayLayer
+								trays={stageTrays()}
+								selected={selectedKeys()}
+								on_press={withRailTool(pressTray)}
+							/>
+							<PartitionLayer
+								partitions={stagePartitions()}
+								selected={selectedKeys()}
+								on_press={withRailTool(pressPartition)}
+							/>
+							<WallLayer
+								walls={stageWalls()}
+								selected={selectedKeys()}
+								on_wall_press={withRailTool(pressWall)}
+								on_opening_press={withRailTool(pressOpening)}
+							/>
+							<PillarLayer
+								pillars={stagePillars()}
+								selected={selectedKeys()}
+								on_press={withRailTool(pressPillar)}
+							/>
+						</>
+					}
+					svg={
+						<>
+							<Show when={ghostOpening()}>
+								{(shape: () => ReturnType<typeof openingShape>) => (
+									<g class="drawn-plan-opening drawn-plan-ghost">
+										<OpeningGlyph shape={shape()} />
+									</g>
+								)}
+							</Show>
+							<Show when={draftStair()}>
+								{(stair: () => FloorplanStair) => (
+									<g class="drawn-plan-stairs drawn-plan-ghost">
+										<StairGlyph shape={stairShape(stair())} />
+									</g>
+								)}
+							</Show>
+							<Show when={tool() === 'stairs' ? stairPress()?.rect : null}>
+								{(points: () => Point[]) => (
+									<polygon
+										class="drawn-plan-room-area drawn-plan-ghost"
+										points={svgPoints(points())}
+									/>
+								)}
+							</Show>
+							<Show when={draftRoom() ?? fillGhost()}>
+								{(points: () => Point[]) => (
+									<polygon
+										class="drawn-plan-room-area drawn-plan-ghost"
+										points={svgPoints(points())}
+									/>
+								)}
+							</Show>
+							<Show when={draftWallRoom()}>
+								{(
+									draft: () => {
+										walls: { a: Point; b: Point }[]
+										room: Point[] | null
+									},
+								) => (
+									<>
+										<Show when={draft().room}>
+											{(points: () => Point[]) => (
+												<polygon
+													class="drawn-plan-room-area drawn-plan-ghost"
+													points={svgPoints(points())}
+												/>
+											)}
+										</Show>
+										<For each={draft().walls}>
+											{(line: { a: Point; b: Point }) => (
+												<line
+													class="drawn-plan-draft"
+													x1={line.a[0]}
+													y1={line.a[1]}
+													x2={line.b[0]}
+													y2={line.b[1]}
+													stroke-width={thickness()}
+												/>
 											)}
 										</For>
-									</select>
-								</label>
-								<label class="drawn-plan-upload">
-									<IconLabel icon={IconPhotoUp}>
-										{t('drawnPlan.uploadReference')}
-									</IconLabel>
-									<input
-										type="file"
-										class="drawn-plan-upload-input"
-										accept="image/png,image/jpeg"
-										onChange={(
-											e: Event & { currentTarget: HTMLInputElement },
-										) => {
-											const file = e.currentTarget.files?.[0]
-											e.currentTarget.value = ''
-											if (file) {
-												void uploadReference(file)
-											}
-										}}
-									/>
-								</label>
-							</div>
-							<Show when={reference()}>
-								<label class="drawn-plan-opacity">
-									<span>{t('drawnPlan.opacity')}</span>
-									<input
-										type="range"
-										min="0.1"
-										max="1"
-										step="0.05"
-										value={String(referenceOpacity())}
-										onInput={(
-											e: InputEvent & { currentTarget: HTMLInputElement },
-										) => setReferenceOpacity(Number(e.currentTarget.value))}
-									/>
-								</label>
-								<div class="drawn-plan-tools">
-									{toolButton('image', IconPhotoUp, t('drawnPlan.moveImage'))}
-									{toolButton(
-										'calibrate',
-										IconRulerMeasure,
-										t('drawnPlan.calibrate'),
-									)}
-								</div>
-								<button
-									type="button"
-									class="floorplan-draw-toggle"
-									onClick={fitSheetToImage}
-								>
-									{t('drawnPlan.fitSheet')}
-								</button>
-							</Show>
-							<Switch>
-								<Match when={tool() === 'image'}>
-									<p class="floorplan-hint">{t('drawnPlan.moveImageHint')}</p>
-								</Match>
-								<Match when={tool() === 'calibrate'}>
-									<p class="floorplan-hint">
-										{t(
-											calibration()
-												? 'floorplan.scaleSecondHint'
-												: 'drawnPlan.calibrateHint',
-										)}
-									</p>
-								</Match>
-							</Switch>
-
-							<h5>{t('drawnPlan.building')}</h5>
-							<Show
-								when={props.drawing.building}
-								fallback={<p class="floorplan-hint">{t('drawnPlan.noBuilding')}</p>}
-							>
-								{(building: () => { name: string }) => (
-									<>
-										<p class="floorplan-hint">
-											{t('drawnPlan.buildingHint', { name: building().name })}
-										</p>
-										<div class="drawn-plan-fields">
-											<label>
-												<span>{t('drawnPlan.storey')}</span>
-												<input
-													type="number"
-													class="drawn-plan-control"
-													value={level() === null ? '' : String(level())}
-													min={MIN_FLOOR_LEVEL}
-													max={MAX_FLOOR_LEVEL}
-													step={1}
-													placeholder={t('drawnPlan.notStacked')}
-													onChange={(
-														e: Event & {
-															currentTarget: HTMLInputElement
-														},
-													) => {
-														commitLevel(e.currentTarget.value)
-														e.currentTarget.value =
-															level() === null ? '' : String(level())
-													}}
-												/>
-											</label>
-											<NumberField
-												label={t('drawnPlan.offsetX')}
-												value={sheetOffset().x / 100}
-												min={-MAX_DRAWING_CM / 100}
-												max={MAX_DRAWING_CM / 100}
-												step={0.01}
-												on_commit={(value: number) =>
-													setOffsetAxis('x', value)
-												}
-											/>
-											<NumberField
-												label={t('drawnPlan.offsetY')}
-												value={sheetOffset().y / 100}
-												min={-MAX_DRAWING_CM / 100}
-												max={MAX_DRAWING_CM / 100}
-												step={0.01}
-												on_commit={(value: number) =>
-													setOffsetAxis('y', value)
-												}
-											/>
-										</div>
-										<Show
-											when={props.stack.underlay()}
-											fallback={
-												<Show when={props.stack.floors().length > 0}>
-													<p class="floorplan-hint">
-														{t('drawnPlan.pickUnderlayHint')}
-													</p>
-												</Show>
-											}
-										>
-											<div class="drawn-plan-tools">
-												{toolButton(
-													'align',
-													IconArrowsMove,
-													t('drawnPlan.alignFloor'),
-												)}
-											</div>
-											<Show when={tool() === 'align'}>
-												<p class="floorplan-hint">
-													{t('drawnPlan.alignFloorHint')}
-												</p>
-											</Show>
-										</Show>
-										<Show when={ghostStairs().length > 0}>
-											<p class="floorplan-hint">
-												{tp(
-													'drawnPlan.arrivingStairs',
-													ghostStairs().length,
-												)}
-											</p>
-										</Show>
 									</>
 								)}
 							</Show>
-						</Match>
-					</Switch>
-				</aside>
-				<div>
-					<DrawnPlanStage
-						sheet={sheet()}
-						zoom={zoom}
-						reference={reference()}
-						reference_opacity={referenceOpacity()}
-						grid={gridStep()}
-						pointer={pointer()}
-						ref={setStage}
-						onPointerMove={(e: PointerEvent) => setPointer(stagePoint(e))}
-						onPointerLeave={() => setPointer(null)}
-						underlay={
-							<Show when={props.stack.underlayDrawing()}>
-								{(other: () => FloorplanDrawingJson) => (
-									<UnderlayLayer drawing={other()} offset={sheetOffset()} />
+							<Show when={draftDesk() ?? (tool() === 'desk' ? quickGhost() : null)}>
+								{(line: () => { a: Point; b: Point }) => (
+									<polygon
+										class="drawn-plan-desk drawn-plan-ghost"
+										points={svgPoints(
+											deskOutline({ ...line(), depth: deskDepth() }),
+										)}
+									/>
 								)}
 							</Show>
-						}
-						handlers={{
-							onPointerDown: (e: PointerEvent) => {
-								if (tool() !== 'select') {
-									return
-								}
-								// Touch keeps panning the zoomed sheet; a mouse or pen draws a selection box.
-								if (e.pointerType !== 'touch' && e.button === 0) {
-									startMarquee(e)
-								} else {
-									setSelected(null)
-								}
-							},
-							onDragOver: (e: DragEvent) => {
-								if (dragged() !== null) {
-									e.preventDefault()
-								}
-								if (draggedOpening()) {
-									setHover(stagePoint(e))
-								}
-							},
-							onDragLeave: () => {
-								if (draggedOpening()) {
-									setHover(null)
-								}
-							},
-							onDrop,
-						}}
-						bar={
-							<>
-								<label class="floorplan-grid-size">
-									<span>{t('floorplan.gridSize')}</span>
-									<select
-										value={String(gridStep())}
-										onChange={(
-											e: Event & { currentTarget: HTMLSelectElement },
-										) => {
-											const value = Number(e.currentTarget.value)
-											setGridStep(
-												GRID_STEPS.find((step) => step === value) ??
-													DEFAULT_GRID_STEP,
-											)
-										}}
-									>
-										<For each={GRID_STEPS}>
-											{(step: GridStep) => (
-												<option value={String(step)}>
-													{formatLength(step)}
-												</option>
+							<Show when={draftGroup()}>
+								{(group: () => DeskGroupShape) => (
+									<g class="drawn-plan-ghost">
+										<For each={DESK_GROUP_DESKS}>
+											{(index: number) => (
+												<polygon
+													class="drawn-plan-desk"
+													points={svgPoints(
+														deskGroupDesk(group(), index),
+													)}
+												/>
 											)}
 										</For>
-									</select>
-								</label>
-								<button
-									type="button"
-									class="floorplan-layer-toggle floorplan-names-toggle"
-									aria-pressed={snapEnabled()}
-									title={t('drawnPlan.snapHint')}
-									onClick={toggleSnap}
-								>
-									<IconMagnet size={12} aria-hidden="true" />
-									<span>{t('drawnPlan.snap')}</span>
-								</button>
-								<UnderlayPicker stack={props.stack} />
-								<UnderlaySnapToggle stack={props.stack} />
-							</>
-						}
-						walls={
-							<>
-								<RoomLayer
-									rooms={stageRooms()}
-									selected={selectedKeys()}
-									on_press={pressRoom}
-								/>
-								<Show when={tool() === 'select'}>
-									<GhostStairLayer stairs={ghostStairs()} on_adopt={adoptStair} />
-								</Show>
-								<StairLayer
-									stairs={stageStairs()}
-									selected={selectedKeys()}
-									on_press={pressStair}
-								/>
-								<DeskLayer
-									desks={stageDesks()}
-									selected={selectedKeys()}
-									on_press={pressDesk}
-								/>
-								<DeskGroupLayer
-									groups={stageGroups()}
-									selected={selectedKeys()}
-									on_press={pressDeskGroup}
-								/>
-								<TrayLayer
-									trays={stageTrays()}
-									selected={selectedKeys()}
-									on_press={pressTray}
-								/>
-								<PartitionLayer
-									partitions={stagePartitions()}
-									selected={selectedKeys()}
-									on_press={pressPartition}
-								/>
-								<WallLayer
-									walls={stageWalls()}
-									selected={selectedKeys()}
-									on_wall_press={pressWall}
-									on_opening_press={pressOpening}
-								/>
-								<PillarLayer
-									pillars={stagePillars()}
-									selected={selectedKeys()}
-									on_press={pressPillar}
-								/>
-							</>
-						}
-						svg={
-							<>
-								<Show when={ghostOpening()}>
-									{(shape: () => ReturnType<typeof openingShape>) => (
-										<g class="drawn-plan-opening drawn-plan-ghost">
-											<OpeningGlyph shape={shape()} />
-										</g>
-									)}
-								</Show>
-								<Show when={draftStair()}>
-									{(stair: () => FloorplanStair) => (
-										<g class="drawn-plan-stairs drawn-plan-ghost">
-											<StairGlyph shape={stairShape(stair())} />
-										</g>
-									)}
-								</Show>
-								<Show when={tool() === 'stairs' ? stairPress()?.rect : null}>
-									{(points: () => Point[]) => (
-										<polygon
-											class="drawn-plan-room-area drawn-plan-ghost"
-											points={svgPoints(points())}
-										/>
-									)}
-								</Show>
-								<Show when={draftRoom() ?? fillGhost()}>
-									{(points: () => Point[]) => (
-										<polygon
-											class="drawn-plan-room-area drawn-plan-ghost"
-											points={svgPoints(points())}
-										/>
-									)}
-								</Show>
-								<Show when={draftWallRoom()}>
-									{(
-										draft: () => {
-											walls: { a: Point; b: Point }[]
-											room: Point[] | null
-										},
-									) => (
-										<>
-											<Show when={draft().room}>
-												{(points: () => Point[]) => (
-													<polygon
-														class="drawn-plan-room-area drawn-plan-ghost"
-														points={svgPoints(points())}
-													/>
-												)}
-											</Show>
-											<For each={draft().walls}>
-												{(line: { a: Point; b: Point }) => (
-													<line
-														class="drawn-plan-draft"
-														x1={line.a[0]}
-														y1={line.a[1]}
-														x2={line.b[0]}
-														y2={line.b[1]}
-														stroke-width={thickness()}
-													/>
-												)}
-											</For>
-										</>
-									)}
-								</Show>
-								<Show
-									when={draftDesk() ?? (tool() === 'desk' ? quickGhost() : null)}
-								>
-									{(line: () => { a: Point; b: Point }) => (
-										<polygon
-											class="drawn-plan-desk drawn-plan-ghost"
-											points={svgPoints(
-												deskOutline({ ...line(), depth: deskDepth() }),
-											)}
-										/>
-									)}
-								</Show>
-								<Show when={draftGroup()}>
-									{(group: () => DeskGroupShape) => (
-										<g class="drawn-plan-ghost">
-											<For each={DESK_GROUP_DESKS}>
-												{(index: number) => (
-													<polygon
-														class="drawn-plan-desk"
-														points={svgPoints(
-															deskGroupDesk(group(), index),
-														)}
-													/>
-												)}
-											</For>
-										</g>
-									)}
-								</Show>
-								<Show when={draftTray()}>
-									{(line: () => { a: Point; b: Point }) => (
-										<g class="drawn-plan-trays drawn-plan-ghost">
-											<line
-												class="drawn-plan-tray-body"
-												x1={line().a[0]}
-												y1={line().a[1]}
-												x2={line().b[0]}
-												y2={line().b[1]}
-												stroke-width={trayWidth()}
-											/>
-										</g>
-									)}
-								</Show>
-								<Show when={draftPartition()}>
-									{(line: () => { a: Point; b: Point }) => (
-										<polygon
-											class="drawn-plan-partition drawn-plan-ghost"
-											points={svgPoints(
-												partitionOutline({
-													...line(),
-													thickness: partitionThickness(),
-												}),
-											)}
-										/>
-									)}
-								</Show>
-								<Show when={draftPillar()}>
-									{(pillar: () => PillarShapeOf) => (
-										<polygon
-											class="drawn-plan-pillar drawn-plan-ghost"
-											points={svgPoints(pillarOutline(pillar()))}
-										/>
-									)}
-								</Show>
-								<Show when={draftWall()}>
-									{(line: () => { a: Point; b: Point }) => (
+									</g>
+								)}
+							</Show>
+							<Show when={draftTray()}>
+								{(line: () => { a: Point; b: Point }) => (
+									<g class="drawn-plan-trays drawn-plan-ghost">
 										<line
-											class="drawn-plan-draft"
+											class="drawn-plan-tray-body"
 											x1={line().a[0]}
 											y1={line().a[1]}
 											x2={line().b[0]}
 											y2={line().b[1]}
-											stroke-width={thickness()}
+											stroke-width={trayWidth()}
 										/>
-									)}
-								</Show>
-								<For each={dimensions()}>
-									{(line: { a: Point; b: Point }) => (
-										<line
-											class="drawn-plan-dimension"
-											x1={line.a[0]}
-											y1={line.a[1]}
-											x2={line.b[0]}
-											y2={line.b[1]}
-										/>
-									)}
-								</For>
-								<Show when={itemsBox()}>
-									{(box: () => Box) => (
+									</g>
+								)}
+							</Show>
+							<Show when={draftPartition()}>
+								{(line: () => { a: Point; b: Point }) => (
+									<polygon
+										class="drawn-plan-partition drawn-plan-ghost"
+										points={svgPoints(
+											partitionOutline({
+												...line(),
+												thickness: partitionThickness(),
+											}),
+										)}
+									/>
+								)}
+							</Show>
+							<Show when={draftPillar()}>
+								{(pillar: () => PillarShapeOf) => (
+									<polygon
+										class="drawn-plan-pillar drawn-plan-ghost"
+										points={svgPoints(pillarOutline(pillar()))}
+									/>
+								)}
+							</Show>
+							<Show when={draftWall()}>
+								{(line: () => { a: Point; b: Point }) => (
+									<line
+										class="drawn-plan-draft"
+										x1={line().a[0]}
+										y1={line().a[1]}
+										x2={line().b[0]}
+										y2={line().b[1]}
+										stroke-width={thickness()}
+									/>
+								)}
+							</Show>
+							<For each={dimensions()}>
+								{(line: { a: Point; b: Point }) => (
+									<line
+										class="drawn-plan-dimension"
+										x1={line.a[0]}
+										y1={line.a[1]}
+										x2={line.b[0]}
+										y2={line.b[1]}
+									/>
+								)}
+							</For>
+							<Show when={itemsBox()}>
+								{(box: () => Box) => (
+									<rect
+										class="drawn-plan-items-box"
+										x={box().x0}
+										y={box().y0}
+										width={box().x1 - box().x0}
+										height={box().y1 - box().y0}
+									/>
+								)}
+							</Show>
+							<Show when={marquee()}>
+								{(line: () => { a: Point; b: Point }) => {
+									const box = (): Box => boxOf([line().a, line().b])
+									return (
 										<rect
-											class="drawn-plan-items-box"
+											class="drawn-plan-marquee"
 											x={box().x0}
 											y={box().y0}
 											width={box().x1 - box().x0}
 											height={box().y1 - box().y0}
 										/>
-									)}
-								</Show>
-								<Show when={marquee()}>
-									{(line: () => { a: Point; b: Point }) => {
-										const box = (): Box => boxOf([line().a, line().b])
-										return (
-											<rect
-												class="drawn-plan-marquee"
-												x={box().x0}
-												y={box().y0}
-												width={box().x1 - box().x0}
-												height={box().y1 - box().y0}
-											/>
-										)
-									}}
-								</Show>
-								<For each={guides()}>
-									{(guide: Guide) => (
-										<line
-											class="floorplan-guide"
-											x1={guide.axis === 'x' ? guide.at : guide.from}
-											x2={guide.axis === 'x' ? guide.at : guide.to}
-											y1={guide.axis === 'x' ? guide.from : guide.at}
-											y2={guide.axis === 'x' ? guide.to : guide.at}
-										/>
-									)}
-								</For>
-								<Show when={calibrationLine()}>
-									{(line: () => { a: Point; b: Point }) => (
-										<line
-											class="floorplan-scale-line floorplan-scale-line-draft"
-											x1={line().a[0]}
-											y1={line().a[1]}
-											x2={line().b[0]}
-											y2={line().b[1]}
-										/>
-									)}
-								</Show>
-							</>
-						}
-					>
-						<For each={rooms()}>
-							{(room: EditRoom) => (
-								<Show when={labelOf(room)}>
-									{(text: () => string) => (
-										<span
-											class="drawn-plan-name drawn-plan-name-editing"
-											classList={{
-												selected: selectedKeys().has(`room:${room.id}`),
-											}}
-											style={toPercent(polygonCenter(room.points))}
-											onPointerDown={(e: PointerEvent) =>
-												pressRoom(e, `room:${room.id}`)
-											}
-										>
-											{text()}
-										</span>
-									)}
-								</Show>
-							)}
-						</For>
-						<For each={seats()}>
-							{(seat: DeskSeat) => (
-								<Show when={seatLabel(seat)}>
-									{(text: () => string) => (
-										<span
-											class="drawn-plan-name drawn-plan-name-desk drawn-plan-name-passive"
-											style={toPercent(seat.at)}
-										>
-											{text()}
-										</span>
-									)}
-								</Show>
-							)}
-						</For>
-						<For each={placements()}>
-							{(placement: FloorplanDrawingPlacementJson) => (
-								<div
-									class="floorplan-marker floorplan-marker-editing"
-									classList={{
-										...markerClasses(placement),
-										selected: selectedKeys().has(`marker:${placement.id}`),
-									}}
-									style={toPercent([placement.x, placement.y])}
-									title={markerTitle(placement)}
-									onPointerDown={(e: PointerEvent) => dragMarker(e, placement)}
-								>
-									<MarkerGlyph placement={placement} size={16} />
-									<MarkerName placement={placement} />
-									<button
-										type="button"
-										class="floorplan-marker-remove"
-										aria-label={t('floorplan.removeMarker', {
-											name: placement.name,
-										})}
-										title={t('floorplan.removeMarker', {
-											name: placement.name,
-										})}
-										onPointerDown={(e: PointerEvent) => e.stopPropagation()}
-										onClick={() => removeMarker(placement.id)}
-									>
-										<IconX size={10} />
-									</button>
-								</div>
-							)}
-						</For>
-						<Show when={selectedWall()}>
-							{(wall: () => EditWall) => (
-								<>
-									<For each={['a', 'b'] as const}>
-										{(end: 'a' | 'b') => (
-											<div
-												class="floorplan-handle floorplan-handle-vertex"
-												style={toPercent(wall()[end])}
-												title={t('drawnPlan.wallEnd')}
-												onPointerDown={(e: PointerEvent) =>
-													dragEnd(e, wall(), end)
-												}
-											/>
-										)}
-									</For>
+									)
+								}}
+							</Show>
+							<For each={guides()}>
+								{(guide: Guide) => (
+									<line
+										class="floorplan-guide"
+										x1={guide.axis === 'x' ? guide.at : guide.from}
+										x2={guide.axis === 'x' ? guide.at : guide.to}
+										y1={guide.axis === 'x' ? guide.from : guide.at}
+										y2={guide.axis === 'x' ? guide.to : guide.at}
+									/>
+								)}
+							</For>
+							<Show when={calibrationLine()}>
+								{(line: () => { a: Point; b: Point }) => (
+									<line
+										class="floorplan-scale-line floorplan-scale-line-draft"
+										x1={line().a[0]}
+										y1={line().a[1]}
+										x2={line().b[0]}
+										y2={line().b[1]}
+									/>
+								)}
+							</Show>
+						</>
+					}
+				>
+					<For each={rooms()}>
+						{(room: EditRoom) => (
+							<Show when={labelOf(room)}>
+								{(text: () => string) => (
 									<span
-										class="drawn-plan-label"
-										style={toPercent(midpoint(wall().a, wall().b))}
-									>
-										{formatLength(wallLength(wall()))}
-									</span>
-								</>
-							)}
-						</Show>
-						<Show when={selectedStair()}>
-							{(stair: () => EditStair) => (
-								<>
-									<For each={stairPath(stair())}>
-										{(point: Point, index: () => number) => (
-											// biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only handle like the other corner handles; the double click is a shortcut.
-											<div
-												class="floorplan-handle floorplan-handle-vertex"
-												style={toPercent(point)}
-												title={t(
-													index() === 0
-														? 'drawnPlan.stairFoot'
-														: index() === stair().turns.length + 1
-															? 'drawnPlan.stairHead'
-															: 'drawnPlan.stairTurn',
-												)}
-												onPointerDown={(e: PointerEvent) =>
-													dragStairPoint(e, stair(), index())
-												}
-												onDblClick={() => removeStairTurn(stair(), index())}
-											/>
-										)}
-									</For>
-									<For each={['left', 'right'] as const}>
-										{(side: 'left' | 'right') => (
-											<div
-												class="floorplan-handle floorplan-handle-side"
-												classList={{
-													// The width changes across the side: up and down along a level side.
-													'floorplan-handle-side-level': levelSide(
-														stairSideEdges(stair())[side],
-													),
-												}}
-												style={toPercent(
-													midpoint(...stairSideEdges(stair())[side]),
-												)}
-												title={t('drawnPlan.stairSide')}
-												onPointerDown={(e: PointerEvent) =>
-													dragStairSide(e, stair(), side)
-												}
-											/>
-										)}
-									</For>
-									<span
-										class="drawn-plan-label drawn-plan-label-steps"
+										class="drawn-plan-name drawn-plan-name-editing"
 										classList={{
-											'drawn-plan-label-warning': !stairMetrics(stair())
-												.comfortable,
+											selected: selectedKeys().has(`room:${room.id}`),
 										}}
-										style={toPercent(stair().b)}
-										title={t('drawnPlan.stairStepsHint')}
+										style={toPercent(polygonCenter(room.points))}
+										onPointerDown={(e: PointerEvent) =>
+											withRailTool(pressRoom)(e, `room:${room.id}`)
+										}
 									>
-										{stairStepsLabel(stair())}
+										{text()}
 									</span>
-									<For each={stairEdges(stair())}>
-										{(edge: { a: Point; b: Point }) => (
-											<span
-												class="drawn-plan-label"
-												style={toPercent(midpoint(edge.a, edge.b))}
-											>
-												{formatLength(distance(edge.a, edge.b))}
-											</span>
-										)}
-									</For>
-								</>
-							)}
-						</Show>
-						<Show when={selectedPartition()}>
-							{(partition: () => EditPartition) => (
-								<>
-									<For each={['a', 'b'] as const}>
-										{(end: 'a' | 'b') => (
-											<div
-												class="floorplan-handle floorplan-handle-vertex"
-												style={toPercent(partition()[end])}
-												title={t('drawnPlan.partitionEnd')}
-												onPointerDown={(e: PointerEvent) =>
-													dragPartitionEnd(e, partition(), end)
-												}
-											/>
-										)}
-									</For>
+								)}
+							</Show>
+						)}
+					</For>
+					<For each={seats()}>
+						{(seat: DeskSeat) => (
+							<Show when={seatLabel(seat)}>
+								{(text: () => string) => (
 									<span
-										class="drawn-plan-label"
-										style={toPercent(midpoint(partition().a, partition().b))}
+										class="drawn-plan-name drawn-plan-name-desk drawn-plan-name-passive"
+										style={toPercent(seat.at)}
 									>
-										{formatLength(distance(partition().a, partition().b))}
+										{text()}
 									</span>
-								</>
-							)}
-						</Show>
-						<Show when={selectedTray()}>
-							{(tray: () => EditTray) => (
-								<>
-									<For each={['a', 'b'] as const}>
-										{(end: 'a' | 'b') => (
-											<div
-												class="floorplan-handle floorplan-handle-vertex"
-												style={toPercent(tray()[end])}
-												title={t('drawnPlan.trayEnd')}
-												onPointerDown={(e: PointerEvent) =>
-													dragTrayEnd(e, tray(), end)
-												}
-											/>
-										)}
-									</For>
-									<span
-										class="drawn-plan-label"
-										style={toPercent(midpoint(tray().a, tray().b))}
-									>
-										{formatLength(distance(tray().a, tray().b))}
-									</span>
-								</>
-							)}
-						</Show>
-						<Show when={selectedDesk()}>
-							{(desk: () => EditDesk) => (
-								<>
-									<For each={['a', 'b'] as const}>
-										{(end: 'a' | 'b') => (
-											<div
-												class="floorplan-handle floorplan-handle-vertex"
-												style={toPercent(desk()[end])}
-												title={t('drawnPlan.deskCorner')}
-												onPointerDown={(e: PointerEvent) =>
-													dragDeskEnd(e, desk(), end)
-												}
-											/>
-										)}
-									</For>
-									<span
-										class="drawn-plan-label"
-										style={toPercent(midpoint(desk().a, desk().b))}
-									>
-										{formatLength(distance(desk().a, desk().b))}
-									</span>
-								</>
-							)}
-						</Show>
-						<Show when={selectedGroup()}>
-							{(group: () => EditDeskGroup) => (
-								<For each={deskGroupArms(group())}>
-									{(end: Point, index: () => number) => (
+								)}
+							</Show>
+						)}
+					</For>
+					<For each={placements()}>
+						{(placement: FloorplanDrawingPlacementJson) => (
+							<div
+								class="floorplan-marker floorplan-marker-editing"
+								classList={{
+									...markerClasses(placement),
+									selected: selectedKeys().has(`marker:${placement.id}`),
+								}}
+								style={toPercent([placement.x, placement.y])}
+								title={markerTitle(placement)}
+								onPointerDown={(e: PointerEvent) => {
+									if (!railPress(e, `marker:${placement.id}`)) {
+										dragMarker(e, placement)
+									}
+								}}
+							>
+								<MarkerGlyph placement={placement} size={16} />
+								<MarkerName placement={placement} />
+								<button
+									type="button"
+									class="floorplan-marker-remove"
+									aria-label={t('floorplan.removeMarker', {
+										name: placement.name,
+									})}
+									title={t('floorplan.removeMarker', {
+										name: placement.name,
+									})}
+									onPointerDown={(e: PointerEvent) => e.stopPropagation()}
+									onClick={() => removeMarker(placement.id)}
+								>
+									<IconX size={10} />
+								</button>
+							</div>
+						)}
+					</For>
+					<Show when={selectedWall()}>
+						{(wall: () => EditWall) => (
+							<>
+								<For each={['a', 'b'] as const}>
+									{(end: 'a' | 'b') => (
 										<div
 											class="floorplan-handle floorplan-handle-vertex"
-											style={toPercent(end)}
-											title={t('drawnPlan.dividerEnd')}
+											style={toPercent(wall()[end])}
+											title={t('drawnPlan.wallEnd')}
 											onPointerDown={(e: PointerEvent) =>
-												rotateDeskGroup(e, group(), index())
+												dragEnd(e, wall(), end)
 											}
 										/>
 									)}
 								</For>
-							)}
-						</Show>
-						<Show when={selectedRoom()}>
-							{(room: () => EditRoom) => (
-								<For each={room().points}>
+								<span
+									class="drawn-plan-label"
+									style={toPercent(midpoint(wall().a, wall().b))}
+								>
+									{formatLength(wallLength(wall()))}
+								</span>
+							</>
+						)}
+					</Show>
+					<Show when={selectedStair()}>
+						{(stair: () => EditStair) => (
+							<>
+								<For each={stairPath(stair())}>
 									{(point: Point, index: () => number) => (
-										// biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only handle like the other corner handles; the double click is a shortcut, Delete removes the room.
+										// biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only handle like the other corner handles; the double click is a shortcut.
 										<div
 											class="floorplan-handle floorplan-handle-vertex"
 											style={toPercent(point)}
-											title={t('drawnPlan.roomCorner')}
+											title={t(
+												index() === 0
+													? 'drawnPlan.stairFoot'
+													: index() === stair().turns.length + 1
+														? 'drawnPlan.stairHead'
+														: 'drawnPlan.stairTurn',
+											)}
 											onPointerDown={(e: PointerEvent) =>
-												dragRoomCorner(e, room(), index())
+												dragStairPoint(e, stair(), index())
 											}
-											onDblClick={() => removeRoomCorner(room(), index())}
+											onDblClick={() => removeStairTurn(stair(), index())}
 										/>
 									)}
 								</For>
-							)}
-						</Show>
-						<Show
-							when={
-								draftStairEdge() ??
-								draftDesk() ??
-								draftTray() ??
-								draftPartition() ??
-								draftWall() ??
-								draftRoomEdge()
-							}
-						>
-							{(line: () => { a: Point; b: Point }) => (
-								<span
-									class="drawn-plan-label"
-									classList={{ 'drawn-plan-label-typed': typed() !== '' }}
-									style={toPercent(midpoint(line().a, line().b))}
-								>
-									{typed() !== ''
-										? t('floorplan.centimeters', { value: typed() })
-										: formatLength(distance(line().a, line().b))}
-								</span>
-							)}
-						</Show>
-						<For each={draftWallRoom()?.sides.slice(0, 2) ?? []}>
-							{(line: { a: Point; b: Point }) => (
-								<span
-									class="drawn-plan-label"
-									style={toPercent(midpoint(line.a, line.b))}
-								>
-									{formatLength(distance(line.a, line.b))}
-								</span>
-							)}
-						</For>
-						<Show when={snapMark()}>
-							{(point: () => Point) => (
-								<span
-									class="floorplan-snap-mark"
-									style={toPercent(point())}
-									aria-hidden="true"
-								/>
-							)}
-						</Show>
-						<Show when={sequence() !== null}>
-							<div class="floorplan-sequence-layer" onPointerDown={placeNext} />
-						</Show>
-						<Show when={tool() !== 'select'}>
-							{/* Covers the sheet so the pointer draws instead of moving what lies below. */}
-							{/* biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only drawing; Enter and Escape end a wall chain from the keyboard. */}
-							<div
-								class="floorplan-draw-layer"
-								classList={{
-									'drawn-plan-move-layer':
-										tool() === 'image' || tool() === 'align',
-								}}
-								onPointerDown={toolPress}
-								onPointerMove={toolHover}
-								onPointerLeave={() => {
-									setHover(null)
-									setQuickGhost(null)
-									setSnapMark(null)
-									setGuides([])
-								}}
-								onDblClick={() => {
-									setChain(null)
-									if (tool() === 'room') {
-										finishRoom()
-									}
-									if (tool() === 'stairs') {
-										finishStair()
-									}
-								}}
-							/>
-						</Show>
-						<For each={dimensions()}>
-							{(line: { a: Point; b: Point }) => (
-								<span
-									class="drawn-plan-label drawn-plan-label-dimension"
-									style={toPercent(midpoint(line.a, line.b))}
-								>
-									{formatLength(distance(line.a, line.b))}
-								</span>
-							)}
-						</For>
-						<Show when={!dragging() && !marquee() && actionsBox()}>
-							{(box: () => Box) => (
-								<div
-									class="drawn-plan-actions"
-									classList={{
-										'drawn-plan-actions-left': actionsCorner().left,
-										'drawn-plan-actions-up': actionsCorner().up,
-									}}
-									role="toolbar"
-									aria-label={t('drawnPlan.selectionActions')}
-									style={toPercent([
-										actionsCorner().left ? box().x0 : box().x1,
-										actionsCorner().up ? box().y0 : box().y1,
-									])}
-									onPointerDown={(e: PointerEvent) => e.stopPropagation()}
-								>
-									<Show when={multiple() || canRotate(selected() as Selected)}>
-										<button
-											type="button"
-											class="drawn-plan-action"
-											aria-label={t('drawnPlan.rotate')}
-											title={t('drawnPlan.rotate')}
-											onClick={() =>
-												multiple() ? rotateItems() : rotateSelected()
-											}
-										>
-											<IconRotateClockwise size={14} />
-										</button>
-									</Show>
-									<Show when={!multiple() && canFlip(selected() as Selected)}>
-										<button
-											type="button"
-											class="drawn-plan-action"
-											aria-label={flipLabel(selected() as Selected)}
-											title={flipLabel(selected() as Selected)}
-											onClick={flipSelected}
-										>
-											<IconFlipVertical size={14} />
-										</button>
-									</Show>
-									<Show when={selectedDoor()}>
-										{(opening: () => EditOpening) => (
-											<button
-												type="button"
-												class="drawn-plan-action"
-												aria-label={hingeLabel(opening())}
-												title={hingeLabel(opening())}
-												onClick={() => flipHinge(opening())}
-											>
-												<IconFlipHorizontal size={14} />
-											</button>
-										)}
-									</Show>
-									<button
-										type="button"
-										class="drawn-plan-action"
-										aria-label={t('drawnPlan.duplicate')}
-										title={t('drawnPlan.duplicate')}
-										onClick={() =>
-											multiple() ? duplicateItems() : duplicateSelected()
-										}
-									>
-										<IconCopy size={14} />
-									</button>
-									<button
-										type="button"
-										class="drawn-plan-action"
-										aria-label={t('common.delete')}
-										title={t('common.delete')}
-										onClick={deleteSelected}
-									>
-										<IconTrash size={14} />
-									</button>
-								</div>
-							)}
-						</Show>
-					</DrawnPlanStage>
-					<Switch>
-						<Match when={multiple()}>
-							<div class="floorplan-inspector">
-								<span>{tp('drawnPlan.itemsSelected', selection().length)}</span>
-								<button type="button" onClick={deleteSelected}>
-									{t('drawnPlan.deleteItems')}
-								</button>
-							</div>
-						</Match>
-						<Match when={selectedWall()}>
-							{(wall: () => EditWall) => (
-								<div class="floorplan-inspector">
-									<NumberField
-										label={t('drawnPlan.length')}
-										value={wallLength(wall())}
-										min={MIN_WALL}
-										max={MAX_DRAWING_CM}
-										on_commit={(value: number) => setWallLength(wall(), value)}
-									/>
-									<NumberField
-										label={t('drawnPlan.thickness')}
-										step={0.5}
-										value={wall().thickness}
-										min={MIN_WALL_THICKNESS}
-										max={MAX_WALL_THICKNESS}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchWall(wall().id, { thickness: value })
-										}}
-									/>
-									<NumberField
-										label={t('drawnPlan.height')}
-										value={wall().height}
-										min={MIN_WALL_HEIGHT}
-										max={MAX_DRAWING_HEIGHT}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchWall(wall().id, { height: value })
-										}}
-									/>
-									<button type="button" onClick={deleteSelected}>
-										{t('drawnPlan.deleteWall')}
-									</button>
-								</div>
-							)}
-						</Match>
-						<Match when={selectedOpening()}>
-							{(opening: () => EditOpening) => (
-								<div class="floorplan-inspector">
-									<label>
-										<span>{t('common.type')}</span>
-										<select
-											value={opening().kind}
-											onChange={(
-												e: Event & { currentTarget: HTMLSelectElement },
-											) => {
-												const kind = e.currentTarget.value
-												if (isOpeningKind(kind)) {
-													checkpoint()
-													patchOpening(opening().id, {
-														kind,
-														...switchedHeights(opening(), kind),
-													})
-												}
-											}}
-										>
-											<For each={['door', 'sliding_door', 'window'] as const}>
-												{(kind: OpeningKind) => (
-													<option value={kind}>
-														{t(OPENING_UI[kind].name)}
-													</option>
-												)}
-											</For>
-										</select>
-									</label>
-									<NumberField
-										label={t('drawnPlan.width')}
-										value={opening().width}
-										step={0.5}
-										min={MIN_OPENING_WIDTH}
-										max={MAX_OPENING_WIDTH}
-										on_commit={(value: number) => {
-											const wall = walls().find(
-												(w: EditWall) => w.id === opening().wall_id,
-											)
-											const width = wall
-												? Math.min(value, wallLength(wall))
-												: value
-											checkpoint()
-											patchOpening(opening().id, {
-												width,
-												offset: wall
-													? clampOffset(wall, width, opening().offset)
-													: opening().offset,
-											})
-										}}
-									/>
-									<Show when={opening().kind === 'window'}>
-										<NumberField
-											label={t('drawnPlan.sill')}
-											value={opening().sill}
-											min={0}
-											max={MAX_DRAWING_HEIGHT}
-											on_commit={(value: number) => {
-												checkpoint()
-												patchOpening(opening().id, { sill: value })
-											}}
-										/>
-									</Show>
-									<NumberField
-										label={t('drawnPlan.height')}
-										value={opening().height}
-										min={MIN_OPENING_HEIGHT}
-										max={MAX_DRAWING_HEIGHT}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchOpening(opening().id, { height: value })
-										}}
-									/>
-									<Show when={opening().kind !== 'window'}>
-										<button type="button" onClick={() => flipHinge(opening())}>
-											{hingeLabel(opening())}
-										</button>
-										<button
-											type="button"
-											onClick={() => {
-												checkpoint()
-												patchOpening(opening().id, {
-													side:
-														opening().side === 'left'
-															? 'right'
-															: 'left',
-												})
-											}}
-										>
-											{t(
-												opening().kind === 'sliding_door'
-													? 'drawnPlan.flipSlideSide'
-													: 'drawnPlan.flipSwing',
-											)}
-										</button>
-									</Show>
-									<button type="button" onClick={deleteSelected}>
-										{t(OPENING_UI[opening().kind].remove)}
-									</button>
-								</div>
-							)}
-						</Match>
-						<Match when={selectedPillar()}>
-							{(pillar: () => EditPillar) => (
-								<div class="floorplan-inspector">
-									<PillarFields
-										pillar={pillar()}
-										on_commit={(patch: Partial<NewPillar>) =>
-											reshapePillar(pillar(), patch)
-										}
-									/>
-									<NumberField
-										label={t('drawnPlan.height')}
-										value={pillar().height}
-										min={MIN_WALL_HEIGHT}
-										max={MAX_DRAWING_HEIGHT}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchPillar(pillar().id, { height: value })
-										}}
-									/>
-									<button type="button" onClick={deleteSelected}>
-										{t('drawnPlan.deletePillar')}
-									</button>
-								</div>
-							)}
-						</Match>
-						<Match when={selectedPartition()}>
-							{(partition: () => EditPartition) => (
-								<div class="floorplan-inspector">
-									<NumberField
-										label={t('drawnPlan.length')}
-										value={distance(partition().a, partition().b)}
-										min={MIN_WALL}
-										max={MAX_DRAWING_CM}
-										on_commit={(value: number) => {
-											const to = lengthened(
-												partition().a,
-												partition().b,
-												value,
-											)
-											checkpoint()
-											setPartitions((all: EditPartition[]) =>
-												movedRunEnds(
-													all,
-													runEndsAt(all, partition().b),
-													to,
+								<For each={['left', 'right'] as const}>
+									{(side: 'left' | 'right') => (
+										<div
+											class="floorplan-handle floorplan-handle-side"
+											classList={{
+												// The width changes across the side: up and down along a level side.
+												'floorplan-handle-side-level': levelSide(
+													stairSideEdges(stair())[side],
 												),
-											)
-										}}
-									/>
-									<NumberField
-										label={t('drawnPlan.thickness')}
-										step={0.5}
-										value={partition().thickness}
-										min={MIN_PARTITION_THICKNESS}
-										max={MAX_PARTITION_THICKNESS}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchPartition(partition().id, { thickness: value })
-										}}
-									/>
-									<NumberField
-										label={t('drawnPlan.height')}
-										value={partition().height}
-										min={MIN_PARTITION_HEIGHT}
-										max={MAX_DRAWING_HEIGHT}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchPartition(partition().id, { height: value })
-										}}
-									/>
-									<button type="button" onClick={deleteSelected}>
-										{t('drawnPlan.deletePartition')}
-									</button>
-								</div>
-							)}
-						</Match>
-						<Match when={selectedStair()}>
-							{(stair: () => EditStair) => (
-								<div class="floorplan-inspector">
-									<StairShapeFields
-										kind={stairKind(stair()).kind}
-										turn={stairKind(stair()).turn}
-										on_kind={(kind: 'straight' | 'L' | 'U') =>
-											changeStairKind(
-												stair(),
-												kind,
-												stairKind(stair()).turn ?? 'left',
-											)
-										}
-										on_turn={(turn: StairTurn) => {
-											const { kind } = stairKind(stair())
-											if (kind === 'L' || kind === 'U') {
-												changeStairKind(stair(), kind, turn)
+											}}
+											style={toPercent(
+												midpoint(...stairSideEdges(stair())[side]),
+											)}
+											title={t('drawnPlan.stairSide')}
+											onPointerDown={(e: PointerEvent) =>
+												dragStairSide(e, stair(), side)
 											}
-										}}
-									/>
-									<Switch>
-										<Match when={stair().turns.length === 0}>
-											<NumberField
-												label={t('drawnPlan.length')}
-												value={distance(stair().a, stair().b)}
-												min={MIN_WALL}
-												max={MAX_DRAWING_CM}
-												on_commit={(value: number) =>
-													setStairLength(stair(), value)
-												}
-											/>
-										</Match>
-										<Match when={stairKind(stair()).kind === 'U'}>
-											<NumberField
-												label={t('drawnPlan.stairFlightLength')}
-												value={flightLengths(stair())[0] ?? 0}
-												min={MIN_WALL}
-												max={MAX_DRAWING_CM}
-												on_commit={(value: number) =>
-													setFlightLengths(stair(), [0, 2], value)
-												}
-											/>
-											<NumberField
-												label={t('drawnPlan.stairMiddleLength')}
-												value={flightLengths(stair())[1] ?? 0}
-												min={stair().width}
-												max={MAX_DRAWING_CM}
-												on_commit={(value: number) =>
-													setFlightLengths(
-														stair(),
-														[1],
-														Math.max(stair().width, value),
-													)
-												}
-											/>
-										</Match>
-										<Match when={true}>
-											<Index each={flightLengths(stair())}>
-												{(length: () => number, index: number) => (
-													<NumberField
-														label={t('drawnPlan.stairFlight', {
-															number: index + 1,
-														})}
-														value={length()}
-														min={MIN_WALL}
-														max={MAX_DRAWING_CM}
-														on_commit={(value: number) =>
-															setFlightLengths(
-																stair(),
-																[index],
-																value,
-															)
-														}
-													/>
-												)}
-											</Index>
-										</Match>
-									</Switch>
-									<NumberField
-										label={t('drawnPlan.width')}
-										value={stair().width}
-										min={MIN_STAIR_WIDTH}
-										max={MAX_STAIR_WIDTH}
-										on_commit={(value: number) => {
-											const shape = stairWithWidth(stair(), value)
-											if (stairOnSheet(shape)) {
-												checkpoint()
-												reshapeStair(stair().id, shape)
+										/>
+									)}
+								</For>
+								<span
+									class="drawn-plan-label drawn-plan-label-steps"
+									classList={{
+										'drawn-plan-label-warning': !stairMetrics(stair())
+											.comfortable,
+									}}
+									style={toPercent(stair().b)}
+									title={t('drawnPlan.stairStepsHint')}
+								>
+									{stairStepsLabel(stair())}
+								</span>
+								<For each={stairEdges(stair())}>
+									{(edge: { a: Point; b: Point }) => (
+										<span
+											class="drawn-plan-label"
+											style={toPercent(midpoint(edge.a, edge.b))}
+										>
+											{formatLength(distance(edge.a, edge.b))}
+										</span>
+									)}
+								</For>
+							</>
+						)}
+					</Show>
+					<Show when={selectedPartition()}>
+						{(partition: () => EditPartition) => (
+							<>
+								<For each={['a', 'b'] as const}>
+									{(end: 'a' | 'b') => (
+										<div
+											class="floorplan-handle floorplan-handle-vertex"
+											style={toPercent(partition()[end])}
+											title={t('drawnPlan.partitionEnd')}
+											onPointerDown={(e: PointerEvent) =>
+												dragPartitionEnd(e, partition(), end)
 											}
-										}}
-									/>
-									<NumberField
-										label={t('drawnPlan.steps')}
-										value={stair().steps}
-										min={MIN_STAIR_STEPS}
-										max={MAX_STAIR_STEPS}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchStair(stair().id, { steps: Math.round(value) })
-										}}
-									/>
-									<NumberField
-										label={t('drawnPlan.stairRise')}
-										value={stair().rise}
-										min={MIN_STAIR_RISE}
-										max={MAX_DRAWING_HEIGHT}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchStair(stair().id, { rise: value })
-										}}
-									/>
-									<button
-										type="button"
-										onClick={() => {
-											checkpoint()
-											patchStair(stair().id, reversedStair(stair()))
-										}}
-									>
-										{t('drawnPlan.flipStairs')}
-									</button>
-									<button type="button" onClick={deleteSelected}>
-										{t('drawnPlan.deleteStairs')}
-									</button>
-								</div>
-							)}
-						</Match>
-						<Match when={selectedTray()}>
-							{(tray: () => EditTray) => (
-								<div class="floorplan-inspector">
-									<NumberField
-										label={t('drawnPlan.length')}
-										value={distance(tray().a, tray().b)}
-										min={MIN_WALL}
-										max={MAX_DRAWING_CM}
-										on_commit={(value: number) => {
-											const to = lengthened(tray().a, tray().b, value)
-											checkpoint()
-											setTrays((all: EditTray[]) =>
-												movedRunEnds(all, runEndsAt(all, tray().b), to),
-											)
-										}}
-									/>
-									<NumberField
-										label={t('drawnPlan.width')}
-										value={tray().width}
-										min={MIN_TRAY_WIDTH}
-										max={MAX_TRAY_WIDTH}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchTray(tray().id, { width: value })
-										}}
-									/>
-									<NumberField
-										label={t('drawnPlan.mountingHeight')}
-										value={tray().elevation}
-										min={0}
-										max={MAX_DRAWING_HEIGHT}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchTray(tray().id, { elevation: value })
-										}}
-									/>
-									<button type="button" onClick={deleteSelected}>
-										{t('drawnPlan.deleteTray')}
-									</button>
-								</div>
-							)}
-						</Match>
-						<Match when={selectedDesk()}>
-							{(desk: () => EditDesk) => (
-								<div class="floorplan-inspector">
-									<NumberField
-										label={t('drawnPlan.length')}
-										value={distance(desk().a, desk().b)}
-										min={MIN_WALL}
-										max={MAX_DRAWING_CM}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchDesk(desk().id, {
-												b: lengthened(desk().a, desk().b, value),
-											})
-										}}
-									/>
-									<NumberField
-										label={t('drawnPlan.depth')}
-										value={desk().depth}
-										min={MIN_DESK_DEPTH}
-										max={MAX_DESK_DEPTH}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchDesk(desk().id, { depth: value })
-										}}
-									/>
-									<NumberField
-										label={t('drawnPlan.height')}
-										value={desk().height}
-										min={MIN_DESK_HEIGHT}
-										max={MAX_DESK_HEIGHT}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchDesk(desk().id, { height: value })
-										}}
-									/>
-									<LocationField
-										value={desk().location_id}
-										locations={linkLocations() ?? []}
-										known={knownLocations()}
-										on_commit={(location_id: number | undefined) => {
-											checkpoint()
-											patchDesk(desk().id, { location_id })
-										}}
-									/>
-									<button
-										type="button"
-										onClick={() => {
-											checkpoint()
-											patchDesk(desk().id, { a: desk().b, b: desk().a })
-										}}
-									>
-										{t('drawnPlan.flipDesk')}
-									</button>
-									<button type="button" onClick={deleteSelected}>
-										{t('drawnPlan.deleteDesk')}
-									</button>
-								</div>
-							)}
-						</Match>
-						<Match when={selectedGroup()}>
-							{(group: () => EditDeskGroup) => (
-								<div class="floorplan-inspector">
-									<DeskGroupFields
-										group={group()}
-										on_commit={(patch: Partial<NewDeskGroup>) =>
-											resizeDeskGroup(group(), patch)
+										/>
+									)}
+								</For>
+								<span
+									class="drawn-plan-label"
+									style={toPercent(midpoint(partition().a, partition().b))}
+								>
+									{formatLength(distance(partition().a, partition().b))}
+								</span>
+							</>
+						)}
+					</Show>
+					<Show when={selectedTray()}>
+						{(tray: () => EditTray) => (
+							<>
+								<For each={['a', 'b'] as const}>
+									{(end: 'a' | 'b') => (
+										<div
+											class="floorplan-handle floorplan-handle-vertex"
+											style={toPercent(tray()[end])}
+											title={t('drawnPlan.trayEnd')}
+											onPointerDown={(e: PointerEvent) =>
+												dragTrayEnd(e, tray(), end)
+											}
+										/>
+									)}
+								</For>
+								<span
+									class="drawn-plan-label"
+									style={toPercent(midpoint(tray().a, tray().b))}
+								>
+									{formatLength(distance(tray().a, tray().b))}
+								</span>
+							</>
+						)}
+					</Show>
+					<Show when={selectedDesk()}>
+						{(desk: () => EditDesk) => (
+							<>
+								<For each={['a', 'b'] as const}>
+									{(end: 'a' | 'b') => (
+										<div
+											class="floorplan-handle floorplan-handle-vertex"
+											style={toPercent(desk()[end])}
+											title={t('drawnPlan.deskCorner')}
+											onPointerDown={(e: PointerEvent) =>
+												dragDeskEnd(e, desk(), end)
+											}
+										/>
+									)}
+								</For>
+								<span
+									class="drawn-plan-label"
+									style={toPercent(midpoint(desk().a, desk().b))}
+								>
+									{formatLength(distance(desk().a, desk().b))}
+								</span>
+							</>
+						)}
+					</Show>
+					<Show when={selectedGroup()}>
+						{(group: () => EditDeskGroup) => (
+							<For each={deskGroupArms(group())}>
+								{(end: Point, index: () => number) => (
+									<div
+										class="floorplan-handle floorplan-handle-vertex"
+										style={toPercent(end)}
+										title={t('drawnPlan.dividerEnd')}
+										onPointerDown={(e: PointerEvent) =>
+											rotateDeskGroup(e, group(), index())
 										}
 									/>
-									<NumberField
-										label={t('drawnPlan.height')}
-										value={group().height}
-										min={MIN_DESK_HEIGHT}
-										max={MAX_DESK_HEIGHT}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchDeskGroup(group().id, { height: value })
-										}}
-									/>
-									<For each={DESK_GROUP_DESKS}>
-										{(index: number) => (
-											<LocationField
-												label={t('drawnPlan.deskNumber', {
-													number: index + 1,
-												})}
-												value={group().location_ids[index] ?? undefined}
-												locations={linkLocations() ?? []}
-												known={knownLocations()}
-												on_commit={(id: number | undefined) =>
-													linkGroupDesk(group(), index, id)
-												}
-											/>
-										)}
-									</For>
-									<button type="button" onClick={deleteSelected}>
-										{t('drawnPlan.deleteDeskGroup')}
-									</button>
-								</div>
-							)}
-						</Match>
-						<Match when={selectedRoom()}>
-							{(room: () => EditRoom) => (
-								<div class="floorplan-inspector">
-									<LocationField
-										value={room().location_id}
-										locations={linkLocations() ?? []}
-										known={knownLocations()}
-										on_commit={(location_id: number | undefined) => {
-											checkpoint()
-											patchRoom(room().id, { location_id })
-										}}
-									/>
-									<TextField
-										label={t('drawnPlan.roomLabel')}
-										value={room().label ?? ''}
-										placeholder={
-											room().location_id === undefined
-												? undefined
-												: knownLocations().get(room().location_id as number)
+								)}
+							</For>
+						)}
+					</Show>
+					<Show when={selectedRoom()}>
+						{(room: () => EditRoom) => (
+							<For each={room().points}>
+								{(point: Point, index: () => number) => (
+									// biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only handle like the other corner handles; the double click is a shortcut, Delete removes the room.
+									<div
+										class="floorplan-handle floorplan-handle-vertex"
+										style={toPercent(point)}
+										title={t('drawnPlan.roomCorner')}
+										onPointerDown={(e: PointerEvent) =>
+											dragRoomCorner(e, room(), index())
 										}
-										max={100}
-										on_commit={(label: string) => {
-											checkpoint()
-											patchRoom(room().id, { label: label || undefined })
-										}}
+										onDblClick={() => removeRoomCorner(room(), index())}
 									/>
-									<button type="button" onClick={deleteSelected}>
-										{t('drawnPlan.deleteRoom')}
-									</button>
-								</div>
-							)}
-						</Match>
-						<Match when={selectedMarker()}>
-							{(marker: () => FloorplanDrawingPlacementJson) => (
-								<div class="floorplan-inspector">
-									<span>{marker().name}</span>
-									<NumberField
-										label={t('drawnPlan.mountingHeight')}
-										value={marker().elevation}
-										min={0}
-										max={MAX_DRAWING_HEIGHT}
-										on_commit={(value: number) => {
-											checkpoint()
-											patchPlacement(marker().id, { elevation: value })
-										}}
-									/>
-									<button type="button" onClick={() => removeMarker(marker().id)}>
-										{t('floorplan.removeMarker', { name: marker().name })}
-									</button>
-								</div>
-							)}
-						</Match>
-					</Switch>
-				</div>
+								)}
+							</For>
+						)}
+					</Show>
+					<Show
+						when={
+							draftStairEdge() ??
+							draftDesk() ??
+							draftTray() ??
+							draftPartition() ??
+							draftWall() ??
+							draftRoomEdge()
+						}
+					>
+						{(line: () => { a: Point; b: Point }) => (
+							<span
+								class="drawn-plan-label"
+								classList={{ 'drawn-plan-label-typed': typed() !== '' }}
+								style={toPercent(midpoint(line().a, line().b))}
+							>
+								{typed() !== ''
+									? t('floorplan.centimeters', { value: typed() })
+									: formatLength(distance(line().a, line().b))}
+							</span>
+						)}
+					</Show>
+					<For each={draftWallRoom()?.sides.slice(0, 2) ?? []}>
+						{(line: { a: Point; b: Point }) => (
+							<span
+								class="drawn-plan-label"
+								style={toPercent(midpoint(line.a, line.b))}
+							>
+								{formatLength(distance(line.a, line.b))}
+							</span>
+						)}
+					</For>
+					<Show when={snapMark()}>
+						{(point: () => Point) => (
+							<span
+								class="floorplan-snap-mark"
+								style={toPercent(point())}
+								aria-hidden="true"
+							/>
+						)}
+					</Show>
+					<Show when={sequence() !== null}>
+						<div class="floorplan-sequence-layer" onPointerDown={placeNext} />
+					</Show>
+					<Show when={drawsOnSheet()}>
+						{/* Covers the sheet so the pointer draws instead of moving what lies below. */}
+						{/* biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only drawing; Enter and Escape end a wall chain from the keyboard. */}
+						<div
+							class="floorplan-draw-layer"
+							classList={{
+								'drawn-plan-move-layer': tool() === 'image' || tool() === 'align',
+							}}
+							onPointerDown={toolPress}
+							onPointerMove={toolHover}
+							onPointerLeave={() => {
+								setHover(null)
+								setQuickGhost(null)
+								setSnapMark(null)
+								setGuides([])
+							}}
+							onDblClick={() => {
+								setChain(null)
+								if (tool() === 'room') {
+									finishRoom()
+								}
+								if (tool() === 'stairs') {
+									finishStair()
+								}
+							}}
+						/>
+					</Show>
+					<For each={dimensions()}>
+						{(line: { a: Point; b: Point }) => (
+							<span
+								class="drawn-plan-label drawn-plan-label-dimension"
+								style={toPercent(midpoint(line.a, line.b))}
+							>
+								{formatLength(distance(line.a, line.b))}
+							</span>
+						)}
+					</For>
+				</DrawnPlanStage>
+				{dock()}
 			</div>
 			<Show when={askDistance()}>
 				<ScaleDistanceDialog

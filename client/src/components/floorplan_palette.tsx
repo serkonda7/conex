@@ -36,7 +36,7 @@ interface PaletteGroup {
 }
 
 /**
- * Palette tab of the side panel: the unplaced racks and devices, grouped by
+ * The editor's unplaced racks and devices (the dock's Network mode), grouped by
  * location, and the unplaced outlets, grouped by panel (in port order) with
  * a sequence toggle each, filtered by `search`.
  */
