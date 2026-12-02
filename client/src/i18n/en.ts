@@ -509,11 +509,8 @@ export const en = {
 	'location.namePlaceholder': 'Floor 2',
 	'location.selectSiteFirst': 'Select a site first.',
 	'location.sitePlaceholder': 'Site…',
-	'location.siteImmutable': 'Site cannot be changed after creation.',
 	'location.storey': 'Storey',
 	'location.notStacked': 'Not stacked',
-	'location.storeyHint':
-		'Orders the floors of a building (the parent location, or the site for a top-level floor): 0 is the ground floor, basements are negative. Their floor plans stack in this order.',
 	'location.notFound': 'Location not found.',
 	'location.details': 'Location details',
 	'location.related': 'Related objects',

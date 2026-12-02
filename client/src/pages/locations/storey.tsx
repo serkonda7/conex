@@ -35,7 +35,6 @@ export function StoreyField(props: {
 			placeholder={t('location.notStacked')}
 			value={props.value}
 			onInput={props.onInput}
-			hint={<Hint>{t('location.storeyHint')}</Hint>}
 		/>
 	)
 }

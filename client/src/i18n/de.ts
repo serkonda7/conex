@@ -511,11 +511,8 @@ export const de: Messages = {
 	'location.namePlaceholder': '2. Etage',
 	'location.selectSiteFirst': 'Bitte zuerst einen Standort auswählen.',
 	'location.sitePlaceholder': 'Standort…',
-	'location.siteImmutable': 'Der Standort kann nach dem Anlegen nicht mehr geändert werden.',
 	'location.storey': 'Geschoss',
 	'location.notStacked': 'Nicht gestapelt',
-	'location.storeyHint':
-		'Ordnet die Etagen eines Gebäudes (des übergeordneten Bereichs, bzw. des Standorts bei einer Etage auf oberster Ebene): 0 ist das Erdgeschoss, Untergeschosse sind negativ. Ihre Grundrisse werden in dieser Reihenfolge gestapelt.',
 	'location.notFound': 'Bereich nicht gefunden.',
 	'location.details': 'Details des Bereichs',
 	'location.related': 'Verknüpfte Objekte',

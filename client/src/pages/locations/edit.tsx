@@ -87,7 +87,6 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 				id="location-edit-site"
 				label={tp('entity.site', 1)}
 				value={site()?.name ?? id_value(siteId())}
-				hint={t('location.siteImmutable')}
 			/>
 			<NameField
 				id="location-edit-name"

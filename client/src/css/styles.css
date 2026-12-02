@@ -1788,15 +1788,16 @@ tbody tr:last-child td {
 
 /* Centered column for create/edit views (NetBox-style two-column rows:
    label on the left, control on the right). Pages render inside
-   `.app-content`, so this is a descendant selector. */
-.app-content .form-page {
-	max-width: 66rem;
+   `.app-content`, so this is a descendant selector. Kept narrow so
+   controls stay a readable width (~37rem) instead of spanning the page. */
+.app-content div.form-page {
+	max-width: 48rem;
 	margin-inline: auto;
 }
 
 /* Form with a column beside it (`FormPage` `aside`, e.g. a live preview):
    form card left, aside card right; stacked on narrow screens. */
-.app-content .form-page-wide {
+.app-content div.form-page-wide {
 	max-width: 120rem;
 }
 
@@ -1817,7 +1818,7 @@ tbody tr:last-child td {
 	}
 }
 
-.app-content .device-type-import-page {
+.app-content div.device-type-import-page {
 	max-width: 52rem;
 }
 

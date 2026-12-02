@@ -95,7 +95,6 @@ export function RackEditPage(props: { id: number }): JSX.Element {
 				id="rack-edit-site"
 				label={tp('entity.site', 1)}
 				value={site()?.name ?? id_value(siteId())}
-				hint={t('location.siteImmutable')}
 			/>
 			<SelectField
 				id="rack-edit-location"
