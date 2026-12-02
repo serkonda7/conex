@@ -4412,6 +4412,14 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 	cursor: move;
 }
 
+.floorplan-handle-side {
+	cursor: ew-resize;
+}
+
+.floorplan-handle-side-level {
+	cursor: ns-resize;
+}
+
 .floorplan-draw-layer {
 	position: absolute;
 	inset: 0;
@@ -6704,6 +6712,19 @@ a.drawn-plan-name:hover {
 
 .drawn-plan-move-layer {
 	cursor: move;
+}
+
+/* Steps and riser / tread of the selected stairs, below the head. */
+.drawn-plan-label-steps {
+	transform: scale(var(--inv-zoom)) translate(-50%, 90%);
+	pointer-events: auto;
+}
+
+/* A step outside the comfortable range. */
+.drawn-plan-label-warning {
+	color: var(--text);
+	background-color: var(--bg-raised);
+	outline: 2px solid var(--warning);
 }
 
 /* A length typed while drawing: outlined, so it reads as input. */
