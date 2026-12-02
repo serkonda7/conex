@@ -1,8 +1,10 @@
+import { IconInfoCircle } from '@tabler/icons-solidjs'
 import type { ChangeAction, ChangeObjectType } from 'shared/src/schemas'
-import { createSignal, type JSX } from 'solid-js'
+import { type Accessor, createSignal, type JSX, Show } from 'solid-js'
 import { type ChangelogSort, fetch_changelog, type ObjectChangeJson } from '../../api/changelog'
 import { type DataTableColumn, FilterTable } from '../../components/data_table'
 import { Empty, InlineError } from '../../components/feedback'
+import { IconLabel } from '../../components/icon_label'
 import {
 	emptyListText,
 	ListLoading,
@@ -14,7 +16,12 @@ import { t, tp } from '../../i18n'
 import { changeActionOptions, changeObjectLabel, changeObjectOptions } from '../../i18n/labels'
 import { usePagedList } from '../../lib/paged_list'
 import { parseId } from '../../lib/router'
-import { tenantContext, tenantContextFilters } from '../../lib/tenant_context'
+import {
+	contextGroups,
+	contextTenantRows,
+	tenantContext,
+	tenantContextFilters,
+} from '../../lib/tenant_context'
 import { formatRelative, formatTime } from '../../lib/time'
 import { ChangeActionBadge, ChangedObjectLink, changeUser } from './common'
 
@@ -54,6 +61,20 @@ export function ChangelogPage(): JSX.Element {
 			},
 		],
 	})
+
+	// Names the tenant (or group) the list is narrowed to, if any.
+	const scopeHint = (): string | undefined => {
+		const scope = tenantContextFilters(parseId(filterTenant()) ?? undefined)
+		if (scope.tenant !== undefined) {
+			const name = contextTenantRows().find((row) => row.id === scope.tenant)?.name
+			return name === undefined ? undefined : t('changelog.scopeTenant', { tenant: name })
+		}
+		if (scope.tenant_group !== undefined) {
+			const name = contextGroups().find((g) => g.id === scope.tenant_group)?.name
+			return name === undefined ? undefined : t('changelog.scopeGroup', { group: name })
+		}
+		return undefined
+	}
 
 	const { sort, order, handleSort, clearSort } = useSort<ChangelogSort>(
 		'changelog',
@@ -127,7 +148,16 @@ export function ChangelogPage(): JSX.Element {
 	return (
 		<div>
 			<div class="page-header">
-				<h2>{t('entity.changelog')}</h2>
+				<div class="page-header-title">
+					<h2>{t('entity.changelog')}</h2>
+					<Show when={scopeHint()}>
+						{(hint: Accessor<string>): JSX.Element => (
+							<span class="page-header-hint">
+								<IconLabel icon={IconInfoCircle}>{hint()}</IconLabel>
+							</span>
+						)}
+					</Show>
+				</div>
 			</div>
 
 			<FilterTable

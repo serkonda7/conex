@@ -11,7 +11,7 @@
  * same zoom, always in 2D. A deep link (`floorplan_link`) zooms the 2D view
  * to its marker or the rooms and desks of its location and highlights them.
  */
-import { IconInfoCircle, IconPencil, IconPhoto, IconTag } from '@tabler/icons-solidjs'
+import { IconInfoCircle, IconPencil } from '@tabler/icons-solidjs'
 import {
 	createEffect,
 	createMemo,
@@ -62,7 +62,6 @@ import {
 	StairLayer,
 	stageItems,
 	TrayLayer,
-	toggleReferenceVisible,
 	WallLayer,
 } from './drawn_plan_stage'
 import { InlineError, Loading } from './feedback'
@@ -71,15 +70,7 @@ import { IconLabel } from './icon_label'
 import { RowMenu, useRowMenu } from './list_page'
 import { MoreActionsButton } from './more_actions_button'
 import { PlanFullscreenTitle } from './plan_fullscreen'
-import {
-	MarkerGlyph,
-	MarkerName,
-	markerClasses,
-	markerHref,
-	markerNamesVisible,
-	markerTitle,
-	toggleMarkerNames,
-} from './plan_markers'
+import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './plan_markers'
 import { createStageZoom, type StageZoom } from './zoom_viewport'
 
 /** The 3D view, in its own chunk with three.js. */
@@ -160,8 +151,8 @@ const FOCUS_MARGIN = 0.1
 
 /**
  * The plan as viewed, in 2D or 3D: inert walls, linked markers, the floors
- * and view panels beside it (mode and layers) and toggles for the reference
- * image and the marker names below. The markers and labels
+ * and view panels beside it (mode and layers, the reference image among
+ * them) and the underlay picker below. The markers and labels
  * `focus` points at are highlighted; once the 2D stage is measured it zooms
  * to them when `take_zoom` says so (only the first time, not again after
  * editing).
@@ -272,42 +263,6 @@ function DrawnPlanViewer(props: {
 			},
 		),
 	)
-	/** The bar's toggles; a function, as each mode mounts its own copy. */
-	const toggles = (): JSX.Element => (
-		<>
-			<Show when={props.drawing.reference}>
-				<button
-					type="button"
-					class="floorplan-layer-toggle floorplan-names-toggle"
-					aria-pressed={referenceVisible()}
-					title={t(
-						referenceVisible() ? 'drawnPlan.hideReference' : 'drawnPlan.showReference',
-					)}
-					onClick={toggleReferenceVisible}
-				>
-					<IconPhoto size={12} aria-hidden="true" />
-					<span>{t('drawnPlan.reference')}</span>
-				</button>
-			</Show>
-			<Show when={layerVisible('network') && props.drawing.placements.length > 0}>
-				<button
-					type="button"
-					class="floorplan-layer-toggle floorplan-names-toggle"
-					aria-pressed={markerNamesVisible()}
-					title={t(
-						markerNamesVisible()
-							? 'floorplan.hideMarkerNames'
-							: 'floorplan.showMarkerNames',
-					)}
-					onClick={toggleMarkerNames}
-				>
-					<IconTag size={12} aria-hidden="true" />
-					<span>{t('floorplan.markerNames')}</span>
-				</button>
-			</Show>
-		</>
-	)
-
 	return (
 		<div class="drawn-plan-view">
 			<Show when={empty()}>
@@ -316,7 +271,12 @@ function DrawnPlanViewer(props: {
 			<div class="drawn-plan-layout">
 				<aside class="drawn-plan-side">
 					<FloorsPanel drawing={props.drawing} stack={props.stack} />
-					<ViewPanel stack={props.stack} shown3d={shown3d()} on_mode={setMode3d} />
+					<ViewPanel
+						stack={props.stack}
+						shown3d={shown3d()}
+						on_mode={setMode3d}
+						reference={props.drawing.reference !== null}
+					/>
 				</aside>
 				<div class="drawn-plan-main">
 					<Show
@@ -329,7 +289,6 @@ function DrawnPlanViewer(props: {
 									reference_opacity={
 										referenceVisible() ? referenceOpacity() : null
 									}
-									bar={toggles()}
 								/>
 							</Suspense>
 						}
@@ -390,12 +349,7 @@ function DrawnPlanViewer(props: {
 									/>
 								</>
 							}
-							bar={
-								<>
-									{toggles()}
-									<UnderlayPicker stack={props.stack} />
-								</>
-							}
+							bar={<UnderlayPicker stack={props.stack} />}
 						>
 							<For each={shownLabels()}>
 								{(label: PlanLabel) => (

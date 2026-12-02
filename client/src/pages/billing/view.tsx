@@ -6,6 +6,7 @@
  * it with their changes against the previous snapshot. Stored backup data
  * is typed into its cell while the period is not final.
  */
+import { Pill } from '@serkonda7/solid-components'
 import {
 	IconAlertTriangle,
 	IconChevronLeft,
@@ -564,13 +565,13 @@ function ItemTable(props: { items: BillingItemJson[]; withLine?: boolean }): JSX
 								<td>
 									<Show when={item.change}>
 										{(change: () => 'added' | 'removed') => (
-											<span class={`billing-tag ${change()}`}>
+											<Pill class={`billing-tag ${change()}`}>
 												{t(
 													change() === 'added'
 														? 'billing.change.added'
 														: 'billing.change.removed',
 												)}
-											</span>
+											</Pill>
 										)}
 									</Show>
 								</td>

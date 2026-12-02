@@ -261,7 +261,8 @@ export default function DrawnPlan3D(props: {
 	labels: PlanLabel[]
 	/** Opacity of the reference image, 0..1; `null` hides it. */
 	reference_opacity: number | null
-	bar: JSX.Element
+	/** Extra controls in the bar. */
+	bar?: JSX.Element
 }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [outlet, setOutlet] = createSignal<OpenOutlet | null>(null)

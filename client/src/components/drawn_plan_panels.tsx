@@ -1,3 +1,4 @@
+import { SegmentedControl } from '@serkonda7/solid-components'
 /**
  * The side panels of the plan view: the floors of the building to switch
  * between (the floor shown beneath marked with an eye), and the view
@@ -18,6 +19,7 @@ import { type MessageKey, t } from '../i18n'
 import { navigate } from '../lib/router'
 import { readStoredJson, writeStoredJson } from '../lib/storage'
 import { type FloorStack, setUnderlayVisible, underlayVisible } from './drawn_plan_stack'
+import { referenceVisible, toggleReferenceVisible } from './drawn_plan_stage'
 
 /** Layers of the plan the view panel shows or hides. */
 export type PlanLayer = 'rooms' | 'desks' | 'network' | 'labels'
@@ -179,41 +181,34 @@ function LayerToggle(props: {
 }
 
 /**
- * Plan or 3D, and the layers: rooms, desks, network markers, labels and
- * the floor beneath (2D only; offered while the building has other floors).
+ * Plan or 3D, and the layers: rooms, desks, network markers, labels (of
+ * rooms, desks and markers), the reference image (while the plan has one)
+ * and the floor beneath (2D only; offered while the building has other floors).
  */
 export function ViewPanel(props: {
 	stack: FloorStack
 	shown3d: boolean
 	on_mode: (shown3d: boolean) => void
+	/** Whether the plan has a reference image. */
+	reference: boolean
 }): JSX.Element {
 	return (
 		<section class="drawn-plan-panel" aria-label={t('drawnPlan.view')}>
 			<header class="drawn-plan-panel-head">
 				<h3>{t('drawnPlan.view')}</h3>
 			</header>
-			<div class="drawn-plan-view-modes">
-				<button
-					type="button"
-					classList={{ active: !props.shown3d }}
-					aria-pressed={!props.shown3d}
-					title={t('drawnPlan.show2d')}
-					onClick={() => props.on_mode(false)}
-				>
-					<IconSquare size={14} aria-hidden="true" />
-					<span>{t('drawnPlan.modePlan')}</span>
-				</button>
-				<button
-					type="button"
-					classList={{ active: props.shown3d }}
-					aria-pressed={props.shown3d}
-					title={t('drawnPlan.show3d')}
-					onClick={() => props.on_mode(true)}
-				>
-					<IconCube size={14} aria-hidden="true" />
-					<span>{t('drawnPlan.view3d')}</span>
-				</button>
-			</div>
+			<SegmentedControl
+				class="drawn-plan-view-modes"
+				layout="grid"
+				name="drawn-plan-view-mode"
+				ariaLabel={t('drawnPlan.view')}
+				options={[
+					{ value: '2d', label: t('drawnPlan.modePlan'), icon: IconSquare },
+					{ value: '3d', label: t('drawnPlan.view3d'), icon: IconCube },
+				]}
+				value={props.shown3d ? '3d' : '2d'}
+				onChange={(mode: string) => props.on_mode(mode === '3d')}
+			/>
 			<div class="drawn-plan-layers">
 				<LayerToggle
 					label="drawnPlan.layerRooms"
@@ -239,6 +234,14 @@ export function ViewPanel(props: {
 					shown={layerVisible('labels')}
 					on_toggle={() => toggleLayer('labels')}
 				/>
+				<Show when={props.reference}>
+					<LayerToggle
+						label="drawnPlan.reference"
+						swatch="drawn-plan-swatch-reference"
+						shown={referenceVisible()}
+						on_toggle={toggleReferenceVisible}
+					/>
+				</Show>
 				<Show when={props.stack.floors().length > 0}>
 					<LayerToggle
 						label="drawnPlan.layerFloorBelow"

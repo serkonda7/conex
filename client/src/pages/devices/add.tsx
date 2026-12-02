@@ -1,8 +1,9 @@
+import { SegmentedControl } from '@serkonda7/solid-components'
 import { Result } from 'better-result'
 import { elevationSpans, nextFreePosition } from 'shared/src/rack_spans'
 import { DEVICE_STATUSES } from 'shared/src/schemas'
 import type { DeviceFace, DeviceStatus } from 'shared/src/types'
-import { createEffect, createSignal, For, type JSX, on, Show } from 'solid-js'
+import { createEffect, createSignal, type JSX, on, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import { create_device, type DeviceRow, fetch_device } from '../../api/devices'
 import { fetch_elevation, fetch_rack, fetch_racks } from '../../api/racks'
@@ -49,23 +50,16 @@ export function DeviceStatusField(props: {
 }): JSX.Element {
 	return (
 		<Field label={t('common.status')}>
-			<div class="segmented" role="radiogroup" aria-label={t('common.status')}>
-				<For each={DEVICE_STATUSES}>
-					{(status: DeviceStatus): JSX.Element => (
-						<label class="segmented-option">
-							<input
-								type="radio"
-								id={`${props.id}-${status}`}
-								name={props.id}
-								value={status}
-								checked={props.status === status}
-								onChange={() => props.onChange(status)}
-							/>
-							<span>{deviceStatusLabel(status)}</span>
-						</label>
-					)}
-				</For>
-			</div>
+			<SegmentedControl
+				name={props.id}
+				ariaLabel={t('common.status')}
+				options={DEVICE_STATUSES.map((status: DeviceStatus) => ({
+					value: status,
+					label: deviceStatusLabel(status),
+				}))}
+				value={props.status}
+				onChange={props.onChange}
+			/>
 		</Field>
 	)
 }

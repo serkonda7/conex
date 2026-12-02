@@ -1,3 +1,4 @@
+import { Pill } from '@serkonda7/solid-components'
 import {
 	type FindingKind,
 	type IntegrationProvider,
@@ -532,7 +533,7 @@ function NeedsAttention(props: {
 function AttentionRow(props: { tenantId: number; item: AttentionItem }): JSX.Element {
 	return (
 		<li>
-			<span class="tenant-tag">{providerLabel(props.item.entry.integration.provider)}</span>
+			<Pill class="tenant-tag">{providerLabel(props.item.entry.integration.provider)}</Pill>
 			<span class="tenant-row-text">
 				{t('tenant.findingCount', {
 					kind: findingKindLabel(props.item.kind, props.item.entry.integration.provider),

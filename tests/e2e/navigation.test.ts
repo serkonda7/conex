@@ -13,7 +13,10 @@ test('cancelling device add from the navbar returns to the device detail', async
 	await page.goto(detailPath)
 	await expect(page.locator('#main')).toContainText('E2E Spare Device')
 
-	await page.locator('.app-nav-item:has(> a[href="/devices"]) button.app-nav-add').first().click()
+	await page
+		.locator('.nav-sidebar-item:has(> a[href="/devices"]) button.nav-sidebar-action')
+		.first()
+		.click()
 	await expect(page).toHaveURL(/\/devices\/add$/)
 
 	await page.locator('#main .form-actions > button').first().click()
@@ -30,7 +33,7 @@ test('cancelling device add from the navbar returns to the device detail', async
 
 	await menu.click()
 	await expect(drawer).toBeVisible()
-	await expect(drawer.locator('a[href="/devices"] .app-nav-text')).toBeVisible()
+	await expect(drawer.locator('a[href="/devices"] .nav-sidebar-text')).toBeVisible()
 	await expect(
 		page.getByRole('button', { name: 'Navigation schließen', exact: true }),
 	).toBeFocused()
@@ -63,7 +66,7 @@ test('cancelling device add from the navbar returns to the device detail', async
 
 	await menu.click()
 	await drawer
-		.locator('.app-nav-item:has(> a[href="/devices"]) button.app-nav-add')
+		.locator('.nav-sidebar-item:has(> a[href="/devices"]) button.nav-sidebar-action')
 		.first()
 		.click()
 	await expect(page).toHaveURL(/\/devices\/add$/)
