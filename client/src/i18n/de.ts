@@ -1291,7 +1291,7 @@ export const de: Messages = {
 	'drawnPlan.planTab': 'Plan',
 	'drawnPlan.elements': 'Bauteile',
 	'drawnPlan.drawHint':
-		'Wähle ein Bauteil (oder drücke seine Zifferntaste) und klicke dann auf den Plan. Türen und Fenster lassen sich auf eine Wand ziehen. Ziehen über den leeren Plan wählt alles darin aus, Umschalt + Klick fügt zur Auswahl hinzu oder nimmt heraus. Strg + D dupliziert die Auswahl daneben (erneut, um den Abstand zu wiederholen); die Pfeiltasten verschieben sie um 10 cm, mit Umschalt um 1 m, mit Alt um 1 cm. V (oder Escape) legt das Werkzeug ab, dann die Auswahl.',
+		'Wähle ein Bauteil (oder drücke seine Zifferntaste) und klicke dann auf den Plan. Türen und Fenster lassen sich auf eine Wand ziehen. Ziehen über den leeren Plan wählt die Tische, Racks, Geräte und Dosen darin aus (mit Strg alles), Umschalt + Klick fügt zur Auswahl hinzu oder nimmt heraus. Strg + D dupliziert die Auswahl daneben (erneut, um den Abstand zu wiederholen); die Pfeiltasten verschieben sie um 10 cm, mit Umschalt um 1 m, mit Alt um 1 cm. V (oder Escape) legt das Werkzeug ab, dann die Auswahl.',
 	'drawnPlan.openingPlaceHint':
 		'Auf eine Wand ziehen, oder anklicken und dann eine Wand anklicken',
 	'drawnPlan.tools': 'Zeichenwerkzeuge',

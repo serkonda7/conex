@@ -649,6 +649,9 @@ function itemLists(state: Snapshot): Record<SelectedKind, { id: number }[]> {
 	}
 }
 
+/** What a selection box picks up without Ctrl: the furnishing, not the building. */
+const FURNISHING_KINDS: ReadonlySet<SelectedKind> = new Set(['desk', 'deskGroup', 'marker'])
+
 /** Every item of the draft, as selections. */
 function allItems(state: Snapshot): Selected[] {
 	return Object.entries(itemLists(state)).flatMap(([kind, items]) =>
@@ -1879,12 +1882,18 @@ export function DrawnPlanEditor(props: {
 		setItems(transformed(snapshot(), items, (p: Point) => [p[0] + dx, p[1] + dy], 0, true))
 	}
 
-	/** The items inside the box from `a` to `b`; doors and windows only with their wall. */
-	function itemsIn(a: Point, b: Point): Selected[] {
+	/**
+	 * The items inside the box from `a` to `b`: desks and markers, with `all`
+	 * also the building (walls, rooms, …); doors and windows only with their wall.
+	 */
+	function itemsIn(a: Point, b: Point, all: boolean): Selected[] {
 		const box = boxOf([a, b])
 		const inside = (p: Point): boolean =>
 			p[0] >= box.x0 && p[0] <= box.x1 && p[1] >= box.y0 && p[1] <= box.y1
 		const found = allItems(snapshot()).filter((item: Selected) => {
+			if (!all && !FURNISHING_KINDS.has(item.kind)) {
+				return false
+			}
 			const outline = selectionOutline(item)
 			return outline.length > 0 && outline.every(inside)
 		})
@@ -1900,7 +1909,8 @@ export function DrawnPlanEditor(props: {
 
 	/**
 	 * A press on the empty sheet in the select tool: a drag draws a selection
-	 * box that selects what lies wholly inside (with Shift, adds it), a click
+	 * box that selects the desks and markers lying wholly inside (with Ctrl,
+	 * everything; with Shift, adds them), a click
 	 * drops the selection (with Shift, keeps it).
 	 */
 	function startMarquee(e: PointerEvent): void {
@@ -1921,7 +1931,9 @@ export function DrawnPlanEditor(props: {
 			const keys = new Set(base.map(keyOf))
 			setSelection([
 				...base,
-				...itemsIn(a, b).filter((item: Selected) => !keys.has(keyOf(item))),
+				...itemsIn(a, b, ev.ctrlKey || ev.metaKey).filter(
+					(item: Selected) => !keys.has(keyOf(item)),
+				),
 			])
 		}
 		const onUp = (): void => {
