@@ -1273,7 +1273,7 @@ export const en = {
 	'drawnPlan.planTab': 'Plan',
 	'drawnPlan.elements': 'Elements',
 	'drawnPlan.drawHint':
-		'Pick an element (or press its number key), then click on the plan. Drag doors and windows onto a wall. Ctrl + D duplicates the selection beside it (again to repeat the step); the arrow keys move it by 10 cm, with Shift by 1 m, with Alt by 1 cm. V (or Escape) drops the tool, then the selection.',
+		'Pick an element (or press its number key), then click on the plan. Drag doors and windows onto a wall. Drag over the empty plan to select everything inside, Shift + click adds to the selection or takes out of it. Ctrl + D duplicates the selection beside it (again to repeat the step); the arrow keys move it by 10 cm, with Shift by 1 m, with Alt by 1 cm. V (or Escape) drops the tool, then the selection.',
 	'drawnPlan.openingPlaceHint': 'Drag onto a wall, or click and then click a wall',
 	'drawnPlan.tools': 'Drawing tools',
 	'drawnPlan.toolWall': 'Wall',
@@ -1364,6 +1364,9 @@ export const en = {
 	'drawnPlan.selectionActions': 'Selection',
 	'drawnPlan.rotate': 'Rotate 90°',
 	'drawnPlan.duplicate': 'Duplicate (Ctrl + D)',
+	'drawnPlan.itemsSelected.one': '{count} element selected',
+	'drawnPlan.itemsSelected.other': '{count} elements selected',
+	'drawnPlan.deleteItems': 'Delete selection',
 	'drawnPlan.flipDesk': 'Flip side',
 	'drawnPlan.deleteTray': 'Delete cable tray',
 	'drawnPlan.deleteDesk': 'Delete desk',

@@ -243,7 +243,7 @@ export interface StageStair {
 /** Stairs, under the walls. The editor passes a press handler and the selection. */
 export function StairLayer(props: {
 	stairs: StageStair[]
-	selected?: string | null
+	selected?: ReadonlySet<string>
 	on_press?: (e: PointerEvent, key: string) => void
 }): JSX.Element {
 	return (
@@ -252,7 +252,7 @@ export function StairLayer(props: {
 				<g
 					class="drawn-plan-stairs"
 					classList={{
-						selected: props.selected === item.key,
+						selected: props.selected?.has(item.key) === true,
 						editable: props.on_press !== undefined,
 					}}
 					onPointerDown={(e: PointerEvent) => props.on_press?.(e, item.key)}
@@ -309,7 +309,8 @@ export function deskSeats(
 
 /** Press handler and selection the editor passes to a layer; the view passes neither. */
 interface LayerEditing {
-	selected?: string | null
+	/** Keys of the selected items. */
+	selected?: ReadonlySet<string>
 	on_press?: (e: PointerEvent, key: string) => void
 }
 
@@ -327,7 +328,7 @@ export function RoomLayer(
 				<g
 					class="drawn-plan-room"
 					classList={{
-						selected: props.selected === entry.key,
+						selected: props.selected?.has(entry.key) === true,
 						editable: props.on_press !== undefined,
 						linked: entry.item.location_id !== undefined,
 					}}
@@ -354,7 +355,7 @@ export function DeskLayer(
 				<polygon
 					class="drawn-plan-desk"
 					classList={{
-						selected: props.selected === entry.key,
+						selected: props.selected?.has(entry.key) === true,
 						editable: props.on_press !== undefined,
 						linked: entry.item.location_id !== undefined,
 					}}
@@ -385,7 +386,7 @@ export function DeskGroupLayer(
 							<polygon
 								class="drawn-plan-desk"
 								classList={{
-									selected: props.selected === entry.key,
+									selected: props.selected?.has(entry.key) === true,
 									editable: props.on_press !== undefined,
 									linked: entry.item.location_ids[index] !== null,
 								}}
@@ -435,7 +436,7 @@ export function TrayLayer(
 						<g
 							class="drawn-plan-tray"
 							classList={{
-								selected: props.selected === entry.key,
+								selected: props.selected?.has(entry.key) === true,
 								editable: props.on_press !== undefined,
 							}}
 							onPointerDown={(e: PointerEvent) => props.on_press?.(e, entry.key)}
@@ -462,7 +463,7 @@ export function PartitionLayer(
 				<polygon
 					class="drawn-plan-partition"
 					classList={{
-						selected: props.selected === entry.key,
+						selected: props.selected?.has(entry.key) === true,
 						editable: props.on_press !== undefined,
 					}}
 					points={svgPoints(partitionOutline(entry.item))}
@@ -483,7 +484,7 @@ export function PillarLayer(
 				<polygon
 					class="drawn-plan-pillar"
 					classList={{
-						selected: props.selected === entry.key,
+						selected: props.selected?.has(entry.key) === true,
 						editable: props.on_press !== undefined,
 					}}
 					points={svgPoints(pillarOutline(entry.item))}
@@ -500,7 +501,7 @@ export function PillarLayer(
  */
 export function WallLayer(props: {
 	walls: StageWall[]
-	selected?: string | null
+	selected?: ReadonlySet<string>
 	on_wall_press?: (e: PointerEvent, key: string) => void
 	on_opening_press?: (e: PointerEvent, key: string) => void
 }): JSX.Element {
@@ -518,7 +519,7 @@ export function WallLayer(props: {
 							<polygon
 								class="drawn-plan-wall"
 								classList={{
-									selected: props.selected === item.key,
+									selected: props.selected?.has(item.key) === true,
 									editable: props.on_wall_press !== undefined,
 								}}
 								points={svgPoints(piece)}
@@ -533,7 +534,7 @@ export function WallLayer(props: {
 							<g
 								class="drawn-plan-opening"
 								classList={{
-									selected: props.selected === entry.key,
+									selected: props.selected?.has(entry.key) === true,
 									editable: props.on_opening_press !== undefined,
 								}}
 								onPointerDown={(e: PointerEvent) =>

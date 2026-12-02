@@ -6698,6 +6698,26 @@ a.drawn-plan-name:hover {
 }
 
 /* Distance from the selection to its neighbors. */
+/*
+ * Several selected items: the box around them, and the selection box being
+ * dragged. The stage is zoomed by a CSS transform, so border and dashes
+ * scale back by --inv-zoom to keep their screen size.
+ */
+.drawn-plan-items-box,
+.drawn-plan-marquee {
+	fill: none;
+	stroke: var(--primary);
+	stroke-width: calc(1px * var(--inv-zoom, 1));
+	stroke-dasharray: calc(4px * var(--inv-zoom, 1)) calc(3px * var(--inv-zoom, 1));
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+
+.drawn-plan-marquee {
+	fill: color-mix(in srgb, var(--primary) 10%, transparent);
+	stroke-dasharray: none;
+}
+
 .drawn-plan-dimension {
 	stroke: var(--text-secondary);
 	stroke-width: 1;

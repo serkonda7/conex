@@ -15,6 +15,13 @@
  *   its stretch of wall. The inspector below the stage edits the selection
  *   (length, thickness, width, heights, swing, steps, depth, rotation,
  *   linked locations, label) and deletes it.
+ * - Several items: Shift + click adds an item to the selection or takes it
+ *   out, a drag over the empty sheet selects what lies wholly inside (doors
+ *   and windows with their wall; Shift adds to the selection). A drag on
+ *   one of them moves them all, snapped like one object; their quick
+ *   actions turn them 90° around their box's middle, duplicate them beside
+ *   it and delete them, and the arrow keys, Ctrl + D and Delete work on
+ *   them too. Walls, dividers and trays joined to them stretch along.
  * - Drawing tools stay picked after each element, until Escape or another
  *   tool; the element just put down is selected.
  * - Wall / room divider / cable tray: each click adds a corner, chaining
@@ -609,6 +616,115 @@ function keyOf(selected: Selected): string {
 	return `${selected.kind}:${selected.id}`
 }
 
+/** The draft's items of each selectable kind. */
+function itemLists(state: Snapshot): Record<SelectedKind, { id: number }[]> {
+	return {
+		wall: state.walls,
+		opening: state.openings,
+		pillar: state.pillars,
+		partition: state.partitions,
+		stair: state.stairs,
+		tray: state.trays,
+		desk: state.desks,
+		deskGroup: state.deskGroups,
+		room: state.rooms,
+		marker: state.placements,
+	}
+}
+
+/** Every item of the draft, as selections. */
+function allItems(state: Snapshot): Selected[] {
+	return Object.entries(itemLists(state)).flatMap(([kind, items]) =>
+		items.map((item: { id: number }) => ({ kind: kind as SelectedKind, id: item.id })),
+	)
+}
+
+/** The ids of `items` of one kind. */
+function idsOf(items: Selected[], kind: SelectedKind): Set<number> {
+	return new Set(items.filter((item: Selected) => item.kind === kind).map((item) => item.id))
+}
+
+/**
+ * `state` with `items` moved point by point through `f`, pillars and desk
+ * groups also turned by `turn` degrees. The ends of other walls, dividers
+ * and trays joined to a moved one follow it; doors and windows go with
+ * their wall, and slide along it when selected without it (`slide`).
+ */
+function transformed(
+	state: Snapshot,
+	items: Selected[],
+	f: (p: Point) => Point,
+	turn: number,
+	slide: boolean,
+): Snapshot {
+	const runs = <T extends Run>(all: T[], picked: Set<number>): T[] => {
+		const ends = all.filter((run: T) => picked.has(run.id)).flatMap((run: T) => [run.a, run.b])
+		const moves = (p: Point): boolean => ends.some((end: Point) => samePoint(end, p))
+		return all.map((run: T) => {
+			const [a, b] = [moves(run.a), moves(run.b)]
+			return a || b ? { ...run, a: a ? f(run.a) : run.a, b: b ? f(run.b) : run.b } : run
+		})
+	}
+	const ids = (kind: SelectedKind): Set<number> => idsOf(items, kind)
+	const walls = runs(state.walls, ids('wall'))
+	const openingIds = ids('opening')
+	const openings = state.openings.map((opening: EditOpening) => {
+		const before = state.walls.find((w: EditWall) => w.id === opening.wall_id)
+		const after = walls.find((w: EditWall) => w.id === opening.wall_id)
+		if (!slide || !openingIds.has(opening.id) || !before || !after || before !== after) {
+			return opening
+		}
+		// Alone, a door or window slides along its wall by the move along it.
+		const u = direction(before.a, before.b)
+		const at = along(before.a, u, opening.offset)
+		const to = f(at)
+		const length = wallLength(before)
+		const half = Math.min(opening.width, length) / 2
+		const offset = opening.offset + (to[0] - at[0]) * u[0] + (to[1] - at[1]) * u[1]
+		return { ...opening, offset: Math.min(length - half, Math.max(half, offset)) }
+	})
+	const turned = (degrees: number): number => normalDegrees(degrees + turn)
+	const pillarIds = ids('pillar')
+	const stairIds = ids('stair')
+	const deskIds = ids('desk')
+	const groupIds = ids('deskGroup')
+	const roomIds = ids('room')
+	const markerIds = ids('marker')
+	return {
+		...state,
+		walls,
+		openings,
+		pillars: state.pillars.map((pillar: EditPillar) =>
+			pillarIds.has(pillar.id)
+				? { ...pillar, center: f(pillar.center), rotation: turned(pillar.rotation) }
+				: pillar,
+		),
+		partitions: runs(state.partitions, ids('partition')),
+		stairs: state.stairs.map((stair: EditStair) =>
+			stairIds.has(stair.id) ? { ...stair, a: f(stair.a), b: f(stair.b) } : stair,
+		),
+		trays: runs(state.trays, ids('tray')),
+		desks: state.desks.map((desk: EditDesk) =>
+			deskIds.has(desk.id) ? { ...desk, a: f(desk.a), b: f(desk.b) } : desk,
+		),
+		deskGroups: state.deskGroups.map((group: EditDeskGroup) =>
+			groupIds.has(group.id)
+				? { ...group, center: f(group.center), rotation: turned(group.rotation) }
+				: group,
+		),
+		rooms: state.rooms.map((room: EditRoom) =>
+			roomIds.has(room.id) ? { ...room, points: room.points.map(f) } : room,
+		),
+		placements: state.placements.map((placement: FloorplanDrawingPlacementJson) => {
+			if (!markerIds.has(placement.id)) {
+				return placement
+			}
+			const [x, y] = f([placement.x, placement.y])
+			return { ...placement, x, y }
+		}),
+	}
+}
+
 /**
  * Sill and height of `opening` turned into a `kind`: its kind's defaults
  * become the new kind's, heights set by hand stay.
@@ -1015,7 +1131,21 @@ export function DrawnPlanEditor(props: {
 	const [placements, setPlacements] = createSignal<FloorplanDrawingPlacementJson[]>(
 		props.drawing.placements,
 	)
-	const [selected, setSelected] = createSignal<Selected | null>(null)
+	/** The selected items: one is edited in the inspector, more move, turn, duplicate and delete together. */
+	const [selection, setSelection] = createSignal<Selected[]>([])
+	/** The one selected item, `null` while none or several are selected. */
+	const selected = createMemo((): Selected | null => {
+		const all = selection()
+		return all.length === 1 ? (all[0] as Selected) : null
+	})
+	const setSelected = (next: Selected | null): void => {
+		setSelection(next ? [next] : [])
+	}
+	const selectedKeys = createMemo(() => new Set(selection().map(keyOf)))
+	/** True while several items are selected. */
+	const multiple = (): boolean => selection().length > 1
+	/** Selection box being dragged over the sheet. */
+	const [marquee, setMarquee] = createSignal<{ a: Point; b: Point } | null>(null)
 	const [tool, setToolSignal] = createSignal<Tool>('select')
 	const [thickness, setThickness] = createSignal(DEFAULT_WALL_THICKNESS)
 	const [wallHeight, setWallHeight] = createSignal(DEFAULT_WALL_HEIGHT)
@@ -1248,28 +1378,10 @@ export function DrawnPlanEditor(props: {
 		setDeskGroups(state.deskGroups)
 		setRooms(state.rooms)
 		setPlacements(state.placements)
-		const current = selected()
-		const exists =
-			current === null ||
-			(current.kind === 'pillar' &&
-				state.pillars.some((x: EditPillar) => x.id === current.id)) ||
-			(current.kind === 'partition' &&
-				state.partitions.some((x: EditPartition) => x.id === current.id)) ||
-			(current.kind === 'tray' && state.trays.some((x: EditTray) => x.id === current.id)) ||
-			(current.kind === 'desk' && state.desks.some((x: EditDesk) => x.id === current.id)) ||
-			(current.kind === 'deskGroup' &&
-				state.deskGroups.some((x: EditDeskGroup) => x.id === current.id)) ||
-			(current.kind === 'room' && state.rooms.some((x: EditRoom) => x.id === current.id)) ||
-			(current.kind === 'wall' && state.walls.some((w: EditWall) => w.id === current.id)) ||
-			(current.kind === 'opening' &&
-				state.openings.some((o: EditOpening) => o.id === current.id)) ||
-			(current.kind === 'stair' &&
-				state.stairs.some((s: EditStair) => s.id === current.id)) ||
-			(current.kind === 'marker' &&
-				state.placements.some((p: FloorplanDrawingPlacementJson) => p.id === current.id))
-		if (!exists) {
-			setSelected(null)
-		}
+		const lists = itemLists(state)
+		setSelection((all: Selected[]) =>
+			all.filter((item: Selected) => lists[item.kind].some((x) => x.id === item.id)),
+		)
 	}
 
 	function undo(): void {
@@ -1610,6 +1722,170 @@ export function DrawnPlanEditor(props: {
 		window.addEventListener('pointercancel', onUp)
 	}
 
+	// --- several items -------------------------------------------------------
+
+	/** Puts the draft's items (not the sheet, image or storey) as in `state`. */
+	function setItems(state: Snapshot): void {
+		setWalls(state.walls)
+		setOpenings(state.openings)
+		setPillars(state.pillars)
+		setPartitions(state.partitions)
+		setStairs(state.stairs)
+		setTrays(state.trays)
+		setDesks(state.desks)
+		setDeskGroups(state.deskGroups)
+		setRooms(state.rooms)
+		setPlacements(state.placements)
+	}
+
+	/** Outline of all of `items`, which keeps them on the sheet and boxes them. */
+	function itemsOutline(items: Selected[]): Point[] {
+		return items.flatMap((item: Selected) => selectionOutline(item))
+	}
+
+	/**
+	 * A press on an item in the select tool: Shift adds it to the selection
+	 * or takes it out, a press on one of several selected items drags them
+	 * all (a click selects it alone). False when the item's own press goes on (select it, drag it).
+	 */
+	function pressSelection(e: PointerEvent, item: Selected): boolean {
+		const key = keyOf(item)
+		if (e.shiftKey) {
+			e.preventDefault()
+			e.stopPropagation()
+			setSelection((all: Selected[]) =>
+				selectedKeys().has(key)
+					? all.filter((x: Selected) => keyOf(x) !== key)
+					: [...all, item],
+			)
+			return true
+		}
+		if (multiple() && selectedKeys().has(key)) {
+			dragItems(e, item)
+			return true
+		}
+		return false
+	}
+
+	/**
+	 * What several items moved together snap to: like `objectTargets`, the
+	 * walls' faces and the other objects, without the moved ones.
+	 */
+	function itemsTargets(keys: Set<string>): SnapTargets {
+		const { points, faces: lines } = wallFaceTargets(
+			walls().filter((wall: EditWall) => !keys.has(`wall:${wall.id}`)),
+		)
+		const others = outlines().filter((outline) => !keys.has(outline.key))
+		return withTargets(
+			{
+				points: [...points, ...others.flatMap((outline) => outline.points)],
+				lines: [
+					...lines.map(([a, b]) => ({ a, b, reach: 0 })),
+					...others.flatMap((outline) =>
+						outline.edges.map(([a, b]) => ({ a, b, reach: 0 })),
+					),
+				],
+				boxes: others.map((outline) => boxOf(outline.points)),
+			},
+			belowTargets()?.objects,
+		)
+	}
+
+	/**
+	 * Drags the selected items together by `pressed`, snapped like one object
+	 * and kept on the sheet; a click without a drag selects `pressed` alone.
+	 */
+	function dragItems(e: PointerEvent, pressed: Selected): void {
+		const items = selection()
+		const start = snapshot()
+		const outline = itemsOutline(items)
+		const edges = items.flatMap((item: Selected) => ringEdges(selectionOutline(item)))
+		const targets = itemsTargets(selectedKeys())
+		const from = stagePoint(e)
+		let moved = false
+		startEdit(
+			e,
+			(at: Point, ev: PointerEvent) => {
+				moved = true
+				const [dx, dy] = keepOnSheet(
+					outline,
+					snapMove(ev, outline, edges, [at[0] - from[0], at[1] - from[1]], targets),
+				)
+				setItems(transformed(start, items, (p: Point) => [p[0] + dx, p[1] + dy], 0, true))
+			},
+			() => {
+				if (!moved) {
+					setSelected(pressed)
+				}
+			},
+		)
+	}
+
+	/** Moves the selected items by `delta`, kept on the sheet. */
+	function translateItems(items: Selected[], delta: Point): void {
+		const [dx, dy] = keepOnSheet(itemsOutline(items), delta)
+		setItems(transformed(snapshot(), items, (p: Point) => [p[0] + dx, p[1] + dy], 0, true))
+	}
+
+	/** The items inside the box from `a` to `b`; doors and windows only with their wall. */
+	function itemsIn(a: Point, b: Point): Selected[] {
+		const box = boxOf([a, b])
+		const inside = (p: Point): boolean =>
+			p[0] >= box.x0 && p[0] <= box.x1 && p[1] >= box.y0 && p[1] <= box.y1
+		const found = allItems(snapshot()).filter((item: Selected) => {
+			const outline = selectionOutline(item)
+			return outline.length > 0 && outline.every(inside)
+		})
+		const wallIds = idsOf(found, 'wall')
+		return found.filter(
+			(item: Selected) =>
+				item.kind !== 'opening' ||
+				wallIds.has(
+					openings().find((o: EditOpening) => o.id === item.id)?.wall_id ?? Number.NaN,
+				),
+		)
+	}
+
+	/**
+	 * A press on the empty sheet in the select tool: a drag draws a selection
+	 * box that selects what lies wholly inside (with Shift, adds it), a click
+	 * drops the selection (with Shift, keeps it).
+	 */
+	function startMarquee(e: PointerEvent): void {
+		e.preventDefault()
+		// Keeps the viewport from panning: the middle button and W A S D still pan.
+		e.stopPropagation()
+		const base = e.shiftKey ? selection() : []
+		const a = stagePoint(e)
+		const [x0, y0] = [e.clientX, e.clientY]
+		let moved = false
+		const onMove = (ev: PointerEvent): void => {
+			if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) <= DRAG_PX) {
+				return
+			}
+			moved = true
+			const b = stagePoint(ev)
+			setMarquee({ a, b })
+			const keys = new Set(base.map(keyOf))
+			setSelection([
+				...base,
+				...itemsIn(a, b).filter((item: Selected) => !keys.has(keyOf(item))),
+			])
+		}
+		const onUp = (): void => {
+			window.removeEventListener('pointermove', onMove)
+			window.removeEventListener('pointerup', onUp)
+			window.removeEventListener('pointercancel', onUp)
+			setMarquee(null)
+			if (!moved) {
+				setSelection(base)
+			}
+		}
+		window.addEventListener('pointermove', onMove)
+		window.addEventListener('pointerup', onUp)
+		window.addEventListener('pointercancel', onUp)
+	}
+
 	/** Wall ends lying at `point`, as (wall, end) pairs. */
 	function jointAt(point: Point): { id: number; end: 'a' | 'b' }[] {
 		return runEndsAt(walls(), point)
@@ -1633,6 +1909,9 @@ export function DrawnPlanEditor(props: {
 		const id = Number(key.split(':')[1])
 		const wall = walls().find((w: EditWall) => w.id === id)
 		if (!wall || tool() !== 'select') {
+			return
+		}
+		if (pressSelection(e, { kind: 'wall', id })) {
 			return
 		}
 		setSelected({ kind: 'wall', id })
@@ -1661,7 +1940,7 @@ export function DrawnPlanEditor(props: {
 
 	function pressOpening(e: PointerEvent, key: string): void {
 		const id = Number(key.split(':')[1])
-		if (tool() !== 'select') {
+		if (tool() !== 'select' || pressSelection(e, { kind: 'opening', id })) {
 			return
 		}
 		setSelected({ kind: 'opening', id })
@@ -1702,6 +1981,9 @@ export function DrawnPlanEditor(props: {
 		if (!pillar || tool() !== 'select') {
 			return
 		}
+		if (pressSelection(e, { kind: 'pillar', id })) {
+			return
+		}
 		setSelected({ kind: 'pillar', id })
 		const from = stagePoint(e)
 		const { center } = pillar
@@ -1722,6 +2004,9 @@ export function DrawnPlanEditor(props: {
 		const id = Number(key.split(':')[1])
 		const partition = partitions().find((x: EditPartition) => x.id === id)
 		if (!partition || tool() !== 'select') {
+			return
+		}
+		if (pressSelection(e, { kind: 'partition', id })) {
 			return
 		}
 		setSelected({ kind: 'partition', id })
@@ -1762,6 +2047,9 @@ export function DrawnPlanEditor(props: {
 		if (!stair || tool() !== 'select') {
 			return
 		}
+		if (pressSelection(e, { kind: 'stair', id })) {
+			return
+		}
 		setSelected({ kind: 'stair', id })
 		const { a, b } = stair
 		const outline = stairShape(stair).outline
@@ -1797,6 +2085,9 @@ export function DrawnPlanEditor(props: {
 		const id = Number(key.split(':')[1])
 		const tray = trays().find((x: EditTray) => x.id === id)
 		if (!tray || tool() !== 'select') {
+			return
+		}
+		if (pressSelection(e, { kind: 'tray', id })) {
 			return
 		}
 		setSelected({ kind: 'tray', id })
@@ -1835,6 +2126,9 @@ export function DrawnPlanEditor(props: {
 		const id = Number(key.split(':')[1])
 		const desk = desks().find((x: EditDesk) => x.id === id)
 		if (!desk || tool() !== 'select') {
+			return
+		}
+		if (pressSelection(e, { kind: 'desk', id })) {
 			return
 		}
 		setSelected({ kind: 'desk', id })
@@ -1897,6 +2191,9 @@ export function DrawnPlanEditor(props: {
 		if (!group || tool() !== 'select') {
 			return
 		}
+		if (pressSelection(e, { kind: 'deskGroup', id })) {
+			return
+		}
 		setSelected({ kind: 'deskGroup', id })
 		const from = stagePoint(e)
 		const { center } = group
@@ -1936,6 +2233,9 @@ export function DrawnPlanEditor(props: {
 		if (!room || tool() !== 'select') {
 			return
 		}
+		if (pressSelection(e, { kind: 'room', id })) {
+			return
+		}
 		setSelected({ kind: 'room', id })
 		const start = room.points
 		const targets = objectTargets(new Set([key]))
@@ -1971,7 +2271,7 @@ export function DrawnPlanEditor(props: {
 	}
 
 	function dragMarker(e: PointerEvent, placement: FloorplanDrawingPlacementJson): void {
-		if (tool() !== 'select') {
+		if (tool() !== 'select' || pressSelection(e, { kind: 'marker', id: placement.id })) {
 			return
 		}
 		setSelected({ kind: 'marker', id: placement.id })
@@ -2282,47 +2582,31 @@ export function DrawnPlanEditor(props: {
 		moveEnds(jointAt(wall.b), to)
 	}
 
+	/** Deletes the selected items; a wall takes its doors and windows along. */
 	function deleteSelected(): void {
-		const current = selected()
-		if (!current) {
+		const items = selection()
+		if (items.length === 0) {
 			return
 		}
 		checkpoint()
-		if (current.kind === 'wall') {
-			setWalls((all: EditWall[]) => all.filter((wall: EditWall) => wall.id !== current.id))
-			setOpenings((all: EditOpening[]) =>
-				all.filter((opening: EditOpening) => opening.wall_id !== current.id),
-			)
-		} else if (current.kind === 'opening') {
-			setOpenings((all: EditOpening[]) =>
-				all.filter((opening: EditOpening) => opening.id !== current.id),
-			)
-		} else if (current.kind === 'pillar') {
-			setPillars((all: EditPillar[]) => all.filter((x: EditPillar) => x.id !== current.id))
-		} else if (current.kind === 'partition') {
-			setPartitions((all: EditPartition[]) =>
-				all.filter((x: EditPartition) => x.id !== current.id),
-			)
-		} else if (current.kind === 'stair') {
-			setStairs((all: EditStair[]) =>
-				all.filter((stair: EditStair) => stair.id !== current.id),
-			)
-		} else if (current.kind === 'tray') {
-			setTrays((all: EditTray[]) => all.filter((x: EditTray) => x.id !== current.id))
-		} else if (current.kind === 'desk') {
-			setDesks((all: EditDesk[]) => all.filter((x: EditDesk) => x.id !== current.id))
-		} else if (current.kind === 'deskGroup') {
-			setDeskGroups((all: EditDeskGroup[]) =>
-				all.filter((x: EditDeskGroup) => x.id !== current.id),
-			)
-		} else if (current.kind === 'room') {
-			setRooms((all: EditRoom[]) => all.filter((x: EditRoom) => x.id !== current.id))
-		} else {
-			setPlacements((all: FloorplanDrawingPlacementJson[]) =>
-				all.filter((p: FloorplanDrawingPlacementJson) => p.id !== current.id),
-			)
+		const kept = <T extends { id: number }>(all: T[], kind: SelectedKind): T[] => {
+			const gone = idsOf(items, kind)
+			return all.filter((x: T) => !gone.has(x.id))
 		}
-		setSelected(null)
+		const wallIds = idsOf(items, 'wall')
+		setWalls((all: EditWall[]) => kept(all, 'wall'))
+		setOpenings((all: EditOpening[]) =>
+			kept(all, 'opening').filter((opening: EditOpening) => !wallIds.has(opening.wall_id)),
+		)
+		setPillars((all: EditPillar[]) => kept(all, 'pillar'))
+		setPartitions((all: EditPartition[]) => kept(all, 'partition'))
+		setStairs((all: EditStair[]) => kept(all, 'stair'))
+		setTrays((all: EditTray[]) => kept(all, 'tray'))
+		setDesks((all: EditDesk[]) => kept(all, 'desk'))
+		setDeskGroups((all: EditDeskGroup[]) => kept(all, 'deskGroup'))
+		setRooms((all: EditRoom[]) => kept(all, 'room'))
+		setPlacements((all: FloorplanDrawingPlacementJson[]) => kept(all, 'marker'))
+		setSelection([])
 	}
 
 	/** The points that place `current` on the sheet; the first one anchors it. */
@@ -2425,7 +2709,7 @@ export function DrawnPlanEditor(props: {
 
 	/** Moves the selection with an arrow key: 10 cm, Shift 1 m, Alt 1 cm. */
 	function nudge(e: KeyboardEvent): boolean {
-		const current = selected()
+		const items = selection()
 		const unit: Point | undefined = (
 			{
 				ArrowLeft: [-1, 0],
@@ -2435,16 +2719,23 @@ export function DrawnPlanEditor(props: {
 			} as Record<string, Point>
 		)[e.key]
 		// While a line is drawn the arrow keys are left alone; otherwise they move the selection in any tool.
-		if (!current || !unit || drawFrom() !== null || lineStart() !== null) {
+		if (items.length === 0 || !unit || drawFrom() !== null || lineStart() !== null) {
 			return false
 		}
 		const by = e.altKey ? 1 : e.shiftKey ? 100 : SNAP_STEP
 		const now = Date.now()
-		if (lastNudge.key !== keyOf(current) || now - lastNudge.at > 1000) {
+		const key = items.map(keyOf).join()
+		if (lastNudge.key !== key || now - lastNudge.at > 1000) {
 			checkpoint()
 		}
-		lastNudge = { key: keyOf(current), at: now }
-		translate(current, [unit[0] * by, unit[1] * by])
+		lastNudge = { key, at: now }
+		const delta: Point = [unit[0] * by, unit[1] * by]
+		const current = selected()
+		if (current) {
+			translate(current, delta)
+		} else {
+			translateItems(items, delta)
+		}
 		return true
 	}
 
@@ -2568,6 +2859,124 @@ export function DrawnPlanEditor(props: {
 		}
 		setSelected(copy)
 		lastCopy = { source: current, copy }
+	}
+
+	/** The last duplicate of several items: where the originals' box started, and the copies. */
+	let lastItemsCopy: { from: Point; copies: string } | null = null
+
+	/**
+	 * Duplicates the selected items (markers stand for one object each and
+	 * are not copied, nor doors and windows without their wall) beside their
+	 * box, or the step from the previous duplicate to this one, and selects
+	 * the copies.
+	 */
+	function duplicateItems(): void {
+		const items = selection().filter(
+			(item: Selected) =>
+				item.kind !== 'marker' &&
+				(item.kind !== 'opening' ||
+					idsOf(selection(), 'wall').has(
+						openings().find((o: EditOpening) => o.id === item.id)?.wall_id ??
+							Number.NaN,
+					)),
+		)
+		if (items.length === 0) {
+			return
+		}
+		const outline = itemsOutline(items)
+		const box = boxOf(outline)
+		const previous = lastItemsCopy
+		const step: Point | null =
+			previous && previous.copies === items.map(keyOf).join()
+				? [box.x0 - previous.from[0], box.y0 - previous.from[1]]
+				: null
+		const [dx, dy] = keepOnSheet(
+			outline,
+			step && Math.hypot(step[0], step[1]) >= MIN_WALL ? step : [box.x1 - box.x0, 0],
+		)
+		const move = (p: Point): Point => [p[0] + dx, p[1] + dy]
+		const pick = <T extends { id: number }>(all: T[], kind: SelectedKind): T[] => {
+			const ids = idsOf(items, kind)
+			return all.filter((x: T) => ids.has(x.id))
+		}
+		checkpoint()
+		const copies: Selected[] = []
+		const fresh = (kind: SelectedKind): number => {
+			const id = freshId()
+			copies.push({ kind, id })
+			return id
+		}
+		const wallCopies = new Map<number, number>()
+		const newWalls = pick(walls(), 'wall').map((wall: EditWall) => {
+			const id = fresh('wall')
+			wallCopies.set(wall.id, id)
+			return { ...wall, id, a: move(wall.a), b: move(wall.b) }
+		})
+		const newOpenings = openings().flatMap((opening: EditOpening) => {
+			const wall_id = wallCopies.get(opening.wall_id)
+			return wall_id === undefined ? [] : [{ ...opening, id: freshId(), wall_id }]
+		})
+		const line = <T extends { id: number; a: Point; b: Point }>(
+			kind: SelectedKind,
+			all: T[],
+		): T[] =>
+			pick(all, kind).map((x: T) => ({ ...x, id: fresh(kind), a: move(x.a), b: move(x.b) }))
+		const newPartitions = line('partition', partitions())
+		const newStairs = line('stair', stairs())
+		const newTrays = line('tray', trays())
+		// A location is linked to one desk: the copies start unlinked.
+		const newDesks = line('desk', desks()).map(({ location_id: _, ...desk }) => desk)
+		const newPillars = pick(pillars(), 'pillar').map((pillar: EditPillar) => ({
+			...pillar,
+			id: fresh('pillar'),
+			center: move(pillar.center),
+		}))
+		const newGroups = pick(deskGroups(), 'deskGroup').map((group: EditDeskGroup) => ({
+			...group,
+			id: fresh('deskGroup'),
+			center: move(group.center),
+			location_ids: [null, null, null] as EditDeskGroup['location_ids'],
+		}))
+		const newRooms = pick(rooms(), 'room').map((room: EditRoom) => ({
+			id: fresh('room'),
+			points: room.points.map(move),
+		}))
+		setWalls((all: EditWall[]) => [...all, ...newWalls])
+		setOpenings((all: EditOpening[]) => [...all, ...newOpenings])
+		setPartitions((all: EditPartition[]) => [...all, ...newPartitions])
+		setStairs((all: EditStair[]) => [...all, ...newStairs])
+		setTrays((all: EditTray[]) => [...all, ...newTrays])
+		setDesks((all: EditDesk[]) => [...all, ...newDesks])
+		setPillars((all: EditPillar[]) => [...all, ...newPillars])
+		setDeskGroups((all: EditDeskGroup[]) => [...all, ...newGroups])
+		setRooms((all: EditRoom[]) => [...all, ...newRooms])
+		setSelection(copies)
+		lastItemsCopy = { from: [box.x0, box.y0], copies: copies.map(keyOf).join() }
+	}
+
+	/** Turns the selected items 90° clockwise around the middle of their box, kept on the sheet. */
+	function rotateItems(): void {
+		const items = selection()
+		const outline = itemsOutline(items)
+		if (outline.length === 0) {
+			return
+		}
+		const box = boxOf(outline)
+		const [cx, cy] = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2]
+		checkpoint()
+		setItems(
+			transformed(
+				snapshot(),
+				items,
+				(p: Point) => [cx - (p[1] - cy), cy + (p[0] - cx)],
+				90,
+				false,
+			),
+		)
+		const [dx, dy] = keepOnSheet(itemsOutline(items), [0, 0])
+		if (dx !== 0 || dy !== 0) {
+			setItems(transformed(snapshot(), items, (p: Point) => [p[0] + dx, p[1] + dy], 0, false))
+		}
 	}
 
 	/** The outline of `current` on the sheet, for its box. */
@@ -2710,13 +3119,25 @@ export function DrawnPlanEditor(props: {
 		return outline.length > 0 ? boxOf(outline) : null
 	})
 
+	/** Box of several selected items, outlined on the sheet; their actions sit off it. */
+	const itemsBox = createMemo((): Box | null => {
+		if (!multiple()) {
+			return null
+		}
+		const outline = itemsOutline(selection())
+		return outline.length > 0 ? boxOf(outline) : null
+	})
+
+	/** The box the selection's actions sit off: of the one item or of several. */
+	const actionsBox = (): Box | null => itemsBox() ?? selectionBox()
+
 	/**
 	 * Corner of the selection's box the actions sit off: the bottom right one,
 	 * or the left or top one near the sheet's right or bottom edge, where the
 	 * stage would cut them off.
 	 */
 	const actionsCorner = createMemo(() => {
-		const box = selectionBox()
+		const box = actionsBox()
 		const { width, height } = sheet()
 		return {
 			left: box !== null && box.x1 > width * ACTIONS_EDGE,
@@ -3375,14 +3796,18 @@ export function DrawnPlanEditor(props: {
 			}
 			return
 		}
-		if ((e.key === 'Delete' || e.key === 'Backspace') && selected()) {
+		if ((e.key === 'Delete' || e.key === 'Backspace') && selection().length > 0) {
 			e.preventDefault()
 			deleteSelected()
 			return
 		}
 		if (mod && e.key.toLowerCase() === 'd') {
 			e.preventDefault()
-			duplicateSelected()
+			if (multiple()) {
+				duplicateItems()
+			} else {
+				duplicateSelected()
+			}
 			return
 		}
 		if (nudge(e)) {
@@ -4058,8 +4483,14 @@ export function DrawnPlanEditor(props: {
 							</Show>
 						}
 						handlers={{
-							onPointerDown: () => {
-								if (tool() === 'select') {
+							onPointerDown: (e: PointerEvent) => {
+								if (tool() !== 'select') {
+									return
+								}
+								// Touch keeps panning the zoomed sheet; a mouse or pen draws a selection box.
+								if (e.pointerType !== 'touch' && e.button === 0) {
+									startMarquee(e)
+								} else {
 									setSelected(null)
 								}
 							},
@@ -4121,7 +4552,7 @@ export function DrawnPlanEditor(props: {
 							<>
 								<RoomLayer
 									rooms={stageRooms()}
-									selected={selected() ? keyOf(selected() as Selected) : null}
+									selected={selectedKeys()}
 									on_press={pressRoom}
 								/>
 								<Show when={tool() === 'select'}>
@@ -4129,38 +4560,38 @@ export function DrawnPlanEditor(props: {
 								</Show>
 								<StairLayer
 									stairs={stageStairs()}
-									selected={selected() ? keyOf(selected() as Selected) : null}
+									selected={selectedKeys()}
 									on_press={pressStair}
 								/>
 								<DeskLayer
 									desks={stageDesks()}
-									selected={selected() ? keyOf(selected() as Selected) : null}
+									selected={selectedKeys()}
 									on_press={pressDesk}
 								/>
 								<DeskGroupLayer
 									groups={stageGroups()}
-									selected={selected() ? keyOf(selected() as Selected) : null}
+									selected={selectedKeys()}
 									on_press={pressDeskGroup}
 								/>
 								<TrayLayer
 									trays={stageTrays()}
-									selected={selected() ? keyOf(selected() as Selected) : null}
+									selected={selectedKeys()}
 									on_press={pressTray}
 								/>
 								<PartitionLayer
 									partitions={stagePartitions()}
-									selected={selected() ? keyOf(selected() as Selected) : null}
+									selected={selectedKeys()}
 									on_press={pressPartition}
 								/>
 								<WallLayer
 									walls={stageWalls()}
-									selected={selected() ? keyOf(selected() as Selected) : null}
+									selected={selectedKeys()}
 									on_wall_press={pressWall}
 									on_opening_press={pressOpening}
 								/>
 								<PillarLayer
 									pillars={stagePillars()}
-									selected={selected() ? keyOf(selected() as Selected) : null}
+									selected={selectedKeys()}
 									on_press={pressPillar}
 								/>
 							</>
@@ -4285,6 +4716,31 @@ export function DrawnPlanEditor(props: {
 										/>
 									)}
 								</For>
+								<Show when={itemsBox()}>
+									{(box: () => Box) => (
+										<rect
+											class="drawn-plan-items-box"
+											x={box().x0}
+											y={box().y0}
+											width={box().x1 - box().x0}
+											height={box().y1 - box().y0}
+										/>
+									)}
+								</Show>
+								<Show when={marquee()}>
+									{(line: () => { a: Point; b: Point }) => {
+										const box = (): Box => boxOf([line().a, line().b])
+										return (
+											<rect
+												class="drawn-plan-marquee"
+												x={box().x0}
+												y={box().y0}
+												width={box().x1 - box().x0}
+												height={box().y1 - box().y0}
+											/>
+										)
+									}}
+								</Show>
 								<For each={guides()}>
 									{(guide: Guide) => (
 										<line
@@ -4317,9 +4773,7 @@ export function DrawnPlanEditor(props: {
 										<span
 											class="drawn-plan-name drawn-plan-name-editing"
 											classList={{
-												selected:
-													selected()?.kind === 'room' &&
-													selected()?.id === room.id,
+												selected: selectedKeys().has(`room:${room.id}`),
 											}}
 											style={toPercent(polygonCenter(room.points))}
 											onPointerDown={(e: PointerEvent) =>
@@ -4352,9 +4806,7 @@ export function DrawnPlanEditor(props: {
 									class="floorplan-marker floorplan-marker-editing"
 									classList={{
 										...markerClasses(placement),
-										selected:
-											selected()?.kind === 'marker' &&
-											selected()?.id === placement.id,
+										selected: selectedKeys().has(`marker:${placement.id}`),
 									}}
 									style={toPercent([placement.x, placement.y])}
 									title={markerTitle(placement)}
@@ -4606,7 +5058,7 @@ export function DrawnPlanEditor(props: {
 								</span>
 							)}
 						</For>
-						<Show when={!dragging() && selected() && selectionBox()}>
+						<Show when={!dragging() && !marquee() && actionsBox()}>
 							{(box: () => Box) => (
 								<div
 									class="drawn-plan-actions"
@@ -4622,18 +5074,20 @@ export function DrawnPlanEditor(props: {
 									])}
 									onPointerDown={(e: PointerEvent) => e.stopPropagation()}
 								>
-									<Show when={canRotate(selected() as Selected)}>
+									<Show when={multiple() || canRotate(selected() as Selected)}>
 										<button
 											type="button"
 											class="drawn-plan-action"
 											aria-label={t('drawnPlan.rotate')}
 											title={t('drawnPlan.rotate')}
-											onClick={rotateSelected}
+											onClick={() =>
+												multiple() ? rotateItems() : rotateSelected()
+											}
 										>
 											<IconRotateClockwise size={14} />
 										</button>
 									</Show>
-									<Show when={canFlip(selected() as Selected)}>
+									<Show when={!multiple() && canFlip(selected() as Selected)}>
 										<button
 											type="button"
 											class="drawn-plan-action"
@@ -4662,7 +5116,9 @@ export function DrawnPlanEditor(props: {
 										class="drawn-plan-action"
 										aria-label={t('drawnPlan.duplicate')}
 										title={t('drawnPlan.duplicate')}
-										onClick={duplicateSelected}
+										onClick={() =>
+											multiple() ? duplicateItems() : duplicateSelected()
+										}
 									>
 										<IconCopy size={14} />
 									</button>
@@ -4680,6 +5136,14 @@ export function DrawnPlanEditor(props: {
 						</Show>
 					</DrawnPlanStage>
 					<Switch>
+						<Match when={multiple()}>
+							<div class="floorplan-inspector">
+								<span>{tp('drawnPlan.itemsSelected', selection().length)}</span>
+								<button type="button" onClick={deleteSelected}>
+									{t('drawnPlan.deleteItems')}
+								</button>
+							</div>
+						</Match>
 						<Match when={selectedWall()}>
 							{(wall: () => EditWall) => (
 								<div class="floorplan-inspector">
