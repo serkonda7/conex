@@ -1,4 +1,4 @@
-import { createSignal, type JSX } from 'solid-js'
+import { createSignal, type JSX, Show } from 'solid-js'
 import { create_location, fetch_locations, fetch_sites, type LocationType } from '../../api/tenancy'
 import {
 	DescriptionField,
@@ -20,6 +20,7 @@ import { createRows, createRowsFor } from '../../lib/resource'
 import { parseId, queryParam } from '../../lib/router'
 import { newObjectTenantId, useNewObjectSites } from '../../lib/tenant_context'
 import { locationOptions } from './options'
+import { canHaveStorey, StoreyField, storeyValue } from './storey'
 
 /** /locations/add — NetBox-style location create form. */
 export function LocationAddPage(): JSX.Element {
@@ -28,6 +29,7 @@ export function LocationAddPage(): JSX.Element {
 	const [siteId, setSiteId] = createSignal(queryParam('site'))
 	const [locationType, setLocationType] = createSignal<LocationType>('other')
 	const [parentId, setParentId] = createSignal(queryParam('parent'))
+	const [storey, setStorey] = createSignal('')
 	const [description, setDescription] = createSignal('')
 
 	const [sites] = createRows(fetch_sites, form.setError)
@@ -58,6 +60,7 @@ export function LocationAddPage(): JSX.Element {
 					site_id: Number(siteId()),
 					parent_id: parseId(parentId()),
 					tenant_id: newObjectTenantId(),
+					level: storeyValue(storey(), parentId(), locationType()),
 					description: text(description()),
 				}),
 			navigateTo: '/locations',
@@ -112,6 +115,9 @@ export function LocationAddPage(): JSX.Element {
 				options={locationOptions(parents() ?? [])}
 				emptyLabel={t('site.topLevel')}
 			/>
+			<Show when={canHaveStorey(parentId(), locationType())}>
+				<StoreyField id="location-storey" value={storey()} onInput={setStorey} />
+			</Show>
 			<DescriptionField
 				id="location-description"
 				value={description()}

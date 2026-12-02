@@ -205,8 +205,11 @@ export async function delete_site(id: number, opts?: DeleteQuery): Promise<Resul
 
 export type LocationSort = LocationListQuery['sort']
 
-/** `type` defaults to `other` server-side. */
-export type LocationCreateInput = Omit<LocationCreate, 'type'> & { type?: LocationType }
+/** `type` defaults to `other` and `level` to none server-side. */
+export type LocationCreateInput = Omit<LocationCreate, 'type' | 'level'> & {
+	type?: LocationType
+	level?: number | null
+}
 
 export async function fetch_locations(
 	filters?: Partial<LocationListQuery>,

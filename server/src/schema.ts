@@ -289,6 +289,9 @@ export const locations = pgTable(
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		name: text('name').notNull(),
 		type: text('type', { enum: LOCATION_TYPES }).notNull().default('other'),
+		// Storey in the building (the parent, or the site for a top-level floor):
+		// orders the stacked floor plans, unique per building; null when not stacked.
+		level: integer('level'),
 		description: text('description'),
 	},
 	(table) => [
@@ -1015,8 +1018,6 @@ export const floorplan_drawings = pgTable(
 			onDelete: 'set null',
 		}),
 		reference_frame: jsonb('reference_frame').$type<{ x: number; y: number; width: number }>(),
-		// Storey in the building (the owning location's parent); null when not stacked.
-		level: integer('level'),
 		// Building point (cm) of the sheet's top-left corner, shared by the stacked floors.
 		offset_x: doublePrecision('offset_x').notNull().default(0),
 		offset_y: doublePrecision('offset_y').notNull().default(0),

@@ -351,6 +351,10 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 							<dl>
 								<dt>{t('common.type')}</dt>
 								<dd>{locationTypeLabel(location()?.type ?? 'other')}</dd>
+								<Show when={location()?.level != null}>
+									<dt>{t('location.storey')}</dt>
+									<dd>{location()?.level}</dd>
+								</Show>
 								<dt>{tp('entity.tenant', 1)}</dt>
 								<dd>
 									<RecordLink id={tenantId()} record={tenant} base="/tenants" />

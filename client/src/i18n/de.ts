@@ -512,6 +512,10 @@ export const de: Messages = {
 	'location.selectSiteFirst': 'Bitte zuerst einen Standort auswählen.',
 	'location.sitePlaceholder': 'Standort…',
 	'location.siteImmutable': 'Der Standort kann nach dem Anlegen nicht mehr geändert werden.',
+	'location.storey': 'Geschoss',
+	'location.notStacked': 'Nicht gestapelt',
+	'location.storeyHint':
+		'Ordnet die Etagen eines Gebäudes (des übergeordneten Bereichs, bzw. des Standorts bei einer Etage auf oberster Ebene): 0 ist das Erdgeschoss, Untergeschosse sind negativ. Ihre Grundrisse werden in dieser Reihenfolge gestapelt.',
 	'location.notFound': 'Bereich nicht gefunden.',
 	'location.details': 'Details des Bereichs',
 	'location.related': 'Verknüpfte Objekte',
@@ -1420,9 +1424,10 @@ export const de: Messages = {
 	'drawnPlan.noBuilding':
 		'Um diesen Plan mit anderen Etagen zu stapeln, mache seinen Ort zur Etage oder ordne ihn einem Gebäude (einem anderen Ort) unter.',
 	'drawnPlan.buildingHint':
-		'Die Etagen von {name} teilen ein Bezugssystem: der Versatz legt die linke obere Ecke dieses Blatts darin fest. Das Geschoss ordnet sie; Treppen kommen aus dem Geschoss darunter.',
-	'drawnPlan.storey': 'Geschoss',
-	'drawnPlan.notStacked': 'Nicht gestapelt',
+		'Die Etagen von {name} teilen ein Bezugssystem: der Versatz legt die linke obere Ecke dieses Blatts darin fest. Die Geschosse ihrer Bereiche ordnen sie; Treppen kommen aus dem Geschoss darunter.',
+	'drawnPlan.storeyValue': 'Geschoss {level}.',
+	'drawnPlan.noStorey': 'Kein Geschoss: der Plan ist nicht mit den anderen Etagen gestapelt.',
+	'drawnPlan.setStorey': 'Am Bereich festlegen',
 	'drawnPlan.offsetX': 'Versatz X (m)',
 	'drawnPlan.offsetY': 'Versatz Y (m)',
 	'drawnPlan.alignFloor': 'An Etage ausrichten',

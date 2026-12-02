@@ -349,12 +349,31 @@ export const LocationTypeSchema = v.picklist(LOCATION_TYPES)
 
 export type LocationType = v.InferOutput<typeof LocationTypeSchema>
 
+/** Lowest and highest storey of a building: basements below 0, the ground floor 0. */
+export const MIN_FLOOR_LEVEL = -20
+export const MAX_FLOOR_LEVEL = 200
+
+/**
+ * Storey of a location in its building (its parent, or the site for a
+ * top-level floor), which orders the stacked floor plans; `null` when the
+ * location is not stacked with the other floors.
+ */
+const FloorLevelSchema = v.nullable(
+	v.pipe(
+		v.number('Storey must be a number'),
+		v.integer('Storey must be a whole number'),
+		v.minValue(MIN_FLOOR_LEVEL, `Storeys go down to ${MIN_FLOOR_LEVEL}`),
+		v.maxValue(MAX_FLOOR_LEVEL, `Storeys go up to ${MAX_FLOOR_LEVEL}`),
+	),
+)
+
 export const LocationCreateSchema = v.strictObject({
 	name: NameSchema,
 	type: v.optional(LocationTypeSchema, 'other'),
 	site_id: IdSchema,
 	parent_id: NullableIdSchema,
 	tenant_id: NullableIdSchema,
+	level: v.optional(FloorLevelSchema, null),
 	description: DescriptionSchema,
 })
 
@@ -379,6 +398,7 @@ export const LocationUpdateSchema = v.strictObject({
 	// would silently re-parent every descendant.
 	parent_id: NullableIdSchema,
 	tenant_id: NullableIdSchema,
+	level: v.optional(FloorLevelSchema, undefined),
 	description: NullableDescriptionSchema,
 })
 
@@ -3206,23 +3226,6 @@ export const FloorplanReferenceSchema = v.strictObject({
 
 export type FloorplanReference = v.InferOutput<typeof FloorplanReferenceSchema>
 
-/** Lowest and highest storey of a building: basements below 0, the ground floor 0. */
-export const MIN_FLOOR_LEVEL = -20
-export const MAX_FLOOR_LEVEL = 200
-
-/**
- * Storey of a drawn plan in its building (the owning location's parent),
- * or `null` for a plan that is not stacked with the other floors.
- */
-const FloorLevelSchema = v.nullable(
-	v.pipe(
-		v.number('Storey must be a number'),
-		v.integer('Storey must be a whole number'),
-		v.minValue(MIN_FLOOR_LEVEL, `Storeys go down to ${MIN_FLOOR_LEVEL}`),
-		v.maxValue(MAX_FLOOR_LEVEL, `Storeys go up to ${MAX_FLOOR_LEVEL}`),
-	),
-)
-
 const OffsetCoordSchema = v.pipe(
 	v.number('Offset must be a number'),
 	v.minValue(-MAX_DRAWING_CM, 'The offset is at most 1 km'),
@@ -3261,7 +3264,6 @@ export const FloorplanDrawingPutSchema = v.pipe(
 		width: SheetSideSchema,
 		height: SheetSideSchema,
 		reference: v.optional(v.nullable(FloorplanReferenceSchema), null),
-		level: v.optional(FloorLevelSchema, null),
 		offset: v.optional(FloorplanOffsetSchema, { x: 0, y: 0 }),
 		walls: v.pipe(v.array(FloorplanWallSchema), v.maxLength(2000)),
 		openings: v.pipe(v.array(FloorplanOpeningSchema), v.maxLength(2000)),
@@ -3371,7 +3373,7 @@ export interface FloorplanDrawingJson {
 	height: number
 	/** The reference image and where it lies; `null` without one. */
 	reference: (FloorplanReference & { attachment: AttachmentJson }) | null
-	/** Storey in the building; `null` when not stacked. */
+	/** Storey of the owning location in the building; `null` when not stacked. */
 	level: number | null
 	/** Where the sheet lies in the building's frame. */
 	offset: FloorplanOffset

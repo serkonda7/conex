@@ -5,6 +5,8 @@ import {
 	eq,
 	getTableColumns,
 	inArray,
+	isNull,
+	ne,
 	notExists,
 	notInArray,
 	or,
@@ -59,7 +61,7 @@ import { removeAttachmentFiles } from '../storage'
 import { type AttachmentRow, deleteOwnerAttachments } from './attachments'
 import { logCreate, logDelete, logDeletes, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
-import { ConflictError, DuplicateError, NotFoundError } from './errors'
+import { ConflictError, DuplicateError, NotFoundError, ValidationError } from './errors'
 import { deleteExternalLinks } from './external_links'
 import {
 	checkContentsDelete,
@@ -1086,6 +1088,46 @@ async function checkLocationParent(
 	return Result.ok(undefined)
 }
 
+/**
+ * A storey needs a building (a parent location, or the site for a top-level
+ * floor), and no other floor of that building may have it. `id` is the
+ * location itself when it already exists.
+ */
+async function checkStorey(
+	location: Pick<LocationRow, 'site_id' | 'parent_id' | 'type' | 'level'>,
+	id?: number,
+): Promise<Result<undefined, Error>> {
+	const { level } = location
+	if (level === null) {
+		return Result.ok(undefined)
+	}
+	if (location.parent_id === null && location.type !== 'floor') {
+		return Result.err(
+			new ValidationError('Only a floor or a location inside another one can have a storey'),
+		)
+	}
+	const [taken] = await getDb()
+		.select({ name: locations.name })
+		.from(locations)
+		.where(
+			and(
+				location.parent_id !== null
+					? eq(locations.parent_id, location.parent_id)
+					: and(
+							eq(locations.site_id, location.site_id),
+							isNull(locations.parent_id),
+							eq(locations.type, 'floor'),
+						),
+				eq(locations.level, level),
+				id === undefined ? undefined : ne(locations.id, id),
+			),
+		)
+		.limit(1)
+	return taken
+		? Result.err(new ValidationError(`Storey ${level} is already taken by "${taken.name}"`))
+		: Result.ok(undefined)
+}
+
 export async function createLocation(input: LocationCreate): Promise<Result<LocationRow, Error>> {
 	const site = await checkExists(sites, input.site_id, 'Site not found')
 	if (Result.isError(site)) {
@@ -1108,7 +1150,12 @@ export async function createLocation(input: LocationCreate): Promise<Result<Loca
 		tenant_id: input.tenant_id ?? null,
 		name: input.name,
 		type: input.type,
+		level: input.level,
 		description: input.description ?? null,
+	}
+	const storey = await checkStorey(row)
+	if (Result.isError(storey)) {
+		return storey
 	}
 	const id = await tryWrite(async () =>
 		insertedId(await getDb().insert(locations).values(row).returning({ id: locations.id })),
@@ -1139,7 +1186,27 @@ export async function updateLocation(
 			return parent
 		}
 	}
-	const patch = pickDefined(input, ['name', 'type', 'parent_id', 'tenant_id', 'description'])
+	// A new parent or type can leave the storey without a building or taken.
+	const storey = await checkStorey(
+		{
+			site_id: node.site_id,
+			parent_id: effectiveParent,
+			type: input.type ?? node.type,
+			level: input.level !== undefined ? input.level : node.level,
+		},
+		id,
+	)
+	if (Result.isError(storey)) {
+		return storey
+	}
+	const patch = pickDefined(input, [
+		'name',
+		'type',
+		'parent_id',
+		'tenant_id',
+		'level',
+		'description',
+	])
 	if (!isPatchEmpty(patch)) {
 		// A new parent can take placed racks and devices out of a plan's scope.
 		const written = await tryWrite(() =>

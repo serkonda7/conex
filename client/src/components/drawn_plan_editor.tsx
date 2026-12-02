@@ -141,7 +141,6 @@ import {
 	MAX_DESK_HEIGHT,
 	MAX_DRAWING_CM,
 	MAX_DRAWING_HEIGHT,
-	MAX_FLOOR_LEVEL,
 	MAX_OPENING_WIDTH,
 	MAX_PARTITION_THICKNESS,
 	MAX_PILLAR_SIDE,
@@ -154,7 +153,6 @@ import {
 	MIN_DESK_DEPTH,
 	MIN_DESK_GROUP_ARM,
 	MIN_DESK_HEIGHT,
-	MIN_FLOOR_LEVEL,
 	MIN_OPENING_HEIGHT,
 	MIN_OPENING_WIDTH,
 	MIN_PARTITION_HEIGHT,
@@ -823,7 +821,6 @@ interface Selected {
 interface Snapshot {
 	sheet: Sheet
 	reference: StageReference | null
-	level: number | null
 	offset: FloorplanOffset
 	walls: EditWall[]
 	openings: EditOpening[]
@@ -1002,7 +999,6 @@ function toPut(state: Snapshot): FloorplanDrawingPut {
 					width: round2(state.reference.width),
 				}
 			: null,
-		level: state.level,
 		offset: { x: round2(state.offset.x), y: round2(state.offset.y) },
 		walls: walls.map((wall: EditWall) => ({
 			a: roundPoint(wall.a),
@@ -1335,7 +1331,8 @@ export function DrawnPlanEditor(props: {
 		height: props.drawing.height,
 	})
 	const [reference, setReference] = createSignal<StageReference | null>(props.drawing.reference)
-	const [level, setLevel] = createSignal<number | null>(props.drawing.level)
+	/** Storey of the owning location, set on the location. */
+	const level = (): number | null => props.drawing.level
 	const [sheetOffset, setSheetOffset] = createSignal<FloorplanOffset>(props.drawing.offset)
 	const [walls, setWallsOnly] = createSignal<EditWall[]>(initialWalls)
 	const [openings, setOpenings] = createSignal<EditOpening[]>(
@@ -1503,7 +1500,6 @@ export function DrawnPlanEditor(props: {
 	const snapshot = (): Snapshot => ({
 		sheet: sheet(),
 		reference: reference(),
-		level: level(),
 		offset: sheetOffset(),
 		walls: walls(),
 		openings: openings(),
@@ -1648,7 +1644,6 @@ export function DrawnPlanEditor(props: {
 	function restore(state: Snapshot): void {
 		setSheet(state.sheet)
 		setReference(state.reference)
-		setLevel(state.level)
 		setSheetOffset(state.offset)
 		setWallsOnly(state.walls)
 		setOpenings(state.openings)
@@ -2937,21 +2932,6 @@ export function DrawnPlanEditor(props: {
 		const id = freshId()
 		setStairs((all: EditStair[]) => [...all, { ...stair, id }])
 		setSelected({ kind: 'stair', id })
-	}
-
-	/** Sets the storey; an empty field takes the plan out of the stack. */
-	function commitLevel(raw: string): void {
-		const value = raw.trim() === '' ? null : Number(raw)
-		if (
-			value !== null &&
-			(!Number.isInteger(value) || value < MIN_FLOOR_LEVEL || value > MAX_FLOOR_LEVEL)
-		) {
-			return
-		}
-		if (value !== level()) {
-			checkpoint()
-			setLevel(value)
-		}
 	}
 
 	function setOffsetAxis(axis: 'x' | 'y', meters: number): void {
@@ -5427,28 +5407,15 @@ export function DrawnPlanEditor(props: {
 								<p class="floorplan-hint">
 									{t('drawnPlan.buildingHint', { name: building().name })}
 								</p>
+								<p class="floorplan-hint">
+									{level() === null
+										? t('drawnPlan.noStorey')
+										: t('drawnPlan.storeyValue', { level: level() ?? 0 })}{' '}
+									<a href={`/locations/${props.drawing.location_id}/edit`}>
+										{t('drawnPlan.setStorey')}
+									</a>
+								</p>
 								<div class="drawn-plan-fields">
-									<label>
-										<span>{t('drawnPlan.storey')}</span>
-										<input
-											type="number"
-											class="drawn-plan-control"
-											value={level() === null ? '' : String(level())}
-											min={MIN_FLOOR_LEVEL}
-											max={MAX_FLOOR_LEVEL}
-											step={1}
-											placeholder={t('drawnPlan.notStacked')}
-											onChange={(
-												e: Event & {
-													currentTarget: HTMLInputElement
-												},
-											) => {
-												commitLevel(e.currentTarget.value)
-												e.currentTarget.value =
-													level() === null ? '' : String(level())
-											}}
-										/>
-									</label>
 									<NumberField
 										label={t('drawnPlan.offsetX')}
 										value={sheetOffset().x / 100}

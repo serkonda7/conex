@@ -1,4 +1,4 @@
-import { createSignal, type JSX } from 'solid-js'
+import { createSignal, type JSX, Show } from 'solid-js'
 import {
 	fetch_location,
 	fetch_locations,
@@ -22,6 +22,7 @@ import { type FormValues, id_value, submit_form, text, useEntityForm } from '../
 import { createRecord, createRows, createRowsFor } from '../../lib/resource'
 import { parseId, useFormReturnRoute } from '../../lib/router'
 import { locationOptions } from './options'
+import { canHaveStorey, StoreyField, storeyValue } from './storey'
 
 /** /locations/:id/edit — location edit form. Saves back to the list when opened from it, else to the detail page. */
 export function LocationEditPage(props: { id: number }): JSX.Element {
@@ -29,6 +30,7 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 	const [locationType, setLocationType] = createSignal<LocationType>('other')
 	const [parentId, setParentId] = createSignal('')
 	const [tenantId, setTenantId] = createSignal('')
+	const [storey, setStorey] = createSignal('')
 	const [description, setDescription] = createSignal('')
 	const form = useEntityForm({
 		id: props.id,
@@ -38,6 +40,7 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 			setLocationType(row.type)
 			setParentId(id_value(row.parent_id))
 			setTenantId(id_value(row.tenant_id))
+			setStorey(row.level === null ? '' : String(row.level))
 			setDescription(row.description ?? '')
 		},
 	})
@@ -64,6 +67,7 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 					type: locationType(),
 					parent_id: parseId(parentId()),
 					tenant_id: parseId(tenantId()),
+					level: storeyValue(storey(), parentId(), locationType()),
 					description: text(description()) ?? null,
 				}),
 			navigateTo: backTo(),
@@ -110,6 +114,9 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 				options={locationOptions(siblings() ?? [], props.id)}
 				emptyLabel={t('site.topLevel')}
 			/>
+			<Show when={canHaveStorey(parentId(), locationType())}>
+				<StoreyField id="location-edit-storey" value={storey()} onInput={setStorey} />
+			</Show>
 			<TenantSelectField
 				id="location-edit-tenant"
 				value={tenantId()}

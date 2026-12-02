@@ -510,6 +510,10 @@ export const en = {
 	'location.selectSiteFirst': 'Select a site first.',
 	'location.sitePlaceholder': 'Site…',
 	'location.siteImmutable': 'Site cannot be changed after creation.',
+	'location.storey': 'Storey',
+	'location.notStacked': 'Not stacked',
+	'location.storeyHint':
+		'Orders the floors of a building (the parent location, or the site for a top-level floor): 0 is the ground floor, basements are negative. Their floor plans stack in this order.',
 	'location.notFound': 'Location not found.',
 	'location.details': 'Location details',
 	'location.related': 'Related objects',
@@ -1399,9 +1403,10 @@ export const en = {
 	'drawnPlan.noBuilding':
 		'To stack this plan with other floors, make its location a floor or put it inside a building (another location).',
 	'drawnPlan.buildingHint':
-		"The floors of {name} share one frame: the offset places this sheet's top-left corner in it. The storey orders them; stairs arrive from the storey below.",
-	'drawnPlan.storey': 'Storey',
-	'drawnPlan.notStacked': 'Not stacked',
+		"The floors of {name} share one frame: the offset places this sheet's top-left corner in it. Their locations' storeys order them; stairs arrive from the storey below.",
+	'drawnPlan.storeyValue': 'Storey {level}.',
+	'drawnPlan.noStorey': 'No storey: the plan is not stacked with the other floors.',
+	'drawnPlan.setStorey': 'Set it on the location',
 	'drawnPlan.offsetX': 'Offset X (m)',
 	'drawnPlan.offsetY': 'Offset Y (m)',
 	'drawnPlan.alignFloor': 'Align with floor',
