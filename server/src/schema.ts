@@ -1068,6 +1068,8 @@ export const floorplan_drawings = pgTable(
 					width: number
 					steps: number
 					rise: number
+					/** Missing on stairs saved before landings. */
+					turns?: [number, number][]
 				}[]
 			>()
 			.notNull()

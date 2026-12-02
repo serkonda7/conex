@@ -1286,9 +1286,10 @@ export const en = {
 	'drawnPlan.wallNextHint':
 		'Click the next corner, or type a length in cm and press Enter. Click the first corner, double-click or press Enter to finish.',
 	'drawnPlan.openingHint': 'Click a wall to put it there.',
-	'drawnPlan.stairsHint': 'Click the foot of the stairs, then their head.',
+	'drawnPlan.stairsHint':
+		'Click the foot of the stairs, then each turn with a landing, then double-click their head.',
 	'drawnPlan.stairsNextHint':
-		'Click the head of the stairs, or type their length in cm and press Enter. Escape cancels.',
+		'Click where the stairs turn onto a landing, or double-click their head (Enter ends them at the last point). Type a length in cm and press Enter to place the next point. Two turns one stair width apart make U-shaped stairs. Escape cancels.',
 	'drawnPlan.moveImageHint': 'Drag to move the reference image.',
 	'drawnPlan.calibrateHint':
 		'Click two points on the image a known distance apart (the second snaps to 15° steps; Shift places it freely). Only the image is scaled.',
@@ -1299,6 +1300,7 @@ export const en = {
 	'drawnPlan.wallEnd': 'Wall end, drag to move',
 	'drawnPlan.stairFoot': 'Foot of the stairs, drag to move',
 	'drawnPlan.stairHead': 'Head of the stairs, drag to move',
+	'drawnPlan.stairTurn': 'Landing, drag to move, double-click to remove',
 	'drawnPlan.length': 'Length (cm)',
 	'drawnPlan.thickness': 'Thickness (cm)',
 	'drawnPlan.height': 'Height (cm)',

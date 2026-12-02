@@ -1305,9 +1305,10 @@ export const de: Messages = {
 	'drawnPlan.wallNextHint':
 		'Klicke die nächste Ecke oder tippe eine Länge in cm und drücke Enter. Klicke die erste Ecke, doppelklicke oder drücke Enter zum Beenden.',
 	'drawnPlan.openingHint': 'Klicke auf eine Wand, um es dort einzusetzen.',
-	'drawnPlan.stairsHint': 'Klicke auf den Fuß der Treppe, dann auf ihren Austritt.',
+	'drawnPlan.stairsHint':
+		'Klicke auf den Fuß der Treppe, dann auf jede Wendung mit Podest, dann doppelt auf ihren Austritt.',
 	'drawnPlan.stairsNextHint':
-		'Klicke auf den Austritt der Treppe oder tippe ihre Länge in cm und drücke Enter. Escape bricht ab.',
+		'Klicke dort, wo die Treppe auf ein Podest wendet, oder doppelt auf ihren Austritt (Enter beendet sie am letzten Punkt). Tippe eine Länge in cm und drücke Enter, um den nächsten Punkt zu setzen. Zwei Wendungen im Abstand einer Treppenbreite ergeben eine U-Treppe. Escape bricht ab.',
 	'drawnPlan.moveImageHint': 'Ziehe, um das Referenzbild zu verschieben.',
 	'drawnPlan.calibrateHint':
 		'Klicke zwei Punkte auf dem Bild mit bekanntem Abstand (der zweite rastet in 15°-Schritten ein; Umschalt setzt ihn frei). Nur das Bild wird skaliert.',
@@ -1318,6 +1319,7 @@ export const de: Messages = {
 	'drawnPlan.wallEnd': 'Wandende, zum Verschieben ziehen',
 	'drawnPlan.stairFoot': 'Fuß der Treppe, zum Verschieben ziehen',
 	'drawnPlan.stairHead': 'Austritt der Treppe, zum Verschieben ziehen',
+	'drawnPlan.stairTurn': 'Podest, zum Verschieben ziehen, Doppelklick zum Entfernen',
 	'drawnPlan.length': 'Länge (cm)',
 	'drawnPlan.thickness': 'Stärke (cm)',
 	'drawnPlan.height': 'Höhe (cm)',

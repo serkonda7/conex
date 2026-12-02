@@ -33,7 +33,10 @@
  * - Door / sliding door / window: a click on a wall puts one there.
  * - Pillar: a click puts one there, at the shape, size and rotation set
  *   beside the stage.
- * - Stairs: a click at the foot, then one at the head.
+ * - Stairs: a click at the foot, one at each turn (a landing), then a
+ *   double click or Enter at the head; Escape drops them. Two turns a stair
+ *   width apart make U-shaped stairs. A selected flight's turns have
+ *   handles too (double-click one to remove it).
  * - Desk: a click puts one down at the length and depth set beside the
  *   stage, its back against the nearest wall face within its depth; a drag
  *   draws its back edge instead (the desk lies to the left of it, "Flip
@@ -117,6 +120,7 @@ import {
 	MAX_PILLAR_SIDE,
 	MAX_ROOM_POINTS,
 	MAX_STAIR_STEPS,
+	MAX_STAIR_TURNS,
 	MAX_STAIR_WIDTH,
 	MAX_TRAY_WIDTH,
 	MAX_WALL_THICKNESS,
@@ -207,19 +211,26 @@ import {
 	deskOutline,
 	direction,
 	distance,
+	movedStair,
 	openingShape,
 	openingSpan,
 	type PillarShapeOf,
 	type Point,
 	partitionOutline,
+	pathStair,
 	pillarCorners,
 	pillarEdges,
 	pillarOutline,
 	polygonCenter,
 	projectOnSegment,
+	reversedStair,
 	roundTo,
 	SAME_JOINT,
 	samePoint,
+	stairBlocks,
+	stairLength,
+	stairPath,
+	stairRun,
 	stairShape,
 	wallFaceTargets,
 	wallLength,
@@ -721,7 +732,7 @@ function transformed(
 		),
 		partitions: runs(state.partitions, ids('partition')),
 		stairs: state.stairs.map((stair: EditStair) =>
-			stairIds.has(stair.id) ? { ...stair, a: f(stair.a), b: f(stair.b) } : stair,
+			stairIds.has(stair.id) ? movedStair(stair, f) : stair,
 		),
 		trays: runs(state.trays, ids('tray')),
 		desks: state.desks.map((desk: EditDesk) =>
@@ -821,10 +832,11 @@ function toPut(state: Snapshot): FloorplanDrawingPut {
 				height: round2(partition.height),
 			})),
 		stairs: state.stairs
-			.filter((stair: EditStair) => distance(stair.a, stair.b) >= MIN_WALL)
+			.filter((stair: EditStair) => stairLength(stair) >= MIN_WALL)
 			.map((stair: EditStair) => ({
 				a: roundPoint(stair.a),
 				b: roundPoint(stair.b),
+				turns: stair.turns.map(roundPoint),
 				width: round2(stair.width),
 				steps: stair.steps,
 				rise: round2(stair.rise),
@@ -1207,8 +1219,10 @@ export function DrawnPlanEditor(props: {
 	})
 	/** Corner the next wall, divider or tray of a chain starts at, and the chain's first corner. */
 	const [chain, setChain] = createSignal<{ first: Point; last: Point } | null>(null)
-	/** First end of the stairs or desk being drawn. */
+	/** First end of the desk being drawn. */
 	const [lineStart, setLineStart] = createSignal<Point | null>(null)
+	/** Foot and turns of the stairs being drawn. */
+	const [stairDraft, setStairDraft] = createSignal<Point[] | null>(null)
 	/** Length typed while drawing a wall, tray, stairs or room edge (cm), as typed. */
 	const [typed, setTyped] = createSignal('')
 	/** The desk a click would put down under the pointer. */
@@ -2115,13 +2129,12 @@ export function DrawnPlanEditor(props: {
 			return
 		}
 		setSelected({ kind: 'stair', id })
-		const { a, b } = stair
 		const outline = stairShape(stair).outline
 		const targets = objectTargets(new Set([key]))
 		const from = stagePoint(e)
 		startEdit(e, (at: Point, ev: PointerEvent) => {
 			const [dx, dy] = keepOnSheet(
-				[a, b],
+				stairPath(stair),
 				snapMove(
 					ev,
 					outline,
@@ -2130,19 +2143,41 @@ export function DrawnPlanEditor(props: {
 					targets,
 				),
 			)
-			patchStair(id, { a: [a[0] + dx, a[1] + dy], b: [b[0] + dx, b[1] + dy] })
+			patchStair(
+				id,
+				movedStair(stair, (p: Point): Point => [p[0] + dx, p[1] + dy]),
+			)
 		})
 	}
 
-	function dragStairEnd(e: PointerEvent, stair: EditStair, end: 'a' | 'b'): void {
-		const other = end === 'a' ? stair.b : stair.a
+	/** Drags point `index` of the stairs' line: the foot, a turn or the head. */
+	function dragStairPoint(e: PointerEvent, stair: EditStair, index: number): void {
+		const path = stairPath(stair)
+		const before = path[index - 1]
+		const after = path[index + 1]
 		const targets = objectTargets(new Set([`stair:${stair.id}`]))
 		startEdit(e, (at: Point, ev: PointerEvent) => {
-			const to = snapTo(ev, at, other, targets)
-			if (distance(to, other) >= MIN_WALL) {
-				patchStair(stair.id, { [end]: to })
+			const to = snapTo(ev, at, before ?? after ?? null, targets)
+			if (
+				(!before || distance(to, before) >= MIN_WALL) &&
+				(!after || distance(to, after) >= MIN_WALL)
+			) {
+				patchStair(
+					stair.id,
+					pathStair(path.map((p: Point, i: number) => (i === index ? to : p))),
+				)
 			}
 		})
+	}
+
+	/** Drops turn `index` of the stairs' line (not the foot or the head), and its landing. */
+	function removeStairTurn(stair: EditStair, index: number): void {
+		const path = stairPath(stair)
+		if (index <= 0 || index >= path.length - 1) {
+			return
+		}
+		checkpoint()
+		patchStair(stair.id, pathStair(path.filter((_, i: number) => i !== index)))
 	}
 
 	function pressTray(e: PointerEvent, key: string): void {
@@ -2534,14 +2569,29 @@ export function DrawnPlanEditor(props: {
 		])
 	}
 
-	function addStair(a: Point, b: Point): void {
+	/** New stairs along `path` (foot, turns, head) at the usual width, treads and risers. */
+	function newStair(path: Point[]): FloorplanStair {
+		const line = { ...pathStair(path), width: DEFAULT_STAIR_WIDTH }
+		const steps = defaultSteps(
+			stairRun({ ...line, steps: 1 }),
+			MIN_STAIR_STEPS,
+			MAX_STAIR_STEPS,
+		)
+		const { risers } = stairBlocks({ ...line, steps })
+		return { ...line, steps, rise: defaultStairRise(risers) }
+	}
+
+	/** Puts down the stairs being drawn, when they reach a head. */
+	function finishStair(): void {
+		const path = stairDraft()
+		setStairDraft(null)
+		setTyped('')
+		if (!path || path.length < 2) {
+			return
+		}
 		checkpoint()
 		const id = freshId()
-		const steps = defaultSteps(distance(a, b), MIN_STAIR_STEPS, MAX_STAIR_STEPS)
-		setStairs((all: EditStair[]) => [
-			...all,
-			{ id, a, b, width: DEFAULT_STAIR_WIDTH, steps, rise: defaultStairRise(steps) },
-		])
+		setStairs((all: EditStair[]) => [...all, { ...newStair(path), id }])
 		setSelected({ kind: 'stair', id })
 	}
 
@@ -2707,7 +2757,7 @@ export function DrawnPlanEditor(props: {
 		return clampPoint(along(a, direction(a, b), length), width, height)
 	}
 
-	/** Sets the length of stairs, moving their head `b` along them. */
+	/** Sets the length of straight stairs, moving their head `b` along them. */
 	function setStairLength(stair: EditStair, length: number): void {
 		const u = direction(stair.a, stair.b)
 		const { width, height } = sheet()
@@ -2774,6 +2824,9 @@ export function DrawnPlanEditor(props: {
 								? trays()
 								: desks(),
 			)
+			if (line && kind === 'stair') {
+				return stairPath(line as EditStair)
+			}
 			return line ? [line.a, line.b] : []
 		}
 		if (kind === 'pillar') {
@@ -2831,8 +2884,7 @@ export function DrawnPlanEditor(props: {
 				patchOpening(id, { offset: clampOffset(wall, opening.width, offset) })
 			}
 		} else if (current.kind === 'stair') {
-			const [a, b] = points as [Point, Point]
-			patchStair(id, { a: shift(a), b: shift(b) })
+			patchStair(id, pathStair(points.map(shift)))
 		} else if (current.kind === 'desk') {
 			const [a, b] = points as [Point, Point]
 			patchDesk(id, { a: shift(a), b: shift(b) })
@@ -2901,6 +2953,11 @@ export function DrawnPlanEditor(props: {
 			}
 		}
 		const [a, b] = points as [Point, Point]
+		if (current.kind === 'stair' && points.length > 2) {
+			// Stairs with landings go beside their outline, to the right.
+			const box = boxOf(selectionOutline(current))
+			return [box.x1 - box.x0 + SNAP_STEP * 5, 0]
+		}
 		if (current.kind === 'desk') {
 			return [b[0] - a[0], b[1] - a[1]]
 		}
@@ -3064,7 +3121,10 @@ export function DrawnPlanEditor(props: {
 		): T[] =>
 			pick(all, kind).map((x: T) => ({ ...x, id: fresh(kind), a: move(x.a), b: move(x.b) }))
 		const newPartitions = line('partition', partitions())
-		const newStairs = line('stair', stairs())
+		const newStairs = pick(stairs(), 'stair').map((stair: EditStair) => ({
+			...movedStair(stair, move),
+			id: fresh('stair'),
+		}))
 		const newTrays = line('tray', trays())
 		// A location is linked to one desk: the copies start unlinked.
 		const newDesks = line('desk', desks()).map(({ location_id: _, ...desk }) => desk)
@@ -3187,10 +3247,9 @@ export function DrawnPlanEditor(props: {
 			patchDesk(id, { a: shift(next.a), b: shift(next.b) })
 		} else if (current.kind === 'stair') {
 			const stair = stairs().find((x: EditStair) => x.id === id) as EditStair
-			const r = turn([(stair.a[0] + stair.b[0]) / 2, (stair.a[1] + stair.b[1]) / 2])
-			const next = { ...stair, a: r(stair.a), b: r(stair.b) }
-			const shift = onSheet(stairShape(next).outline)
-			patchStair(id, { a: shift(next.a), b: shift(next.b) })
+			const box = boxOf(stairShape(stair).outline)
+			const next = movedStair(stair, turn([(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2]))
+			patchStair(id, movedStair(next, onSheet(stairShape(next).outline)))
 		} else if (current.kind === 'room') {
 			const room = rooms().find((x: EditRoom) => x.id === id) as EditRoom
 			const turned = room.points.map(turn(polygonCenter(room.points)))
@@ -3215,7 +3274,7 @@ export function DrawnPlanEditor(props: {
 			patchDesk(id, { a: desk.b, b: desk.a })
 		} else if (current.kind === 'stair') {
 			const stair = stairs().find((x: EditStair) => x.id === id) as EditStair
-			patchStair(id, { a: stair.b, b: stair.a })
+			patchStair(id, reversedStair(stair))
 		} else {
 			const opening = openings().find((o: EditOpening) => o.id === id) as EditOpening
 			patchOpening(id, { side: opening.side === 'left' ? 'right' : 'left' })
@@ -3457,9 +3516,11 @@ export function DrawnPlanEditor(props: {
 	function minSheet(): Point {
 		const [x, y] = contentExtent(
 			[
-				...[...walls(), ...partitions(), ...stairs(), ...trays(), ...desks()].flatMap(
-					(line) => [line.a, line.b],
-				),
+				...[...walls(), ...partitions(), ...trays(), ...desks()].flatMap((line) => [
+					line.a,
+					line.b,
+				]),
+				...stairs().flatMap((stair: EditStair) => stairPath(stair)),
 				...pillars().flatMap((pillar: EditPillar) => pillarOutline(pillar)),
 				...desks().flatMap((desk: EditDesk) => deskOutline(desk)),
 				...deskGroups().flatMap((group: EditDeskGroup) => deskGroupCorners(group)),
@@ -3564,6 +3625,7 @@ export function DrawnPlanEditor(props: {
 		setToolSignal(next)
 		setChain(null)
 		setLineStart(null)
+		setStairDraft(null)
 		setRoomDraft(null)
 		setRectStart(null)
 		setFillAt(null)
@@ -3579,14 +3641,14 @@ export function DrawnPlanEditor(props: {
 		}
 	}
 
-	/** Where the line being drawn starts: the chain's last corner, the stairs' foot or the room's last corner. */
+	/** Where the line being drawn starts: the chain's last corner, the stairs' last point or the room's last corner. */
 	const drawFrom = (): Point | null => {
 		const current = tool()
 		if (current === 'wall' || current === 'tray' || current === 'partition') {
 			return chain()?.last ?? null
 		}
 		if (current === 'stairs') {
-			return lineStart()
+			return stairDraft()?.at(-1) ?? null
 		}
 		if (current === 'room') {
 			return roomDraft()?.at(-1) ?? null
@@ -3639,12 +3701,20 @@ export function DrawnPlanEditor(props: {
 				return
 			}
 			case 'stairs': {
-				const start = lineStart()
-				if (!start) {
-					setLineStart(at)
-				} else if (distance(start, at) >= MIN_WALL) {
-					setLineStart(null)
-					addStair(start, at)
+				const points = stairDraft() ?? []
+				const last = points[points.length - 1]
+				// A click on the last point (the second click of a double click) ends the stairs there.
+				if (last && samePoint(last, at)) {
+					finishStair()
+					return
+				}
+				if (last && distance(last, at) < MIN_WALL) {
+					return
+				}
+				setStairDraft([...points, at])
+				// The foot, the most turns and the head: nothing more to add.
+				if (points.length + 1 >= MAX_STAIR_TURNS + 2) {
+					finishStair()
 				}
 				return
 			}
@@ -3767,7 +3837,7 @@ export function DrawnPlanEditor(props: {
 				addPillar(pillarCenter(e, newPillar(), raw, allObjectTargets()))
 				return
 			case 'stairs':
-				placePoint(snapTo(e, raw, lineStart(), allObjectTargets()))
+				placePoint(snapTo(e, raw, drawFrom(), allObjectTargets()))
 				return
 			case 'desk':
 				pressDeskTool(e, raw)
@@ -3838,7 +3908,7 @@ export function DrawnPlanEditor(props: {
 		} else if (tool() === 'pillar') {
 			setHover(pillarCenter(e, newPillar(), raw, allObjectTargets()))
 		} else if (tool() === 'stairs') {
-			setHover(snapTo(e, raw, lineStart(), allObjectTargets()))
+			setHover(snapTo(e, raw, drawFrom(), allObjectTargets()))
 		} else if (tool() === 'desk') {
 			const start = lineStart()
 			setHover(start ? snapTo(e, raw, start, allObjectTargets()) : raw)
@@ -3934,10 +4004,16 @@ export function DrawnPlanEditor(props: {
 			finishRoom()
 			return
 		}
+		if (e.key === 'Enter' && stairDraft()) {
+			e.preventDefault()
+			finishStair()
+			return
+		}
 		if (drop || e.key === 'Enter') {
 			if (
 				chain() ||
 				lineStart() ||
+				stairDraft() ||
 				roomDraft() ||
 				rectStart() ||
 				calibration() ||
@@ -3947,6 +4023,7 @@ export function DrawnPlanEditor(props: {
 				setTyped('')
 				setChain(null)
 				setLineStart(null)
+				setStairDraft(null)
 				setRoomDraft(null)
 				setRectStart(null)
 				setCalibration(null)
@@ -4044,16 +4121,39 @@ export function DrawnPlanEditor(props: {
 		return at && tool() === 'pillar' ? { ...newPillar(), center: at } : null
 	}
 
-	/** The stairs or desk being drawn: from their first end to the pointer. */
-	const draftLine = (kind: 'stairs' | 'desk'): { a: Point; b: Point } | null => {
+	/** The desk being drawn: from its first end to the pointer. */
+	const draftDesk = (): { a: Point; b: Point } | null => {
 		const start = lineStart()
 		const at = drawEnd()
-		return start && at && tool() === kind && distance(start, at) >= MIN_WALL
+		return start && at && tool() === 'desk' && distance(start, at) >= MIN_WALL
 			? { a: start, b: at }
 			: null
 	}
-	const draftStair = (): { a: Point; b: Point } | null => draftLine('stairs')
-	const draftDesk = (): { a: Point; b: Point } | null => draftLine('desk')
+
+	/** The stairs being drawn, on to the pointer. */
+	const draftStair = (): FloorplanStair | null => {
+		const points = stairDraft()
+		const last = points?.[points.length - 1]
+		const at = drawEnd()
+		if (!points || !last || tool() !== 'stairs') {
+			return null
+		}
+		const path = at && distance(last, at) >= MIN_WALL ? [...points, at] : points
+		return path.length >= 2 ? newStair(path) : null
+	}
+
+	/** The flight of stairs being drawn: from their last point to the pointer. */
+	const draftStairEdge = (): { a: Point; b: Point } | null => {
+		const from = tool() === 'stairs' ? drawFrom() : null
+		const at = drawEnd()
+		return from && at && distance(from, at) >= MIN_WALL ? { a: from, b: at } : null
+	}
+
+	/** The lines of `stair` between its foot, its turns and its head. */
+	const stairEdges = (stair: EditStair): { a: Point; b: Point }[] => {
+		const path = stairPath(stair)
+		return path.slice(1).map((b: Point, i: number) => ({ a: path[i] as Point, b }))
+	}
 
 	/** The desk group the tool would put under the pointer. */
 	const draftGroup = (): DeskGroupShape | null => {
@@ -4389,7 +4489,7 @@ export function DrawnPlanEditor(props: {
 									</Match>
 									<Match when={tool() === 'stairs'}>
 										{t(
-											lineStart()
+											stairDraft()
 												? 'drawnPlan.stairsNextHint'
 												: 'drawnPlan.stairsHint',
 										)}
@@ -4808,19 +4908,9 @@ export function DrawnPlanEditor(props: {
 									)}
 								</Show>
 								<Show when={draftStair()}>
-									{(line: () => { a: Point; b: Point }) => (
+									{(stair: () => FloorplanStair) => (
 										<g class="drawn-plan-stairs drawn-plan-ghost">
-											<StairGlyph
-												shape={stairShape({
-													...line(),
-													width: DEFAULT_STAIR_WIDTH,
-													steps: defaultSteps(
-														distance(line().a, line().b),
-														MIN_STAIR_STEPS,
-														MAX_STAIR_STEPS,
-													),
-												})}
-											/>
+											<StairGlyph shape={stairShape(stair())} />
 										</g>
 									)}
 								</Show>
@@ -5091,28 +5181,36 @@ export function DrawnPlanEditor(props: {
 						<Show when={selectedStair()}>
 							{(stair: () => EditStair) => (
 								<>
-									<For each={['a', 'b'] as const}>
-										{(end: 'a' | 'b') => (
+									<For each={stairPath(stair())}>
+										{(point: Point, index: () => number) => (
+											// biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only handle like the other corner handles; the double click is a shortcut.
 											<div
 												class="floorplan-handle floorplan-handle-vertex"
-												style={toPercent(stair()[end])}
+												style={toPercent(point)}
 												title={t(
-													end === 'a'
+													index() === 0
 														? 'drawnPlan.stairFoot'
-														: 'drawnPlan.stairHead',
+														: index() === stair().turns.length + 1
+															? 'drawnPlan.stairHead'
+															: 'drawnPlan.stairTurn',
 												)}
 												onPointerDown={(e: PointerEvent) =>
-													dragStairEnd(e, stair(), end)
+													dragStairPoint(e, stair(), index())
 												}
+												onDblClick={() => removeStairTurn(stair(), index())}
 											/>
 										)}
 									</For>
-									<span
-										class="drawn-plan-label"
-										style={toPercent(midpoint(stair().a, stair().b))}
-									>
-										{formatLength(distance(stair().a, stair().b))}
-									</span>
+									<For each={stairEdges(stair())}>
+										{(edge: { a: Point; b: Point }) => (
+											<span
+												class="drawn-plan-label"
+												style={toPercent(midpoint(edge.a, edge.b))}
+											>
+												{formatLength(distance(edge.a, edge.b))}
+											</span>
+										)}
+									</For>
 								</>
 							)}
 						</Show>
@@ -5224,7 +5322,7 @@ export function DrawnPlanEditor(props: {
 						</Show>
 						<Show
 							when={
-								draftStair() ??
+								draftStairEdge() ??
 								draftDesk() ??
 								draftTray() ??
 								draftPartition() ??
@@ -5287,6 +5385,9 @@ export function DrawnPlanEditor(props: {
 									setChain(null)
 									if (tool() === 'room') {
 										finishRoom()
+									}
+									if (tool() === 'stairs') {
+										finishStair()
 									}
 								}}
 							/>
@@ -5605,15 +5706,17 @@ export function DrawnPlanEditor(props: {
 						<Match when={selectedStair()}>
 							{(stair: () => EditStair) => (
 								<div class="floorplan-inspector">
-									<NumberField
-										label={t('drawnPlan.length')}
-										value={distance(stair().a, stair().b)}
-										min={MIN_WALL}
-										max={MAX_DRAWING_CM}
-										on_commit={(value: number) =>
-											setStairLength(stair(), value)
-										}
-									/>
+									<Show when={stair().turns.length === 0}>
+										<NumberField
+											label={t('drawnPlan.length')}
+											value={distance(stair().a, stair().b)}
+											min={MIN_WALL}
+											max={MAX_DRAWING_CM}
+											on_commit={(value: number) =>
+												setStairLength(stair(), value)
+											}
+										/>
+									</Show>
 									<NumberField
 										label={t('drawnPlan.width')}
 										value={stair().width}
@@ -5648,7 +5751,7 @@ export function DrawnPlanEditor(props: {
 										type="button"
 										onClick={() => {
 											checkpoint()
-											patchStair(stair().id, { a: stair().b, b: stair().a })
+											patchStair(stair().id, reversedStair(stair()))
 										}}
 									>
 										{t('drawnPlan.flipStairs')}

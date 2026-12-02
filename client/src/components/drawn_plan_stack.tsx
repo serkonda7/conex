@@ -21,9 +21,11 @@ import { t } from '../i18n'
 import { createRecord, createRowsFor, type ErrorSink, type QueryReturn } from '../lib/resource'
 import { readStored, writeStored } from '../lib/storage'
 import {
+	movedStair,
 	type Point,
 	pillarCorners,
 	pillarEdges,
+	stairPath,
 	stairShape,
 	wallFaceTargets,
 } from './drawn_plan_geometry'
@@ -187,8 +189,7 @@ export function underlayTargets(
 	const faces = wallFaceTargets(walls)
 	const outlines = [
 		...drawing.stairs.map(
-			(stair: FloorplanStair) =>
-				stairShape({ ...stair, a: move(stair.a), b: move(stair.b) }).outline,
+			(stair: FloorplanStair) => stairShape(movedStair(stair, move)).outline,
 		),
 		...drawing.rooms.map((room) => room.points.map(move)),
 	]
@@ -264,13 +265,12 @@ export function arrivingStairs(
 	const onSheet = (p: Point): boolean =>
 		p[0] >= 0 && p[1] >= 0 && p[0] <= sheet.width && p[1] <= sheet.height
 	return below.stairs.flatMap((stair: FloorplanStair) => {
-		const a: Point = [stair.a[0] + dx, stair.a[1] + dy]
-		const b: Point = [stair.b[0] + dx, stair.b[1] + dy]
+		const moved = movedStair(stair, (p: Point): Point => [p[0] + dx, p[1] + dy])
 		const known = drawn.some(
 			(other: Pick<FloorplanStair, 'a' | 'b'>) =>
-				samePoint(other.a, a) && samePoint(other.b, b),
+				samePoint(other.a, moved.a) && samePoint(other.b, moved.b),
 		)
-		return onSheet(a) && onSheet(b) && !known ? [{ ...stair, a, b }] : []
+		return stairPath(moved).every(onSheet) && !known ? [moved] : []
 	})
 }
 

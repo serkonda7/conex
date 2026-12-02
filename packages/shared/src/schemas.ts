@@ -2899,10 +2899,16 @@ export function defaultStairRise(steps: number): number {
 	return Math.min(steps * STAIR_RISER, DEFAULT_STOREY_HEIGHT)
 }
 
+/** Most landings of one flight of stairs. */
+export const MAX_STAIR_TURNS = 8
+
 /**
- * A straight flight of stairs from `a` (its foot) up to `b` (its head), cm,
- * `width` cm wide and centered on that line, with `steps` treads of equal
- * depth, climbing `rise` cm in all (missing, usual steps up to a storey).
+ * Stairs from `a` (their foot) up to `b` (their head), cm, along the line
+ * through `turns` (missing, none: a straight flight), `width` cm wide and
+ * centered on that line. Each turn is a landing that joins two flights
+ * (two turns a stair width apart make the half landing of U-shaped stairs).
+ * The flights share `steps` treads, climbing `rise` cm in all (missing,
+ * usual steps up to a storey).
  */
 export const FloorplanStairSchema = v.pipe(
 	v.strictObject({
@@ -2920,11 +2926,18 @@ export const FloorplanStairSchema = v.pipe(
 			v.maxValue(MAX_STAIR_STEPS, `Stairs have at most ${MAX_STAIR_STEPS} steps`),
 		),
 		rise: v.optional(heightSchema('The rise of stairs', MIN_STAIR_RISE), undefined),
+		turns: v.optional(
+			v.pipe(
+				v.array(DrawingPointSchema),
+				v.maxLength(MAX_STAIR_TURNS, `Stairs have at most ${MAX_STAIR_TURNS} landings`),
+			),
+			[],
+		),
 	}),
-	v.check(
-		(stair) => stair.a[0] !== stair.b[0] || stair.a[1] !== stair.b[1],
-		'Stairs need a length',
-	),
+	v.check((stair) => {
+		const path = [stair.a, ...stair.turns, stair.b]
+		return path.slice(1).every((p, i) => p[0] !== path[i]?.[0] || p[1] !== path[i]?.[1])
+	}, 'Each flight of stairs needs a length'),
 	v.transform((stair) => ({ ...stair, rise: stair.rise ?? defaultStairRise(stair.steps) })),
 )
 
@@ -3267,7 +3280,7 @@ export const FloorplanDrawingPutSchema = v.pipe(
 				...plan.walls.flatMap((wall) => [wall.a, wall.b]),
 				...plan.pillars.map((pillar) => pillar.center),
 				...plan.partitions.flatMap((partition) => [partition.a, partition.b]),
-				...plan.stairs.flatMap((stair) => [stair.a, stair.b]),
+				...plan.stairs.flatMap((stair) => [stair.a, ...stair.turns, stair.b]),
 				...plan.trays.flatMap((tray) => [tray.a, tray.b]),
 				...plan.desks.flatMap((desk) => [desk.a, desk.b]),
 				...plan.desk_groups.map((group) => group.center),

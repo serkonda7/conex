@@ -484,7 +484,7 @@ export async function getDrawing(
 		openings: row.openings,
 		pillars: row.pillars,
 		partitions: row.partitions,
-		stairs: row.stairs,
+		stairs: row.stairs.map((stair) => ({ ...stair, turns: stair.turns ?? [] })),
 		trays: row.trays,
 		desks: row.desks,
 		desk_groups: row.desk_groups,
