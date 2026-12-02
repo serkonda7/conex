@@ -1365,7 +1365,12 @@ export const de: Messages = {
 	'drawnPlan.deskHint':
 		'Klicke, um einen Tisch mit dem Rücken an die nächste Wand zu stellen. Ziehe entlang seiner Rückkante, um einen beliebig langen zu zeichnen; der Tisch liegt links der Ziehrichtung.',
 	'drawnPlan.deskNextHint': 'Lass am anderen Ende der Rückkante los. Escape bricht ab.',
-	'drawnPlan.roomHint': 'Klicke auf die Ecken des Raums; sie rasten an den Wandflächen ein.',
+	'drawnPlan.roomHint':
+		'Klicke in geschlossene Wände, um den Raum bis an ihre Flächen zu füllen, oder klicke auf die Ecken des Raums; sie rasten an den Wandflächen ein.',
+	'drawnPlan.toolRoomWalls': 'Raum mit Wänden',
+	'drawnPlan.roomWallsHint':
+		'Ziehe ein Rechteck auf oder klicke zwei gegenüberliegende Ecken, um seine Wände mit dem Raum darin zu bauen. Wände, die schon auf seinen Seiten liegen, werden mitgenutzt.',
+	'drawnPlan.roomWallsNextHint': 'Klicke die gegenüberliegende Ecke. Escape bricht ab.',
 	'drawnPlan.roomNextHint':
 		'Klicke die nächste Ecke oder tippe eine Länge in cm und drücke Enter. Klicke die erste Ecke, doppelklicke oder drücke Enter, um den Raum zu schließen; Escape verwirft ihn.',
 	'drawnPlan.newTrayWidth': 'Breite neuer Trassen (cm)',

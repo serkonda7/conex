@@ -8,7 +8,8 @@
  *   flight of stairs, tray or desk shows
  *   handles on its ends, a room on its corners, a desk group on its divider
  *   ends (drag to rotate); walls (and dividers, trays) joined at a moved end follow
- *   it. Off the selection's bottom right corner (top or left near the
+ *   it, and so do the corners of rooms lying on a changed wall's faces
+ *   (`drawn_plan_rooms`). Off the selection's bottom right corner (top or left near the
  *   sheet's edges) sit quick actions (rotate 90°, flip, a door's hinge,
  *   duplicate, delete); a desk, desk group or stairs shows its distances
  *   to the nearest objects on each side, a door or window to the ends of
@@ -39,8 +40,14 @@
  *   side" turns it over).
  * - Desk group: a click puts three desks around a divider there, at the
  *   rotation and size set beside the stage.
- * - Room: each click adds a corner; clicking the first corner, a double
- *   click or Enter closes it, Escape drops it.
+ * - Room: a click inside closed walls (not snapped to a face or corner)
+ *   fills the room up to their faces; otherwise each click adds a corner;
+ *   clicking the first corner, a double click or Enter closes it, Escape
+ *   drops it.
+ * - Room with walls: a drag (or a click on each of two opposite corners)
+ *   draws a rectangle on the walls' center lines; walls are built where
+ *   none lie yet, at the thickness and height set beside the stage, and the
+ *   room fills them.
  * - Snap (toggle; Alt skips it, `drawn_plan_snap`): wall corners snap to
  *   wall ends, then onto walls; pillars, stairs, desks, desk groups and
  *   rooms to the walls' faces and to each other's corners and edges (and
@@ -67,6 +74,7 @@ import {
 	IconArrowForwardUp,
 	IconArrowsHorizontal,
 	IconArrowsMove,
+	IconBorderOuter,
 	IconCopy,
 	IconDesk,
 	IconDoor,
@@ -131,6 +139,7 @@ import {
 	type PillarShape,
 } from 'shared/src/schemas'
 import {
+	batch,
 	createMemo,
 	createSignal,
 	For,
@@ -215,6 +224,7 @@ import {
 	wallFaceTargets,
 	wallLength,
 } from './drawn_plan_geometry'
+import { followWalls, inRoom, rectangleRoom, roomInWalls } from './drawn_plan_rooms'
 import {
 	type Box,
 	boxOf,
@@ -449,6 +459,7 @@ type Tool =
 	| 'desk'
 	| 'deskGroup'
 	| 'room'
+	| 'roomWalls'
 	| 'image'
 	| 'calibrate'
 	| 'align'
@@ -516,6 +527,12 @@ const PALETTE_TOOLS: PaletteTool[] = [
 		hint: 'drawnPlan.deskGroupHint',
 	},
 	{ tool: 'room', icon: IconPolygon, label: 'drawnPlan.toolRoom', hint: 'drawnPlan.roomHint' },
+	{
+		tool: 'roomWalls',
+		icon: IconBorderOuter,
+		label: 'drawnPlan.toolRoomWalls',
+		hint: 'drawnPlan.roomWallsHint',
+	},
 	{ tool: 'tray', icon: IconRoute, label: 'drawnPlan.toolTray', hint: 'drawnPlan.trayHint' },
 	{
 		tool: 'sliding_door',
@@ -1090,7 +1107,7 @@ export function DrawnPlanEditor(props: {
 	const [reference, setReference] = createSignal<StageReference | null>(props.drawing.reference)
 	const [level, setLevel] = createSignal<number | null>(props.drawing.level)
 	const [sheetOffset, setSheetOffset] = createSignal<FloorplanOffset>(props.drawing.offset)
-	const [walls, setWalls] = createSignal<EditWall[]>(initialWalls)
+	const [walls, setWallsOnly] = createSignal<EditWall[]>(initialWalls)
 	const [openings, setOpenings] = createSignal<EditOpening[]>(
 		props.drawing.openings.map(({ wall, ...opening }: FloorplanOpening, i: number) => ({
 			...opening,
@@ -1128,6 +1145,27 @@ export function DrawnPlanEditor(props: {
 	const [rooms, setRooms] = createSignal<EditRoom[]>(
 		props.drawing.rooms.map((room: FloorplanRoom, i: number) => ({ ...room, id: i + 1 })),
 	)
+	/**
+	 * Walls and rooms as a drag found them: the corners follow the walls from
+	 * there, so a wall dragged across a corner does not pick it up.
+	 */
+	let dragStart: { walls: EditWall[]; rooms: EditRoom[] } | null = null
+
+	/** Changes the walls; the corners of rooms lying on a changed wall's faces follow it. */
+	function setWalls(update: (all: EditWall[]) => EditWall[]): void {
+		const before = walls()
+		const after = update(before)
+		if (dragging() && !dragStart) {
+			dragStart = { walls: before, rooms: rooms() }
+		}
+		const from = dragging() ? dragStart : null
+		batch(() => {
+			setWallsOnly(after)
+			setRooms((all: EditRoom[]) =>
+				from ? followWalls(from.rooms, from.walls, after) : followWalls(all, before, after),
+			)
+		})
+	}
 	const [placements, setPlacements] = createSignal<FloorplanDrawingPlacementJson[]>(
 		props.drawing.placements,
 	)
@@ -1177,6 +1215,10 @@ export function DrawnPlanEditor(props: {
 	const [dragging, setDragging] = createSignal(false)
 	/** Corners of the room being drawn. */
 	const [roomDraft, setRoomDraft] = createSignal<Point[] | null>(null)
+	/** First corner of the room with walls being drawn. */
+	const [rectStart, setRectStart] = createSignal<Point | null>(null)
+	/** Pointer inside closed walls, where a click of the room tool fills the room. */
+	const [fillAt, setFillAt] = createSignal<Point | null>(null)
 	/** Pointer on the sheet (cm), snapped while a tool draws. */
 	const [hover, setHover] = createSignal<Point | null>(null)
 	const [pointer, setPointer] = createSignal<Point | null>(null)
@@ -1368,7 +1410,7 @@ export function DrawnPlanEditor(props: {
 		setReference(state.reference)
 		setLevel(state.level)
 		setSheetOffset(state.offset)
-		setWalls(state.walls)
+		setWallsOnly(state.walls)
 		setOpenings(state.openings)
 		setPillars(state.pillars)
 		setPartitions(state.partitions)
@@ -1713,6 +1755,7 @@ export function DrawnPlanEditor(props: {
 			window.removeEventListener('pointerup', onUp)
 			window.removeEventListener('pointercancel', onUp)
 			setDragging(false)
+			dragStart = null
 			setSnapMark(null)
 			setGuides([])
 			end?.()
@@ -1724,18 +1767,24 @@ export function DrawnPlanEditor(props: {
 
 	// --- several items -------------------------------------------------------
 
-	/** Puts the draft's items (not the sheet, image or storey) as in `state`. */
-	function setItems(state: Snapshot): void {
-		setWalls(state.walls)
-		setOpenings(state.openings)
-		setPillars(state.pillars)
-		setPartitions(state.partitions)
-		setStairs(state.stairs)
-		setTrays(state.trays)
-		setDesks(state.desks)
-		setDeskGroups(state.deskGroups)
-		setRooms(state.rooms)
-		setPlacements(state.placements)
+	/**
+	 * Puts the draft's items (not the sheet, image or storey) as in `state`,
+	 * made from the draft with walls `from`: the corners of rooms lying on a
+	 * changed wall's faces follow it.
+	 */
+	function setItems(state: Snapshot, from: EditWall[] = walls()): void {
+		batch(() => {
+			setWallsOnly(state.walls)
+			setOpenings(state.openings)
+			setPillars(state.pillars)
+			setPartitions(state.partitions)
+			setStairs(state.stairs)
+			setTrays(state.trays)
+			setDesks(state.desks)
+			setDeskGroups(state.deskGroups)
+			setRooms(followWalls(state.rooms, from, state.walls))
+			setPlacements(state.placements)
+		})
 	}
 
 	/** Outline of all of `items`, which keeps them on the sheet and boxes them. */
@@ -1811,7 +1860,10 @@ export function DrawnPlanEditor(props: {
 					outline,
 					snapMove(ev, outline, edges, [at[0] - from[0], at[1] - from[1]], targets),
 				)
-				setItems(transformed(start, items, (p: Point) => [p[0] + dx, p[1] + dy], 0, true))
+				setItems(
+					transformed(start, items, (p: Point) => [p[0] + dx, p[1] + dy], 0, true),
+					start.walls,
+				)
 			},
 			() => {
 				if (!moved) {
@@ -2554,9 +2606,87 @@ export function DrawnPlanEditor(props: {
 			return
 		}
 		checkpoint()
+		addRoom(points)
+	}
+
+	/** Adds a room with corners `points` and selects it (after a checkpoint). */
+	function addRoom(points: Point[]): void {
 		const id = freshId()
 		setRooms((all: EditRoom[]) => [...all, { id, points }])
 		setSelected({ kind: 'room', id })
+	}
+
+	/**
+	 * True when a click of the room tool fills the room around it: the first
+	 * click, while snapping, not snapped to a face or corner (which starts
+	 * drawing the corners instead).
+	 */
+	function fillsRoom(e: { altKey: boolean }, draft: Point[]): boolean {
+		return draft.length === 0 && snapping(e) && snapMark() === null
+	}
+
+	/** The room the walls close around `at`, when no room lies there yet. */
+	function fillRoom(at: Point): Point[] | null {
+		return inRoom(at, rooms()) ? null : roomInWalls(walls(), at)
+	}
+
+	/** The walls to build and the room of a room with walls from corner `a` to `b`. */
+	function wallRoom(a: Point, b: Point): ReturnType<typeof rectangleRoom> {
+		return rectangleRoom(a, b, walls(), thickness())
+	}
+
+	/** Builds a room with walls from corner `a` to `b`, reusing the walls lying on its sides. */
+	function addWallRoom(a: Point, b: Point): void {
+		const plan = wallRoom(a, b)
+		if (!plan) {
+			return
+		}
+		checkpoint()
+		batch(() => {
+			setWallsOnly((all: EditWall[]) => [
+				...all,
+				...plan.walls.map(
+					([from, to]): EditWall => ({
+						id: freshId(),
+						a: from,
+						b: to,
+						thickness: thickness(),
+						height: wallHeight(),
+					}),
+				),
+			])
+			addRoom(plan.room)
+		})
+	}
+
+	/**
+	 * Room with walls tool: a drag draws the rectangle from the press to the
+	 * release; a click sets its first corner, the next click its second.
+	 */
+	function pressRoomWalls(e: PointerEvent, raw: Point): void {
+		const first = rectStart()
+		if (first) {
+			setRectStart(null)
+			addWallRoom(first, snapCorner(e, raw, null))
+			return
+		}
+		const start = snapCorner(e, raw, null)
+		const [x0, y0] = [e.clientX, e.clientY]
+		setRectStart(start)
+		const onUp = (ev: PointerEvent): void => {
+			window.removeEventListener('pointerup', onUp)
+			window.removeEventListener('pointercancel', onUp)
+			if (ev.type !== 'pointerup') {
+				setRectStart(null)
+			} else if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > DRAG_PX) {
+				setRectStart(null)
+				addWallRoom(start, snapCorner(ev, stagePoint(ev), null))
+			}
+			setSnapMark(null)
+			setGuides([])
+		}
+		window.addEventListener('pointerup', onUp)
+		window.addEventListener('pointercancel', onUp)
 	}
 
 	/** Sets the length of a segment from `a`, moving its end `b` along it. */
@@ -3423,6 +3553,8 @@ export function DrawnPlanEditor(props: {
 		setChain(null)
 		setLineStart(null)
 		setRoomDraft(null)
+		setRectStart(null)
+		setFillAt(null)
 		setTyped('')
 		setQuickGhost(null)
 		setHover(null)
@@ -3636,9 +3768,20 @@ export function DrawnPlanEditor(props: {
 				return
 			case 'room': {
 				const points = roomDraft() ?? []
-				placePoint(snapTo(e, raw, points[points.length - 1] ?? null, allObjectTargets()))
+				const at = snapTo(e, raw, points[points.length - 1] ?? null, allObjectTargets())
+				const fill = fillsRoom(e, points) ? fillRoom(raw) : null
+				if (fill) {
+					setFillAt(null)
+					checkpoint()
+					addRoom(fill)
+				} else {
+					placePoint(at)
+				}
 				return
 			}
+			case 'roomWalls':
+				pressRoomWalls(e, raw)
+				return
 			case 'image':
 				dragReference(e)
 				return
@@ -3695,6 +3838,9 @@ export function DrawnPlanEditor(props: {
 		} else if (tool() === 'room') {
 			const points = roomDraft() ?? []
 			setHover(snapTo(e, raw, points[points.length - 1] ?? null, allObjectTargets()))
+			setFillAt(fillsRoom(e, points) ? raw : null)
+		} else if (tool() === 'roomWalls') {
+			setHover(snapCorner(e, raw, null))
 		} else if (tool() === 'calibrate' && first) {
 			setHover(scaleEnd(e, first, raw))
 		} else {
@@ -3777,12 +3923,20 @@ export function DrawnPlanEditor(props: {
 			return
 		}
 		if (drop || e.key === 'Enter') {
-			if (chain() || lineStart() || roomDraft() || calibration() || sequence() !== null) {
+			if (
+				chain() ||
+				lineStart() ||
+				roomDraft() ||
+				rectStart() ||
+				calibration() ||
+				sequence() !== null
+			) {
 				e.preventDefault()
 				setTyped('')
 				setChain(null)
 				setLineStart(null)
 				setRoomDraft(null)
+				setRectStart(null)
 				setCalibration(null)
 				setSequence(null)
 				return
@@ -3918,6 +4072,35 @@ export function DrawnPlanEditor(props: {
 		const at = drawEnd()
 		return points && tool() === 'room' ? (at ? [...points, at] : points) : null
 	}
+
+	/** The room the room tool's click would fill. */
+	const fillGhost = createMemo((): Point[] | null => {
+		const at = fillAt()
+		return at && tool() === 'room' && !roomDraft() ? fillRoom(at) : null
+	})
+
+	/**
+	 * The room with walls being drawn, from its first corner to the pointer:
+	 * its sides, the walls to build and the room.
+	 */
+	const draftWallRoom = createMemo(() => {
+		const start = rectStart()
+		const at = hover()
+		if (!start || !at || tool() !== 'roomWalls') {
+			return null
+		}
+		const plan = wallRoom(start, at)
+		const [x0, x1] = [Math.min(start[0], at[0]), Math.max(start[0], at[0])]
+		const [y0, y1] = [Math.min(start[1], at[1]), Math.max(start[1], at[1])]
+		const sides: { a: Point; b: Point }[] = [
+			{ a: [x0, y0], b: [x1, y0] },
+			{ a: [x1, y0], b: [x1, y1] },
+			{ a: [x1, y1], b: [x0, y1] },
+			{ a: [x0, y1], b: [x0, y0] },
+		]
+		const build = plan ? plan.walls.map(([a, b]): { a: Point; b: Point } => ({ a, b })) : sides
+		return { sides, walls: build, room: plan?.room ?? null }
+	})
 
 	/** The room edge being drawn: from its last corner to the pointer. */
 	const draftRoomEdge = (): { a: Point; b: Point } | null => {
@@ -4076,7 +4259,7 @@ export function DrawnPlanEditor(props: {
 									</For>
 								</ul>
 							</section>
-							<Show when={tool() === 'wall'}>
+							<Show when={tool() === 'wall' || tool() === 'roomWalls'}>
 								<div class="drawn-plan-fields">
 									<NumberField
 										label={t('drawnPlan.newWallThickness')}
@@ -4221,6 +4404,13 @@ export function DrawnPlanEditor(props: {
 											roomDraft()
 												? 'drawnPlan.roomNextHint'
 												: 'drawnPlan.roomHint',
+										)}
+									</Match>
+									<Match when={tool() === 'roomWalls'}>
+										{t(
+											rectStart()
+												? 'drawnPlan.roomWallsNextHint'
+												: 'drawnPlan.roomWallsHint',
 										)}
 									</Match>
 								</Switch>
@@ -4622,12 +4812,43 @@ export function DrawnPlanEditor(props: {
 										</g>
 									)}
 								</Show>
-								<Show when={draftRoom()}>
+								<Show when={draftRoom() ?? fillGhost()}>
 									{(points: () => Point[]) => (
 										<polygon
 											class="drawn-plan-room-area drawn-plan-ghost"
 											points={svgPoints(points())}
 										/>
+									)}
+								</Show>
+								<Show when={draftWallRoom()}>
+									{(
+										draft: () => {
+											walls: { a: Point; b: Point }[]
+											room: Point[] | null
+										},
+									) => (
+										<>
+											<Show when={draft().room}>
+												{(points: () => Point[]) => (
+													<polygon
+														class="drawn-plan-room-area drawn-plan-ghost"
+														points={svgPoints(points())}
+													/>
+												)}
+											</Show>
+											<For each={draft().walls}>
+												{(line: { a: Point; b: Point }) => (
+													<line
+														class="drawn-plan-draft"
+														x1={line.a[0]}
+														y1={line.a[1]}
+														x2={line.b[0]}
+														y2={line.b[1]}
+														stroke-width={thickness()}
+													/>
+												)}
+											</For>
+										</>
 									)}
 								</Show>
 								<Show
@@ -5011,6 +5232,16 @@ export function DrawnPlanEditor(props: {
 								</span>
 							)}
 						</Show>
+						<For each={draftWallRoom()?.sides.slice(0, 2) ?? []}>
+							{(line: { a: Point; b: Point }) => (
+								<span
+									class="drawn-plan-label"
+									style={toPercent(midpoint(line.a, line.b))}
+								>
+									{formatLength(distance(line.a, line.b))}
+								</span>
+							)}
+						</For>
 						<Show when={snapMark()}>
 							{(point: () => Point) => (
 								<span

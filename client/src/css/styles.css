@@ -6439,6 +6439,16 @@ a.rack-shelf-plate:hover {
 	touch-action: none;
 }
 
+/* The room being drawn or the one a click would fill: a stronger tint and its outline. */
+.drawn-plan-room-area.drawn-plan-ghost {
+	opacity: 1;
+	fill: color-mix(in srgb, var(--link) 18%, transparent);
+	stroke: var(--link);
+	stroke-width: calc(1.5px * var(--line-zoom, 1));
+	stroke-dasharray: 6 4;
+	vector-effect: non-scaling-stroke;
+}
+
 .drawn-plan-room.selected .drawn-plan-room-area {
 	fill: color-mix(in srgb, var(--primary) 14%, transparent);
 }

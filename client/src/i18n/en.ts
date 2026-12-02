@@ -1346,7 +1346,12 @@ export const en = {
 	'drawnPlan.deskHint':
 		'Click to put a desk down, its back against the nearest wall. Drag along its back edge to draw one of any length; the desk lies to the left of the drag.',
 	'drawnPlan.deskNextHint': 'Release at the other end of the back edge. Escape cancels.',
-	'drawnPlan.roomHint': "Click the room's corners; they snap to the faces of the walls.",
+	'drawnPlan.roomHint':
+		"Click inside closed walls to fill the room up to their faces, or click the room's corners; they snap to the faces of the walls.",
+	'drawnPlan.toolRoomWalls': 'Room with walls',
+	'drawnPlan.roomWallsHint':
+		'Drag a rectangle, or click two opposite corners, to build its walls with the room inside. Walls already lying on its sides are reused.',
+	'drawnPlan.roomWallsNextHint': 'Click the opposite corner. Escape cancels.',
 	'drawnPlan.roomNextHint':
 		'Click the next corner, or type a length in cm and press Enter. Click the first corner, double-click or press Enter to close the room; Escape drops it.',
 	'drawnPlan.newTrayWidth': 'New tray width (cm)',
