@@ -4475,11 +4475,17 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 	place-items: center;
 }
 
-/* Snapping: alignment guides of a dragged marker and the point an area snapped to. */
+/*
+ * Snapping: alignment guides of a dragged marker and the point an area snapped to.
+ * Editing aids on the zoomed stage (guides, scale line, distances, selection
+ * boxes) keep their screen size: the stage is zoomed by a CSS transform, so
+ * their stroke and dashes scale back by --inv-zoom. The drawing itself thins
+ * out by --line-zoom instead.
+ */
 .floorplan-guide {
 	stroke: var(--primary);
-	stroke-width: 1;
-	stroke-dasharray: 4 3;
+	stroke-width: calc(1px * var(--inv-zoom, 1));
+	stroke-dasharray: calc(4px * var(--inv-zoom, 1)) calc(3px * var(--inv-zoom, 1));
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
 }
@@ -4553,12 +4559,12 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 
 .floorplan-scale-line {
 	stroke: var(--primary);
-	stroke-width: 2;
+	stroke-width: calc(2px * var(--inv-zoom, 1));
 	vector-effect: non-scaling-stroke;
 }
 
 .floorplan-scale-line-draft {
-	stroke-dasharray: 4 3;
+	stroke-dasharray: calc(4px * var(--inv-zoom, 1)) calc(3px * var(--inv-zoom, 1));
 }
 
 /* Two-column detail layout: facts/stats left, main content right. */
@@ -6698,11 +6704,7 @@ a.drawn-plan-name:hover {
 }
 
 /* Distance from the selection to its neighbors. */
-/*
- * Several selected items: the box around them, and the selection box being
- * dragged. The stage is zoomed by a CSS transform, so border and dashes
- * scale back by --inv-zoom to keep their screen size.
- */
+/* Several selected items: the box around them, and the selection box being dragged. */
 .drawn-plan-items-box,
 .drawn-plan-marquee {
 	fill: none;
@@ -6720,8 +6722,8 @@ a.drawn-plan-name:hover {
 
 .drawn-plan-dimension {
 	stroke: var(--text-secondary);
-	stroke-width: 1;
-	stroke-dasharray: 2 3;
+	stroke-width: calc(1px * var(--inv-zoom, 1));
+	stroke-dasharray: calc(2px * var(--inv-zoom, 1)) calc(3px * var(--inv-zoom, 1));
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
 }
