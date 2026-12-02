@@ -1612,8 +1612,7 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 	border-color: var(--success);
 }
 
-.badge-planned,
-.badge-staged {
+.badge-planned {
 	color: var(--link);
 	border-color: var(--link);
 }
@@ -2520,9 +2519,8 @@ button.app-nav-label[aria-expanded="false"] .app-nav-label-chevron {
 	border-radius: 6px;
 	overflow: hidden;
 	background-color: var(--bg-input);
-}
-
-.permission-group .segmented {
+	/* Content width, also inside stretching flex/grid containers. */
+	align-self: flex-start;
 	justify-self: start;
 }
 

@@ -25,6 +25,7 @@ import {
 	type BillingMetricConfig,
 	type BundleRules,
 	DEVICE_ROLE_ICONS,
+	DEVICE_STATUSES,
 	EMPLOYEE_SALUTATIONS,
 	type EmployeeEmail,
 	type EmployeePhone,
@@ -675,7 +676,7 @@ export const devices = pgTable(
 		position_u: integer('position_u'),
 		// Shelf the device sits on (never U-mounted at the same time).
 		shelf_id: integer('shelf_id').references((): AnyPgColumn => shelves.id),
-		status: text('status').notNull().default('active'),
+		status: text('status', { enum: DEVICE_STATUSES }).notNull().default('active'),
 		name: text('name').notNull(),
 		serial: text('serial'),
 		asset_tag: text('asset_tag').unique(),
@@ -755,7 +756,7 @@ export const virtual_machines = pgTable(
 		device_role_id: integer('device_role_id')
 			.notNull()
 			.references(() => device_roles.id),
-		status: text('status').notNull().default('active'),
+		status: text('status', { enum: DEVICE_STATUSES }).notNull().default('active'),
 		name: text('name').notNull(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		employee_id: integer('employee_id'),

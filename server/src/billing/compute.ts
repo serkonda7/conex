@@ -14,6 +14,7 @@ import {
 } from 'shared/src/bundle_rules'
 import { OTHER_PORT_KINDS } from 'shared/src/ports'
 import {
+	BILLABLE_STATUSES,
 	type BillingBundleJson,
 	type BillingExceptionJson,
 	type BillingItemType,
@@ -34,9 +35,6 @@ import {
 	tenant_bundles,
 	tenants,
 } from '../schema'
-
-/** Device and VM statuses that are billed. */
-export const BILLABLE_STATUSES = ['active', 'staged']
 
 /** Port kinds that are no network ports (power, console, …, logical interfaces). */
 const NON_NETWORK_PORT_KINDS: string[] = [...OTHER_PORT_KINDS, 'virtual', 'bridge', 'lag']

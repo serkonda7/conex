@@ -285,12 +285,13 @@ export function deviceTypeUpdateFieldLabel(value: string): string {
 const DEVICE_STATUS_KEYS: Record<string, MessageKey> = {
 	active: 'deviceStatus.active',
 	inactive: 'deviceStatus.inactive',
-	planned: 'deviceStatus.planned',
-	staged: 'deviceStatus.staged',
 	decommissioned: 'deviceStatus.decommissioned',
 }
 
-/** Device status (`active` / `inactive` / `planned` / `staged` / `decommissioned`). */
+/**
+ * Device and VM status (`active` / `inactive` / `decommissioned`); also the
+ * status values of device and VM changelog entries.
+ */
 export function deviceStatusLabel(value: string): string {
 	return lookup(DEVICE_STATUS_KEYS, value)
 }

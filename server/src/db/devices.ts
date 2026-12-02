@@ -25,6 +25,7 @@ import type {
 	DeviceListQuery,
 	DeviceMove,
 	DeviceRoleIcon,
+	DeviceStatus,
 	DeviceUpdate,
 	ExpandedInterface,
 	InterfaceCreate,
@@ -327,8 +328,9 @@ export interface DeviceListParams extends ListParams, TenantFilterParams {
 	device_type?: number
 	manufacturer?: number
 	employee?: number[]
-	status?: string
-	/** `true` hides inactive rows, `false` lists only those. */
+	/** Rows in one of these statuses. */
+	status?: readonly DeviceStatus[]
+	/** Legacy alias of `status`: `true` lists `active` rows, `false` the others. */
 	active?: boolean
 	/** Placed = U-mounted; unplaced = position empty. */
 	placed?: boolean
@@ -346,12 +348,19 @@ export interface DeviceListParams extends ListParams, TenantFilterParams {
 	order: 'asc' | 'desc'
 }
 
-/** `active` list filter on a status column: inactive rows hidden, or only those. */
-function activeCondition(status: SQLWrapper, active: boolean | undefined): SQL | undefined {
-	if (active === undefined) {
-		return undefined
-	}
-	return active ? ne(status, 'inactive') : eq(status, 'inactive')
+/**
+ * `status` and legacy `active` list filters on a status column: rows in one
+ * of `statuses`; `active` keeps the `active` rows, or (false) the others.
+ */
+function statusCondition(
+	status: SQLWrapper,
+	statuses: readonly DeviceStatus[] | undefined,
+	active: boolean | undefined,
+): SQL | undefined {
+	return and(
+		statuses ? inArray(status, [...statuses]) : undefined,
+		active === undefined ? undefined : active ? eq(status, 'active') : ne(status, 'active'),
+	)
 }
 
 /**
@@ -544,8 +553,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 						? sql`exists (select 1 from ${device_employees} as "de" where "de"."device_id" = ${devices}."id" and ${inArray(sql`"de"."employee_id"`, params.employee)})`
 						: undefined,
 					...tenantConditions(devices.tenant_id, params),
-					params.status ? eq(devices.status, params.status) : undefined,
-					activeCondition(devices.status, params.active),
+					statusCondition(devices.status, params.status, params.active),
 					params.placed === undefined
 						? undefined
 						: params.placed
@@ -573,8 +581,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 						? inArray(virtual_machines.employee_id, params.employee)
 						: undefined,
 					...tenantConditions(virtual_machines.tenant_id, params),
-					params.status ? eq(virtual_machines.status, params.status) : undefined,
-					activeCondition(virtual_machines.status, params.active),
+					statusCondition(virtual_machines.status, params.status, params.active),
 				)
 	const hosts = alias(devices, 'host')
 	const scope = params.scopeTenantIds

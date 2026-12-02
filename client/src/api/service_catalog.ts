@@ -175,7 +175,7 @@ export async function delete_managed_bundle(id: number): Promise<Result<unknown,
 }
 
 /**
- * Billable devices and VMs (`active`, `staged`) that `device_rules` match,
+ * Billable (`active`) devices and VMs that `device_rules` match,
  * also unsaved ones; paged and searchable by name.
  */
 export async function preview_managed_bundle_rules(

@@ -24,13 +24,7 @@ import { DeviceStatusBadge } from './status'
 import { portLabel } from './template_sync_dialog'
 
 /** Statuses the old device can take on, retired first. */
-const STATUSES: readonly DeviceStatus[] = [
-	'decommissioned',
-	'inactive',
-	'staged',
-	'planned',
-	'active',
-]
+const STATUSES: readonly DeviceStatus[] = ['decommissioned', 'inactive', 'active']
 
 /** Detail page ⋯ menu item that opens the {@link MigrateDeviceDialog}. */
 export function migrateDeviceAction(onSelect: () => void): RowMenuAction {

@@ -1531,8 +1531,8 @@ export const ManagedBundleListQuerySchema = v.object({
 })
 
 /**
- * `POST /managed-bundles/preview`: the billable objects (devices and VMs
- * `active` or `staged`, active employees) that `device_rules` match, paged
+ * `POST /managed-bundles/preview`: the billable objects (`active` devices
+ * and VMs, active employees) that `device_rules` match, paged
  * and searchable by name.
  */
 export const BundlePreviewSchema = v.strictObject({
@@ -1581,16 +1581,19 @@ export interface DeviceServiceJson {
 // P4: devices / interfaces
 // ---------------------------------------------------------------------------
 
-/** Device lifecycle label. */
-export const DeviceStatusSchema = v.picklist([
-	'active',
-	'inactive',
-	'planned',
-	'staged',
-	'decommissioned',
-])
+/**
+ * Device and VM lifecycle, in display order: `active` is in service (billed,
+ * placeable on floor plans), `inactive` temporarily out of service,
+ * `decommissioned` retired for good.
+ */
+export const DEVICE_STATUSES = ['active', 'inactive', 'decommissioned'] as const
+
+export const DeviceStatusSchema = v.picklist(DEVICE_STATUSES)
 
 export type DeviceStatus = v.InferOutput<typeof DeviceStatusSchema>
+
+/** Device and VM statuses that are billed. */
+export const BILLABLE_STATUSES: readonly DeviceStatus[] = ['active']
 
 /** Interface name label (e.g. `eth1`). Same charset as stub prefixes. */
 export const InterfaceNameSchema = v.pipe(
@@ -1895,8 +1898,15 @@ export const DeviceListQuerySchema = v.object({
 	employee: OptionalIdListEntry,
 	tenant: OptionalIdEntry,
 	tenant_group: OptionalIdEntry,
-	status: v.optional(DeviceStatusSchema, undefined),
-	/** `true` hides inactive devices and VMs, `false` lists only those. */
+	/** Devices and VMs in one of these statuses (`?status=inactive,decommissioned`). */
+	status: v.optional(
+		v.pipe(CsvListSchema, v.array(DeviceStatusSchema), v.transform(emptyAsUndefined)),
+		undefined,
+	),
+	/**
+	 * Legacy alias of `status` for older links: `true` lists `active` devices
+	 * and VMs, `false` the others (inactive and decommissioned).
+	 */
 	active: v.optional(looseBoolean(false), undefined),
 	/** Placed = U-mounted; unplaced = neither mounted nor rack-assigned. */
 	placed: v.optional(looseBoolean(false), undefined),
@@ -3531,6 +3541,17 @@ export type DeviceTypeUpdateApply = v.InferOutput<typeof DeviceTypeUpdateApplySc
  * names resolve to ids server-side; `position_u` arrives as text and
  * coerces through Number.
  */
+/**
+ * Device status of an import row. Statuses conex no longer has still import
+ * from older exports and NetBox: `staged` as `active`, `planned` as `inactive`.
+ */
+const ImportDeviceStatusSchema = v.pipe(
+	v.string(),
+	v.trim(),
+	v.transform((raw) => (raw === 'staged' ? 'active' : raw === 'planned' ? 'inactive' : raw)),
+	DeviceStatusSchema,
+)
+
 export const DeviceImportRowSchema = v.object({
 	name: NameSchema,
 	asset_tag: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
@@ -3555,7 +3576,7 @@ export const DeviceImportRowSchema = v.object({
 		),
 		undefined,
 	),
-	status: v.optional(DeviceStatusSchema, 'active'),
+	status: v.optional(ImportDeviceStatusSchema, 'active'),
 })
 
 /** One cable CSV row: device/interface names resolve to ids server-side. */

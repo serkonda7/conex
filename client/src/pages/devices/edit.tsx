@@ -1,4 +1,4 @@
-import type { DeviceFace } from 'shared/src/types'
+import type { DeviceFace, DeviceStatus } from 'shared/src/types'
 import { createSignal, type JSX } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import { type DeviceRow, fetch_device, update_device } from '../../api/devices'
@@ -33,7 +33,6 @@ import { locationOptions } from '../locations/options'
 import { BackedUpField, DeviceStatusField } from './add'
 import { DeviceEmployeesField } from './employee_assignment'
 import { RackMountField } from './rack_mount'
-import { inactiveStatusChange } from './status'
 
 /**
  * /devices/:id/edit — device edit form. Saves back to the device list when
@@ -48,7 +47,7 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 	const [description, setDescription] = createSignal('')
 	const [serial, setSerial] = createSignal('')
 	const [deviceId, setDeviceId] = createSignal('')
-	const [inactive, setInactive] = createSignal(false)
+	const [status, setStatus] = createSignal<DeviceStatus>('active')
 	const [backedUp, setBackedUp] = createSignal(false)
 	const [roleId, setRoleId] = createSignal('')
 	const [siteId, setSiteId] = createSignal('')
@@ -66,7 +65,7 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 			setDescription(row.description ?? '')
 			setSerial(row.serial ?? '')
 			setDeviceId(row.device_id ?? '')
-			setInactive(row.status === 'inactive')
+			setStatus(row.status)
 			setBackedUp(row.backed_up === 1)
 			setRoleId(id_value(row.device_role_id))
 			setSiteId(id_value(row.site_id))
@@ -125,7 +124,7 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 			save: (values: FormValues) =>
 				update_device(props.id, {
 					name: values.name,
-					status: inactiveStatusChange(inactive(), form.record()?.status ?? 'active'),
+					status: status(),
 					description: text(description()) ?? null,
 					serial: text(serial()) ?? null,
 					device_id: text(deviceId()) ?? null,
@@ -152,11 +151,7 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 			onSubmit={handleSave}
 		>
 			<FormSection title={tp('entity.device', 1)}>
-				<DeviceStatusField
-					id="device-edit-inactive"
-					inactive={inactive()}
-					onChange={setInactive}
-				/>
+				<DeviceStatusField id="device-edit-status" status={status()} onChange={setStatus} />
 				<NameField
 					id="device-edit-name"
 					placeholder={t('device.namePlaceholder')}

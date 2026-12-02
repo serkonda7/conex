@@ -1492,8 +1492,6 @@ export const de: Messages = {
 	'elevation.swapFailed': 'Die Geräte konnten nicht getauscht werden.',
 	'deviceStatus.active': 'Aktiv',
 	'deviceStatus.inactive': 'Inaktiv',
-	'deviceStatus.planned': 'Geplant',
-	'deviceStatus.staged': 'Bereitgestellt',
 	'deviceStatus.decommissioned': 'Außer Betrieb',
 
 	// integration
@@ -1983,9 +1981,9 @@ export const de: Messages = {
 	'managedBundle.matchCount.one': '{count} Objekt zutreffend',
 	'managedBundle.matchCount.other': '{count} Objekte zutreffend',
 	'managedBundle.matchesHint':
-		'Aktive und bereitgestellte Geräte und VMs sowie aktive Mitarbeiter, wie abgerechnet. Mitarbeiter erfüllen nur Regeln mit „Objektart ist Mitarbeiter“.',
+		'Aktive Geräte, VMs und Mitarbeiter, wie abgerechnet. Mitarbeiter erfüllen nur Regeln mit „Objektart ist Mitarbeiter“.',
 	'managedBundle.matchesEmpty':
-		'Kein aktives oder bereitgestelltes Gerät, keine VM und kein aktiver Mitarbeiter erfüllt die Regeln.',
+		'Kein aktives Gerät, keine aktive VM und kein aktiver Mitarbeiter erfüllt die Regeln.',
 	'bundleRule.field.kind': 'Objektart',
 	'bundleRule.field.m365Linked': 'Mit Microsoft 365 verknüpft',
 	'bundleRule.op.in': 'ist einer von',

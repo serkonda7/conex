@@ -1472,8 +1472,6 @@ export const en = {
 	'elevation.swapFailed': 'Could not swap the devices.',
 	'deviceStatus.active': 'Active',
 	'deviceStatus.inactive': 'Inactive',
-	'deviceStatus.planned': 'Planned',
-	'deviceStatus.staged': 'Staged',
 	'deviceStatus.decommissioned': 'Decommissioned',
 
 	// integration
@@ -1950,9 +1948,8 @@ export const en = {
 	'managedBundle.matchCount.one': '{count} matching object',
 	'managedBundle.matchCount.other': '{count} matching objects',
 	'managedBundle.matchesHint':
-		'Active and staged devices and VMs and active employees, as billed. Employees only match rules with “Object kind is Employee”.',
-	'managedBundle.matchesEmpty':
-		'No active or staged device or VM and no active employee matches the rules.',
+		'Active devices, VMs and employees, as billed. Employees only match rules with “Object kind is Employee”.',
+	'managedBundle.matchesEmpty': 'No active device, VM or employee matches the rules.',
 	'bundleRule.field.kind': 'Object kind',
 	'bundleRule.field.m365Linked': 'Linked to Microsoft 365',
 	'bundleRule.op.in': 'is one of',

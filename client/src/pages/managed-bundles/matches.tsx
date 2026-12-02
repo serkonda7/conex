@@ -57,7 +57,7 @@ function matchHref(m: BundleMatchJson): string {
 }
 
 /**
- * Billable devices and VMs (active, staged) and active employees that `rules` match, as a
+ * Billable (active) devices and VMs and active employees that `rules` match, as a
  * searchable table paged on the server: "N matching objects". The bundle
  * form passes its unsaved rules (complete conditions only) and debounces
  * them; `incomplete` notes that conditions were left out.

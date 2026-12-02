@@ -155,6 +155,13 @@
       "when": 1796048552777,
       "tag": "0021_tenant_billing_ignored",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796113920679,
+      "tag": "0022_device_status_three",
+      "breakpoints": true
     }
   ]
 }

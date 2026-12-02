@@ -499,8 +499,9 @@ export async function getDrawing(
 /**
  * Racks, unracked devices and outlets the editor may place on a drawn plan:
  * in the owner's scope, visible, and not on another plan. Those on this
- * plan are included. Racked devices are left out, as are outlets cabled to
- * another panel (links between panels) and unpatched ones.
+ * plan are included. Racked devices and devices not `active` (inactive,
+ * decommissioned) are left out, as are outlets cabled to another panel
+ * (links between panels) and unpatched ones.
  */
 export async function listDrawingCandidates(
 	id: number,
@@ -557,7 +558,7 @@ export async function listDrawingCandidates(
 				// Racked devices are managed in the rack view, not on plans.
 				isNull(devices.rack_id),
 				free,
-				or(ne(devices.status, 'inactive'), onThisPlan),
+				or(eq(devices.status, 'active'), onThisPlan),
 				scopeCondition(devices.tenant_id, scopeTenantIds),
 			),
 		)

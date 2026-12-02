@@ -1,7 +1,8 @@
 import { Result } from 'better-result'
 import { elevationSpans, nextFreePosition } from 'shared/src/rack_spans'
-import type { DeviceFace } from 'shared/src/types'
-import { createEffect, createSignal, type JSX, on, Show } from 'solid-js'
+import { DEVICE_STATUSES } from 'shared/src/schemas'
+import type { DeviceFace, DeviceStatus } from 'shared/src/types'
+import { createEffect, createSignal, For, type JSX, on, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import { create_device, type DeviceRow, fetch_device } from '../../api/devices'
 import { fetch_elevation, fetch_rack, fetch_racks } from '../../api/racks'
@@ -10,6 +11,7 @@ import { fetch_locations, fetch_sites } from '../../api/tenancy'
 import {
 	CheckboxField,
 	DescriptionField,
+	Field,
 	FormPage,
 	FormSection,
 	Hint,
@@ -17,7 +19,6 @@ import {
 	row_options,
 	SelectField,
 	TextField,
-	ToggleField,
 } from '../../components/form'
 import { t, tp } from '../../i18n'
 import { deviceStatusLabel } from '../../i18n/labels'
@@ -40,21 +41,32 @@ import { locationOptions } from '../locations/options'
 import { DeviceEmployeesField } from './employee_assignment'
 import { RackMountField } from './rack_mount'
 
-/** Active/inactive switch of the device and virtual machine forms. */
+/** Status choice (active / inactive / decommissioned) of the device and virtual machine forms. */
 export function DeviceStatusField(props: {
 	id: string
-	inactive: boolean
-	onChange: (inactive: boolean) => void
+	status: DeviceStatus
+	onChange: (status: DeviceStatus) => void
 }): JSX.Element {
 	return (
-		<ToggleField
-			id={props.id}
-			label={t('common.status')}
-			checked={!props.inactive}
-			onChange={(isActive: boolean) => props.onChange(!isActive)}
-			on_text={deviceStatusLabel('active')}
-			off_text={deviceStatusLabel('inactive')}
-		/>
+		<Field label={t('common.status')}>
+			<div class="segmented" role="radiogroup" aria-label={t('common.status')}>
+				<For each={DEVICE_STATUSES}>
+					{(status: DeviceStatus): JSX.Element => (
+						<label class="segmented-option">
+							<input
+								type="radio"
+								id={`${props.id}-${status}`}
+								name={props.id}
+								value={status}
+								checked={props.status === status}
+								onChange={() => props.onChange(status)}
+							/>
+							<span>{deviceStatusLabel(status)}</span>
+						</label>
+					)}
+				</For>
+			</div>
+		</Field>
 	)
 }
 
@@ -92,7 +104,7 @@ export function DeviceAddPage(): JSX.Element {
 	const [description, setDescription] = createSignal('')
 	const [serial, setSerial] = createSignal('')
 	const [deviceId, setDeviceId] = createSignal('')
-	const [inactive, setInactive] = createSignal(false)
+	const [status, setStatus] = createSignal<DeviceStatus>('active')
 	const [backedUp, setBackedUp] = createSignal(false)
 	const [employeeIds, setEmployeeIds] = createSignal<string[]>([])
 	const [siteId, setSiteId] = createSignal(queryParam('site'))
@@ -223,7 +235,7 @@ export function DeviceAddPage(): JSX.Element {
 					device_type_id: Number(typeId()),
 					device_role_id: Number(roleId()),
 					name: values.name,
-					status: inactive() ? 'inactive' : 'active',
+					status: status(),
 					description: text(description()),
 					serial: text(serial()),
 					device_id: text(deviceId()),
@@ -306,11 +318,7 @@ export function DeviceAddPage(): JSX.Element {
 	return (
 		<FormPage form={form} cancelTo="/devices" tenant="required" onSubmit={handleCreate}>
 			<FormSection title={tp('entity.device', 1)}>
-				<DeviceStatusField
-					id="device-inactive"
-					inactive={inactive()}
-					onChange={setInactive}
-				/>
+				<DeviceStatusField id="device-status" status={status()} onChange={setStatus} />
 				<NameField id="device-name" value={name()} onInput={setName} autofocus />
 				<SelectField
 					id="device-type"
