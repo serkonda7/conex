@@ -6250,11 +6250,6 @@ a.rack-shelf-plate:hover {
 	max-height: 70vh;
 }
 
-/* While editing, the catalog dock below the stage stays in view. */
-.floorplan-editor .drawn-plan-frame .zoom-viewport {
-	max-height: min(70vh, calc(100dvh - 22rem));
-}
-
 /* Plan view: the floors and view panels left of the stage. */
 .drawn-plan-layout {
 	display: grid;
@@ -6999,7 +6994,7 @@ a.drawn-plan-name:hover {
 
 /* Drawn plan editor: the tool rail, the hint bar and the selection card
    float over the stage at screen size (`.zoom-overlay`); the catalog dock
-   lies below it. */
+   lies right of it. */
 .zoom-overlay {
 	position: absolute;
 	inset: 0;
@@ -7203,11 +7198,21 @@ a.drawn-plan-name:hover {
 	filter: drop-shadow(0 0 0.3rem var(--primary-text));
 }
 
-/* Catalog dock: modes left, the mode's tiles or panes, the active tool's fields right. */
-.drawn-plan-dock {
+/* Editor workspace: the stage left, the catalog dock right of it. */
+.drawn-plan-workspace {
 	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) 17rem;
-	height: 10.5rem;
+	grid-template-columns: minmax(0, 1fr) 19rem;
+	gap: 0.75rem;
+}
+
+/* Catalog dock: modes on top, the mode's tiles or panes, the active tool's
+   fields at the bottom. It takes the stage's height and scrolls within. */
+.drawn-plan-dock {
+	display: flex;
+	flex-direction: column;
+	min-height: 24rem;
+	margin: 0.6rem 0;
+	contain: size;
 	background-color: var(--bg-surface);
 	border: 1px solid var(--border);
 	border-radius: 0.6rem;
@@ -7215,12 +7220,12 @@ a.drawn-plan-name:hover {
 }
 
 .drawn-plan-modes {
-	display: flex;
-	flex-direction: column;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
 	gap: 0.2rem;
 	padding: 0.5rem;
 	background-color: var(--bg-default);
-	border-right: 1px solid var(--border);
+	border-bottom: 1px solid var(--border);
 }
 
 .drawn-plan-mode {
@@ -7260,13 +7265,16 @@ a.drawn-plan-name:hover {
 
 .drawn-plan-catalog {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
+	overflow-y: auto;
 }
 
 .drawn-plan-categories {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 0.25rem;
 	padding: 0.3rem 0.6rem 0;
 	border-bottom: 1px solid var(--border);
@@ -7295,20 +7303,17 @@ a.drawn-plan-name:hover {
 }
 
 .drawn-plan-tiles {
-	display: flex;
-	flex: 1;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+	align-content: start;
 	gap: 0.5rem;
-	min-height: 0;
 	padding: 0.5rem 0.6rem;
-	overflow-x: auto;
 }
 
 .drawn-plan-tile {
 	position: relative;
-	flex: none;
 	display: flex;
 	flex-direction: column;
-	width: 6.5rem;
 	padding: 0 0 0.35rem;
 	border: 2px solid transparent;
 	border-radius: 0.6rem;
@@ -7347,12 +7352,6 @@ a.drawn-plan-name:hover {
 	line-height: 1.2;
 }
 
-.drawn-plan-tile-sub {
-	padding: 0 0.5rem;
-	color: var(--text-muted);
-	font-size: var(--font-size-sm);
-	line-height: 1.2;
-}
 
 /* Number key that picks the tool, in the corner of its tile. */
 .drawn-plan-key {
@@ -7447,15 +7446,12 @@ a.drawn-plan-name:hover {
 	stroke-dasharray: 8 4;
 }
 
-/* Network mode: the cable tray tile, then the unplaced objects in columns. */
+/* Network mode: the cable tray tile, then the unplaced objects below it. */
 .drawn-plan-network {
 	display: flex;
 	flex: 1;
+	flex-direction: column;
 	min-height: 0;
-}
-
-.drawn-plan-network > .drawn-plan-tiles {
-	flex: none;
 }
 
 .floorplan-palette.drawn-plan-objects {
@@ -7467,13 +7463,12 @@ a.drawn-plan-name:hover {
 	max-height: none;
 	padding: 0.5rem 0.6rem;
 	border: none;
-	border-left: 1px solid var(--border);
+	border-top: 1px solid var(--border);
 	border-radius: 0;
-	overflow: hidden;
 }
 
 .drawn-plan-objects .floorplan-palette-search {
-	width: min(16rem, 100%);
+	width: 100%;
 }
 
 .drawn-plan-objects .floorplan-hint {
@@ -7481,22 +7476,15 @@ a.drawn-plan-name:hover {
 }
 
 .drawn-plan-palette-list {
-	flex: 1;
 	min-height: 0;
-	columns: 13rem;
-	column-gap: 1rem;
-	overflow-x: auto;
 }
 
-/* Plan mode: sheet, reference image and building side by side. */
+/* Plan mode: sheet, reference image and building one below the other. */
 .drawn-plan-plan-pane {
-	flex: 1;
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-	align-items: start;
-	gap: 0.4rem 1rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
 	padding: 0.5rem 0.6rem;
-	overflow-y: auto;
 }
 
 .drawn-plan-plan-pane h5 {
@@ -7510,9 +7498,11 @@ a.drawn-plan-name:hover {
 }
 
 .drawn-plan-options {
+	flex: none;
+	max-height: 45%;
 	padding: 0.5rem 0.75rem;
 	background-color: var(--bg-default);
-	border-left: 1px solid var(--border);
+	border-top: 1px solid var(--border);
 	overflow-y: auto;
 }
 
@@ -7534,25 +7524,28 @@ a.drawn-plan-name:hover {
 }
 
 @media (max-width: 900px) {
-	.drawn-plan-dock {
+	.drawn-plan-workspace {
 		grid-template-columns: minmax(0, 1fr);
-		height: auto;
+	}
+
+	.drawn-plan-dock {
+		min-height: 0;
+		margin-top: 0;
+		contain: none;
 	}
 
 	.drawn-plan-modes {
-		flex-direction: row;
+		grid-template-columns: repeat(4, auto);
 		overflow-x: auto;
-		border-right: none;
-		border-bottom: 1px solid var(--border);
 	}
 
 	.drawn-plan-catalog {
-		height: 9rem;
+		flex: none;
+		height: 14rem;
 	}
 
 	.drawn-plan-options {
-		border-left: none;
-		border-top: 1px solid var(--border);
+		max-height: none;
 	}
 }
 
@@ -8103,14 +8096,9 @@ span.bundle-rule-op {
 	padding: 0.6rem 1rem;
 }
 
-/* A drawn plan leaves room for the page header and the zoom bar; while
-   editing also for the catalog dock below the stage. */
+/* A drawn plan leaves room for the page header and the zoom bar. */
 .plan-fullscreen .drawn-plan-frame .zoom-viewport {
 	max-height: calc(100dvh - 9rem);
-}
-
-.plan-fullscreen .floorplan-editor .drawn-plan-frame .zoom-viewport {
-	max-height: calc(100dvh - 20rem);
 }
 
 .plan-fullscreen .drawn-plan-3d {

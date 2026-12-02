@@ -61,12 +61,6 @@ export const de: Messages = {
 	'common.unitPosition': 'HE{u}',
 	'face.front': 'Vorne',
 	'face.rear': 'Hinten',
-	'stairShape.straight': 'Gerade',
-	'stairShape.L': 'L-förmig',
-	'stairShape.U': 'U-förmig',
-	'stairShape.custom': 'Individuell',
-	'stairTurn.left': 'Links',
-	'stairTurn.right': 'Rechts',
 	'pillarShape.rect': 'Rechteckig',
 	'pillarShape.round': 'Rund',
 	'portSide.front': 'Frontport',
@@ -1293,7 +1287,7 @@ export const de: Messages = {
 		'Noch keine Grundrisse. Zeichne einen auf der Seite eines Standorts oder Ortes.',
 	'drawnPlan.walls': 'Wände',
 	'drawnPlan.drawHint':
-		'Wähle ein Bauteil (oder drücke seine Zifferntaste) und klicke dann auf den Plan. Türen und Fenster lassen sich auf eine Wand ziehen. Ziehen über den leeren Plan wählt die Tische, Racks, Geräte und Dosen darin aus (mit Strg alles), Umschalt + Klick fügt zur Auswahl hinzu oder nimmt heraus. Strg + D dupliziert die Auswahl daneben (erneut, um den Abstand zu wiederholen); die Pfeiltasten verschieben sie um 10 cm, mit Umschalt um 1 m, mit Alt um 1 cm. V (oder Escape) legt das Werkzeug ab, dann die Auswahl.',
+		'Werkzeug wählen (oder Zifferntaste), dann auf den Plan klicken. Über leere Fläche ziehen wählt aus (Strg: alles), Umschalt + Klick schaltet um. Strg + D dupliziert, R dreht um 90°, Pfeiltasten verschieben (Umschalt 1 m, Alt 1 cm). V oder Escape legt das Werkzeug ab, dann die Auswahl.',
 	'drawnPlan.openingPlaceHint':
 		'Auf eine Wand ziehen, oder anklicken und dann eine Wand anklicken',
 	'drawnPlan.catalog': 'Katalog',
@@ -1303,37 +1297,30 @@ export const de: Messages = {
 	'drawnPlan.modePlan': 'Plan',
 	'drawnPlan.categoryWalls': 'Wände & Räume',
 	'drawnPlan.categoryOpenings': 'Türen & Fenster',
-	'drawnPlan.categoryStructure': 'Treppen & Stützen',
 	'drawnPlan.unplacedCount.one': '{count} Rack, Gerät oder Dose noch nicht im Plan',
 	'drawnPlan.unplacedCount.other': '{count} Racks, Geräte und Dosen noch nicht im Plan',
 	'drawnPlan.toolSelect': 'Auswählen',
 	'drawnPlan.toolPick': 'Aufnehmen',
 	'drawnPlan.toolDemolish': 'Abreißen',
 	'drawnPlan.withKey': '{name} ({key})',
-	'drawnPlan.pickHint':
-		'Ein Bauteil anklicken, um weitere wie dieses zu zeichnen: Sein Werkzeug wird mit seiner Dicke, Breite oder Größe aktiv.',
-	'drawnPlan.demolishHint':
-		'Ein Bauteil anklicken, um es zu löschen. Racks, Geräte und Dosen kommen zurück in den Katalog.',
+	'drawnPlan.pickHint': 'Bauteil anklicken, um weitere davon zu zeichnen.',
+	'drawnPlan.demolishHint': 'Bauteil anklicken, um es zu löschen.',
 	'drawnPlan.tools': 'Zeichenwerkzeuge',
 	'drawnPlan.toolWall': 'Wand',
 	'drawnPlan.toolDoor': 'Tür',
 	'drawnPlan.toolWindow': 'Fenster',
 	'drawnPlan.toolSlidingDoor': 'Schiebetür',
 	'drawnPlan.toolStairs': 'Treppe',
-	'drawnPlan.wallHint':
-		'Klicke dort, wo die Wand beginnt. Wände rasten in 15°-Schritten ein; Umschalt erlaubt jeden Winkel.',
+	'drawnPlan.wallHint': 'Klicken, um die Wand zu beginnen. Umschalt: jeder Winkel.',
 	'drawnPlan.wallNextHint':
-		'Klicke die nächste Ecke oder tippe eine Länge in cm und drücke Enter. Klicke die erste Ecke, doppelklicke oder drücke Enter zum Beenden.',
-	'drawnPlan.openingHint': 'Klicke auf eine Wand, um es dort einzusetzen.',
+		'Nächste Ecke klicken oder Länge + Enter. Doppelklick oder Enter beendet.',
+	'drawnPlan.openingHint': 'Wand anklicken, um es einzusetzen.',
 	'drawnPlan.stairsHint':
-		'Ziehe vom Fuß der Treppe zu ihrem Austritt. Alternativ klicke auf den Fuß, dann auf jede Wendung mit Podest, dann doppelt auf den Austritt.',
+		'Vom Fuß zum Austritt ziehen, oder Fuß und Podeste klicken, dann Austritt doppelklicken.',
 	'drawnPlan.stairsNextHint':
-		'Klicke dort, wo die Treppe auf ein Podest wendet, oder doppelt auf ihren Austritt (Enter beendet sie am letzten Punkt). Tippe eine Länge in cm und drücke Enter, um den nächsten Punkt zu setzen. Escape bricht ab.',
-	'drawnPlan.stairsFootprintHint':
-		'Ziehe das Rechteck auf, das die Treppe ausfüllt. Der Fuß liegt an der gedrückten Ecke. Alt platziert frei.',
-	'drawnPlan.moveImageHint': 'Ziehe, um das Referenzbild zu verschieben.',
-	'drawnPlan.calibrateHint':
-		'Klicke zwei Punkte auf dem Bild mit bekanntem Abstand (der zweite rastet in 15°-Schritten ein; Umschalt setzt ihn frei). Nur das Bild wird skaliert.',
+		'Podest klicken oder Austritt doppelklicken. Länge + Enter setzt einen Punkt. Escape bricht ab.',
+	'drawnPlan.moveImageHint': 'Ziehen, um das Bild zu verschieben.',
+	'drawnPlan.calibrateHint': 'Zwei Punkte mit bekanntem Abstand klicken. Umschalt: jeder Winkel.',
 	'drawnPlan.newWallThickness': 'Stärke neuer Wände (cm)',
 	'drawnPlan.snap': 'Einrasten',
 	'drawnPlan.snapHint':
@@ -1341,11 +1328,8 @@ export const de: Messages = {
 	'drawnPlan.wallEnd': 'Wandende, zum Verschieben ziehen',
 	'drawnPlan.stairFoot': 'Fuß der Treppe, zum Verschieben ziehen',
 	'drawnPlan.stairHead': 'Austritt der Treppe, zum Verschieben ziehen',
-	'drawnPlan.stairShape': 'Form',
-	'drawnPlan.stairTurnWay': 'Wendung',
 	'drawnPlan.stairFlight': 'Lauf {number} (cm)',
 	'drawnPlan.stairFlightLength': 'Lauflänge (cm)',
-	'drawnPlan.stairMiddleLength': 'Mittelstück (cm)',
 	'drawnPlan.stairTurn': 'Podest, zum Verschieben ziehen, Doppelklick zum Entfernen',
 	'drawnPlan.stairSide': 'Seite der Treppe, zum Ändern der Breite ziehen',
 	'drawnPlan.stairStepsLabel': '{steps} · {riser} / {tread} cm',
@@ -1373,11 +1357,10 @@ export const de: Messages = {
 	'drawnPlan.flipStairs': 'Laufrichtung tauschen',
 	'drawnPlan.toolTray': 'Kabeltrasse',
 	'drawnPlan.toolPillar': 'Stütze',
-	'drawnPlan.pillarHint':
-		'Klicken, um dort eine Stütze in der hier eingestellten Form und Größe zu setzen. Eine ausgewählte Stütze lässt sich ändern.',
+	'drawnPlan.pillarHint': 'Klicken, um eine Stütze zu setzen.',
 	'drawnPlan.toolPartition': 'Raumteiler',
 	'drawnPlan.partitionHint':
-		'Dort klicken, wo der Raumteiler beginnt, dann an seinen nächsten Ecken. Doppelklick oder Enter beendet ihn. Raumteiler reichen nicht bis zur Decke und nehmen keine Türen oder Fenster auf.',
+		'Klicken, um den Raumteiler zu beginnen, dann seine Ecken. Doppelklick oder Enter beendet.',
 	'drawnPlan.newPartitionThickness': 'Stärke neuer Raumteiler (cm)',
 	'drawnPlan.newPartitionHeight': 'Höhe neuer Raumteiler (cm)',
 	'drawnPlan.partitionEnd': 'Ende des Raumteilers, zum Verschieben ziehen',
@@ -1386,21 +1369,19 @@ export const de: Messages = {
 	'drawnPlan.toolDesk': 'Tisch',
 	'drawnPlan.toolDeskGroup': 'Tischgruppe',
 	'drawnPlan.deskGroupHint':
-		'Klicke, um dort drei Tische um eine Trennwand zu stellen, mit der hier eingestellten Drehung und Größe. Wähle eine Gruppe aus, um sie zu ändern; zum Drehen ein Trennwandende ziehen.',
+		'Klicken, um eine Tischgruppe zu setzen. Trennwandende ziehen dreht sie.',
 	'drawnPlan.toolRoom': 'Raum',
 	'drawnPlan.trayHint':
-		'Klicke dort, wo die Kabeltrasse beginnt, dann auf ihre nächsten Ecken. Doppelklick oder Enter beendet sie.',
+		'Klicken, um die Trasse zu beginnen, dann ihre Ecken. Doppelklick oder Enter beendet.',
 	'drawnPlan.deskHint':
-		'Klicke, um einen Tisch mit dem Rücken an die nächste Wand zu stellen. Ziehe entlang seiner Rückkante, um einen beliebig langen zu zeichnen; der Tisch liegt links der Ziehrichtung.',
-	'drawnPlan.deskNextHint': 'Lass am anderen Ende der Rückkante los. Escape bricht ab.',
-	'drawnPlan.roomHint':
-		'Klicke in geschlossene Wände, um den Raum bis an ihre Flächen zu füllen, oder klicke auf die Ecken des Raums; sie rasten an den Wandflächen ein.',
+		'Klicken stellt einen Tisch an die nächste Wand, oder entlang seiner Rückkante ziehen.',
+	'drawnPlan.deskNextHint': 'Am Ende der Rückkante loslassen. Escape bricht ab.',
+	'drawnPlan.roomHint': 'In geschlossene Wände klicken zum Füllen, oder die Ecken klicken.',
 	'drawnPlan.toolRoomWalls': 'Raum mit Wänden',
-	'drawnPlan.roomWallsHint':
-		'Ziehe ein Rechteck auf oder klicke zwei gegenüberliegende Ecken, um seine Wände mit dem Raum darin zu bauen. Wände, die schon auf seinen Seiten liegen, werden mitgenutzt.',
-	'drawnPlan.roomWallsNextHint': 'Klicke die gegenüberliegende Ecke. Escape bricht ab.',
+	'drawnPlan.roomWallsHint': 'Rechteck ziehen oder zwei gegenüberliegende Ecken klicken.',
+	'drawnPlan.roomWallsNextHint': 'Gegenüberliegende Ecke klicken. Escape bricht ab.',
 	'drawnPlan.roomNextHint':
-		'Klicke die nächste Ecke oder tippe eine Länge in cm und drücke Enter. Klicke die erste Ecke, doppelklicke oder drücke Enter, um den Raum zu schließen; Escape verwirft ihn.',
+		'Nächste Ecke klicken oder Länge + Enter. Doppelklick oder Enter schließt, Escape verwirft.',
 	'drawnPlan.newTrayWidth': 'Breite neuer Trassen (cm)',
 	'drawnPlan.depth': 'Tiefe (cm)',
 	'drawnPlan.rotation': 'Drehung (°)',
@@ -1446,8 +1427,7 @@ export const de: Messages = {
 	'drawnPlan.offsetX': 'Versatz X (m)',
 	'drawnPlan.offsetY': 'Versatz Y (m)',
 	'drawnPlan.alignFloor': 'An Etage ausrichten',
-	'drawnPlan.alignFloorHint':
-		'Ziehe die darunterliegende Etage, bis sie passt; das ändert den Versatz dieses Plans.',
+	'drawnPlan.alignFloorHint': 'Die Etage darunter ziehen, bis sie passt.',
 	'drawnPlan.pickUnderlayHint': 'Wähle eine Etage unter dem Plan, um diesen daran auszurichten.',
 	'drawnPlan.arrivingStairs.one':
 		'{count} Treppenlauf kommt aus der Etage darunter: klicke auf den gestrichelten Umriss, um ihn hier hinzuzufügen.',

@@ -115,44 +115,6 @@ const FACE_KEYS: Record<'front' | 'rear', MessageKey> = {
 	rear: 'face.rear',
 }
 
-const STAIR_SHAPE_KEYS: Record<string, MessageKey> = {
-	straight: 'stairShape.straight',
-	L: 'stairShape.L',
-	U: 'stairShape.U',
-	custom: 'stairShape.custom',
-}
-
-/** Shape of drawn stairs (`straight` / `L` / `U` / `custom`). */
-export function stairShapeLabel(value: string): string {
-	return lookup(STAIR_SHAPE_KEYS, value)
-}
-
-/** Options for the shapes stairs can be drawn in. */
-export function stairShapeOptions(): { value: 'straight' | 'L' | 'U'; label: string }[] {
-	return (['straight', 'L', 'U'] as const).map((value) => ({
-		value,
-		label: stairShapeLabel(value),
-	}))
-}
-
-const STAIR_TURN_KEYS: Record<string, MessageKey> = {
-	left: 'stairTurn.left',
-	right: 'stairTurn.right',
-}
-
-/** Way the turns of L- or U-shaped stairs go (`left` / `right`). */
-export function stairTurnLabel(value: string): string {
-	return lookup(STAIR_TURN_KEYS, value)
-}
-
-/** Options for the way stairs turn. */
-export function stairTurnOptions(): { value: 'left' | 'right'; label: string }[] {
-	return (['left', 'right'] as const).map((value) => ({
-		value,
-		label: stairTurnLabel(value),
-	}))
-}
-
 const PILLAR_SHAPE_KEYS: Record<PillarShape, MessageKey> = {
 	rect: 'pillarShape.rect',
 	round: 'pillarShape.round',

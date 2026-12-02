@@ -17,7 +17,7 @@
  *   linked locations, label), its actions rotate 90°, flip, turn a door's
  *   hinge, duplicate and delete it.
  * - Layout: the tool rail over the stage (select, pick up, demolish, snap),
- *   a hint bar for the active tool, and the catalog dock below the stage:
+ *   a hint bar for the active tool, and the catalog dock right of the stage:
  *   Build (walls & rooms, doors & windows, stairs & pillars), Furnish
  *   (desks), Network (cable trays and the unplaced racks, devices and
  *   outlets) and Plan (sheet, reference image, building), next to the
@@ -81,7 +81,7 @@
  * - Keys: V does what Escape does (the browser keeps Escape in fullscreen):
  *   drops what is being drawn, then the tool, then the selection. 1–9 pick
  *   the catalog's tools (unless typing a length), I picks up an element's
- *   style and X demolishes, Ctrl + D duplicates the
+ *   style and X demolishes, R turns the selection 90°, Ctrl + D duplicates the
  *   selection beside it (again on the copy repeats the step), the arrow
  *   keys nudge it (10 cm, Shift 1 m, Alt 1 cm).
  * - Reference image: one of the owner's images (or a new upload) under the
@@ -210,13 +210,7 @@ import {
 	put_drawing,
 } from '../api/floorplan_drawings'
 import { locale, type MessageKey, t, tp } from '../i18n'
-import {
-	locationTypeLabel,
-	pillarShapeOptions,
-	stairShapeLabel,
-	stairShapeOptions,
-	stairTurnOptions,
-} from '../i18n/labels'
+import { locationTypeLabel, pillarShapeOptions } from '../i18n/labels'
 import { createRows, createRowsFor, useAction } from '../lib/resource'
 import { useLeaveGuard } from '../lib/router'
 import { readStored, writeStored } from '../lib/storage'
@@ -264,12 +258,8 @@ import {
 	reversedStair,
 	roundTo,
 	SAME_JOINT,
-	type StairKind,
-	type StairTurn,
 	samePoint,
 	stairBlocks,
-	stairFromFootprint,
-	stairKind,
 	stairLength,
 	stairMetrics,
 	stairPath,
@@ -281,7 +271,6 @@ import {
 	wallLength,
 	widenedStair,
 	withFlightLength,
-	withStairKind,
 } from './drawn_plan_geometry'
 import { followWalls, inRoom, rectangleRoom, roomInWalls } from './drawn_plan_rooms'
 import {
@@ -619,16 +608,15 @@ const RAIL_TOOLS: { tool: 'select' | 'pick' | 'demolish'; key: string; icon: typ
 	{ tool: 'demolish', key: 'X', icon: IconHammer },
 ]
 
-/** Modes of the catalog dock below the stage. */
+/** Modes of the catalog dock right of the stage. */
 type DockMode = 'build' | 'furnish' | 'network' | 'plan'
 
 /** Categories of the dock's Build mode. */
-type BuildCategory = 'walls' | 'openings' | 'structure'
+type BuildCategory = 'walls' | 'openings'
 
-/** A tile of the catalog: a drawing tool, for stairs with the shape they get. */
+/** A tile of the catalog: a drawing tool. */
 interface CatalogTile {
 	tool: DrawTool
-	stair?: 'straight' | 'L' | 'U'
 }
 
 const DOCK_MODES: { value: DockMode; icon: typeof IconDoor; label: MessageKey }[] = [
@@ -641,18 +629,18 @@ const DOCK_MODES: { value: DockMode; icon: typeof IconDoor; label: MessageKey }[
 const BUILD_CATEGORIES: { value: BuildCategory; label: MessageKey }[] = [
 	{ value: 'walls', label: 'drawnPlan.categoryWalls' },
 	{ value: 'openings', label: 'drawnPlan.categoryOpenings' },
-	{ value: 'structure', label: 'drawnPlan.categoryStructure' },
 ]
 
 const BUILD_TILES: Record<BuildCategory, CatalogTile[]> = {
-	walls: [{ tool: 'wall' }, { tool: 'roomWalls' }, { tool: 'room' }, { tool: 'partition' }],
-	openings: [{ tool: 'door' }, { tool: 'window' }, { tool: 'sliding_door' }],
-	structure: [
-		{ tool: 'stairs', stair: 'straight' },
-		{ tool: 'stairs', stair: 'L' },
-		{ tool: 'stairs', stair: 'U' },
+	walls: [
+		{ tool: 'wall' },
+		{ tool: 'roomWalls' },
+		{ tool: 'room' },
+		{ tool: 'partition' },
+		{ tool: 'stairs' },
 		{ tool: 'pillar' },
 	],
+	openings: [{ tool: 'door' }, { tool: 'window' }, { tool: 'sliding_door' }],
 }
 
 const FURNISH_TILES: CatalogTile[] = [{ tool: 'desk' }, { tool: 'deskGroup' }]
@@ -751,36 +739,13 @@ function TileThumb(props: { tile: CatalogTile }): JSX.Element {
 					<path class="drawn-plan-thumb-leaf" d="M20 32h24M36 40h24" />
 					<path class="drawn-plan-thumb-swing" d="M44 20h14m-4-4 4 4-4 4" />
 				</Match>
-				<Match when={props.tile.stair === 'straight'}>
+				<Match when={props.tile.tool === 'stairs'}>
 					<rect class="drawn-plan-thumb-object" x="10" y="14" width="60" height="28" />
 					<path
 						class="drawn-plan-thumb-tread"
 						d={thumbTreads([18, 14], [0, 28], [7, 0], 8)}
 					/>
 					<path class="drawn-plan-thumb-swing" d="M14 28h48m-6-5 6 5-6 5" />
-				</Match>
-				<Match when={props.tile.stair === 'L'}>
-					<path class="drawn-plan-thumb-object" d="M10 8h28v40H10zM38 8h32v26H38z" />
-					<path
-						class="drawn-plan-thumb-tread"
-						d={thumbTreads([10, 42], [28, 0], [0, -6], 4)}
-					/>
-					<path
-						class="drawn-plan-thumb-tread"
-						d={thumbTreads([46, 8], [0, 26], [6, 0], 4)}
-					/>
-				</Match>
-				<Match when={props.tile.stair === 'U'}>
-					<rect class="drawn-plan-thumb-object" x="10" y="8" width="60" height="40" />
-					<path class="drawn-plan-thumb-line" d="M40 22v26" />
-					<path
-						class="drawn-plan-thumb-tread"
-						d={thumbTreads([10, 44], [30, 0], [0, -6], 4)}
-					/>
-					<path
-						class="drawn-plan-thumb-tread"
-						d={thumbTreads([40, 44], [30, 0], [0, -6], 4)}
-					/>
 				</Match>
 				<Match when={props.tile.tool === 'pillar'}>
 					<rect class="drawn-plan-thumb-solid" x="31" y="19" width="18" height="18" />
@@ -1214,70 +1179,6 @@ function DeskGroupFields(props: {
 	)
 }
 
-/** Shape of stairs and, for L and U, the way they turn; `turn` is null where there is none to pick. */
-function StairShapeFields(props: {
-	kind: StairKind
-	turn: StairTurn | null
-	on_kind: (kind: 'straight' | 'L' | 'U') => void
-	on_turn: (turn: StairTurn) => void
-}): JSX.Element {
-	return (
-		<>
-			<label>
-				<span>{t('drawnPlan.stairShape')}</span>
-				<select
-					class="drawn-plan-control"
-					onChange={(e: Event & { currentTarget: HTMLSelectElement }) => {
-						const kind = stairShapeOptions().find(
-							(option) => option.value === e.currentTarget.value,
-						)?.value
-						if (kind) {
-							props.on_kind(kind)
-						}
-					}}
-				>
-					<Show when={props.kind === 'custom'}>
-						<option value="custom" selected disabled>
-							{stairShapeLabel('custom')}
-						</option>
-					</Show>
-					<For each={stairShapeOptions()}>
-						{(option: { value: 'straight' | 'L' | 'U'; label: string }) => (
-							<option value={option.value} selected={props.kind === option.value}>
-								{option.label}
-							</option>
-						)}
-					</For>
-				</select>
-			</label>
-			<Show when={props.turn}>
-				<label>
-					<span>{t('drawnPlan.stairTurnWay')}</span>
-					<select
-						class="drawn-plan-control"
-						onChange={(e: Event & { currentTarget: HTMLSelectElement }) => {
-							const turn = stairTurnOptions().find(
-								(option) => option.value === e.currentTarget.value,
-							)?.value
-							if (turn) {
-								props.on_turn(turn)
-							}
-						}}
-					>
-						<For each={stairTurnOptions()}>
-							{(option: { value: StairTurn; label: string }) => (
-								<option value={option.value} selected={props.turn === option.value}>
-									{option.label}
-								</option>
-							)}
-						</For>
-					</select>
-				</label>
-			</Show>
-		</>
-	)
-}
-
 /** Shape, size and rotation of a pillar; a round one has one diameter. */
 function PillarFields(props: {
 	pillar: NewPillar
@@ -1537,15 +1438,12 @@ export function DrawnPlanEditor(props: {
 	const [lineStart, setLineStart] = createSignal<Point | null>(null)
 	/** Foot and turns of the stairs being drawn. */
 	const [stairDraft, setStairDraft] = createSignal<Point[] | null>(null)
-	/** Shape, way of turning and width the stairs tool draws. */
-	const [stairShapeChoice, setStairShapeChoice] = createSignal<'straight' | 'L' | 'U'>('straight')
-	const [stairTurnChoice, setStairTurnChoice] = createSignal<StairTurn>('left')
+	/** Width the stairs tool draws. */
 	const [stairWidth, setStairWidth] = createSignal(DEFAULT_STAIR_WIDTH)
-	/** Stairs being dragged out: the pressed point, the stairs the pointer makes and the stairwell rectangle. */
+	/** Stairs being dragged out: the pressed point and the stairs the pointer makes. */
 	const [stairPress, setStairPress] = createSignal<{
 		start: Point
 		plan: DraggedStair | null
-		rect: Point[] | null
 	} | null>(null)
 	/** Length typed while drawing a wall, tray, stairs or room edge (cm), as typed. */
 	const [typed, setTyped] = createSignal('')
@@ -2970,76 +2868,43 @@ export function DrawnPlanEditor(props: {
 		setSelected({ kind: 'stair', id })
 	}
 
-	/** Stairs filling the rectangle between `a` and `b` in the chosen L or U shape and turn. */
-	function footprintStair(a: Point, b: Point): DraggedStair | null {
-		const kind = stairShapeChoice() === 'L' ? 'L' : 'U'
-		return stairFromFootprint(a, b, kind, stairTurnChoice(), stairWidth())
-	}
-
-	/**
-	 * Stairs dragged from `start` to the pointer: straight ones along the
-	 * line, snapped flush against what they meet; L or U ones filling the
-	 * rectangle between the snapped corners.
-	 */
-	function dragStair(
-		e: PointerEvent,
-		start: Point,
-	): { plan: DraggedStair; rect: Point[] | null } | null {
-		const raw = stagePoint(e)
+	/** Straight stairs dragged from `start` to the pointer, snapped flush against what they meet. */
+	function dragStair(e: PointerEvent, start: Point): DraggedStair | null {
 		const targets = allObjectTargets()
-		if (stairShapeChoice() === 'straight') {
-			const end = snapTo(e, raw, start, targets)
-			if (distance(start, end) < MIN_WALL) {
-				return null
-			}
-			const stair = newStair([start, end])
-			const outline = stairShape(stair).outline
-			const [dx, dy] = keepOnSheet(
-				outline,
-				snapMove(e, outline, ringEdges(outline), [0, 0], targets),
-			)
-			return {
-				plan: {
-					a: [start[0] + dx, start[1] + dy],
-					b: [end[0] + dx, end[1] + dy],
-					turns: [],
-					width: stair.width,
-				},
-				rect: null,
-			}
+		const end = snapTo(e, stagePoint(e), start, targets)
+		if (distance(start, end) < MIN_WALL) {
+			return null
 		}
-		const { width, height } = sheet()
-		const end = clampPoint(snapTo(e, raw, null, targets), width, height)
-		const plan = footprintStair(start, end)
-		return plan
-			? {
-					plan,
-					rect: [start, [end[0], start[1]], end, [start[0], end[1]]],
-				}
-			: null
+		const stair = newStair([start, end])
+		const outline = stairShape(stair).outline
+		const [dx, dy] = keepOnSheet(
+			outline,
+			snapMove(e, outline, ringEdges(outline), [0, 0], targets),
+		)
+		return {
+			a: [start[0] + dx, start[1] + dy],
+			b: [end[0] + dx, end[1] + dy],
+			turns: [],
+			width: stair.width,
+		}
 	}
 
 	/**
-	 * Stairs tool: a drag puts stairs down (`dragStair`); a click starts the
-	 * click-by-click mode of straight stairs, and does nothing for L or U.
+	 * Stairs tool: a drag puts straight stairs down (`dragStair`); a click
+	 * starts the click-by-click mode, which also draws turns and landings.
 	 */
 	function pressStairsTool(e: PointerEvent, raw: Point): void {
 		const start = snapTo(e, raw, null, allObjectTargets())
 		const [x0, y0] = [e.clientX, e.clientY]
 		let moved = false
-		setStairPress({ start, plan: null, rect: null })
+		setStairPress({ start, plan: null })
 		const onMove = (ev: PointerEvent): void => {
 			if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) <= DRAG_PX) {
 				return
 			}
 			moved = true
 			if (stairPress()) {
-				const dragResult = dragStair(ev, start)
-				setStairPress({
-					start,
-					plan: dragResult?.plan ?? null,
-					rect: dragResult?.rect ?? null,
-				})
+				setStairPress({ start, plan: dragStair(ev, start) })
 			}
 		}
 		const onUp = (ev: PointerEvent): void => {
@@ -3050,16 +2915,11 @@ export function DrawnPlanEditor(props: {
 			setStairPress(null)
 			if (ev.type === 'pointerup' && pressed) {
 				if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > DRAG_PX) {
-					const dragResult = dragStair(ev, start)
-					if (dragResult) {
-						addStair(
-							newStair(
-								[dragResult.plan.a, ...dragResult.plan.turns, dragResult.plan.b],
-								dragResult.plan.width,
-							),
-						)
+					const plan = dragStair(ev, start)
+					if (plan) {
+						addStair(newStair([plan.a, plan.b], plan.width))
 					}
-				} else if (stairShapeChoice() === 'straight') {
+				} else {
 					placePoint(start)
 				}
 			}
@@ -3251,19 +3111,6 @@ export function DrawnPlanEditor(props: {
 		for (const index of indexes) {
 			shape = withFlightLength(shape, index, length)
 		}
-		if (stairOnSheet(shape)) {
-			checkpoint()
-			reshapeStair(stair.id, shape)
-		}
-	}
-
-	/** Turns the stairs into `kind` stairs turning `turn`, keeping their foot, width and length. */
-	function changeStairKind(
-		stair: EditStair,
-		kind: 'straight' | 'L' | 'U',
-		turn: StairTurn,
-	): void {
-		const shape = withStairKind(stair, kind, turn)
 		if (stairOnSheet(shape)) {
 			checkpoint()
 			reshapeStair(stair.id, shape)
@@ -4554,6 +4401,18 @@ export function DrawnPlanEditor(props: {
 			e.preventDefault()
 			return
 		}
+		if (!mod && !e.altKey && e.key.toLowerCase() === 'r') {
+			const current = selected()
+			if (multiple() || (current && canRotate(current))) {
+				e.preventDefault()
+				if (multiple()) {
+					rotateItems()
+				} else {
+					rotateSelected()
+				}
+			}
+			return
+		}
 		const shortcut = SHORTCUT_TOOLS[Number(e.key) - 1]
 		if (shortcut && !mod && !e.altKey) {
 			e.preventDefault()
@@ -4826,14 +4685,7 @@ export function DrawnPlanEditor(props: {
 		} else if (item.kind === 'stair') {
 			const stair = find(stairs())
 			if (stair) {
-				const shape = stairKind(stair)
 				setStairWidth(stair.width)
-				if (shape.kind !== 'custom') {
-					setStairShapeChoice(shape.kind)
-				}
-				if (shape.turn) {
-					setStairTurnChoice(shape.turn)
-				}
 				next = 'stairs'
 			}
 		} else if (item.kind === 'tray') {
@@ -4988,18 +4840,14 @@ export function DrawnPlanEditor(props: {
 				}
 	}
 
-	/** Whether `tile` is the active tool (stairs: of its shape). */
-	const tileActive = (tile: CatalogTile): boolean =>
-		tool() === tile.tool && (tile.stair === undefined || stairShapeChoice() === tile.stair)
+	/** Whether `tile` is the active tool. */
+	const tileActive = (tile: CatalogTile): boolean => tool() === tile.tool
 
 	/** Picks `tile`'s tool, or drops it when it is the active one. */
 	function pickTile(tile: CatalogTile): void {
 		if (tileActive(tile)) {
 			setTool('select')
 			return
-		}
-		if (tile.stair) {
-			setStairShapeChoice(tile.stair)
 		}
 		setTool(tile.tool)
 	}
@@ -5033,11 +4881,6 @@ export function DrawnPlanEditor(props: {
 			>
 				<TileThumb tile={tile} />
 				<span class="drawn-plan-tile-name">{t(entry.label)}</span>
-				<Show when={tile.stair}>
-					{(kind: () => string) => (
-						<span class="drawn-plan-tile-sub">{stairShapeLabel(kind())}</span>
-					)}
-				</Show>
 				<ToolKey tool={tile.tool} />
 			</button>
 		)
@@ -5126,7 +4969,11 @@ export function DrawnPlanEditor(props: {
 										type="button"
 										class="drawn-plan-action"
 										aria-label={t('drawnPlan.rotate')}
-										title={t('drawnPlan.rotate')}
+										aria-keyshortcuts="R"
+										title={t('drawnPlan.withKey', {
+											name: t('drawnPlan.rotate'),
+											key: 'R',
+										})}
 										onClick={() =>
 											multiple() ? rotateItems() : rotateSelected()
 										}
@@ -5195,7 +5042,7 @@ export function DrawnPlanEditor(props: {
 				: 'drawnPlan.toolDemolish'
 	}
 
-	/** The catalog below the stage: modes, their tiles or panes, and the active tool's fields. */
+	/** The catalog right of the stage: modes, their tiles or panes, and the active tool's fields. */
 	function dock(): JSX.Element {
 		return (
 			<section class="drawn-plan-dock" aria-label={t('drawnPlan.catalog')}>
@@ -5381,12 +5228,6 @@ export function DrawnPlanEditor(props: {
 				</Show>
 				<Show when={tool() === 'stairs'}>
 					<div class="drawn-plan-fields">
-						<StairShapeFields
-							kind={stairShapeChoice()}
-							turn={stairShapeChoice() === 'straight' ? null : stairTurnChoice()}
-							on_kind={setStairShapeChoice}
-							on_turn={setStairTurnChoice}
-						/>
 						<NumberField
 							label={t('drawnPlan.width')}
 							value={stairWidth()}
@@ -5420,13 +5261,7 @@ export function DrawnPlanEditor(props: {
 				<Match when={tool() === 'pillar'}>{t('drawnPlan.pillarHint')}</Match>
 				<Match when={isOpeningKind(tool())}>{t('drawnPlan.openingHint')}</Match>
 				<Match when={tool() === 'stairs'}>
-					{t(
-						stairDraft()
-							? 'drawnPlan.stairsNextHint'
-							: stairShapeChoice() === 'straight'
-								? 'drawnPlan.stairsHint'
-								: 'drawnPlan.stairsFootprintHint',
-					)}
+					{t(stairDraft() ? 'drawnPlan.stairsNextHint' : 'drawnPlan.stairsHint')}
 				</Match>
 				<Match when={tool() === 'tray'}>
 					{t(chain() ? 'drawnPlan.wallNextHint' : 'drawnPlan.trayHint')}
@@ -5855,23 +5690,6 @@ export function DrawnPlanEditor(props: {
 				<Match when={selectedStair()}>
 					{(stair: () => EditStair) => (
 						<div class="floorplan-inspector">
-							<StairShapeFields
-								kind={stairKind(stair()).kind}
-								turn={stairKind(stair()).turn}
-								on_kind={(kind: 'straight' | 'L' | 'U') =>
-									changeStairKind(
-										stair(),
-										kind,
-										stairKind(stair()).turn ?? 'left',
-									)
-								}
-								on_turn={(turn: StairTurn) => {
-									const { kind } = stairKind(stair())
-									if (kind === 'L' || kind === 'U') {
-										changeStairKind(stair(), kind, turn)
-									}
-								}}
-							/>
 							<Switch>
 								<Match when={stair().turns.length === 0}>
 									<NumberField
@@ -5881,30 +5699,6 @@ export function DrawnPlanEditor(props: {
 										max={MAX_DRAWING_CM}
 										on_commit={(value: number) =>
 											setStairLength(stair(), value)
-										}
-									/>
-								</Match>
-								<Match when={stairKind(stair()).kind === 'U'}>
-									<NumberField
-										label={t('drawnPlan.stairFlightLength')}
-										value={flightLengths(stair())[0] ?? 0}
-										min={MIN_WALL}
-										max={MAX_DRAWING_CM}
-										on_commit={(value: number) =>
-											setFlightLengths(stair(), [0, 2], value)
-										}
-									/>
-									<NumberField
-										label={t('drawnPlan.stairMiddleLength')}
-										value={flightLengths(stair())[1] ?? 0}
-										min={stair().width}
-										max={MAX_DRAWING_CM}
-										on_commit={(value: number) =>
-											setFlightLengths(
-												stair(),
-												[1],
-												Math.max(stair().width, value),
-											)
 										}
 									/>
 								</Match>
@@ -6336,14 +6130,6 @@ export function DrawnPlanEditor(props: {
 									<g class="drawn-plan-stairs drawn-plan-ghost">
 										<StairGlyph shape={stairShape(stair())} />
 									</g>
-								)}
-							</Show>
-							<Show when={tool() === 'stairs' ? stairPress()?.rect : null}>
-								{(points: () => Point[]) => (
-									<polygon
-										class="drawn-plan-room-area drawn-plan-ghost"
-										points={svgPoints(points())}
-									/>
 								)}
 							</Show>
 							<Show when={draftRoom() ?? fillGhost()}>

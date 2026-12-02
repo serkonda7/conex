@@ -59,12 +59,6 @@ export const en = {
 	'common.unitPosition': 'U{u}',
 	'face.front': 'Front',
 	'face.rear': 'Rear',
-	'stairShape.straight': 'Straight',
-	'stairShape.L': 'L-shaped',
-	'stairShape.U': 'U-shaped',
-	'stairShape.custom': 'Custom',
-	'stairTurn.left': 'Left',
-	'stairTurn.right': 'Right',
 	'pillarShape.rect': 'Rectangular',
 	'pillarShape.round': 'Round',
 	'portSide.front': 'Front',
@@ -1275,7 +1269,7 @@ export const en = {
 	'drawnPlan.listEmpty': 'No floor plans yet. Draw one from the page of a site or location.',
 	'drawnPlan.walls': 'Walls',
 	'drawnPlan.drawHint':
-		'Pick an element (or press its number key), then click on the plan. Drag doors and windows onto a wall. Drag over the empty plan to select the desks, racks, devices and outlets inside (with Ctrl, everything), Shift + click adds to the selection or takes out of it. Ctrl + D duplicates the selection beside it (again to repeat the step); the arrow keys move it by 10 cm, with Shift by 1 m, with Alt by 1 cm. V (or Escape) drops the tool, then the selection.',
+		'Pick a tool (or its number key), then click the plan. Drag over empty space to select (Ctrl: everything), Shift + click toggles. Ctrl + D duplicates, R rotates 90°, arrow keys move (Shift 1 m, Alt 1 cm). V or Escape drops the tool, then the selection.',
 	'drawnPlan.openingPlaceHint': 'Drag onto a wall, or click and then click a wall',
 	'drawnPlan.catalog': 'Catalog',
 	'drawnPlan.modeBuild': 'Build',
@@ -1284,37 +1278,30 @@ export const en = {
 	'drawnPlan.modePlan': 'Plan',
 	'drawnPlan.categoryWalls': 'Walls & rooms',
 	'drawnPlan.categoryOpenings': 'Doors & windows',
-	'drawnPlan.categoryStructure': 'Stairs & pillars',
 	'drawnPlan.unplacedCount.one': '{count} rack, device or outlet not on the plan yet',
 	'drawnPlan.unplacedCount.other': '{count} racks, devices and outlets not on the plan yet',
 	'drawnPlan.toolSelect': 'Select',
 	'drawnPlan.toolPick': 'Pick up',
 	'drawnPlan.toolDemolish': 'Demolish',
 	'drawnPlan.withKey': '{name} ({key})',
-	'drawnPlan.pickHint':
-		'Click an element to draw more like it: its tool becomes active with its thickness, width or size.',
-	'drawnPlan.demolishHint':
-		'Click an element to delete it. Racks, devices and outlets go back to the catalog.',
+	'drawnPlan.pickHint': 'Click an element to draw more like it.',
+	'drawnPlan.demolishHint': 'Click an element to delete it.',
 	'drawnPlan.tools': 'Drawing tools',
 	'drawnPlan.toolWall': 'Wall',
 	'drawnPlan.toolDoor': 'Door',
 	'drawnPlan.toolWindow': 'Window',
 	'drawnPlan.toolSlidingDoor': 'Sliding door',
 	'drawnPlan.toolStairs': 'Stairs',
-	'drawnPlan.wallHint':
-		'Click where the wall starts. Walls snap to 15° steps; hold Shift for any angle.',
+	'drawnPlan.wallHint': 'Click to start the wall. Shift: any angle.',
 	'drawnPlan.wallNextHint':
-		'Click the next corner, or type a length in cm and press Enter. Click the first corner, double-click or press Enter to finish.',
-	'drawnPlan.openingHint': 'Click a wall to put it there.',
+		'Click the next corner, or type a length + Enter. Double-click or Enter finishes.',
+	'drawnPlan.openingHint': 'Click a wall to place it.',
 	'drawnPlan.stairsHint':
-		'Drag from the foot of the stairs to their head. Alternatively click the foot, then each turn with a landing, then double-click the head.',
+		'Drag from foot to head, or click the foot and each landing, then double-click the head.',
 	'drawnPlan.stairsNextHint':
-		'Click where the stairs turn onto a landing, or double-click their head (Enter ends them at the last point). Type a length in cm and press Enter to place the next point. Escape cancels.',
-	'drawnPlan.stairsFootprintHint':
-		'Drag the rectangle the stairs fill. The foot is at the corner you press. Alt places freely.',
-	'drawnPlan.moveImageHint': 'Drag to move the reference image.',
-	'drawnPlan.calibrateHint':
-		'Click two points on the image a known distance apart (the second snaps to 15° steps; Shift places it freely). Only the image is scaled.',
+		'Click a landing or double-click the head. Length + Enter places a point. Escape cancels.',
+	'drawnPlan.moveImageHint': 'Drag to move the image.',
+	'drawnPlan.calibrateHint': 'Click two points a known distance apart. Shift: any angle.',
 	'drawnPlan.newWallThickness': 'New wall thickness (cm)',
 	'drawnPlan.snap': 'Snap',
 	'drawnPlan.snapHint':
@@ -1322,11 +1309,8 @@ export const en = {
 	'drawnPlan.wallEnd': 'Wall end, drag to move',
 	'drawnPlan.stairFoot': 'Foot of the stairs, drag to move',
 	'drawnPlan.stairHead': 'Head of the stairs, drag to move',
-	'drawnPlan.stairShape': 'Shape',
-	'drawnPlan.stairTurnWay': 'Turn',
 	'drawnPlan.stairFlight': 'Flight {number} (cm)',
 	'drawnPlan.stairFlightLength': 'Flight length (cm)',
-	'drawnPlan.stairMiddleLength': 'Middle section (cm)',
 	'drawnPlan.stairTurn': 'Landing, drag to move, double-click to remove',
 	'drawnPlan.stairSide': 'Side of the stairs, drag to change the width',
 	'drawnPlan.stairStepsLabel': '{steps} · {riser} / {tread} cm',
@@ -1354,11 +1338,10 @@ export const en = {
 	'drawnPlan.flipStairs': 'Flip direction',
 	'drawnPlan.toolTray': 'Cable tray',
 	'drawnPlan.toolPillar': 'Pillar',
-	'drawnPlan.pillarHint':
-		'Click to put a pillar there, at the shape and size set here. Select a pillar to change them.',
+	'drawnPlan.pillarHint': 'Click to place a pillar.',
 	'drawnPlan.toolPartition': 'Room divider',
 	'drawnPlan.partitionHint':
-		'Click where the room divider starts, then its next corners. Double-click or press Enter to finish. Dividers stay below the ceiling and take no doors or windows.',
+		'Click to start the divider, then its corners. Double-click or Enter finishes.',
 	'drawnPlan.newPartitionThickness': 'New divider thickness (cm)',
 	'drawnPlan.newPartitionHeight': 'New divider height (cm)',
 	'drawnPlan.partitionEnd': 'Divider end, drag to move',
@@ -1366,22 +1349,18 @@ export const en = {
 	'drawnPlan.diameter': 'Diameter (cm)',
 	'drawnPlan.toolDesk': 'Desk',
 	'drawnPlan.toolDeskGroup': 'Desk group',
-	'drawnPlan.deskGroupHint':
-		'Click to put three desks around a divider there, at the rotation and size set here. Select a group to change them; drag a divider end to rotate it.',
+	'drawnPlan.deskGroupHint': 'Click to place a desk group. Drag a divider end to rotate.',
 	'drawnPlan.toolRoom': 'Room',
 	'drawnPlan.trayHint':
-		'Click where the cable tray starts, then its next corners. Double-click or press Enter to finish.',
-	'drawnPlan.deskHint':
-		'Click to put a desk down, its back against the nearest wall. Drag along its back edge to draw one of any length; the desk lies to the left of the drag.',
-	'drawnPlan.deskNextHint': 'Release at the other end of the back edge. Escape cancels.',
-	'drawnPlan.roomHint':
-		"Click inside closed walls to fill the room up to their faces, or click the room's corners; they snap to the faces of the walls.",
+		'Click to start the tray, then its corners. Double-click or Enter finishes.',
+	'drawnPlan.deskHint': 'Click to place a desk at the nearest wall, or drag along its back edge.',
+	'drawnPlan.deskNextHint': 'Release at the end of the back edge. Escape cancels.',
+	'drawnPlan.roomHint': 'Click inside closed walls to fill, or click the corners.',
 	'drawnPlan.toolRoomWalls': 'Room with walls',
-	'drawnPlan.roomWallsHint':
-		'Drag a rectangle, or click two opposite corners, to build its walls with the room inside. Walls already lying on its sides are reused.',
+	'drawnPlan.roomWallsHint': 'Drag a rectangle, or click two opposite corners.',
 	'drawnPlan.roomWallsNextHint': 'Click the opposite corner. Escape cancels.',
 	'drawnPlan.roomNextHint':
-		'Click the next corner, or type a length in cm and press Enter. Click the first corner, double-click or press Enter to close the room; Escape drops it.',
+		'Click the next corner, or type a length + Enter. Double-click or Enter closes, Escape drops.',
 	'drawnPlan.newTrayWidth': 'New tray width (cm)',
 	'drawnPlan.depth': 'Depth (cm)',
 	'drawnPlan.rotation': 'Rotation (°)',
@@ -1427,8 +1406,7 @@ export const en = {
 	'drawnPlan.offsetX': 'Offset X (m)',
 	'drawnPlan.offsetY': 'Offset Y (m)',
 	'drawnPlan.alignFloor': 'Align with floor',
-	'drawnPlan.alignFloorHint':
-		'Drag the floor beneath until it lines up; this changes the offset of this plan.',
+	'drawnPlan.alignFloorHint': 'Drag the floor beneath to line it up.',
 	'drawnPlan.pickUnderlayHint': 'Pick a floor beneath the plan to align this one with it.',
 	'drawnPlan.arrivingStairs.one':
 		'{count} flight of stairs arrives from the floor below: click its dashed outline to add it here.',
