@@ -1406,8 +1406,9 @@ export const global_settings = pgTable('global_settings', {
 	id: integer('id').primaryKey().default(1),
 	ai_claude_model: text('ai_claude_model'),
 	ai_opencode_model: text('ai_opencode_model'),
-	// Day of month (1–28) the billing period ends; null = the last day.
-	billing_cutoff_day: integer('billing_cutoff_day'),
+	// When the billing period ends: a day of month ("1"–"28") or "last_friday";
+	// null = the last day of the month.
+	billing_cutoff: text('billing_cutoff'),
 	updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
 })
 

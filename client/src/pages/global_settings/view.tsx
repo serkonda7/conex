@@ -2,9 +2,10 @@
  * /global-settings — installation-wide settings for global `settings.manage`
  * holders: the default model of each AI provider (an empty choice keeps the
  * model of the server config, `[ai.claude]` / `[ai.opencode]`) and the
- * cutoff day of the billing periods.
+ * cutoff of the billing periods.
  */
 import { Result } from 'better-result'
+import { BILLING_CUTOFF_LAST_FRIDAY, type BillingCutoff } from 'shared/src/schemas'
 import type { AiProvider } from 'shared/src/types'
 import { createResource, createSignal, type JSX, Show } from 'solid-js'
 import {
@@ -19,6 +20,33 @@ import { type FormOption, Hint, SelectField, TextField } from '../../components/
 import { t } from '../../i18n'
 import { useAction } from '../../lib/resource'
 import { SettingsSection } from '../integrations/detail_parts'
+
+/** Highest fixed cutoff day: one every month has. */
+const MAX_CUTOFF_DAY = 28
+
+/** Cutoff choices besides the empty one (the month's last day). */
+function cutoffOptions(): FormOption[] {
+	return [
+		{ value: BILLING_CUTOFF_LAST_FRIDAY, label: t('billing.cutoffLastFriday') },
+		...Array.from({ length: MAX_CUTOFF_DAY }, (_, i) => ({
+			value: String(i + 1),
+			label: t('billing.cutoffDayOption', { day: i + 1 }),
+		})),
+	]
+}
+
+/** Picker value of a cutoff; `''` = the month's last day. */
+function cutoffValue(cutoff: BillingCutoff | null): string {
+	return cutoff === null ? '' : String(cutoff)
+}
+
+/** Cutoff of a picker value. */
+function cutoffOf(value: string): BillingCutoff | null {
+	if (value === '') {
+		return null
+	}
+	return value === BILLING_CUTOFF_LAST_FRIDAY ? BILLING_CUTOFF_LAST_FRIDAY : Number(value)
+}
 
 /** Picker options: the provider's models, plus a stored model it no longer lists. */
 function modelOptions(models: readonly AiModelJson[], current: string): FormOption[] {
@@ -115,9 +143,7 @@ function SettingsForm(props: {
 }): JSX.Element {
 	const [claudeModel, setClaudeModel] = createSignal(props.settings.ai_claude_model ?? '')
 	const [opencodeModel, setOpencodeModel] = createSignal(props.settings.ai_opencode_model ?? '')
-	const [cutoffDay, setCutoffDay] = createSignal(
-		props.settings.billing_cutoff_day === null ? '' : String(props.settings.billing_cutoff_day),
-	)
+	const [cutoff, setCutoff] = createSignal(cutoffValue(props.settings.billing_cutoff))
 	const [error, setError] = createSignal<string | null>(null)
 	const [saved, setSaved] = createSignal(false)
 	const action = useAction(setError)
@@ -125,17 +151,12 @@ function SettingsForm(props: {
 	async function handleSave(e: SubmitEvent): Promise<void> {
 		e.preventDefault()
 		setSaved(false)
-		const day = cutoffDay().trim() === '' ? null : Number(cutoffDay())
-		if (day !== null && !(Number.isInteger(day) && day >= 1 && day <= 28)) {
-			setError(t('billing.cutoffDayInvalid'))
-			return
-		}
 		let next: GlobalSettingsJson | null = null
 		const ok = await action.run(async () => {
 			const res = await save_global_settings({
 				ai_claude_model: claudeModel().trim() || null,
 				ai_opencode_model: opencodeModel().trim() || null,
-				billing_cutoff_day: day,
+				billing_cutoff: cutoffOf(cutoff()),
 			})
 			if (Result.isOk(res)) {
 				next = res.value
@@ -182,17 +203,13 @@ function SettingsForm(props: {
 					title={t('globalSettings.sectionBilling')}
 					description={t('globalSettings.sectionBillingHint')}
 				>
-					<TextField
-						id="global-settings-billing-cutoff-day"
+					<SelectField
+						id="global-settings-billing-cutoff"
 						label={t('billing.cutoffDay')}
-						type="number"
-						min={1}
-						max={28}
-						step={1}
-						inputmode="numeric"
-						value={cutoffDay()}
-						onInput={setCutoffDay}
-						placeholder={t('billing.cutoffDayPlaceholder')}
+						value={cutoff()}
+						onChange={setCutoff}
+						options={cutoffOptions()}
+						emptyLabel={t('billing.cutoffLastDay')}
 						hint={<Hint>{t('billing.cutoffDayHint')}</Hint>}
 					/>
 				</SettingsSection>

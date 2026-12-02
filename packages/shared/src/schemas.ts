@@ -4820,6 +4820,20 @@ const OpencodeModelSchema = v.pipe(
 	v.regex(OPENCODE_MODEL_PATTERN, 'Expected "<provider>/<model>"'),
 )
 
+/** Cutoff that ends every billing period on the last Friday of the month. */
+export const BILLING_CUTOFF_LAST_FRIDAY = 'last_friday'
+
+/**
+ * When a billing period ends: a day of month (1–28) or the last Friday of the
+ * month. Null (in the settings) = the last day of the month.
+ */
+export const BillingCutoffSchema = v.union([
+	v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(28)),
+	v.literal(BILLING_CUTOFF_LAST_FRIDAY),
+])
+
+export type BillingCutoff = v.InferOutput<typeof BillingCutoffSchema>
+
 /**
  * `PATCH /global-settings`: only the given fields change. `null` clears a
  * setting, so the value from the server config applies again.
@@ -4827,11 +4841,7 @@ const OpencodeModelSchema = v.pipe(
 export const GlobalSettingsUpdateSchema = v.strictObject({
 	ai_claude_model: v.optional(v.nullable(ClaudeModelSchema), undefined),
 	ai_opencode_model: v.optional(v.nullable(OpencodeModelSchema), undefined),
-	/** Day of month the billing period ends (1–28); null = the last day. */
-	billing_cutoff_day: v.optional(
-		v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(28))),
-		undefined,
-	),
+	billing_cutoff: v.optional(v.nullable(BillingCutoffSchema), undefined),
 })
 
 export type GlobalSettingsUpdate = v.InferOutput<typeof GlobalSettingsUpdateSchema>
@@ -4842,8 +4852,8 @@ export interface GlobalSettingsJson {
 	ai_claude_model: string | null
 	/** Default opencode model; null = `[ai.opencode] model`, else opencode's own default. */
 	ai_opencode_model: string | null
-	/** Day of month the billing period ends; null = the last day. */
-	billing_cutoff_day: number | null
+	/** When the billing period ends; null = the last day of the month. */
+	billing_cutoff: BillingCutoff | null
 	/** Server config values that apply while a setting is null. */
 	config: {
 		/** `[ai] provider`; null when the assistant is not configured. */
@@ -4990,7 +5000,8 @@ export interface BillingOverviewJson {
 	current_period: string
 	/** Latest period whose cutoff has passed: the one to snapshot. */
 	due_period: string
-	cutoff_day: number | null
+	/** When a period ends; null = the last day of the month. */
+	cutoff: BillingCutoff | null
 }
 
 export const BillingItemsQuerySchema = v.object({
