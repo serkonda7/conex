@@ -79,6 +79,7 @@ import {
 	checkContentsDelete,
 	checkFloorplanDelete,
 	inferOutletLocations,
+	linkingPlans,
 	outletPlacedSql,
 	plansLinking,
 	prunePlacements,
@@ -156,6 +157,8 @@ export type LocationListRow = LocationRow & {
 	tenant_name: string
 	/** The location's own floor plan. */
 	floorplan_id: number | null
+	/** Without its own: a plan whose room, desk or desk group links to it. */
+	linked_floorplan: { id: number; owner_name: string } | null
 	depth: number
 	child_count: number
 	ancestor_ids: number[]
@@ -1255,8 +1258,20 @@ export async function listLocations(params: LocationListParams): Promise<Page<Lo
 	const offset = offsetOf(params)
 	const items = linked.slice(offset, offset + params.limit)
 	const paths = await ancestorPaths(items, matching, params.scopeTenantIds)
+	const linking = await linkingPlans(
+		items.filter((row) => row.floorplan_id === null).map((row) => row.id),
+		params.scopeTenantIds,
+	)
+	const linkedPlan = (id: number): LocationListRow['linked_floorplan'] => {
+		const plan = linking.get(id)
+		return plan ? { id: plan.drawing_id, owner_name: plan.owner_name } : null
+	}
 	return pageOf(
-		items.map((row) => ({ ...row, path: paths.get(row.id) ?? [] })),
+		items.map((row) => ({
+			...row,
+			linked_floorplan: linkedPlan(row.id),
+			path: paths.get(row.id) ?? [],
+		})),
 		matching.length,
 		params,
 	)

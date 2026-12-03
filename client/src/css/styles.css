@@ -1313,25 +1313,9 @@ tbody tr:last-child td {
 	font-weight: 600;
 }
 
-/* Counts read as plain text; only the floor plan stands out as a link. */
+/* Counts read as plain text; only the floor plan button stands out. */
 .tenant-site-count {
 	color: inherit;
-}
-
-.tenant-site-plan {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.25rem;
-	padding: 0.05rem 0.5rem;
-	border: 1px solid color-mix(in srgb, var(--link) 40%, transparent);
-	border-radius: 999px;
-	background-color: color-mix(in srgb, var(--link) 12%, transparent);
-	font-weight: 500;
-	text-decoration: none;
-}
-
-.tenant-site-plan:hover {
-	background-color: color-mix(in srgb, var(--link) 22%, transparent);
 }
 
 .toolbar {
@@ -3549,6 +3533,13 @@ tbody tr:last-child td {
 	}
 }
 
+/* Create-plan buttons in detail sheets; a floor still to draw shows a plus before its name. */
+.floorplan-link-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
 /* Location detail: site, ancestors, the location and its children, indented by depth. */
 .location-tree {
 	list-style: none;
@@ -3559,6 +3550,53 @@ tbody tr:last-child td {
 .location-tree li {
 	margin: 0;
 	padding-left: calc(var(--tree-depth, 0) * 1rem);
+}
+
+/* Site and location detail: the location tree with each row's plan link or create button. */
+/* Plan buttons in one column after the longest (indented) name. */
+.plan-tree {
+	display: grid;
+	grid-template-columns: max-content max-content;
+	column-gap: 0.75rem;
+}
+
+.plan-tree li {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: center;
+	justify-items: start;
+	min-height: 1.75rem;
+}
+
+.plan-tree-name {
+	min-width: 0;
+}
+
+.plan-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	padding: 0 0.4rem;
+	font-size: var(--font-size-sm);
+	border: 1px solid var(--border-strong);
+	border-radius: 0.3rem;
+}
+
+.plan-button:hover {
+	background-color: var(--bg-hover);
+	text-decoration: none;
+}
+
+/* Not drawn yet: quieter than a link to an existing plan. */
+.plan-button-create {
+	color: var(--text-muted);
+	background: none;
+	border-style: dashed;
+}
+
+.plan-button-create:hover {
+	color: var(--text);
 }
 
 /* Device type detail: flat component table, one tinted band per class. */

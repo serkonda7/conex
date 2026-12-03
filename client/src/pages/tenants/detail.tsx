@@ -3,7 +3,6 @@ import {
 	IconDeviceDesktop,
 	IconDevices,
 	IconFolder,
-	IconMap,
 	IconNetwork,
 	IconServer,
 	IconStack3,
@@ -39,6 +38,7 @@ import {
 import { ExternalSystemLink, providerIcon } from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { Markdown } from '../../components/markdown'
+import { PlanButton } from '../../components/plan_tree'
 import { t, tp } from '../../i18n'
 import { findingKindLabel, providerLabel } from '../../i18n/labels'
 import { createRecord, createRowsFor, type QueryResource } from '../../lib/resource'
@@ -521,10 +521,7 @@ function SiteLine(props: {
 					{(plan: () => FloorplanDrawingListJson) => (
 						<>
 							{' '}
-							<a class="tenant-site-plan" href={`/floorplans/${plan().id}`}>
-								<IconMap size={14} aria-hidden="true" />
-								{tp('entity.floorplan', 1)}
-							</a>
+							<PlanButton plan={plan()} />
 						</>
 					)}
 				</Show>

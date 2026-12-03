@@ -33,7 +33,7 @@ import {
 } from '../api/floorplan_drawings'
 import { t } from '../i18n'
 import { type FloorplanFocus, floorplanFocusFrom, placementMatches } from '../lib/floorplan_link'
-import { queryParam } from '../lib/router'
+import { forgetDeleted, queryParam } from '../lib/router'
 import { can } from '../lib/session'
 import { readStored, writeStored } from '../lib/storage'
 import { useDetailDelete } from './detail_page'
@@ -486,6 +486,26 @@ function DrawnPlanViewer(props: {
 	)
 }
 
+/** The plan has nothing drawn, placed or referenced. */
+function isEmptyDrawing(d: FloorplanDrawingJson): boolean {
+	return (
+		d.reference === null &&
+		!d.has_hidden_content &&
+		[
+			d.walls,
+			d.openings,
+			d.pillars,
+			d.partitions,
+			d.stairs,
+			d.trays,
+			d.desks,
+			d.desk_groups,
+			d.rooms,
+			d.placements,
+		].every((items: unknown[]) => items.length === 0)
+	)
+}
+
 /**
  * Page header and body of a drawn plan: `title`, a note that the drawing's
  * measurements are not reliable, Edit, and Delete in the more-actions menu; then the plan or,
@@ -518,6 +538,10 @@ export function DrawnPlanView(props: {
 			setEditing(true)
 		}
 	})
+	const ownerRoute =
+		props.drawing.site_id !== null
+			? `/sites/${props.drawing.site_id}`
+			: `/locations/${props.drawing.location_id}`
 	const { openMenu, closeMenu, toggleMenu } = useRowMenu()
 	const handleDelete = useDetailDelete({
 		noun: 'noun.floorplan',
@@ -525,13 +549,33 @@ export function DrawnPlanView(props: {
 		id: props.drawing.id,
 		remove: delete_drawing,
 		setError,
-		// No plan list: back to the owner's page.
-		listRoute:
-			props.drawing.site_id !== null
-				? `/sites/${props.drawing.site_id}`
-				: `/locations/${props.drawing.location_id}`,
+		// No plan list: to the owner's page.
+		listRoute: ownerRoute,
 		detailBase: '/floorplans',
+		toList: true,
 	})
+	/**
+	 * A plan just created (`?new=1`) and still empty is deleted again unless
+	 * saved: on cancel, or when the page is left.
+	 */
+	const [unsaved, setUnsaved] = createSignal(
+		queryParam('new') === '1' && isEmptyDrawing(props.drawing),
+	)
+	const discard = async (): Promise<void> => {
+		if (unsaved()) {
+			setUnsaved(false)
+			await delete_drawing(props.drawing.id)
+		}
+	}
+	onCleanup(() => void discard())
+	const onCancel = (): void => {
+		if (!unsaved()) {
+			setEditing(false)
+			return
+		}
+		// Back to where "+" was clicked, even if the delete failed.
+		void discard().finally(() => forgetDeleted(`/floorplans/${props.drawing.id}`, ownerRoute))
+	}
 
 	return (
 		<>
@@ -602,11 +646,13 @@ export function DrawnPlanView(props: {
 					drawing={props.drawing}
 					zoom={zoom}
 					stack={stack}
+					is_new={unsaved()}
 					on_saved={(saved: FloorplanDrawingJson) => {
+						setUnsaved(false)
 						props.on_saved(saved)
 						setEditing(false)
 					}}
-					on_cancel={() => setEditing(false)}
+					on_cancel={onCancel}
 					actions_mount={actions()}
 					shortcuts={shortcuts()}
 					on_shortcuts={setShortcuts}

@@ -1322,6 +1322,8 @@ export function DrawnPlanEditor(props: {
 	zoom: StageZoom
 	/** The building's other floors and the underlay, shared with the view. */
 	stack: FloorStack
+	/** A plan just created: Save keeps it even when nothing was drawn. */
+	is_new?: boolean
 	on_saved: (drawing: FloorplanDrawingJson) => void
 	on_cancel: () => void
 	/** Page header slot the Cancel / Save buttons render into, in place of Edit. */
@@ -5912,7 +5914,7 @@ export function DrawnPlanEditor(props: {
 							<button
 								type="submit"
 								onClick={() => void onSave()}
-								disabled={save.pending() || !dirty()}
+								disabled={save.pending() || !(dirty() || props.is_new)}
 							>
 								{save.pending() ? t('common.saving') : t('common.save')}
 							</button>

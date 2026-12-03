@@ -590,6 +590,81 @@ const planTenantSql: SQL<number | null> = sql<
 	number | null
 >`coalesce(${sites.tenant_id}, ${locations.tenant_id})`
 
+// biome-ignore lint/nursery/useExplicitType: drizzle infers the selected row from this column map
+const planLinkColumns = {
+	drawing_id: floorplan_drawings.id,
+	site_id: floorplan_drawings.site_id,
+	location_id: floorplan_drawings.location_id,
+	owner_name: sql<string>`coalesce(${sites.name}, ${locations.name})`,
+}
+
+/** Location ids the plan's desks, desk groups and rooms link to, each once. */
+export function linkedLocationIds(plan: {
+	desks: { location_id?: number }[]
+	desk_groups: { location_ids: (number | null)[] }[]
+	rooms: { location_id?: number }[]
+}): number[] {
+	return [
+		...new Set([
+			...[...plan.desks, ...plan.rooms].flatMap((item) =>
+				item.location_id === undefined ? [] : [item.location_id],
+			),
+			...plan.desk_groups.flatMap((group) =>
+				group.location_ids.filter((id): id is number => id !== null),
+			),
+		]),
+	]
+}
+
+/**
+ * For each of `locationIds` that a room, desk or desk group links to, the
+ * first such plan by owner name. Plans whose owner lies outside
+ * `scopeTenantIds` are left out.
+ */
+export async function linkingPlans(
+	locationIds: readonly number[],
+	scopeTenantIds?: readonly number[],
+): Promise<Map<number, FloorplanLinkJson>> {
+	const linking = new Map<number, FloorplanLinkJson>()
+	if (locationIds.length === 0) {
+		return linking
+	}
+	// Links stay within the owner's site, so only those sites' plans can link.
+	const siteIds = getDb()
+		.selectDistinct({ id: locations.site_id })
+		.from(locations)
+		.where(inArray(locations.id, [...locationIds]))
+	const plans = await getDb()
+		.select({
+			...planLinkColumns,
+			rooms: floorplan_drawings.rooms,
+			desks: floorplan_drawings.desks,
+			desk_groups: floorplan_drawings.desk_groups,
+		})
+		.from(floorplan_drawings)
+		.leftJoin(sites, eq(sites.id, floorplan_drawings.site_id))
+		.leftJoin(locations, eq(locations.id, floorplan_drawings.location_id))
+		.where(
+			and(
+				or(
+					inArray(floorplan_drawings.site_id, siteIds),
+					inArray(locations.site_id, siteIds),
+				),
+				scopeCondition(planTenantSql, scopeTenantIds),
+			),
+		)
+		.orderBy(asc(planLinkColumns.owner_name), asc(floorplan_drawings.id))
+	const wanted = new Set(locationIds)
+	for (const { rooms, desks, desk_groups, ...plan } of plans) {
+		for (const id of linkedLocationIds({ rooms, desks, desk_groups })) {
+			if (wanted.has(id) && !linking.has(id)) {
+				linking.set(id, plan)
+			}
+		}
+	}
+	return linking
+}
+
 /**
  * Plans referencing an object (`FloorplanLinkJson`): the one placing a rack,
  * device or outlet port (itself or through its jack), or those whose rooms,
@@ -600,12 +675,7 @@ export async function listFloorplanLinks(
 	query: FloorplanLinksQuery,
 	scopeTenantIds?: readonly number[],
 ): Promise<FloorplanLinkJson[]> {
-	const columns = {
-		drawing_id: floorplan_drawings.id,
-		site_id: floorplan_drawings.site_id,
-		location_id: floorplan_drawings.location_id,
-		owner_name: sql<string>`coalesce(${sites.name}, ${locations.name})`,
-	}
+	const columns = planLinkColumns
 	const visible = scopeCondition(planTenantSql, scopeTenantIds)
 	if (query.location !== undefined) {
 		return getDb()

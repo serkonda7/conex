@@ -450,11 +450,12 @@ function showsObject(route: string, objectPath: string): boolean {
 /**
  * After the object at `objectPath` (e.g. `/devices/12`) was deleted: step
  * back to the entry it was opened from when that does not show the object,
- * else replace the current entry with the list at `listRoute`.
+ * else replace the current entry with the list at `listRoute`. `toList`
+ * always replaces it with `listRoute`.
  */
-export function forgetDeleted(objectPath: string, listRoute: string): void {
+export function forgetDeleted(objectPath: string, listRoute: string, toList = false): void {
 	rememberScroll()
-	if (currentFrom !== null && !showsObject(currentFrom, objectPath)) {
+	if (!toList && currentFrom !== null && !showsObject(currentFrom, objectPath)) {
 		stepBack()
 		return
 	}

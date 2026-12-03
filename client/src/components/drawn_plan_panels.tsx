@@ -16,6 +16,7 @@ import { createSignal, For, type JSX, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { FloorplanDrawingJson, FloorplanStackFloorJson } from '../api/floorplan_drawings'
 import { type MessageKey, t } from '../i18n'
+import { floorplanHref } from '../lib/floorplan_link'
 import { readStoredJson, writeStoredJson } from '../lib/storage'
 import { type FloorStack, setUnderlayVisible, underlayVisible } from './drawn_plan_stack'
 import { referenceVisible, toggleReferenceVisible } from './drawn_plan_stage'
@@ -100,7 +101,7 @@ export function FloorsPanel(props: {
 							return (
 								<li>
 									<a
-										href={`/floorplans/${floor.id}`}
+										href={floorplanHref(floor.id)}
 										class="drawn-plan-floor"
 										classList={{ active: current() }}
 										aria-current={current() ? 'page' : undefined}

@@ -421,6 +421,8 @@ export function useDetailDelete(opts: {
 	listRoute: string
 	/** Detail path prefix when it differs from the list (`/devices/vm`). */
 	detailBase?: string
+	/** Always go to `listRoute`, not back to the opener. */
+	toList?: boolean
 }): () => Promise<void> {
 	return async (): Promise<void> => {
 		const name = opts.name()
@@ -436,6 +438,10 @@ export function useDetailDelete(opts: {
 		if (!res.value) {
 			return
 		}
-		forgetDeleted(`${opts.detailBase ?? opts.listRoute}/${opts.id}`, opts.listRoute)
+		forgetDeleted(
+			`${opts.detailBase ?? opts.listRoute}/${opts.id}`,
+			opts.listRoute,
+			opts.toList,
+		)
 	}
 }

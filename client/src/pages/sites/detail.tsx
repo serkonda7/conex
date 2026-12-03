@@ -8,21 +8,19 @@ import {
 	fetch_devices,
 } from '../../api/devices'
 import { type EmployeeRow, fetch_employees } from '../../api/employees'
-import { type FloorplanDrawingListJson, fetch_drawings } from '../../api/floorplan_drawings'
+import { fetch_drawings } from '../../api/floorplan_drawings'
 import { fetch_racks, type RackRow } from '../../api/racks'
 import { fetch_device_types } from '../../api/templates'
 import {
 	delete_site,
 	fetch_locations,
 	fetch_site,
-	fetch_site_group,
 	fetch_tenant,
 	type LocationRow,
 } from '../../api/tenancy'
 import { AttachmentsSection, createOwnerImages } from '../../components/attachments'
 import { type DataTableColumn, nameColumn } from '../../components/data_table'
 import {
-	DetailCard,
 	DetailHeader,
 	DetailShell,
 	DetailSubtitle,
@@ -30,12 +28,11 @@ import {
 	RelatedPreview,
 	type RelatedTab,
 	RelatedTabs,
+	SpecSheetComments,
 	useDetailDelete,
 } from '../../components/detail_page'
-import { DrawnPlanLink } from '../../components/drawn_plan_link'
 import { InlineError } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
-import { Markdown } from '../../components/markdown'
 import { t, tp } from '../../i18n'
 import { deviceRoleLabel, locationTypeLabel } from '../../i18n/labels'
 import { locationTypeIcon } from '../../lib/icons'
@@ -46,6 +43,7 @@ import { deviceListHref } from '../devices/links'
 import { EmailLink } from '../employees/list'
 import { LocationTreeName } from '../locations/list'
 import { rackHeightColumn } from '../racks/columns'
+import { SiteTree } from './overview'
 
 /** The flat location list in tree preorder (siblings by name), with depths. */
 function treeOrder(rows: readonly LocationRow[]): { row: LocationRow; depth: number }[] {
@@ -87,8 +85,9 @@ function SiteAddress(props: {
 }
 
 /**
- * /sites/:id — site detail: header with description, the detail grid,
- * and the related devices, locations, floor plans, racks, employees and VMs.
+ * /sites/:id — site detail: header with description, the spec sheet
+ * (general, locations with their floor plans, comments) beside the images, and the
+ * related devices, locations, racks, employees and VMs.
  */
 export function SiteDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -97,7 +96,6 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 	const tenantId = (): number | null | undefined => site()?.tenant_id
 	const groupId = (): number | null | undefined => site()?.site_group_id
 	const [tenant] = createRecord(tenantId, fetch_tenant, setError)
-	const [siteGroup] = createRecord(groupId, fetch_site_group, setError)
 	const trail = createDerived(() => groupId() ?? null, siteGroupTrail)
 	const [locations] = createRowsFor(
 		id,
@@ -179,32 +177,6 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 			),
 		},
 	]
-	const planColumns: DataTableColumn<FloorplanDrawingListJson>[] = [
-		{
-			key: 'owner',
-			label: tp('entity.floorplan', 1),
-			getValue: (p: FloorplanDrawingListJson): JSX.Element => (
-				<a href={`/floorplans/${p.id}`}>{p.owner_name}</a>
-			),
-		},
-		{
-			key: 'type',
-			label: t('common.type'),
-			getValue: (p: FloorplanDrawingListJson): JSX.Element =>
-				p.location_type === null ? (
-					<span>{tp('entity.site', 1)}</span>
-				) : (
-					<IconLabel icon={locationTypeIcon(p.location_type)}>
-						{locationTypeLabel(p.location_type)}
-					</IconLabel>
-				),
-		},
-		{
-			key: 'markers',
-			label: t('floorplan.markers'),
-			getValue: (p: FloorplanDrawingListJson): string => String(p.placements),
-		},
-	]
 	const employeeColumns = relatedEmployeeColumns()
 	const vmColumns: DataTableColumn<DeviceListItem>[] = [
 		vmNameColumn(),
@@ -240,22 +212,6 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 					noun="noun.location"
 					emptyText={t('site.noLocations')}
 					columns={locationColumns}
-				/>
-			),
-		},
-		{
-			key: 'floorplans',
-			label: tp('entity.floorplan', 2),
-			count: plans()?.length ?? 0,
-			content: (): JSX.Element => (
-				<RelatedPreview
-					rows={plans() ?? []}
-					loading={plans.loading}
-					noun="noun.floorplan"
-					emptyText={t('site.noFloorplans')}
-					columns={planColumns}
-					// No list page to view the rest on, and a site has few plans.
-					all
 				/>
 			),
 		},
@@ -330,38 +286,46 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 				/>
 				<DetailSubtitle description={site()?.description} />
 
-				<div class="detail-split">
-					<DetailCard label={t('site.details')}>
-						<dt>{tp('entity.tenant', 1)}</dt>
-						<dd>
-							<RecordLink id={tenantId()} record={tenant} base="/tenants" />
-						</dd>
-						<dt>{t('common.group')}</dt>
-						<dd>
-							<RecordLink id={groupId()} record={siteGroup} base="/site-groups" />
-						</dd>
-						<DrawnPlanLink owner={{ site: props.id }} onError={setError} />
-						<dt>{t('common.comments')}</dt>
-						<dd>
-							<Markdown text={site()?.comments} />
-						</dd>
-						<dt>{t('site.physicalAddress')}</dt>
-						<dd>
-							<SiteAddress
-								street={site()?.physical_street}
-								postcode={site()?.physical_postcode}
-								city={site()?.physical_city}
+				<div class="detail-overview">
+					<section class="spec-sheet stacked" aria-label={t('site.details')}>
+						<section>
+							<h4>{t('site.section.general')}</h4>
+							<dl>
+								<dt>{tp('entity.tenant', 1)}</dt>
+								<dd>
+									<RecordLink id={tenantId()} record={tenant} base="/tenants" />
+								</dd>
+								<dt>{t('site.physicalAddress')}</dt>
+								<dd>
+									<SiteAddress
+										street={site()?.physical_street}
+										postcode={site()?.physical_postcode}
+										city={site()?.physical_city}
+									/>
+								</dd>
+								<dt>{t('site.shippingAddress')}</dt>
+								<dd>
+									<SiteAddress
+										street={site()?.shipping_street}
+										postcode={site()?.shipping_postcode}
+										city={site()?.shipping_city}
+									/>
+								</dd>
+							</dl>
+						</section>
+						<section>
+							<h4>{t('site.section.locations')}</h4>
+							<SiteTree
+								siteId={props.id}
+								name={site()?.name}
+								group={trail()?.[0]}
+								plans={plans() ?? []}
+								locations={locations() ?? []}
+								onError={setError}
 							/>
-						</dd>
-						<dt>{t('site.shippingAddress')}</dt>
-						<dd>
-							<SiteAddress
-								street={site()?.shipping_street}
-								postcode={site()?.shipping_postcode}
-								city={site()?.shipping_city}
-							/>
-						</dd>
-					</DetailCard>
+						</section>
+						<SpecSheetComments text={site()?.comments} />
+					</section>
 					<div>
 						<AttachmentsSection id="site-attachments" images={images} />
 					</div>

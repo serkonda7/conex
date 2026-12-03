@@ -111,7 +111,7 @@ export function LocationsPage(): JSX.Element {
 				<a href={`/sites/${l.site_id}`}>{l.site_name}</a>
 			),
 		},
-		floorplanColumn<LocationListRow>(),
+		floorplanColumn<LocationListRow>((l: LocationListRow) => l.linked_floorplan),
 		descriptionColumn({ sortable: true }),
 		{
 			key: 'tenant',

@@ -2,8 +2,8 @@
  * Detail-grid rows linking to floor plans: the plans that reference an
  * object ("On floor plan of X" for a rack or device, "Linked from Y" for a
  * location) and the placed outlets a device is cabled to. They render
- * nothing while loading or when there are none; a failed lookup reports to
- * `onError`.
+ * nothing while loading, or when there are none and no `fallback` is given;
+ * a failed lookup reports to `onError`.
  */
 import { For, type JSX, Show } from 'solid-js'
 import {
@@ -19,13 +19,17 @@ import { createRowsFor, type ErrorSink } from '../lib/resource'
 export function FloorplanLinks(props: {
 	target: FloorplanLinkTarget
 	label: MessageKey
+	/** Shown instead of the links when there are none; without it the row is left out. */
+	fallback?: JSX.Element
 	onError?: ErrorSink
 }): JSX.Element {
 	const [links] = createRowsFor(() => props.target, fetch_floorplan_links, props.onError)
+	const empty = (): boolean => (links() ?? []).length === 0
 	return (
-		<Show when={(links() ?? []).length > 0}>
+		<Show when={!links.loading && (!empty() || props.fallback !== undefined)}>
 			<dt>{t(props.label)}</dt>
 			<dd>
+				<Show when={empty()}>{props.fallback}</Show>
 				<For each={links()}>
 					{(link: FloorplanLinkJson, index: () => number) => (
 						<>

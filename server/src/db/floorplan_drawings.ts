@@ -77,6 +77,8 @@ import {
 	containedIn,
 	firstJackPort,
 	inferOutletLocations,
+	linkedLocationIds,
+	linkingPlans,
 	outletNameSql,
 	outletPorts,
 	outsideScope,
@@ -193,6 +195,11 @@ export async function createDrawing(
 			.where(eq(locations.id, owner.location_id))
 		if (loc && !locationHasFloorplan(loc.type)) {
 			return Result.err(new ValidationError('Rooms and desks have no own floor plan'))
+		}
+		if ((await linkingPlans([owner.location_id])).size > 0) {
+			return Result.err(
+				new ValidationError('Location is drawn as a room on another floor plan'),
+			)
 		}
 	}
 	const now = nowSeconds()
@@ -345,24 +352,6 @@ export async function listDrawingStack(
 			offset: { x: offset_x, y: offset_y },
 		})),
 	)
-}
-
-/** Location ids the plan's desks, desk groups and rooms link to, each once. */
-function linkedLocationIds(plan: {
-	desks: { location_id?: number }[]
-	desk_groups: { location_ids: (number | null)[] }[]
-	rooms: { location_id?: number }[]
-}): number[] {
-	return [
-		...new Set([
-			...[...plan.desks, ...plan.rooms].flatMap((item) =>
-				item.location_id === undefined ? [] : [item.location_id],
-			),
-			...plan.desk_groups.flatMap((group) =>
-				group.location_ids.filter((id): id is number => id !== null),
-			),
-		]),
-	]
 }
 
 // biome-ignore lint/nursery/useExplicitType: drizzle infers the selected row from this column map
@@ -951,7 +940,7 @@ export async function putDrawing(
 }
 
 /** Deletes a plan with its markers; the reference image stays an attachment. */
-export async function deleteDrawing(id: number): Promise<Result<undefined, Error>> {
+export async function deleteDrawing(id: number): Promise<Result<{ id: number }, Error>> {
 	const found = await findById(floorplan_drawings, id, NOT_FOUND)
 	if (Result.isError(found)) {
 		return found
@@ -959,7 +948,8 @@ export async function deleteDrawing(id: number): Promise<Result<undefined, Error
 	const before = await drawingSnapshot(found.value)
 	await getDb().delete(floorplan_drawings).where(eq(floorplan_drawings.id, id))
 	await logDelete('floorplan_drawing', before)
-	return Result.ok(undefined)
+	// A JSON body like the other deletes: the client parses one.
+	return Result.ok({ id })
 }
 
 /**

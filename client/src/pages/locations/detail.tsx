@@ -3,7 +3,7 @@ import type { LocationOutletJson } from 'shared/src/types'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import { type DeviceListDevice, type DeviceListItem, fetch_device_list } from '../../api/devices'
-import { type FloorplanLinkJson, fetch_floorplan_links } from '../../api/floorplan_drawings'
+import { fetch_drawing_ref } from '../../api/floorplan_drawings'
 import { fetch_racks, type RackRow } from '../../api/racks'
 import { fetch_device_types } from '../../api/templates'
 import {
@@ -28,44 +28,42 @@ import {
 	RelatedTabs,
 	useDetailDelete,
 } from '../../components/detail_page'
-import { DrawnPlanLink } from '../../components/drawn_plan_link'
+import { useCreateDrawing } from '../../components/drawn_plan_link'
 import { InlineError } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
+import { LocationName } from '../../components/location_name'
+import { PlanButton, storeyTopDown, treeIndent } from '../../components/plan_tree'
 import type { PluralKey } from '../../i18n'
 import { t, tp } from '../../i18n'
 import { deviceRoleLabel, locationTypeLabel } from '../../i18n/labels'
-import { floorplanHref } from '../../lib/floorplan_link'
-import { deviceRoleIcon, locationTypeIcon } from '../../lib/icons'
+import { deviceRoleIcon } from '../../lib/icons'
 import { useNameOf } from '../../lib/lookup'
-import { createDerived, createRecord, createRows, createRowsFor } from '../../lib/resource'
+import {
+	createDerived,
+	createRecord,
+	createRows,
+	createRowsFor,
+	type ErrorSink,
+} from '../../lib/resource'
 import type { Crumb } from '../../lib/router'
+import { can } from '../../lib/session'
 import { siteTrail } from '../../lib/trails'
 import { EmployeeLinks } from '../devices/employee_assignment'
 import { DeviceStatusBadge } from '../devices/status'
 import { rackHeightColumn } from '../racks/columns'
 
-/** A location name with its type icon, linked unless it is the current one. */
-function LocationName(props: { location: LocationListRow; current?: boolean }): JSX.Element {
-	return (
-		<IconLabel icon={locationTypeIcon(props.location.type)}>
-			<Show
-				when={!props.current}
-				fallback={<strong aria-current="page">{props.location.name}</strong>}
-			>
-				<a href={`/locations/${props.location.id}`}>{props.location.name}</a>
-			</Show>
-		</IconLabel>
-	)
-}
-
 /**
  * The site, the location's ancestors, the location itself and its
- * children, indented by depth.
+ * children (top storey first), indented by depth, each with its floor plan
+ * at the row end; the location itself offers to draw its own (`offer`).
  */
-function LocationHierarchy(props: {
+function LocationTree(props: {
 	id: number
 	site: Crumb | undefined
+	siteId: number | undefined
 	locations: LocationListRow[]
+	offer: boolean
+	onError: ErrorSink
 }): JSX.Element {
 	const byId = createMemo(() => new Map(props.locations.map((l) => [l.id, l])))
 	/** Ancestors, outermost first, then the location itself. */
@@ -78,33 +76,56 @@ function LocationHierarchy(props: {
 		}
 		return chain
 	})
-	const children = createMemo(() => props.locations.filter((l) => l.parent_id === props.id))
-	const indent = (depth: number): JSX.CSSProperties => ({ '--tree-depth': depth })
+	const children = createMemo(() =>
+		props.locations.filter((l) => l.parent_id === props.id).sort(storeyTopDown),
+	)
+	const [sitePlan] = createRecord(
+		() => (props.siteId === undefined ? undefined : { site: props.siteId }),
+		fetch_drawing_ref,
+		props.onError,
+	)
+	const create = useCreateDrawing(props.onError)
+	const Row = (row: { location: LocationListRow; depth: number }): JSX.Element => {
+		const current = (): boolean => row.location.id === props.id
+		return (
+			<li style={treeIndent(row.depth)} classList={{ current: current() }}>
+				<span class="plan-tree-name">
+					<LocationName location={row.location} current={current()} />
+				</span>
+				<PlanButton
+					plan={
+						row.location.floorplan_id === null
+							? null
+							: { id: row.location.floorplan_id }
+					}
+					linked={row.location.linked_floorplan}
+					focus={{ location: row.location.id }}
+					offer={current() && props.offer}
+					pending={create.pending()}
+					onCreate={() => void create.run({ location: row.location.id })}
+				/>
+			</li>
+		)
+	}
 	return (
-		<ul class="location-tree">
+		<ul class="location-tree plan-tree">
 			<Show when={props.site}>
 				{(site: () => Crumb) => (
-					<li style={indent(0)}>
-						<a href={site().href}>{site().label}</a>
+					<li style={treeIndent(0)}>
+						<span class="plan-tree-name">
+							<a href={site().href}>{site().label}</a>
+						</span>
+						<PlanButton plan={sitePlan()} />
 					</li>
 				)}
 			</Show>
 			<For each={path()}>
 				{(location: LocationListRow, index: () => number) => (
-					<li
-						style={indent(index() + 1)}
-						classList={{ current: location.id === props.id }}
-					>
-						<LocationName location={location} current={location.id === props.id} />
-					</li>
+					<Row location={location} depth={index() + 1} />
 				)}
 			</For>
 			<For each={children()}>
-				{(child: LocationListRow) => (
-					<li style={indent(path().length + 1)}>
-						<LocationName location={child} />
-					</li>
-				)}
+				{(child: LocationListRow) => <Row location={child} depth={path().length + 1} />}
 			</For>
 		</ul>
 	)
@@ -140,7 +161,7 @@ function locationTab<Row extends { id: number }>(opts: {
 
 /**
  * /locations/:id — location detail: header with the type icon, spec sheet
- * (general, hierarchy, floor plans), the floor plan preview and images, and
+ * (general, the location tree with floor plans), the floor plan preview and images, and
  * tabs with the racks, devices and outlets.
  */
 export function LocationDetailPage(props: { id: number }): JSX.Element {
@@ -162,6 +183,13 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 		(key: number) => fetch_locations({ site: [key], limit: 200 }),
 		setError,
 	)
+	/**
+	 * Own plan offered for buildings, floors and the like, unless the
+	 * location is already drawn as a room on another plan.
+	 */
+	const ownPlanAllowed = (): boolean =>
+		locationHasFloorplan(location()?.type ?? 'room') &&
+		!(siteLocations() ?? []).some((l) => l.id === props.id && l.linked_floorplan !== null)
 	const [racks] = createRowsFor(
 		id,
 		(key: number) => fetch_racks({ location: [key], limit: 200 }),
@@ -193,12 +221,6 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 		deviceRoleIcon(roles()?.find((role) => role.id === roleId)?.icon)
 
 	const images = createOwnerImages({ location_id: props.id }, setError)
-	// Plans whose rooms or desks link to this location.
-	const [planLinks] = createRowsFor(
-		id,
-		(key: number) => fetch_floorplan_links({ location: key }),
-		setError,
-	)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.location',
@@ -377,41 +399,15 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 							</dl>
 						</section>
 						<section>
-							<h4>{t('location.section.hierarchy')}</h4>
-							<LocationHierarchy
+							<h4>{t('location.section.locations')}</h4>
+							<LocationTree
 								id={props.id}
 								site={trail()?.[0]}
+								siteId={siteId()}
 								locations={siteLocations() ?? []}
+								offer={ownPlanAllowed() && can('edit')}
+								onError={setError}
 							/>
-						</section>
-						<section>
-							<h4>{tp('entity.floorplan', 2)}</h4>
-							<dl>
-								<DrawnPlanLink
-									owner={{ location: props.id }}
-									onError={setError}
-									creatable={locationHasFloorplan(location()?.type ?? 'room')}
-								/>
-								<dt>{t('floorplan.linkedFrom')}</dt>
-								<dd>
-									<Show when={(planLinks() ?? []).length > 0} fallback="—">
-										<For each={planLinks()}>
-											{(link: FloorplanLinkJson, index: () => number) => (
-												<>
-													<Show when={index() > 0}>{', '}</Show>
-													<a
-														href={floorplanHref(link.drawing_id, {
-															location: props.id,
-														})}
-													>
-														{link.owner_name}
-													</a>
-												</>
-											)}
-										</For>
-									</Show>
-								</dd>
-							</dl>
 						</section>
 					</section>
 
