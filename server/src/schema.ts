@@ -310,9 +310,10 @@ export const locations = pgTable(
 	],
 )
 
-// Employees: contact persons of tenants (NetBox-style contacts). The tenants
-// an employee belongs to are rows of `employee_tenants`, at least one per
-// employee (service layer). `active` is 0/1 like the other flags; inactive employees stay listed but
+// Employees: contact persons of tenants (NetBox-style contacts). Each has a
+// home tenant (`tenant_id`); `whole_group` extends it to every tenant of the
+// home tenant's group. The resulting memberships are kept in
+// `employee_tenants` by the service layer. `active` is 0/1 like the other flags; inactive employees stay listed but
 // are never reported as missing in an external system. `name` is generated
 // from first + last name, so lists, search and the changelog treat employees
 // like every other named row.
@@ -327,6 +328,12 @@ export const employees = pgTable(
 			.generatedAlwaysAs(sql`btrim(coalesce(first_name, '') || ' ' || last_name)`),
 		// `mr` (Herr) / `ms` (Frau); null when unknown.
 		salutation: text('salutation', { enum: EMPLOYEE_SALUTATIONS }),
+		// Home tenant: its mail domain and main number apply.
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
+		// Also a member of the other tenants of the home tenant's group.
+		whole_group: boolean('whole_group').notNull().default(false),
 		// Job title / function (`Managing director`, …).
 		title: text('title'),
 		// Mail addresses (first = primary) and phone numbers, in display order.
@@ -336,13 +343,16 @@ export const employees = pgTable(
 		description: text('description'),
 		comments: text('comments'),
 	},
-	(table) => [index('employees_name_idx').on(table.name)],
+	(table) => [
+		index('employees_name_idx').on(table.name),
+		index('employees_tenant_id_idx').on(table.tenant_id),
+	],
 )
 
-// Tenant memberships of employees, ordered by `position` (0 = primary
-// tenant: its mail domain completes addresses, its main number completes
-// extensions). Memberships go with their employee (cascade); tenant delete
-// is blocked while memberships exist (service layer). Device and VM
+// Tenant memberships of employees, derived from `employees.tenant_id` and
+// `whole_group` (service layer), ordered by `position` (0 = home tenant).
+// Memberships go with their employee (cascade); tenant delete is blocked
+// while home employees or assignments exist (service layer). Device and VM
 // assignments reference a membership, so a contact never belongs to another
 // tenant than the object it is assigned to.
 export const employee_tenants = pgTable(

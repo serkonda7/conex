@@ -184,7 +184,6 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 				<Subheading
 					tenantId={props.id}
 					tenant={tenant()}
-					group={group}
 					integrations={integrations() ?? []}
 				/>
 				<DetailStats label={t('tenant.related')} stats={stats()} />
@@ -193,6 +192,7 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 					<div>
 						<DetailsCard
 							tenant={tenant()}
+							group={group}
 							sites={
 								<SiteList
 									tenantId={props.id}
@@ -247,18 +247,15 @@ function externalTenantPages(integrations: TenantIntegration[]): ExternalTenantP
 }
 
 /**
- * Customer number, links to the tenant in external systems, tenant group
- * and managed bundles, separated by dots (CSS skips empty parts: the
+ * Customer number, links to the tenant in external systems and managed
+ * bundles, separated by dots (CSS skips empty parts: the
  * company link renders nothing when the tenant is not linked).
  */
 function Subheading(props: {
 	tenantId: number
 	tenant: TenantDetail | null | undefined
-	group: QueryResource<TenantGroupRow | null>
 	integrations: TenantIntegration[]
 }): JSX.Element {
-	const groupId = (): number | null | undefined => props.tenant?.tenant_group_id
-	const hasGroup = (): boolean => groupId() !== null && groupId() !== undefined
 	const hasBundles = (): boolean => (props.tenant?.bundles?.length ?? 0) > 0
 	return (
 		<div class="tenant-subheading">
@@ -279,11 +276,6 @@ function Subheading(props: {
 					</span>
 				)}
 			</For>
-			<Show when={hasGroup()}>
-				<span>
-					<RecordLink id={groupId()} record={props.group} base="/tenant-groups" />
-				</span>
-			</Show>
 			<Show when={hasBundles()}>
 				<span class="tenant-bundles">
 					<For each={groupByLevel(props.tenant?.bundles ?? [])}>
@@ -349,18 +341,26 @@ function BundleLevelPill(props: { group: LevelGroup }): JSX.Element {
 	)
 }
 
-/** Sites, website, emails, phones and comments. */
+/** Tenant group (if any), sites, website, emails, phones and comments. */
 function DetailsCard(props: {
 	tenant: TenantDetail | null | undefined
+	group: QueryResource<TenantGroupRow | null>
 	/** The {@link SiteList}. */
 	sites: JSX.Element
 }): JSX.Element {
+	const groupId = (): number | null | undefined => props.tenant?.tenant_group_id
 	return (
 		<section class="card" aria-labelledby="tenant-details">
 			<div class="card-header">
 				<h3 id="tenant-details">{t('tenant.details')}</h3>
 			</div>
 			<dl class="detail-grid tenant-facts">
+				<Show when={groupId() !== null && groupId() !== undefined}>
+					<dt>{tp('entity.tenantGroup', 1)}</dt>
+					<dd>
+						<RecordLink id={groupId()} record={props.group} base="/tenant-groups" />
+					</dd>
+				</Show>
 				<dt>{tp('entity.site', 2)}</dt>
 				<dd>{props.sites}</dd>
 				<dt>{t('tenant.website')}</dt>

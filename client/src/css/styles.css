@@ -2388,11 +2388,6 @@ tbody tr:last-child td {
 	color: var(--primary-text);
 }
 
-/* Star on the first chip of an ordered multi-select, e.g. the primary tenant. */
-.primary-chip-mark {
-	display: inline-flex;
-}
-
 .app-content .form-stacked .field .combobox {
 	width: 100%;
 }

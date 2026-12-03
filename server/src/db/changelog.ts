@@ -90,8 +90,11 @@ async function tenantOf(
 	switch (objectType) {
 		case 'tenant':
 			return row.id
-		// Primary tenant: a change log entry carries one tenant.
+		// Home tenant: a change log entry carries one tenant (older entries: first of `tenant_ids`).
 		case 'employee': {
+			if (typeof fields.tenant_id === 'number') {
+				return fields.tenant_id
+			}
 			const ids = fields.tenant_ids
 			return Array.isArray(ids) && typeof ids[0] === 'number' ? ids[0] : null
 		}

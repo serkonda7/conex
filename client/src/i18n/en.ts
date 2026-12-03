@@ -434,7 +434,7 @@ export const en = {
 	'employee.addEmail': 'Add email address',
 	'employee.addPhone': 'Add phone number',
 	'employee.tenants': 'Tenants',
-	'employee.primaryTenant': 'Primary tenant',
+	'employee.wholeGroup': 'All tenants of {group}',
 	'employee.loginRole': 'Login role',
 	'employee.account': 'Account',
 	'employee.noAccount': 'No account.',

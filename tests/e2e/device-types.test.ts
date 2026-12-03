@@ -540,7 +540,7 @@ test.describe('permissions', () => {
 				? null
 				: await create(api, cleanup, 'employees', {
 						last_name: name,
-						tenant_ids: [tenantId],
+						tenant_id: tenantId,
 						emails: [{ address: username, scope: 'work' }],
 					})
 		await create(api, cleanup, 'users', {

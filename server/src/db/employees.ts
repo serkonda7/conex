@@ -1,5 +1,5 @@
 import { Result } from 'better-result'
-import { and, asc, eq, getTableColumns, inArray, notInArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, ne, notInArray, type SQL, sql } from 'drizzle-orm'
 import type { EmployeeCreate, EmployeeListQuery, EmployeeUpdate } from 'shared/src/schemas'
 import {
 	device_employees,
@@ -36,7 +36,7 @@ import { countGlobalManagers } from './roles'
 import { nextLogin } from './users'
 
 /**
- * Employee with its tenants in membership order (first = primary) and the
+ * Employee with its tenants in membership order (first = home tenant) and the
  * username of its account (`login`, its primary mail address), if any.
  */
 export type EmployeeRow = typeof employees.$inferSelect & {
@@ -198,9 +198,47 @@ export function listEmployeesByIds(ids: readonly number[]): Promise<EmployeeRow[
 		.where(inArray(employees.id, [...ids]))
 }
 
-/** Every id in `tenantIds` must name an existing tenant. */
-function checkTenantsExist(tenantIds: readonly number[]): Promise<Result<undefined, Error>> {
-	return allIdsExist(tenants, tenants.id, tenantIds, 'Tenant not found')
+/** `tenantId` must name an existing tenant. */
+function checkTenantExists(tenantId: number): Promise<Result<undefined, Error>> {
+	return allIdsExist(tenants, tenants.id, [tenantId], 'Tenant not found')
+}
+
+/**
+ * Tenants of an employee with home tenant `tenantId`: that one first, then
+ * with `wholeGroup` the other tenants of its group, by name.
+ */
+export async function membershipTenantIds(
+	tenantId: number,
+	wholeGroup: boolean,
+): Promise<number[]> {
+	if (!wholeGroup) {
+		return [tenantId]
+	}
+	const home = getDb()
+		.select({ group: tenants.tenant_group_id })
+		.from(tenants)
+		.where(eq(tenants.id, tenantId))
+	const rows = await getDb()
+		.select({ id: tenants.id })
+		.from(tenants)
+		.where(and(eq(tenants.tenant_group_id, home), ne(tenants.id, tenantId)))
+		.orderBy(asc(tenants.name), asc(tenants.id))
+	return [tenantId, ...rows.map((r) => r.id)]
+}
+
+/**
+ * Re-derives the memberships of the employees covering a whole tenant group,
+ * after tenants joined or left groups. Call inside the group change's
+ * transaction: a dropped membership still referenced by an assignment fails it.
+ */
+export async function syncGroupMemberships(): Promise<void> {
+	const rows = await getDb()
+		.select({ id: employees.id, tenant_id: employees.tenant_id })
+		.from(employees)
+		.where(eq(employees.whole_group, true))
+	for (const row of rows) {
+		await writeMemberships(row.id, await membershipTenantIds(row.tenant_id, true))
+	}
 }
 
 /**
@@ -233,11 +271,12 @@ async function writeMemberships(employeeId: number, tenantIds: readonly number[]
 }
 
 export async function createEmployee(input: EmployeeCreate): Promise<Result<EmployeeRow, Error>> {
-	const tenant = await checkTenantsExist(input.tenant_ids)
+	const tenant = await checkTenantExists(input.tenant_id)
 	if (Result.isError(tenant)) {
 		return tenant
 	}
-	const desks = await checkEmployeeDesks(input.desk_ids, input.tenant_ids)
+	const tenantIds = await membershipTenantIds(input.tenant_id, input.whole_group)
+	const desks = await checkEmployeeDesks(input.desk_ids, tenantIds)
 	if (Result.isError(desks)) {
 		return desks
 	}
@@ -246,6 +285,8 @@ export async function createEmployee(input: EmployeeCreate): Promise<Result<Empl
 		first_name: input.first_name ?? null,
 		last_name: input.last_name,
 		salutation: input.salutation ?? null,
+		tenant_id: input.tenant_id,
+		whole_group: input.whole_group,
 		title: input.title ?? null,
 		emails: input.emails,
 		phones: input.phones,
@@ -258,7 +299,7 @@ export async function createEmployee(input: EmployeeCreate): Promise<Result<Empl
 			const created = insertedId(
 				await getDb().insert(employees).values(row).returning({ id: employees.id }),
 			)
-			await writeMemberships(created, input.tenant_ids)
+			await writeMemberships(created, tenantIds)
 			await writeEmployeeDesks(getDb(), created, input.desk_ids)
 			return created
 		}),
@@ -290,12 +331,20 @@ export async function updateEmployee(
 	if (Result.isError(login)) {
 		return login
 	}
-	const tenantIds = input.tenant_ids
-	if (tenantIds !== undefined) {
-		const tenant = await checkTenantsExist(tenantIds)
+	const tenantIds =
+		input.tenant_id === undefined && input.whole_group === undefined
+			? undefined
+			: await membershipTenantIds(
+					input.tenant_id ?? current.value.tenant_id,
+					input.whole_group ?? current.value.whole_group,
+				)
+	if (input.tenant_id !== undefined) {
+		const tenant = await checkTenantExists(input.tenant_id)
 		if (Result.isError(tenant)) {
 			return tenant
 		}
+	}
+	if (tenantIds !== undefined) {
 		const removed = current.value.tenant_ids.filter((t) => !tenantIds.includes(t))
 		if (removed.length > 0 && (await hasAssignments(id, removed))) {
 			return Result.err(
@@ -323,6 +372,8 @@ export async function updateEmployee(
 			'first_name',
 			'last_name',
 			'salutation',
+			'tenant_id',
+			'whole_group',
 			'title',
 			'emails',
 			'phones',

@@ -436,7 +436,7 @@ export const de: Messages = {
 	'employee.addEmail': 'E-Mail-Adresse hinzufügen',
 	'employee.addPhone': 'Telefonnummer hinzufügen',
 	'employee.tenants': 'Firmen',
-	'employee.primaryTenant': 'Primäre Firma',
+	'employee.wholeGroup': 'Alle Firmen aus {group}',
 	'employee.loginRole': 'Anmelderolle',
 	'employee.account': 'CoNex-Anmeldung',
 	'employee.noAccount': 'Kein Konto.',

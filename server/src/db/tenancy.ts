@@ -72,7 +72,7 @@ import {
 	writeDeskEmployees,
 } from './desks'
 import { deviceRoleSubtrees } from './device_roles'
-import { listEmployeesByIds } from './employees'
+import { listEmployeesByIds, syncGroupMemberships } from './employees'
 import { ConflictError, DuplicateError, NotFoundError, ValidationError } from './errors'
 import { deleteExternalLinks } from './external_links'
 import {
@@ -271,6 +271,7 @@ export async function createTenantGroup(
 				await getDb().insert(tenant_groups).values(row).returning({ id: tenant_groups.id }),
 			)
 			await writeGroupTenants(created, tenantIds)
+			await syncGroupMemberships()
 			return created
 		}),
 	)
@@ -372,6 +373,7 @@ export async function updateTenantGroup(
 				}
 				if (tenantIds !== undefined) {
 					await writeGroupTenants(id, tenantIds)
+					await syncGroupMemberships()
 				}
 			}),
 		)
@@ -658,6 +660,9 @@ export async function createTenant(input: TenantCreate): Promise<Result<TenantDe
 					await getDb().insert(tenants).values(row).returning({ id: tenants.id }),
 				)
 				await writeBundles(newId, input.bundles)
+				if (row.tenant_group_id !== null) {
+					await syncGroupMemberships()
+				}
 				return newId
 			}),
 		duplicateTenantError,
@@ -697,6 +702,12 @@ export async function updateTenant(
 				withTransaction(async () => {
 					if (!isPatchEmpty(patch)) {
 						await getDb().update(tenants).set(patch).where(eq(tenants.id, id))
+					}
+					if (
+						patch.tenant_group_id !== undefined &&
+						patch.tenant_group_id !== current.value.tenant_group_id
+					) {
+						await syncGroupMemberships()
 					}
 					if (bundles !== undefined) {
 						await writeBundles(id, bundles)
@@ -748,9 +759,9 @@ export async function deleteTenant(
 			'Tenant still has virtual machines; move or delete them first',
 		],
 		[
-			employee_tenants,
-			eq(employee_tenants.tenant_id, id),
-			'Tenant still has employees; remove them from the tenant or delete them first',
+			employees,
+			eq(employees.tenant_id, id),
+			'Tenant still has employees; move them to another tenant or delete them first',
 		],
 		[
 			user_tenants,
@@ -790,6 +801,8 @@ export async function deleteTenant(
 				.where(inArray(site_groups.id, ids(ownGroups)))
 			await logDeletes('site_group', ownGroups)
 			await deleteExternalLinks('tenant', id)
+			// Memberships of employees covering the tenant's group.
+			await getDb().delete(employee_tenants).where(eq(employee_tenants.tenant_id, id))
 			await getDb().delete(tenants).where(eq(tenants.id, id))
 			return removed
 		}),

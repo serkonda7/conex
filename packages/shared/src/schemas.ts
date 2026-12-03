@@ -422,17 +422,6 @@ export const LocationUpdateSchema = v.strictObject({
 	employee_ids: v.optional(LocationEmployeeIdsSchema, undefined),
 })
 
-/**
- * Tenants of an employee, in order: the first is the primary tenant (mail
- * domain, main number for extensions).
- */
-const EmployeeTenantIdsSchema = v.pipe(
-	v.array(IdSchema),
-	v.minLength(1, 'An employee needs at least one tenant'),
-	v.maxLength(50),
-	v.check((ids) => new Set(ids).size === ids.length, 'Tenants must be unique'),
-)
-
 /** Desks (locations of type `desk`) of an employee, without duplicates. */
 const EmployeeDeskIdsSchema = v.pipe(
 	v.array(IdSchema),
@@ -440,12 +429,16 @@ const EmployeeDeskIdsSchema = v.pipe(
 	v.check((ids) => new Set(ids).size === ids.length, 'Desks must be unique'),
 )
 
-/** Employees always belong to at least one tenant (contact persons of customers). */
+/**
+ * Employees belong to a home tenant (contact persons of customers; its mail
+ * domain and main number apply); `whole_group` adds the other tenants of its group.
+ */
 export const EmployeeCreateSchema = v.strictObject({
 	first_name: v.optional(NameSchema, undefined),
 	last_name: NameSchema,
 	salutation: v.optional(v.nullable(EmployeeSalutationSchema), undefined),
-	tenant_ids: EmployeeTenantIdsSchema,
+	tenant_id: IdSchema,
+	whole_group: v.optional(v.boolean(), false),
 	desk_ids: v.optional(EmployeeDeskIdsSchema, []),
 	title: v.optional(ContactFieldSchema, undefined),
 	emails: v.optional(EmployeeEmailsSchema, []),
@@ -459,7 +452,8 @@ export const EmployeeUpdateSchema = v.strictObject({
 	first_name: v.optional(v.nullable(NameSchema), undefined),
 	last_name: v.optional(NameSchema, undefined),
 	salutation: v.optional(v.nullable(EmployeeSalutationSchema), undefined),
-	tenant_ids: v.optional(EmployeeTenantIdsSchema, undefined),
+	tenant_id: v.optional(IdSchema, undefined),
+	whole_group: v.optional(v.boolean(), undefined),
 	/** Replaces the desks; omitted keeps them. */
 	desk_ids: v.optional(EmployeeDeskIdsSchema, undefined),
 	title: v.optional(v.nullable(ContactFieldSchema), undefined),

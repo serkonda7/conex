@@ -302,7 +302,7 @@ if (e2eSite && e2eRackType) {
 }
 
 // Employee with several mail addresses and phone numbers for the visual suite.
-const visualEmployee: typeof employees.$inferInsert = {
+const visualEmployee: Omit<typeof employees.$inferInsert, 'tenant_id'> = {
 	salutation: 'ms',
 	first_name: 'Erika',
 	last_name: 'E2E Visual',
@@ -329,7 +329,7 @@ if (existingEmployee) {
 }
 const [insertedEmployee]: { id: number }[] = await db
 	.insert(employees)
-	.values(visualEmployee)
+	.values({ ...visualEmployee, tenant_id: tenant.id })
 	.returning({ id: employees.id })
 if (!insertedEmployee) {
 	throw new Error('Insert returned no employee')
