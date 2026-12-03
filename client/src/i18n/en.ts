@@ -1281,7 +1281,7 @@ export const en = {
 	'drawnPlan.unplacedCount.one': '{count} rack, device or outlet not on the plan yet',
 	'drawnPlan.unplacedCount.other': '{count} racks, devices and outlets not on the plan yet',
 	'drawnPlan.toolSelect': 'Select',
-	'drawnPlan.toolPick': 'Pick up',
+	'drawnPlan.toolPick': 'Eyedropper',
 	'drawnPlan.toolDemolish': 'Demolish',
 	'drawnPlan.withKey': '{name} ({key})',
 	'drawnPlan.pickHint': 'Click an element to draw more like it.',
@@ -1305,7 +1305,7 @@ export const en = {
 	'drawnPlan.newWallThickness': 'New wall thickness (cm)',
 	'drawnPlan.snap': 'Snap',
 	'drawnPlan.snapHint':
-		'Snap corners to wall ends, onto walls and to 10 cm steps, and walls to 15° steps. Pillars, stairs, desks, desk groups, rooms, cable trays and room dividers snap to wall faces and to each other: corner on corner, flush against an edge, or lined up with other objects along the dashed guides. Markers snap to desks and rooms and line up with each other. Shift frees the angle; Alt places freely.',
+		'Walls, objects, guides · Shift: free angle · Alt: no snap',
 	'drawnPlan.wallEnd': 'Wall end, drag to move',
 	'drawnPlan.stairFoot': 'Foot of the stairs, drag to move',
 	'drawnPlan.stairHead': 'Head of the stairs, drag to move',

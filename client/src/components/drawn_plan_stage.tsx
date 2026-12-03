@@ -4,7 +4,7 @@
  * another floor of the building faded beneath (the underlay), the grid,
  * the rooms, stairs, desks, desk groups, cable trays and room dividers, the
  * walls with their doors and windows, the pillars, and the owner's overlay pieces (`children`) on
- * top.
+ * top; a scale bar floats in the viewport's bottom-left corner.
  *
  * The SVG's user units are the sheet's centimeters (`viewBox` = sheet), so
  * walls are drawn at their real size. HTML overlay pieces (markers, labels,
@@ -56,6 +56,9 @@ const MIN_GRID_PX = 6
 
 /** Most grid lines per axis. */
 const MAX_GRID_LINES = 1000
+
+/** Longest the scale bar gets on screen, px. */
+const MAX_SCALE_BAR_PX = 120
 
 const OPACITY_STORAGE_KEY = 'conex:drawn-plan-reference-opacity'
 const REFERENCE_STORAGE_KEY = 'conex:drawn-plan-reference'
@@ -567,6 +570,33 @@ export function stageItems<T>(kind: string, items: T[]): StageItem<T>[] {
 	return items.map((item: T, i: number) => ({ key: `${kind}:${i}`, item }))
 }
 
+/**
+ * Map-style scale bar: the longest round length (1, 2 or 5 × 10ⁿ cm) that
+ * fits in `MAX_SCALE_BAR_PX` at the current zoom.
+ */
+function ScaleBar(props: { sheet: Sheet; zoom: StageZoom }): JSX.Element {
+	const bar = createMemo((): { cm: number; px: number } | null => {
+		const px = pxPerCm(props.zoom, props.sheet)
+		if (px <= 0) {
+			return null
+		}
+		const most = MAX_SCALE_BAR_PX / px
+		const power = 10 ** Math.floor(Math.log10(most))
+		const cm = [5, 2, 1].map((f: number) => f * power).find((len: number) => len <= most)
+		return cm === undefined ? null : { cm, px: cm * px }
+	})
+	return (
+		<Show when={bar()}>
+			{(shown: () => { cm: number; px: number }) => (
+				<div class="drawn-plan-scale" aria-hidden="true">
+					<span>{formatLength(shown().cm)}</span>
+					<div class="drawn-plan-scale-bar" style={{ width: `${shown().px}px` }} />
+				</div>
+			)}
+		</Show>
+	)
+}
+
 /** Pointer position on the sheet, for the readout below the stage. */
 function PointerReadout(props: { pointer: Point | null }): JSX.Element {
 	return (
@@ -625,7 +655,12 @@ export function DrawnPlanStage(props: {
 			handlers={props.handlers}
 			onPointerMove={props.onPointerMove}
 			onPointerLeave={props.onPointerLeave}
-			overlay={props.overlay}
+			overlay={
+				<>
+					<ScaleBar sheet={props.sheet} zoom={props.zoom} />
+					{props.overlay}
+				</>
+			}
 			bar={
 				<>
 					{props.bar}

@@ -52,7 +52,13 @@ const ZOOM_STEP = 1.5
 const PAN_THRESHOLD = 4
 
 /** Pan speed of the W A S D keys, px per second on screen. */
-const KEY_PAN_SPEED = 700
+const KEY_PAN_SPEED = 800
+
+/** Time constant (s) in which a key pan eases toward its speed, on press and release. */
+const KEY_PAN_EASE = 0.08
+
+/** Speed (px/s) below which a released key pan stops. */
+const KEY_PAN_REST = 5
 
 /** Direction each pan key moves the view in (the stage moves the other way). */
 const KEY_PAN: Record<string, [number, number]> = {
@@ -396,7 +402,10 @@ export function ZoomViewport(props: {
 	/** Pan keys held down, by `KeyboardEvent.code` (the same keys on any layout). */
 	const held = new Set<string>()
 	let frame = 0
-	let lastFrame = 0
+	/** Time of the last step, -1 before the first one. */
+	let lastFrame = -1
+	/** Current key pan velocity, px/s on screen (the stage moves the other way). */
+	let velocity = { x: 0, y: 0 }
 	/** Last real pointer move, replayed after a key pan step. */
 	let lastPointer: PointerEventInit | null = null
 	const modifiers = { altKey: false, shiftKey: false, ctrlKey: false, metaKey: false }
@@ -435,8 +444,10 @@ export function ZoomViewport(props: {
 		target.dispatchEvent(new PointerEvent('pointermove', { ...lastPointer, ...modifiers }))
 	}
 
+	/** Eases the pan velocity toward the held keys' direction, so starts and stops glide. */
 	const step = (now: number): void => {
-		const seconds = Math.min(0.05, (now - lastFrame) / 1000)
+		const seconds =
+			lastFrame < 0 ? 1 / 60 : Math.min(0.05, Math.max(0, (now - lastFrame) / 1000))
 		lastFrame = now
 		let [x, y] = [0, 0]
 		for (const code of held) {
@@ -444,22 +455,44 @@ export function ZoomViewport(props: {
 			y += KEY_PAN[code][1]
 		}
 		const length = Math.hypot(x, y)
-		if (length > 0 && shown()) {
+		const target =
+			length > 0
+				? { x: (x / length) * KEY_PAN_SPEED, y: (y / length) * KEY_PAN_SPEED }
+				: { x: 0, y: 0 }
+		const blend = 1 - Math.exp(-seconds / KEY_PAN_EASE)
+		velocity = {
+			x: velocity.x + (target.x - velocity.x) * blend,
+			y: velocity.y + (target.y - velocity.y) * blend,
+		}
+		if (length === 0 && Math.hypot(velocity.x, velocity.y) < KEY_PAN_REST) {
+			velocity = { x: 0, y: 0 }
+		}
+		if ((velocity.x !== 0 || velocity.y !== 0) && shown()) {
 			const before = props.zoom.offset()
-			const by = (KEY_PAN_SPEED * seconds) / length
-			props.zoom.panBy(-x * by, -y * by)
+			props.zoom.panBy(-velocity.x * seconds, -velocity.y * seconds)
 			const after = props.zoom.offset()
+			// At an edge, drop the speed along that axis so it does not carry on.
+			velocity = {
+				x: after.x === before.x ? 0 : velocity.x,
+				y: after.y === before.y ? 0 : velocity.y,
+			}
 			if (after.x !== before.x || after.y !== before.y) {
 				replayPointer()
 			}
 		}
-		frame = held.size > 0 ? requestAnimationFrame(step) : 0
+		const moving = held.size > 0 || velocity.x !== 0 || velocity.y !== 0
+		frame = moving ? requestAnimationFrame(step) : 0
+		if (!moving) {
+			lastFrame = -1
+		}
 	}
 
 	const stopKeyPan = (): void => {
 		held.clear()
+		velocity = { x: 0, y: 0 }
 		cancelAnimationFrame(frame)
 		frame = 0
+		lastFrame = -1
 	}
 
 	const onKeyDown = (e: KeyboardEvent): void => {
@@ -478,7 +511,6 @@ export function ZoomViewport(props: {
 		e.preventDefault()
 		held.add(e.code)
 		if (frame === 0) {
-			lastFrame = performance.now()
 			frame = requestAnimationFrame(step)
 		}
 	}

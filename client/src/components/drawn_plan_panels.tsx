@@ -5,15 +5,17 @@ import { SegmentedControl } from '@serkonda7/solid-components'
  * controls, plan or 3D and which layers show (kept per browser).
  */
 import {
-	IconBuildingSkyscraper,
+	IconBuilding,
 	IconChevronDown,
 	IconChevronUp,
 	IconCube,
 	IconEye,
 	IconEyeOff,
+	IconMapPin,
 	IconSquare,
 } from '@tabler/icons-solidjs'
 import { createSignal, For, type JSX, Show } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import type { FloorplanDrawingJson, FloorplanStackFloorJson } from '../api/floorplan_drawings'
 import { type MessageKey, t } from '../i18n'
 import { navigate } from '../lib/router'
@@ -84,15 +86,41 @@ export function FloorsPanel(props: {
 				<Show when={props.drawing.building}>
 					{(building: () => NonNullable<FloorplanDrawingJson['building']>) => (
 						<header class="drawn-plan-panel-head">
-							<h3>{building().name}</h3>
 							<a
 								href={buildingHref(building())}
 								class="drawn-plan-panel-link"
 								title={t('drawnPlan.openBuilding', { name: building().name })}
 								aria-label={t('drawnPlan.openBuilding', { name: building().name })}
 							>
-								<IconBuildingSkyscraper size={14} aria-hidden="true" />
+								<Dynamic
+									component={
+										building().location_id === null ? IconMapPin : IconBuilding
+									}
+									size={14}
+									aria-hidden="true"
+								/>
 							</a>
+							<h3>{building().name}</h3>
+							<button
+								type="button"
+								class="drawn-plan-panel-action"
+								aria-label={t('drawnPlan.floorUp')}
+								title={t('drawnPlan.floorUp')}
+								disabled={index() <= 0}
+								onClick={() => go(-1)}
+							>
+								<IconChevronUp size={14} aria-hidden="true" />
+							</button>
+							<button
+								type="button"
+								class="drawn-plan-panel-action"
+								aria-label={t('drawnPlan.floorDown')}
+								title={t('drawnPlan.floorDown')}
+								disabled={index() < 0 || index() >= floors().length - 1}
+								onClick={() => go(1)}
+							>
+								<IconChevronDown size={14} aria-hidden="true" />
+							</button>
 						</header>
 					)}
 				</Show>
@@ -129,26 +157,6 @@ export function FloorsPanel(props: {
 						}}
 					</For>
 				</ul>
-				<div class="drawn-plan-floor-steps">
-					<button
-						type="button"
-						aria-label={t('drawnPlan.floorUp')}
-						title={t('drawnPlan.floorUp')}
-						disabled={index() <= 0}
-						onClick={() => go(-1)}
-					>
-						<IconChevronUp size={16} aria-hidden="true" />
-					</button>
-					<button
-						type="button"
-						aria-label={t('drawnPlan.floorDown')}
-						title={t('drawnPlan.floorDown')}
-						disabled={index() < 0 || index() >= floors().length - 1}
-						onClick={() => go(1)}
-					>
-						<IconChevronDown size={16} aria-hidden="true" />
-					</button>
-				</div>
 			</section>
 		</Show>
 	)

@@ -6015,7 +6015,8 @@ a.rack-shelf-plate:hover {
 	max-height: 70vh;
 }
 
-/* Plan view: the floors and view panels left of the stage. */
+/* Plan view: the floors and view sections left of the stage, flat (no
+   cards) so they read as controls beside the framed stage. */
 .drawn-plan-layout {
 	display: grid;
 	grid-template-columns: 12.5rem minmax(0, 1fr);
@@ -6026,7 +6027,7 @@ a.rack-shelf-plate:hover {
 .drawn-plan-side {
 	display: flex;
 	flex-direction: column;
-	gap: 0.75rem;
+	gap: 1rem;
 	margin: 0.6rem 0;
 }
 
@@ -6034,17 +6035,18 @@ a.rack-shelf-plate:hover {
 	display: flex;
 	flex-direction: column;
 	gap: 0.3rem;
-	padding: 0.6rem;
-	background-color: var(--bg-surface);
-	border: 1px solid var(--border);
-	border-radius: 0.6rem;
+}
+
+.drawn-plan-panel + .drawn-plan-panel {
+	padding-top: 1rem;
+	border-top: 1px solid var(--border);
 }
 
 .drawn-plan-panel-head {
 	display: flex;
 	align-items: center;
-	gap: 0.4rem;
-	padding: 0 0.2rem 0.2rem;
+	gap: 0.15rem;
+	min-height: 1.6rem;
 }
 
 .drawn-plan-panel-head h3 {
@@ -6060,19 +6062,35 @@ a.rack-shelf-plate:hover {
 	color: var(--text-muted);
 }
 
-.drawn-plan-panel-link {
+.drawn-plan-panel-link,
+.drawn-plan-panel-action {
 	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.6rem;
+	height: 1.6rem;
+	padding: 0;
+	border: none;
+	border-radius: 0.35rem;
+	background: none;
 	color: var(--text-muted);
 }
 
-.drawn-plan-panel-link:hover {
-	color: var(--link);
+.drawn-plan-panel-link:hover,
+.drawn-plan-panel-action:hover:not(:disabled) {
+	background-color: var(--bg-hover);
+	color: var(--text);
+}
+
+.drawn-plan-panel-action:disabled {
+	opacity: 0.35;
+	cursor: default;
 }
 
 .drawn-plan-floors {
 	display: flex;
 	flex-direction: column;
-	gap: 0.2rem;
+	gap: 0;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -6082,7 +6100,7 @@ a.rack-shelf-plate:hover {
 	display: flex;
 	align-items: center;
 	gap: 0.55rem;
-	padding: 0.35rem 0.45rem;
+	padding: 0.2rem 0.45rem;
 	border: 1px solid transparent;
 	border-radius: 0.45rem;
 	color: var(--text);
@@ -6129,19 +6147,6 @@ a.rack-shelf-plate:hover {
 .drawn-plan-floor-beneath {
 	flex: none;
 	color: var(--link);
-}
-
-.drawn-plan-floor-steps {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 0.4rem;
-	margin-top: 0.3rem;
-}
-
-.drawn-plan-floor-steps button {
-	display: inline-flex;
-	justify-content: center;
-	padding: 0.3rem;
 }
 
 /* Plan / 3D `SegmentedControl`: two equal columns across the panel width,
@@ -6237,7 +6242,14 @@ a.rack-shelf-plate:hover {
 	.drawn-plan-side {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+		gap: 1rem 1.5rem;
 		margin-bottom: 0;
+	}
+
+	/* Side by side here; the gap separates the sections. */
+	.drawn-plan-panel + .drawn-plan-panel {
+		padding-top: 0;
+		border-top: none;
 	}
 }
 
@@ -6825,6 +6837,29 @@ a.drawn-plan-name:hover {
 }
 
 /* What the active tool does next; it lets the pointer through to the stage. */
+.zoom-overlay > .drawn-plan-scale {
+	position: absolute;
+	left: 0.6rem;
+	bottom: 0.6rem;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.15rem;
+	padding: 0.2rem 0.4rem 0.3rem;
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--text);
+	background-color: color-mix(in srgb, var(--bg-surface) 80%, transparent);
+	border-radius: 0.3rem;
+	pointer-events: none;
+}
+
+.drawn-plan-scale-bar {
+	height: 0.35rem;
+	border: 2px solid var(--text);
+	border-top: none;
+}
+
 .zoom-overlay > .drawn-plan-hintbar {
 	position: absolute;
 	left: 50%;

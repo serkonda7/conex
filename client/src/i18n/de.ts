@@ -1300,7 +1300,7 @@ export const de: Messages = {
 	'drawnPlan.unplacedCount.one': '{count} Rack, Gerät oder Dose noch nicht im Plan',
 	'drawnPlan.unplacedCount.other': '{count} Racks, Geräte und Dosen noch nicht im Plan',
 	'drawnPlan.toolSelect': 'Auswählen',
-	'drawnPlan.toolPick': 'Aufnehmen',
+	'drawnPlan.toolPick': 'Pipette',
 	'drawnPlan.toolDemolish': 'Abreißen',
 	'drawnPlan.withKey': '{name} ({key})',
 	'drawnPlan.pickHint': 'Bauteil anklicken, um weitere davon zu zeichnen.',
@@ -1324,7 +1324,7 @@ export const de: Messages = {
 	'drawnPlan.newWallThickness': 'Stärke neuer Wände (cm)',
 	'drawnPlan.snap': 'Einrasten',
 	'drawnPlan.snapHint':
-		'Ecken rasten an Wandenden, auf Wänden und in 10-cm-Schritten ein, Wände in 15°-Schritten. Stützen, Treppen, Tische, Tischgruppen, Räume, Kabeltrassen und Raumteiler rasten an Wandflächen und aneinander ein: Ecke auf Ecke, bündig an einer Kante oder an anderen Objekten entlang der gestrichelten Hilfslinien ausgerichtet. Marker rasten an Tischen und Räumen ein und richten sich aneinander aus. Umschalt gibt den Winkel frei; Alt platziert frei.',
+		'Wände, Objekte, Hilfslinien · Umschalt: freier Winkel · Alt: ohne Einrasten',
 	'drawnPlan.wallEnd': 'Wandende, zum Verschieben ziehen',
 	'drawnPlan.stairFoot': 'Fuß der Treppe, zum Verschieben ziehen',
 	'drawnPlan.stairHead': 'Austritt der Treppe, zum Verschieben ziehen',
