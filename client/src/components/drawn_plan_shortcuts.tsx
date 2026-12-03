@@ -13,7 +13,6 @@ type NamedKey =
 	| 'ctrl'
 	| 'shift'
 	| 'alt'
-	| 'esc'
 	| 'enter'
 	| 'del'
 	| 'backspace'
@@ -31,7 +30,6 @@ const NAMED_KEYS: Record<NamedKey, MessageKey> = {
 	ctrl: 'drawnPlan.keyCtrl',
 	shift: 'drawnPlan.keyShift',
 	alt: 'drawnPlan.keyAlt',
-	esc: 'drawnPlan.keyEscape',
 	enter: 'drawnPlan.keyEnter',
 	del: 'drawnPlan.keyDelete',
 	backspace: 'drawnPlan.keyBackspace',
@@ -78,8 +76,7 @@ export const EDITOR_SHORTCUTS: ShortcutGroup[] = [
 			{ keys: [['R']], label: 'drawnPlan.rotate' },
 			{ keys: [['arrows']], label: 'drawnPlan.shortcutMove' },
 			{ keys: [['shift', 'arrows']], label: 'drawnPlan.shortcutMoveMeter' },
-			{ keys: [['alt', 'arrows']], label: 'drawnPlan.shortcutMoveCentimeter' },
-			{ keys: [['esc'], ['V']], label: 'drawnPlan.shortcutDrop' },
+			{ keys: [['V']], label: 'drawnPlan.shortcutDrop' },
 		],
 	},
 	{
@@ -98,7 +95,7 @@ export const EDITOR_SHORTCUTS: ShortcutGroup[] = [
 			{ keys: [['alt']], label: 'drawnPlan.shortcutNoSnap' },
 			{ keys: [['digits', 'enter']], label: 'drawnPlan.shortcutLength' },
 			{ keys: [['enter'], ['doubleClick']], label: 'drawnPlan.shortcutFinish' },
-			{ keys: [['esc']], label: 'drawnPlan.shortcutCancel' },
+			{ keys: [['V']], label: 'drawnPlan.shortcutCancel' },
 		],
 	},
 	{
@@ -164,7 +161,14 @@ function MouseGlyph(props: { button: MouseButton }): JSX.Element {
 			<rect class="drawn-plan-mouse-body" x="2" y="2" width="20" height="28" rx="10" />
 			<path class="drawn-plan-mouse-body" d="M2 16 H22 M12 2 V16" />
 			<Show when={props.button === 'middle'}>
-				<rect class="drawn-plan-mouse-wheel" x="8.5" y="4.5" width="7" height="10" rx="3.5" />
+				<rect
+					class="drawn-plan-mouse-wheel"
+					x="8.5"
+					y="4.5"
+					width="7"
+					height="10"
+					rx="3.5"
+				/>
 			</Show>
 		</svg>
 	)

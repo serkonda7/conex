@@ -79,11 +79,10 @@
  *   otherwise everything takes 10 cm steps. Lines from a previous point keep
  *   multiples of 15°; Shift frees the angle.
  * - Keys: V does what Escape does (the browser keeps Escape in fullscreen):
- *   drops what is being drawn, then the tool, then the selection. 1–9 pick
- *   the catalog's tools (unless typing a length), I picks up an element's
+ *   drops what is being drawn, then the tool, then the selection. I picks up an element's
  *   style and X demolishes, R turns the selection 90°, Ctrl + D duplicates the
  *   selection beside it (again on the copy repeats the step), the arrow
- *   keys nudge it (10 cm, Shift 1 m, Alt 1 cm).
+ *   keys nudge it (10 cm, Shift 1 m).
  * - Reference image: one of the owner's images (or a new upload) under the
  *   drawing, moved by dragging and scaled by two points a known distance
  *   apart.
@@ -593,19 +592,6 @@ const DRAW_TOOLS: Record<DrawTool, { icon: typeof IconDoor; label: MessageKey; h
 		tray: { icon: IconRoute, label: 'drawnPlan.toolTray', hint: 'drawnPlan.trayHint' },
 	}
 
-/** The tools the number keys 1–9 pick, most used first. */
-const SHORTCUT_TOOLS: Tool[] = [
-	'wall',
-	'door',
-	'window',
-	'desk',
-	'deskGroup',
-	'room',
-	'roomWalls',
-	'tray',
-	'sliding_door',
-]
-
 /** Tools of the rail over the stage: select, move the view, or act on what is already drawn. */
 type RailTool = 'select' | 'move' | 'pick' | 'demolish'
 
@@ -793,15 +779,6 @@ const CARD_GAP = 12
 const CARD_MIN_HEIGHT = 160
 
 /** The number key of a tool, shown on its tile. */
-function ToolKey(props: { tool: Tool }): JSX.Element {
-	const index = (): number => SHORTCUT_TOOLS.indexOf(props.tool)
-	return (
-		<Show when={index() >= 0}>
-			<kbd class="drawn-plan-key">{index() + 1}</kbd>
-		</Show>
-	)
-}
-
 type SelectedKind =
 	| 'wall'
 	| 'opening'
@@ -3229,7 +3206,7 @@ export function DrawnPlanEditor(props: {
 	/** The last nudge, so a held arrow key records one undo step. */
 	let lastNudge = { key: '', at: 0 }
 
-	/** Moves the selection with an arrow key: 10 cm, Shift 1 m, Alt 1 cm. */
+	/** Moves the selection with an arrow key: 10 cm, Shift 1 m. */
 	function nudge(e: KeyboardEvent): boolean {
 		const items = selection()
 		const unit: Point | undefined = (
@@ -3244,7 +3221,7 @@ export function DrawnPlanEditor(props: {
 		if (items.length === 0 || !unit || drawFrom() !== null || lineStart() !== null) {
 			return false
 		}
-		const by = e.altKey ? 1 : e.shiftKey ? 100 : SNAP_STEP
+		const by = e.shiftKey ? 100 : SNAP_STEP
 		const now = Date.now()
 		const key = items.map(keyOf).join()
 		if (lastNudge.key !== key || now - lastNudge.at > 1000) {
@@ -4299,7 +4276,7 @@ export function DrawnPlanEditor(props: {
 		// V drops like Escape, which a fullscreen browser keeps for itself.
 		const drop = e.key === 'Escape' || (!mod && !e.altKey && e.key.toLowerCase() === 'v')
 		if (drawFrom() && !mod && !e.altKey) {
-			// While drawing, digits type the next line's length instead of picking a tool.
+			// While drawing, digits type the next line's length.
 			const decimal = (e.key === '.' || e.key === ',') && !/[.,]/.test(typed())
 			if ((/^[0-9]$/.test(e.key) || decimal) && typed().length < MAX_TYPED) {
 				e.preventDefault()
@@ -4393,13 +4370,6 @@ export function DrawnPlanEditor(props: {
 					rotateSelected()
 				}
 			}
-			return
-		}
-		const shortcut = SHORTCUT_TOOLS[Number(e.key) - 1]
-		if (shortcut && !mod && !e.altKey) {
-			e.preventDefault()
-			revealTool(shortcut)
-			setTool(tool() === shortcut ? 'select' : shortcut)
 			return
 		}
 		const rail = RAIL_TOOLS.find((entry) => entry.key.toLowerCase() === e.key.toLowerCase())
@@ -4862,7 +4832,6 @@ export function DrawnPlanEditor(props: {
 			>
 				<TileThumb tile={tile} />
 				<span class="drawn-plan-tile-name">{t(entry.label)}</span>
-				<ToolKey tool={tile.tool} />
 			</button>
 		)
 	}
@@ -5037,10 +5006,6 @@ export function DrawnPlanEditor(props: {
 					...RAIL_TOOLS.map((entry: (typeof RAIL_TOOLS)[number]) => ({
 						keys: [[entry.key]],
 						label: toolLabelOf(entry.tool),
-					})),
-					...SHORTCUT_TOOLS.map((entry: Tool, index: number) => ({
-						keys: [[String(index + 1)]],
-						label: DRAW_TOOLS[entry as DrawTool].label,
 					})),
 				],
 			},

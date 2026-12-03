@@ -1219,7 +1219,7 @@ export const de: Messages = {
 	'floorplan.sequenceHint':
 		'Jeder Klick in den Grundriss setzt die nächste freie Dose dieses Panels.',
 	'floorplan.sequenceActive':
-		'In den Grundriss klicken, um die nächste Dose zu setzen; Escape beendet.',
+		'In den Grundriss klicken, um die nächste Dose zu setzen; V beendet.',
 	'floorplan.outletSwitchSide': 'Panelseite',
 	'floorplan.outletDeviceSide': 'Dosenseite',
 	'floorplan.openPanel': 'Panel öffnen',
@@ -1304,10 +1304,9 @@ export const de: Messages = {
 	'drawnPlan.shortcutDelete': 'Löschen',
 	'drawnPlan.shortcutMove': '10 cm verschieben',
 	'drawnPlan.shortcutMoveMeter': '1 m verschieben',
-	'drawnPlan.shortcutMoveCentimeter': '1 cm verschieben',
 	'drawnPlan.shortcutDrop': 'Werkzeug ablegen, dann Auswahl',
-	'drawnPlan.shortcutMarquee': 'Tische und Geräte im Bereich auswählen',
-	'drawnPlan.shortcutMarqueeAll': 'Alles im Bereich auswählen',
+	'drawnPlan.shortcutMarquee': 'Auswahl: nur Tische und Geräte',
+	'drawnPlan.shortcutMarqueeAll': 'Auswahl: alles',
 	'drawnPlan.shortcutMarqueeAdd': 'Bereich zur Auswahl hinzufügen',
 	'drawnPlan.shortcutToggle': 'Zur Auswahl hinzufügen oder entfernen',
 	'drawnPlan.shortcutFreeAngle': 'Freier Winkel',
@@ -1320,7 +1319,6 @@ export const de: Messages = {
 	'drawnPlan.keyCtrl': 'Strg',
 	'drawnPlan.keyShift': 'Umschalt',
 	'drawnPlan.keyAlt': 'Alt',
-	'drawnPlan.keyEscape': 'Esc',
 	'drawnPlan.keyEnter': 'Eingabe',
 	'drawnPlan.keyDelete': 'Entf',
 	'drawnPlan.keyBackspace': 'Rücktaste',
@@ -1351,7 +1349,7 @@ export const de: Messages = {
 	'drawnPlan.stairsHint':
 		'Vom Fuß zum Austritt ziehen, oder Fuß und Podeste klicken, dann Austritt doppelklicken.',
 	'drawnPlan.stairsNextHint':
-		'Podest klicken oder Austritt doppelklicken. Länge + Enter setzt einen Punkt. Escape bricht ab.',
+		'Podest klicken oder Austritt doppelklicken. Länge + Enter setzt einen Punkt. V bricht ab.',
 	'drawnPlan.moveImageHint': 'Ziehen, um das Bild zu verschieben.',
 	'drawnPlan.calibrateHint':
 		'Zwei Punkte mit bekanntem Abstand klicken. Umschalt: freier Winkel.',
@@ -1408,13 +1406,13 @@ export const de: Messages = {
 		'Klicken, um die Trasse zu beginnen, dann ihre Ecken. Doppelklick oder Enter beendet.',
 	'drawnPlan.deskHint':
 		'Klicken stellt einen Tisch an die nächste Wand, oder entlang seiner Rückkante ziehen.',
-	'drawnPlan.deskNextHint': 'Am Ende der Rückkante loslassen. Escape bricht ab.',
+	'drawnPlan.deskNextHint': 'Am Ende der Rückkante loslassen. V bricht ab.',
 	'drawnPlan.roomHint': 'In geschlossene Wände klicken zum Füllen, oder die Ecken klicken.',
 	'drawnPlan.toolRoomWalls': 'Raum mit Wänden',
 	'drawnPlan.roomWallsHint': 'Rechteck ziehen oder zwei gegenüberliegende Ecken klicken.',
-	'drawnPlan.roomWallsNextHint': 'Gegenüberliegende Ecke klicken. Escape bricht ab.',
+	'drawnPlan.roomWallsNextHint': 'Gegenüberliegende Ecke klicken. V bricht ab.',
 	'drawnPlan.roomNextHint':
-		'Nächste Ecke klicken oder Länge + Enter. Doppelklick oder Enter schließt, Escape verwirft.',
+		'Nächste Ecke klicken oder Länge + Enter. Doppelklick oder Enter schließt, V verwirft.',
 	'drawnPlan.newTrayWidth': 'Breite neuer Trassen (cm)',
 	'drawnPlan.depth': 'Tiefe (cm)',
 	'drawnPlan.rotation': 'Drehung (°)',

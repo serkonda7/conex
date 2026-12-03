@@ -6799,7 +6799,7 @@ a.drawn-plan-name:hover {
 	color: var(--text-secondary);
 }
 
-/* The rail tool's key, in the button's corner like the tiles' number keys. */
+/* The rail tool's key, in the button's corner. */
 .drawn-plan-rail-button .drawn-plan-key {
 	position: absolute;
 	right: 0.05rem;
@@ -7097,14 +7097,6 @@ a.drawn-plan-name:hover {
 	background-color: var(--primary-tint);
 }
 
-.drawn-plan-tile .drawn-plan-key {
-	position: absolute;
-	top: 0.25rem;
-	left: 0.25rem;
-	margin: 0;
-	background-color: var(--bg-surface);
-}
-
 .drawn-plan-tile-name {
 	padding: 0.3rem 0.5rem 0;
 	font-size: var(--font-size-sm);
@@ -7112,7 +7104,7 @@ a.drawn-plan-name:hover {
 	line-height: 1.2;
 }
 
-/* Number key that picks the tool, in the corner of its tile. */
+/* Key of a tool or shortcut. */
 .drawn-plan-key {
 	padding: 0 0.3rem;
 	border: 1px solid var(--border-strong);
