@@ -18,8 +18,8 @@ const rootPackage = JSON.parse(
 ) as { version: string }
 
 /**
- * Short hash of the checked-out commit; empty for tagged releases and outside a
- * git checkout. `CONEX_COMMIT` overrides it (e.g. Docker builds without .git).
+ * Short hash of the checked-out commit; empty for release versions (package.json
+ * version without `-dev`) and outside a git checkout. `CONEX_COMMIT` overrides it (e.g. Docker builds without .git).
  */
 function gitCommit(): string {
 	if (process.env.CONEX_COMMIT !== undefined) {
@@ -27,11 +27,8 @@ function gitCommit(): string {
 	}
 	const git = (args: string): string =>
 		execSync(`git ${args}`, { encoding: 'utf8', stdio: 'pipe' }).trim()
-	try {
-		git('describe --exact-match --tags HEAD')
+	if (!rootPackage.version.includes('-dev')) {
 		return ''
-	} catch {
-		// not on a tag
 	}
 	try {
 		return git('rev-parse --short HEAD')
