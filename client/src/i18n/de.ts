@@ -518,7 +518,6 @@ export const de: Messages = {
 	'location.namePlaceholder': '2. Etage',
 	'location.selectSiteFirst': 'Bitte zuerst einen Standort auswählen.',
 	'location.sitePlaceholder': 'Standort…',
-	'location.storey': 'Geschoss',
 	'location.storeyNr': 'Nr',
 	'location.notFound': 'Bereich nicht gefunden.',
 	'location.details': 'Details des Bereichs',

@@ -13,7 +13,6 @@ import {
 	fetch_location_outlets,
 	fetch_locations,
 	fetch_site,
-	fetch_tenant,
 	type LocationListRow,
 } from '../../api/tenancy'
 import { AttachmentsSection, createOwnerImages } from '../../components/attachments'
@@ -22,7 +21,6 @@ import {
 	DetailHeader,
 	DetailShell,
 	DetailSubtitle,
-	RecordLink,
 	RelatedPreview,
 	type RelatedTab,
 	RelatedTabs,
@@ -170,9 +168,7 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 	const [location] = createRecord(id, fetch_location, setError)
 	const siteId = (): number | undefined => location()?.site_id
 	const parentId = (): number | null | undefined => location()?.parent_id
-	const tenantId = (): number | null | undefined => location()?.tenant_id
 	const [site] = createRecord(siteId, fetch_site, setError)
-	const [tenant] = createRecord(tenantId, fetch_tenant, setError)
 	const trail = createDerived(
 		() => ({ site: site(), parent: parentId() ?? null }),
 		({ site: siteRow, parent: parentKey }): Promise<Crumb[]> => siteTrail(siteRow, parentKey),
@@ -381,14 +377,16 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 							<h4>{t('location.section.general')}</h4>
 							<dl>
 								<dt>{t('common.type')}</dt>
-								<dd>{locationTypeLabel(location()?.type ?? 'other')}</dd>
-								<Show when={location()?.level != null}>
-									<dt>{t('location.storey')}</dt>
-									<dd>{location()?.level}</dd>
-								</Show>
-								<dt>{tp('entity.tenant', 1)}</dt>
 								<dd>
-									<RecordLink id={tenantId()} record={tenant} base="/tenants" />
+									{locationTypeLabel(location()?.type ?? 'other')}
+									<Show
+										when={
+											location()?.type === 'floor' &&
+											location()?.level != null
+										}
+									>
+										{` · ${t('location.storeyNr')} ${location()?.level}`}
+									</Show>
 								</dd>
 								<Show when={location()?.type === 'desk'}>
 									<dt>{t('location.employees')}</dt>
