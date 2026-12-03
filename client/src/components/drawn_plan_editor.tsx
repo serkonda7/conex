@@ -107,7 +107,7 @@ import {
 	IconFlipVertical,
 	IconHammer,
 	IconHandMove,
-	IconKeyboard,
+	IconHandStop,
 	IconLayoutGrid,
 	IconMagnet,
 	IconMap,
@@ -499,6 +499,7 @@ function movedRunEnds<T extends Run>(
 
 type Tool =
 	| 'select'
+	| 'move'
 	| 'pick'
 	| 'demolish'
 	| 'wall'
@@ -542,7 +543,10 @@ const OPENING_UI: Record<
 }
 
 /** A tool that draws on the sheet, picked from the dock's catalog. */
-type DrawTool = Exclude<Tool, 'select' | 'pick' | 'demolish' | 'image' | 'calibrate' | 'align'>
+type DrawTool = Exclude<
+	Tool,
+	'select' | 'move' | 'pick' | 'demolish' | 'image' | 'calibrate' | 'align'
+>
 
 /** Icon, name and hint of each drawing tool. */
 const DRAW_TOOLS: Record<DrawTool, { icon: typeof IconDoor; label: MessageKey; hint: MessageKey }> =
@@ -602,9 +606,13 @@ const SHORTCUT_TOOLS: Tool[] = [
 	'sliding_door',
 ]
 
-/** Tools of the rail over the stage that act on what is already drawn, with their key. */
-const RAIL_TOOLS: { tool: 'select' | 'pick' | 'demolish'; key: string; icon: typeof IconDoor }[] = [
+/** Tools of the rail over the stage: select, move the view, or act on what is already drawn. */
+type RailTool = 'select' | 'move' | 'pick' | 'demolish'
+
+/** Tools of the rail over the stage, with their key. */
+const RAIL_TOOLS: { tool: RailTool; key: string; icon: typeof IconDoor }[] = [
 	{ tool: 'select', key: 'V', icon: IconPointer },
+	{ tool: 'move', key: 'M', icon: IconHandStop },
 	{ tool: 'pick', key: 'I', icon: IconColorPicker },
 	{ tool: 'demolish', key: 'X', icon: IconHammer },
 ]
@@ -1309,6 +1317,9 @@ export function DrawnPlanEditor(props: {
 	on_cancel: () => void
 	/** Page header slot the Cancel / Save buttons render into, in place of Edit. */
 	actions_mount: HTMLElement | undefined
+	/** Whether the shortcut overview is open; the page header has its button. */
+	shortcuts: boolean
+	on_shortcuts: (open: boolean) => void
 }): JSX.Element {
 	const zoom = props.zoom
 	const [error, setError] = createSignal<string | null>(null)
@@ -1458,7 +1469,6 @@ export function DrawnPlanEditor(props: {
 	/** Scale points on the reference image: the first, then both while the distance is asked. */
 	const [calibration, setCalibration] = createSignal<{ a: Point; b: Point | null } | null>(null)
 	const [askDistance, setAskDistance] = createSignal(false)
-	const [showShortcuts, setShowShortcuts] = createSignal(false)
 	const [undoStack, setUndoStack] = createSignal<Snapshot[]>([])
 	const [redoStack, setRedoStack] = createSignal<Snapshot[]>([])
 	const [search, setSearch] = createSignal('')
@@ -3940,7 +3950,8 @@ export function DrawnPlanEditor(props: {
 		setGuides([])
 		setCalibration(null)
 		setSequence(null)
-		if (next !== 'select') {
+		// Moving the view keeps the selection.
+		if (next !== 'select' && next !== 'move') {
 			setSelected(null)
 		}
 	}
@@ -4262,13 +4273,13 @@ export function DrawnPlanEditor(props: {
 	// --- keys, leave guard ----------------------------------------------------
 
 	const onKeyDown = (e: KeyboardEvent): void => {
-		if (typingIn(e.target) || showShortcuts()) {
+		if (typingIn(e.target) || props.shortcuts) {
 			return
 		}
 		const mod = e.ctrlKey || e.metaKey
 		if (e.key === '?' && !mod && !e.altKey) {
 			e.preventDefault()
-			setShowShortcuts(true)
+			props.on_shortcuts(true)
 			return
 		}
 		if (mod && e.key.toLowerCase() === 'z') {
@@ -4613,7 +4624,7 @@ export function DrawnPlanEditor(props: {
 
 	/** True while the tool draws on the sheet, which a layer over it takes the presses for. */
 	const drawsOnSheet = (): boolean =>
-		tool() !== 'select' && tool() !== 'pick' && tool() !== 'demolish'
+		tool() !== 'select' && tool() !== 'move' && tool() !== 'pick' && tool() !== 'demolish'
 
 	/**
 	 * Takes the settings of `item` for its drawing tool and makes that tool
@@ -4727,6 +4738,8 @@ export function DrawnPlanEditor(props: {
 		switch (current) {
 			case 'select':
 				return { icon: IconPointer, label: 'drawnPlan.toolSelect' }
+			case 'move':
+				return { icon: IconHandStop, label: 'drawnPlan.toolMove' }
 			case 'pick':
 				return { icon: IconColorPicker, label: 'drawnPlan.toolPick' }
 			case 'demolish':
@@ -4900,16 +4913,6 @@ export function DrawnPlanEditor(props: {
 					>
 						<IconMagnet size={18} aria-hidden="true" />
 					</button>
-					<button
-						type="button"
-						class="drawn-plan-rail-button"
-						aria-label={t('drawnPlan.shortcuts')}
-						aria-keyshortcuts="?"
-						title={t('drawnPlan.withKey', { name: t('drawnPlan.shortcuts'), key: '?' })}
-						onClick={() => setShowShortcuts(true)}
-					>
-						<IconKeyboard size={18} aria-hidden="true" />
-					</button>
 				</div>
 				<Show when={tool() !== 'select'}>
 					<div class="drawn-plan-hintbar" aria-live="polite">
@@ -5012,12 +5015,17 @@ export function DrawnPlanEditor(props: {
 	}
 
 	/** Name of a rail tool. */
-	function toolLabelOf(value: 'select' | 'pick' | 'demolish'): MessageKey {
-		return value === 'select'
-			? 'drawnPlan.toolSelect'
-			: value === 'pick'
-				? 'drawnPlan.toolPick'
-				: 'drawnPlan.toolDemolish'
+	function toolLabelOf(value: RailTool): MessageKey {
+		switch (value) {
+			case 'select':
+				return 'drawnPlan.toolSelect'
+			case 'move':
+				return 'drawnPlan.toolMove'
+			case 'pick':
+				return 'drawnPlan.toolPick'
+			case 'demolish':
+				return 'drawnPlan.toolDemolish'
+		}
 	}
 
 	/** Every shortcut, the tool keys first, for the shortcut overview. */
@@ -5226,6 +5234,7 @@ export function DrawnPlanEditor(props: {
 	function toolHint(): JSX.Element {
 		return (
 			<Switch fallback={t('drawnPlan.drawHint')}>
+				<Match when={tool() === 'move'}>{t('drawnPlan.moveViewHint')}</Match>
 				<Match when={tool() === 'pick'}>{t('drawnPlan.pickHint')}</Match>
 				<Match when={tool() === 'demolish'}>{t('drawnPlan.demolishHint')}</Match>
 				<Match when={tool() === 'image'}>{t('drawnPlan.moveImageHint')}</Match>
@@ -5903,6 +5912,7 @@ export function DrawnPlanEditor(props: {
 					grid={gridStep()}
 					pointer={pointer()}
 					overlay={overlay()}
+					panAll={tool() === 'move'}
 					ref={setStage}
 					onPointerMove={(e: PointerEvent) => setPointer(stagePoint(e))}
 					onPointerLeave={() => setPointer(null)}
@@ -6553,10 +6563,10 @@ export function DrawnPlanEditor(props: {
 				</DrawnPlanStage>
 				{dock()}
 			</div>
-			<Show when={showShortcuts()}>
+			<Show when={props.shortcuts}>
 				<ShortcutsDialog
 					groups={shortcutGroups()}
-					on_close={() => setShowShortcuts(false)}
+					on_close={() => props.on_shortcuts(false)}
 				/>
 			</Show>
 			<Show when={askDistance()}>

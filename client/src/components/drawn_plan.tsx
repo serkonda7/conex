@@ -11,7 +11,7 @@
  * same zoom, always in 2D. A deep link (`floorplan_link`) zooms the 2D view
  * to its marker or the rooms and desks of its location and highlights them.
  */
-import { IconInfoCircle, IconPencil } from '@tabler/icons-solidjs'
+import { IconInfoCircle, IconKeyboard, IconPencil } from '@tabler/icons-solidjs'
 import {
 	createEffect,
 	createMemo,
@@ -160,16 +160,18 @@ function DrawnPlanViewer(props: {
 	stack: FloorStack
 	focus: FloorplanFocus | null
 	take_zoom: () => boolean
+	/** Whether the shortcut overview is open; the page header has its button. */
+	shortcuts: boolean
+	on_shortcuts: (open: boolean) => void
 }): JSX.Element {
 	const [outlet, setOutlet] = createSignal<OutletPlacement | null>(null)
 	const [pointer, setPointer] = createSignal<Point | null>(null)
-	const [showShortcuts, setShowShortcuts] = createSignal(false)
 	let stage: HTMLDivElement | undefined
 	onMount(() => {
 		const onKeyDown = (e: KeyboardEvent): void => {
 			if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingIn(e.target)) {
 				e.preventDefault()
-				setShowShortcuts(true)
+				props.on_shortcuts(true)
 			}
 		}
 		window.addEventListener('keydown', onKeyDown)
@@ -284,7 +286,6 @@ function DrawnPlanViewer(props: {
 						shown3d={shown3d()}
 						on_mode={setMode3d}
 						reference={props.drawing.reference !== null}
-						on_shortcuts={() => setShowShortcuts(true)}
 					/>
 				</aside>
 				<div class="drawn-plan-main">
@@ -453,10 +454,10 @@ function DrawnPlanViewer(props: {
 					</Show>
 				</div>
 			</div>
-			<Show when={showShortcuts()}>
+			<Show when={props.shortcuts}>
 				<ShortcutsDialog
 					groups={[shown3d() ? VIEW_3D_SHORTCUTS : PLAN_SHORTCUTS]}
-					on_close={() => setShowShortcuts(false)}
+					on_close={() => props.on_shortcuts(false)}
 				/>
 			</Show>
 		</div>
@@ -477,6 +478,7 @@ export function DrawnPlanView(props: {
 	const [error, setError] = createSignal<string | null>(null)
 	const [editing, setEditing] = createSignal(false)
 	const [actions, setActions] = createSignal<HTMLElement>()
+	const [shortcuts, setShortcuts] = createSignal(false)
 	// Shared by the view and the editor, so switching modes keeps zoom and pan.
 	const zoom = createStageZoom()
 	// Likewise the floor shown beneath.
@@ -513,6 +515,14 @@ export function DrawnPlanView(props: {
 					<span>{t('drawnPlan.disclaimer')}</span>
 				</p>
 				<div class="page-header-actions">
+					<button
+						type="button"
+						aria-keyshortcuts="?"
+						title={t('drawnPlan.withKey', { name: t('drawnPlan.shortcuts'), key: '?' })}
+						onClick={() => setShortcuts(true)}
+					>
+						<IconLabel icon={IconKeyboard}>{t('drawnPlan.shortcuts')}</IconLabel>
+					</button>
 					<Show when={can('edit') || can('delete')}>
 						{/* The editor puts Undo / Save / Cancel here, so the header keeps its height. */}
 						<div class="form-actions" ref={setActions}>
@@ -556,6 +566,8 @@ export function DrawnPlanView(props: {
 						stack={stack}
 						focus={focus}
 						take_zoom={takeZoom}
+						shortcuts={shortcuts()}
+						on_shortcuts={setShortcuts}
 					/>
 				}
 			>
@@ -569,6 +581,8 @@ export function DrawnPlanView(props: {
 					}}
 					on_cancel={() => setEditing(false)}
 					actions_mount={actions()}
+					shortcuts={shortcuts()}
+					on_shortcuts={setShortcuts}
 				/>
 			</Show>
 			<InlineError message={error()} />

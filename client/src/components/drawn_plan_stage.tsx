@@ -638,6 +638,8 @@ export function DrawnPlanStage(props: {
 	bar?: JSX.Element
 	/** Pieces floating over the viewport at screen size (tool rail, selection card). */
 	overlay?: JSX.Element
+	/** Any press pans, also on the pieces of the stage (the editor's move tool). */
+	panAll?: boolean
 }): JSX.Element {
 	const clipId = `drawn-plan-sheet-${createUniqueId()}`
 	const referenceHeight = (reference: StageReference): number =>
@@ -647,6 +649,7 @@ export function DrawnPlanStage(props: {
 			class="drawn-plan-frame"
 			zoom={props.zoom}
 			keyPan
+			panAll={props.panAll}
 			fill={{
 				width: props.sheet.width * STAGE_PX_PER_CM,
 				height: props.sheet.height * STAGE_PX_PER_CM,

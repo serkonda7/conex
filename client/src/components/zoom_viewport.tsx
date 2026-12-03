@@ -277,6 +277,8 @@ export function ZoomViewport(props: {
 	fill?: { width: number; height: number }
 	/** W A S D pan the stage while it is shown and zoomed in. */
 	keyPan?: boolean
+	/** Any press pans, like the middle button, instead of reaching the piece below. */
+	panAll?: boolean
 }): JSX.Element {
 	let viewport!: HTMLDivElement
 	let stage!: HTMLDivElement
@@ -344,11 +346,21 @@ export function ZoomViewport(props: {
 
 	/**
 	 * Capture phase, ahead of drag handlers on the stage: a middle-button
-	 * press pans instead of reaching the piece below.
+	 * press (with `panAll`, any primary press) pans instead of reaching the
+	 * piece below.
 	 */
 	const onPointerDownCapture = (e: PointerEvent): void => {
 		const middle = e.pointerType === 'mouse' && e.button === 1
-		if (!zoomed() || !middle || inPopover(e)) {
+		const primary = e.pointerType !== 'mouse' || e.button === 0
+		if (inPopover(e) || !(middle || (props.panAll && primary))) {
+			return
+		}
+		if (!zoomed()) {
+			if (props.panAll) {
+				// Nothing to pan, but the press still stays off the pieces below.
+				e.preventDefault()
+				e.stopPropagation()
+			}
 			return
 		}
 		e.preventDefault()
@@ -599,8 +611,8 @@ export function ZoomViewport(props: {
 				>
 					{props.children}
 				</div>
-				<Show when={forcedPan()}>
-					<div class="zoom-pan-cover" />
+				<Show when={forcedPan() || props.panAll}>
+					<div class="zoom-pan-cover" classList={{ panning: forcedPan() }} />
 				</Show>
 				<div class="zoom-overlay">{props.overlay}</div>
 			</div>

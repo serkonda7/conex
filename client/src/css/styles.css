@@ -1877,6 +1877,12 @@ tbody tr:last-child td {
 	margin-left: calc(var(--label-width) + 0.75rem);
 }
 
+/* In a page header the actions follow the other header buttons, not a form's label column. */
+.page-header-actions .form-actions {
+	margin-left: 0;
+	padding-top: 0;
+}
+
 /* Primary submit joined with its outlined sibling ("Create & Add Another"),
  * NetBox style. */
 .form-actions .btn-group {
@@ -3841,11 +3847,18 @@ tbody tr:last-child td {
 	cursor: grabbing;
 }
 
-/* Covers stage pieces while the middle button pans, so their own cursor
-   gives way to the grabbing one. */
+/* Covers stage pieces while the middle button pans (or the editor's move
+   tool is active), so their own cursor gives way to the hand. */
 .zoom-pan-cover {
 	position: absolute;
 	inset: 0;
+}
+
+.zoom-viewport.zoomed > .zoom-pan-cover {
+	cursor: grab;
+}
+
+.zoom-viewport > .zoom-pan-cover.panning {
 	cursor: grabbing;
 }
 
@@ -6059,8 +6072,7 @@ a.rack-shelf-plate:hover {
 	color: var(--text-muted);
 }
 
-.drawn-plan-panel-link,
-.drawn-plan-panel-action {
+.drawn-plan-panel-link {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -6073,15 +6085,9 @@ a.rack-shelf-plate:hover {
 	color: var(--text-muted);
 }
 
-.drawn-plan-panel-link:hover,
-.drawn-plan-panel-action:hover:not(:disabled) {
+.drawn-plan-panel-link:hover {
 	background-color: var(--bg-hover);
 	color: var(--text);
-}
-
-.drawn-plan-panel-action:disabled {
-	opacity: 0.35;
-	cursor: default;
 }
 
 .drawn-plan-floors {

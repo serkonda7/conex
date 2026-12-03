@@ -9,7 +9,6 @@ import {
 	IconCube,
 	IconEye,
 	IconEyeOff,
-	IconKeyboard,
 	IconMapPin,
 	IconSquare,
 } from '@tabler/icons-solidjs'
@@ -168,22 +167,11 @@ export function ViewPanel(props: {
 	on_mode: (shown3d: boolean) => void
 	/** Whether the plan has a reference image. */
 	reference: boolean
-	on_shortcuts: () => void
 }): JSX.Element {
 	return (
 		<section class="drawn-plan-panel" aria-label={t('drawnPlan.view')}>
 			<header class="drawn-plan-panel-head">
 				<h3>{t('drawnPlan.view')}</h3>
-				<button
-					type="button"
-					class="drawn-plan-panel-action"
-					aria-label={t('drawnPlan.shortcuts')}
-					aria-keyshortcuts="?"
-					title={t('drawnPlan.withKey', { name: t('drawnPlan.shortcuts'), key: '?' })}
-					onClick={() => props.on_shortcuts()}
-				>
-					<IconKeyboard size={16} aria-hidden="true" />
-				</button>
 			</header>
 			<SegmentedControl
 				class="drawn-plan-view-modes"
