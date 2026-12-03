@@ -59,9 +59,15 @@ import {
 } from '../services/hierarchy'
 import { removeAttachmentFiles } from '../storage'
 import { type AttachmentRow, deleteOwnerAttachments } from './attachments'
-import { logCreate, logDelete, logDeletes, logUpdate } from './changelog'
+import { logCreate, logDelete, logDeletes, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
-import { hasDeskEmployees } from './desks'
+import {
+	checkDeskEmployees,
+	hasDeskEmployees,
+	listDeskEmployees,
+	writeDeskEmployees,
+} from './desks'
+import { listEmployeesByIds } from './employees'
 import { ConflictError, DuplicateError, NotFoundError, ValidationError } from './errors'
 import { deleteExternalLinks } from './external_links'
 import {
@@ -597,7 +603,17 @@ export interface SiteListParams extends ListParams, TenantFilterParams {
 	order: 'asc' | 'desc'
 }
 
-export function listSites(params: SiteListParams): Promise<Page<SiteRow>> {
+/**
+ * One site row for the list view, with the counts of the site's racks and
+ * devices that belong to the site's tenant (so a scoped requester never
+ * counts rows of other tenants).
+ */
+export interface SiteListItem extends SiteRow {
+	rack_count: number
+	device_count: number
+}
+
+export function listSites(params: SiteListParams): Promise<Page<SiteListItem>> {
 	const where = and(
 		searchCondition(params.search, [sites.name, sites.description]),
 		params.group ? inArray(sites.site_group_id, params.group) : undefined,
@@ -609,11 +625,16 @@ export function listSites(params: SiteListParams): Promise<Page<SiteRow>> {
 		tenant: relatedValue(tenants.name, tenants.id, sites.tenant_id),
 		group: relatedValue(site_groups.name, site_groups.id, sites.site_group_id),
 	}[params.sort]
+	const counts = {
+		rack_count: countWhere(racks.site_id, sites.id, eq(racks.tenant_id, sites.tenant_id)),
+		device_count: countWhere(devices.site_id, sites.id, eq(devices.tenant_id, sites.tenant_id)),
+	}
 	return pageRows(
 		sites,
 		where,
 		[orderOf(orderColumn, params.order), asc(sites.name), asc(sites.id)],
 		params,
+		counts,
 	)
 }
 
@@ -1192,13 +1213,61 @@ export async function createLocation(input: LocationCreate): Promise<Result<Loca
 	if (Result.isError(storey)) {
 		return storey
 	}
-	const id = await tryWrite(async () =>
-		insertedId(await getDb().insert(locations).values(row).returning({ id: locations.id })),
+	const employeeIds = input.employee_ids ?? []
+	const staff = await checkDeskEmployees(employeeIds, row.type, tenantId)
+	if (Result.isError(staff)) {
+		return staff
+	}
+	const changes = await deskEmployeeChanges(null, employeeIds)
+	const id = await tryWrite(() =>
+		withTransaction(async () => {
+			const created = insertedId(
+				await getDb().insert(locations).values(row).returning({ id: locations.id }),
+			)
+			await writeDeskEmployees(getDb(), created, tenantId, employeeIds)
+			return created
+		}),
 	)
 	if (Result.isError(id)) {
 		return id
 	}
-	return await logCreate('location', await getLocation(id.value))
+	const result = await logCreate('location', await getLocation(id.value))
+	await changes.log()
+	return result
+}
+
+/**
+ * Change-log recorder for the employees whose desks change when desk
+ * `locationId` (null for a new one) gets the employees `employeeIds`: takes
+ * their snapshots now; `log` records their updates after the write.
+ */
+async function deskEmployeeChanges(
+	locationId: number | null,
+	employeeIds: readonly number[] | undefined,
+): Promise<{ log: () => Promise<void> }> {
+	if (employeeIds === undefined) {
+		return { log: async () => {} }
+	}
+	const current =
+		locationId === null ? [] : (await listDeskEmployees(locationId)).map((e) => e.id)
+	const next = new Set(employeeIds)
+	const affected = [
+		...current.filter((id) => !next.has(id)),
+		...employeeIds.filter((id) => !current.includes(id)),
+	]
+	const before = await listEmployeesByIds(affected)
+	return {
+		log: async () => {
+			const after = new Map((await listEmployeesByIds(affected)).map((row) => [row.id, row]))
+			await logUpdates(
+				'employee',
+				before.flatMap((row) => {
+					const updated = after.get(row.id)
+					return updated ? [[row, updated] as [typeof row, typeof row]] : []
+				}),
+			)
+		},
+	}
 }
 
 export async function updateLocation(
@@ -1230,9 +1299,11 @@ export async function updateLocation(
 	if (Result.isError(storey)) {
 		return storey
 	}
+	const type = input.type ?? node.type
+	const employeeIds = input.employee_ids
 	if (
-		input.type !== undefined &&
-		input.type !== 'desk' &&
+		employeeIds === undefined &&
+		type !== 'desk' &&
 		node.type === 'desk' &&
 		(await hasDeskEmployees([id]))
 	) {
@@ -1240,14 +1311,26 @@ export async function updateLocation(
 			new ConflictError('Location still has employees assigned; unassign them first'),
 		)
 	}
+	if (employeeIds !== undefined) {
+		const staff = await checkDeskEmployees(employeeIds, type, node.tenant_id)
+		if (Result.isError(staff)) {
+			return staff
+		}
+	}
+	const changes = await deskEmployeeChanges(id, employeeIds)
 	const patch = pickDefined(input, ['name', 'type', 'parent_id', 'level', 'description'])
-	if (!isPatchEmpty(patch)) {
+	if (!isPatchEmpty(patch) || employeeIds !== undefined) {
 		// A new parent can take placed racks and devices out of a plan's scope.
 		const written = await tryWrite(() =>
 			withTransaction(async () => {
-				await getDb().update(locations).set(patch).where(eq(locations.id, id))
+				if (!isPatchEmpty(patch)) {
+					await getDb().update(locations).set(patch).where(eq(locations.id, id))
+				}
 				if (patch.parent_id !== undefined && patch.parent_id !== node.parent_id) {
 					await prunePlacements()
+				}
+				if (employeeIds !== undefined) {
+					await writeDeskEmployees(getDb(), id, node.tenant_id, employeeIds)
 				}
 			}),
 		)
@@ -1255,7 +1338,9 @@ export async function updateLocation(
 			return written
 		}
 	}
-	return await logUpdate('location', node, await getLocation(id))
+	const result = await logUpdate('location', node, await getLocation(id))
+	await changes.log()
+	return result
 }
 
 /**

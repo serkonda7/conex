@@ -18,6 +18,7 @@ import {
 import { createRows, createRowsFor } from '../../lib/resource'
 import { parseId, queryParam } from '../../lib/router'
 import { useNewObjectSites } from '../../lib/tenant_context'
+import { DeskEmployeesField, deskEmployeeIds } from './desk_employees'
 import { locationOptions } from './options'
 import { LocationTypeField, storeyValue } from './storey'
 
@@ -30,6 +31,7 @@ export function LocationAddPage(): JSX.Element {
 	const [parentId, setParentId] = createSignal(queryParam('parent'))
 	const [storey, setStorey] = createSignal('')
 	const [description, setDescription] = createSignal('')
+	const [employeeValues, setEmployeeValues] = createSignal<string[]>([])
 
 	const [sites] = createRows(fetch_sites, form.setError)
 	// Parent options belong to a site, so they follow the site picker.
@@ -41,9 +43,14 @@ export function LocationAddPage(): JSX.Element {
 	// The tenant comes from the global tenant selection, which also limits the sites.
 	const siteOptions = useNewObjectSites(sites, siteId, handleSiteChange)
 
+	/** The tenant of the picked site: the desk's employees come from it. */
+	const tenantId = (): number | null =>
+		sites()?.find((row) => row.id === parseId(siteId()))?.tenant_id ?? null
+
 	function handleSiteChange(value: string): void {
 		setSiteId(value)
 		setParentId('')
+		setEmployeeValues([])
 	}
 
 	async function handleCreate(e: SubmitEvent): Promise<void> {
@@ -60,11 +67,13 @@ export function LocationAddPage(): JSX.Element {
 					parent_id: parseId(parentId()),
 					level: storeyValue(storey(), locationType()),
 					description: text(description()),
+					employee_ids: deskEmployeeIds(employeeValues(), locationType()),
 				}),
 			navigateTo: '/locations',
 			onSuccess: is_add_another_submit(e)
 				? (): void => {
 						setName('')
+						setEmployeeValues([])
 					}
 				: undefined,
 		})
@@ -109,6 +118,14 @@ export function LocationAddPage(): JSX.Element {
 				onChange={setParentId}
 				options={locationOptions(parents() ?? [])}
 				emptyLabel={t('site.topLevel')}
+			/>
+			<DeskEmployeesField
+				id="location-employees"
+				type={locationType()}
+				tenantId={tenantId()}
+				values={employeeValues()}
+				onChange={setEmployeeValues}
+				onError={form.setError}
 			/>
 			<DescriptionField
 				id="location-description"

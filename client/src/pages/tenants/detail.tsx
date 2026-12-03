@@ -26,7 +26,7 @@ import {
 	fetch_tenant,
 	fetch_tenant_group,
 	type SiteGroupRow,
-	type SiteRow,
+	type SiteListItem,
 	type TenantDetail,
 	type TenantGroupRow,
 } from '../../api/tenancy'
@@ -291,8 +291,6 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 							tenantId={props.id}
 							sites={sites() ?? []}
 							loading={sites.loading}
-							racks={racks()}
-							devices={devices()}
 							floorplans={floorplans() ?? []}
 						/>
 						<RelatedTabs
@@ -556,10 +554,8 @@ function AttentionRow(props: { tenantId: number; item: AttentionItem }): JSX.Ele
 /** One card per site with its rack/device counts and floor plan/racks links. */
 function SitesCard(props: {
 	tenantId: number
-	sites: SiteRow[]
+	sites: SiteListItem[]
 	loading: boolean
-	racks: RackRow[]
-	devices: DeviceListDevice[]
 	floorplans: FloorplanDrawingListJson[]
 }): JSX.Element {
 	return (
@@ -582,12 +578,10 @@ function SitesCard(props: {
 				>
 					<div class="tenant-site-grid">
 						<For each={props.sites}>
-							{(site: SiteRow): JSX.Element => (
+							{(site: SiteListItem): JSX.Element => (
 								<SiteCard
 									tenantId={props.tenantId}
 									site={site}
-									racks={props.racks}
-									devices={props.devices}
 									floorplans={props.floorplans}
 								/>
 							)}
@@ -601,15 +595,9 @@ function SitesCard(props: {
 
 function SiteCard(props: {
 	tenantId: number
-	site: SiteRow
-	racks: RackRow[]
-	devices: DeviceListDevice[]
+	site: SiteListItem
 	floorplans: FloorplanDrawingListJson[]
 }): JSX.Element {
-	const rackCount = (): number =>
-		props.racks.filter((r: RackRow) => r.site_id === props.site.id).length
-	const deviceCount = (): number =>
-		props.devices.filter((d: DeviceListDevice) => d.site_id === props.site.id).length
 	const sitePlan = (): FloorplanDrawingListJson | undefined =>
 		props.floorplans.find(
 			(p: FloorplanDrawingListJson) => p.site_id === props.site.id && p.location_id === null,
@@ -620,10 +608,12 @@ function SiteCard(props: {
 				{props.site.name}
 			</a>
 			<span class="text-muted">
-				<a href={`/racks?site=${props.site.id}`}>{tp('tenant.siteRacks', rackCount())}</a>
+				<a href={`/racks?site=${props.site.id}`}>
+					{tp('tenant.siteRacks', props.site.rack_count)}
+				</a>
 				{' · '}
 				<a href={`/devices?tenant=${props.tenantId}&site=${props.site.id}&kind=device`}>
-					{tp('tenant.siteDevices', deviceCount())}
+					{tp('tenant.siteDevices', props.site.device_count)}
 				</a>
 				{' · '}
 				<Show when={sitePlan()} fallback={t('tenant.noFloorplan')}>

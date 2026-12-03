@@ -1,6 +1,7 @@
-import { createSignal, type JSX } from 'solid-js'
+import { createEffect, createSignal, type JSX } from 'solid-js'
 import {
 	fetch_location,
+	fetch_location_employees,
 	fetch_locations,
 	fetch_site,
 	type LocationRow,
@@ -18,6 +19,7 @@ import { t, tp } from '../../i18n'
 import { type FormValues, id_value, submit_form, text, useEntityForm } from '../../lib/form'
 import { createRecord, createRowsFor } from '../../lib/resource'
 import { parseId, useFormReturnRoute } from '../../lib/router'
+import { DeskEmployeesField, deskEmployeeIds } from './desk_employees'
 import { locationOptions } from './options'
 import { LocationTypeField, storeyValue } from './storey'
 
@@ -28,6 +30,7 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 	const [parentId, setParentId] = createSignal('')
 	const [storey, setStorey] = createSignal('')
 	const [description, setDescription] = createSignal('')
+	const [employeeValues, setEmployeeValues] = createSignal<string[]>([])
 	const form = useEntityForm({
 		id: props.id,
 		load: fetch_location,
@@ -47,6 +50,15 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 		form.setError,
 	)
 	const [site] = createRecord(siteId, fetch_site)
+	// The employees at the desk; the list replaces them on save.
+	const [employees] = createRowsFor(
+		() => (form.record()?.type === 'desk' ? props.id : null),
+		fetch_location_employees,
+		form.setError,
+	)
+	createEffect(() => {
+		setEmployeeValues((employees() ?? []).map((row) => String(row.id)))
+	})
 
 	const backTo = useFormReturnRoute('/locations', props.id)
 
@@ -62,6 +74,10 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 					parent_id: parseId(parentId()),
 					level: storeyValue(storey(), locationType()),
 					description: text(description()) ?? null,
+					// Not before the employees are known: the list replaces them.
+					employee_ids: employees.loading
+						? undefined
+						: deskEmployeeIds(employeeValues(), locationType()),
 				}),
 			navigateTo: backTo(),
 		})
@@ -102,6 +118,14 @@ export function LocationEditPage(props: { id: number }): JSX.Element {
 				onChange={setParentId}
 				options={locationOptions(siblings() ?? [], props.id)}
 				emptyLabel={t('site.topLevel')}
+			/>
+			<DeskEmployeesField
+				id="location-edit-employees"
+				type={locationType()}
+				tenantId={form.record()?.tenant_id ?? null}
+				values={employeeValues()}
+				onChange={setEmployeeValues}
+				onError={form.setError}
 			/>
 			<DescriptionField
 				id="location-edit-description"

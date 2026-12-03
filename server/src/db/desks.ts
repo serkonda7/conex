@@ -1,10 +1,10 @@
 import { Result } from 'better-result'
 import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { MAX_LOCATION_DEPTH } from 'shared/src/schemas'
-import { employee_desks, employees, locations } from '../schema'
+import { employee_desks, employee_tenants, employees, locations } from '../schema'
 import { type DbHandle, getDb } from './connection'
 import { ConflictError, NotFoundError } from './errors'
-import { findOne, inTenants, scopeCondition } from './list'
+import { allIdsExist, findOne, inTenants, scopeCondition } from './list'
 
 // ---------------------------------------------------------------------------
 // Desks: locations of type `desk`. Employees sit at desks (`employee_desks`),
@@ -157,6 +157,61 @@ export async function writeEmployeeDesks(
 			employee_id: employeeId,
 			location_id: desk.id,
 			tenant_id: desk.tenant_id,
+		})),
+	)
+}
+
+/**
+ * Validates `employeeIds` as the employees at a location of type `type` in
+ * tenant `tenantId`: only desks have employees, and each must exist and
+ * belong to the tenant.
+ */
+export async function checkDeskEmployees(
+	employeeIds: readonly number[],
+	type: string,
+	tenantId: number,
+): Promise<Result<undefined, Error>> {
+	if (employeeIds.length === 0) {
+		return Result.ok(undefined)
+	}
+	if (type !== 'desk') {
+		return Result.err(new ConflictError('Only locations of type desk can have employees'))
+	}
+	const exist = await allIdsExist(employees, employees.id, employeeIds, 'Employee not found')
+	if (Result.isError(exist)) {
+		return exist
+	}
+	const members = await getDb()
+		.select({ id: employee_tenants.employee_id })
+		.from(employee_tenants)
+		.where(
+			and(
+				eq(employee_tenants.tenant_id, tenantId),
+				inArray(employee_tenants.employee_id, [...employeeIds]),
+			),
+		)
+	if (members.length !== employeeIds.length) {
+		return Result.err(new ConflictError('Employee does not belong to the tenant of the desk'))
+	}
+	return Result.ok(undefined)
+}
+
+/** Replaces the employees at desk `locationId` of tenant `tenantId` with `employeeIds` (checked before). */
+export async function writeDeskEmployees(
+	db: DbHandle,
+	locationId: number,
+	tenantId: number,
+	employeeIds: readonly number[],
+): Promise<void> {
+	await db.delete(employee_desks).where(eq(employee_desks.location_id, locationId))
+	if (employeeIds.length === 0) {
+		return
+	}
+	await db.insert(employee_desks).values(
+		employeeIds.map((employeeId) => ({
+			employee_id: employeeId,
+			location_id: locationId,
+			tenant_id: tenantId,
 		})),
 	)
 }

@@ -368,6 +368,13 @@ const FloorLevelSchema = v.nullable(
 	),
 )
 
+/** Employees at a desk, without duplicates; only desks have employees. */
+const LocationEmployeeIdsSchema = v.pipe(
+	v.array(IdSchema),
+	v.maxLength(200),
+	v.check((ids) => new Set(ids).size === ids.length, 'Employees must be unique'),
+)
+
 export const LocationCreateSchema = v.strictObject({
 	name: NameSchema,
 	type: v.optional(LocationTypeSchema, 'other'),
@@ -375,6 +382,7 @@ export const LocationCreateSchema = v.strictObject({
 	parent_id: NullableIdSchema,
 	level: v.optional(FloorLevelSchema, null),
 	description: DescriptionSchema,
+	employee_ids: v.optional(LocationEmployeeIdsSchema, undefined),
 })
 
 export const SiteGroupCreateSchema = v.strictObject({
@@ -399,6 +407,8 @@ export const LocationUpdateSchema = v.strictObject({
 	parent_id: NullableIdSchema,
 	level: v.optional(FloorLevelSchema, undefined),
 	description: NullableDescriptionSchema,
+	/** Replaces the employees at the desk; omitted keeps them. */
+	employee_ids: v.optional(LocationEmployeeIdsSchema, undefined),
 })
 
 /**

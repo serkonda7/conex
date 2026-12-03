@@ -8,6 +8,7 @@ import type {
 	LocationListRow,
 	LocationRow,
 	SiteGroupRow,
+	SiteListItem,
 	SiteRow,
 	TenantDetail,
 	TenantGroupListItem,
@@ -43,6 +44,7 @@ export type {
 	LocationRow,
 	LocationType,
 	SiteGroupRow,
+	SiteListItem,
 	SiteRow,
 	TenantDetail,
 	TenantGroupListItem,
@@ -159,8 +161,8 @@ export type SiteSort = SiteListQuery['sort']
 
 export async function fetch_sites(
 	filters?: Partial<SiteListQuery>,
-): Promise<Result<Page<SiteRow>, Error>> {
-	return getPage<SiteRow>(
+): Promise<Result<Page<SiteListItem>, Error>> {
+	return getPage<SiteListItem>(
 		client.sites.$get({
 			query: to_query({
 				...paging(filters),

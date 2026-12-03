@@ -187,6 +187,17 @@ export async function getEmployee(id: number): Promise<Result<EmployeeRow, Error
 	return row ? Result.ok(row) : Result.err(new NotFoundError('Employee not found'))
 }
 
+/** The employees with `ids`, e.g. as change-log snapshots. */
+export function listEmployeesByIds(ids: readonly number[]): Promise<EmployeeRow[]> {
+	if (ids.length === 0) {
+		return Promise.resolve([])
+	}
+	return getDb()
+		.select(employeeColumns)
+		.from(employees)
+		.where(inArray(employees.id, [...ids]))
+}
+
 /** Every id in `tenantIds` must name an existing tenant. */
 function checkTenantsExist(tenantIds: readonly number[]): Promise<Result<undefined, Error>> {
 	return allIdsExist(tenants, tenants.id, tenantIds, 'Tenant not found')
