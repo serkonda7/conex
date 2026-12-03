@@ -20,6 +20,7 @@ import {
 	type JSX,
 	lazy,
 	on,
+	onCleanup,
 	onMount,
 	Show,
 	Suspense,
@@ -39,6 +40,7 @@ import { useDetailDelete } from './detail_page'
 import { DrawnPlanEditor } from './drawn_plan_editor'
 import { type Point, polygonCenter } from './drawn_plan_geometry'
 import { FloorsPanel, layerVisible, ViewPanel } from './drawn_plan_panels'
+import { PLAN_SHORTCUTS, ShortcutsDialog, VIEW_3D_SHORTCUTS } from './drawn_plan_shortcuts'
 import { createFloorStack, type FloorStack, UnderlayLayer } from './drawn_plan_stack'
 import {
 	DeskGroupLayer,
@@ -66,7 +68,7 @@ import { RowMenu, useRowMenu } from './list_page'
 import { MoreActionsButton } from './more_actions_button'
 import { PlanFullscreenTitle } from './plan_fullscreen'
 import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './plan_markers'
-import { createStageZoom, type StageZoom } from './zoom_viewport'
+import { createStageZoom, type StageZoom, typingIn } from './zoom_viewport'
 
 /** The 3D view, in its own chunk with three.js. */
 const DrawnPlan3D = lazy(() => import('./drawn_plan_3d'))
@@ -161,7 +163,18 @@ function DrawnPlanViewer(props: {
 }): JSX.Element {
 	const [outlet, setOutlet] = createSignal<OutletPlacement | null>(null)
 	const [pointer, setPointer] = createSignal<Point | null>(null)
+	const [showShortcuts, setShowShortcuts] = createSignal(false)
 	let stage: HTMLDivElement | undefined
+	onMount(() => {
+		const onKeyDown = (e: KeyboardEvent): void => {
+			if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingIn(e.target)) {
+				e.preventDefault()
+				setShowShortcuts(true)
+			}
+		}
+		window.addEventListener('keydown', onKeyDown)
+		onCleanup(() => window.removeEventListener('keydown', onKeyDown))
+	})
 	const at = (placement: { x: number; y: number }): { left: string; top: string } => ({
 		left: percentOf(placement.x, props.drawing.width),
 		top: percentOf(placement.y, props.drawing.height),
@@ -271,6 +284,7 @@ function DrawnPlanViewer(props: {
 						shown3d={shown3d()}
 						on_mode={setMode3d}
 						reference={props.drawing.reference !== null}
+						on_shortcuts={() => setShowShortcuts(true)}
 					/>
 				</aside>
 				<div class="drawn-plan-main">
@@ -439,6 +453,12 @@ function DrawnPlanViewer(props: {
 					</Show>
 				</div>
 			</div>
+			<Show when={showShortcuts()}>
+				<ShortcutsDialog
+					groups={[shown3d() ? VIEW_3D_SHORTCUTS : PLAN_SHORTCUTS]}
+					on_close={() => setShowShortcuts(false)}
+				/>
+			</Show>
 		</div>
 	)
 }

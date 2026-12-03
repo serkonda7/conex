@@ -6,11 +6,10 @@ import { SegmentedControl } from '@serkonda7/solid-components'
  */
 import {
 	IconBuilding,
-	IconChevronDown,
-	IconChevronUp,
 	IconCube,
 	IconEye,
 	IconEyeOff,
+	IconKeyboard,
 	IconMapPin,
 	IconSquare,
 } from '@tabler/icons-solidjs'
@@ -18,7 +17,6 @@ import { createSignal, For, type JSX, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { FloorplanDrawingJson, FloorplanStackFloorJson } from '../api/floorplan_drawings'
 import { type MessageKey, t } from '../i18n'
-import { navigate } from '../lib/router'
 import { readStoredJson, writeStoredJson } from '../lib/storage'
 import { type FloorStack, setUnderlayVisible, underlayVisible } from './drawn_plan_stack'
 import { referenceVisible, toggleReferenceVisible } from './drawn_plan_stage'
@@ -58,8 +56,7 @@ function byStoreyDown(a: ListedFloor, b: ListedFloor): number {
 
 /**
  * The floors of `drawing`'s building, this one highlighted, the one shown
- * beneath marked; the arrows step a storey up or down. Hidden for a plan
- * without other floors.
+ * beneath marked. Hidden for a plan without other floors.
  */
 export function FloorsPanel(props: {
 	drawing: FloorplanDrawingJson
@@ -67,14 +64,6 @@ export function FloorsPanel(props: {
 }): JSX.Element {
 	const floors = (): ListedFloor[] =>
 		[props.drawing as ListedFloor, ...props.stack.floors()].sort(byStoreyDown)
-	const index = (): number =>
-		floors().findIndex((floor: ListedFloor) => floor.id === props.drawing.id)
-	const go = (step: number): void => {
-		const floor = floors()[index() + step]
-		if (floor) {
-			navigate(`/floorplans/${floor.id}`)
-		}
-	}
 	const buildingHref = (building: NonNullable<FloorplanDrawingJson['building']>): string =>
 		building.location_id === null
 			? `/sites/${building.site_id}`
@@ -101,26 +90,6 @@ export function FloorsPanel(props: {
 								/>
 							</a>
 							<h3>{building().name}</h3>
-							<button
-								type="button"
-								class="drawn-plan-panel-action"
-								aria-label={t('drawnPlan.floorUp')}
-								title={t('drawnPlan.floorUp')}
-								disabled={index() <= 0}
-								onClick={() => go(-1)}
-							>
-								<IconChevronUp size={14} aria-hidden="true" />
-							</button>
-							<button
-								type="button"
-								class="drawn-plan-panel-action"
-								aria-label={t('drawnPlan.floorDown')}
-								title={t('drawnPlan.floorDown')}
-								disabled={index() < 0 || index() >= floors().length - 1}
-								onClick={() => go(1)}
-							>
-								<IconChevronDown size={14} aria-hidden="true" />
-							</button>
 						</header>
 					)}
 				</Show>
@@ -199,11 +168,22 @@ export function ViewPanel(props: {
 	on_mode: (shown3d: boolean) => void
 	/** Whether the plan has a reference image. */
 	reference: boolean
+	on_shortcuts: () => void
 }): JSX.Element {
 	return (
 		<section class="drawn-plan-panel" aria-label={t('drawnPlan.view')}>
 			<header class="drawn-plan-panel-head">
 				<h3>{t('drawnPlan.view')}</h3>
+				<button
+					type="button"
+					class="drawn-plan-panel-action"
+					aria-label={t('drawnPlan.shortcuts')}
+					aria-keyshortcuts="?"
+					title={t('drawnPlan.withKey', { name: t('drawnPlan.shortcuts'), key: '?' })}
+					onClick={() => props.on_shortcuts()}
+				>
+					<IconKeyboard size={16} aria-hidden="true" />
+				</button>
 			</header>
 			<SegmentedControl
 				class="drawn-plan-view-modes"

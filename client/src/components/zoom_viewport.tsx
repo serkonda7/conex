@@ -68,9 +68,10 @@ const KEY_PAN: Record<string, [number, number]> = {
 	KeyD: [1, 0],
 }
 
-/** True while focus is in a text field, which keeps its letter keys. */
-function typingIn(target: EventTarget | null): boolean {
+/** True while focus is in a text field or a dialog, which keep their letter keys. */
+export function typingIn(target: EventTarget | null): boolean {
 	return (
+		(target instanceof Element && target.closest('dialog[open]') !== null) ||
 		target instanceof HTMLInputElement ||
 		target instanceof HTMLTextAreaElement ||
 		target instanceof HTMLSelectElement ||

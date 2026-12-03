@@ -105,6 +105,7 @@ import {
 	IconFlipHorizontal,
 	IconFlipVertical,
 	IconHammer,
+	IconKeyboard,
 	IconLayoutGrid,
 	IconMagnet,
 	IconMap,
@@ -271,6 +272,7 @@ import {
 	withFlightLength,
 } from './drawn_plan_geometry'
 import { followWalls, inRoom, rectangleRoom, roomInWalls } from './drawn_plan_rooms'
+import { EDITOR_SHORTCUTS, type ShortcutGroup, ShortcutsDialog } from './drawn_plan_shortcuts'
 import {
 	type Box,
 	boxOf,
@@ -608,9 +610,6 @@ const RAIL_TOOLS: { tool: 'select' | 'pick' | 'demolish'; key: string; icon: typ
 /** Modes of the catalog dock right of the stage. */
 type DockMode = 'build' | 'furnish' | 'network' | 'plan'
 
-/** Categories of the dock's Build mode. */
-type BuildCategory = 'walls' | 'openings'
-
 /** A tile of the catalog: a drawing tool. */
 interface CatalogTile {
 	tool: DrawTool
@@ -623,42 +622,36 @@ const DOCK_MODES: { value: DockMode; icon: typeof IconDoor; label: MessageKey }[
 	{ value: 'plan', icon: IconMap, label: 'drawnPlan.modePlan' },
 ]
 
-const BUILD_CATEGORIES: { value: BuildCategory; label: MessageKey }[] = [
-	{ value: 'walls', label: 'drawnPlan.categoryWalls' },
-	{ value: 'openings', label: 'drawnPlan.categoryOpenings' },
+const BUILD_TILES: CatalogTile[] = [
+	{ tool: 'wall' },
+	{ tool: 'roomWalls' },
+	{ tool: 'room' },
+	{ tool: 'partition' },
+	{ tool: 'stairs' },
+	{ tool: 'pillar' },
+	{ tool: 'door' },
+	{ tool: 'window' },
+	{ tool: 'sliding_door' },
 ]
-
-const BUILD_TILES: Record<BuildCategory, CatalogTile[]> = {
-	walls: [
-		{ tool: 'wall' },
-		{ tool: 'roomWalls' },
-		{ tool: 'room' },
-		{ tool: 'partition' },
-		{ tool: 'stairs' },
-		{ tool: 'pillar' },
-	],
-	openings: [{ tool: 'door' }, { tool: 'window' }, { tool: 'sliding_door' }],
-}
 
 const FURNISH_TILES: CatalogTile[] = [{ tool: 'desk' }, { tool: 'deskGroup' }]
 
 const NETWORK_TILES: CatalogTile[] = [{ tool: 'tray' }]
 
-/** Mode (and Build category) of the dock that holds `tool`; `null` for the rail's tools. */
-function catalogPlace(tool: Tool): { mode: DockMode; category?: BuildCategory } | null {
+/** Mode of the dock that holds `tool`; `null` for the rail's tools. */
+function catalogMode(tool: Tool): DockMode | null {
 	const holds = (tiles: CatalogTile[]): boolean =>
 		tiles.some((tile: CatalogTile) => tile.tool === tool)
-	const category = BUILD_CATEGORIES.find((entry) => holds(BUILD_TILES[entry.value]))
-	if (category) {
-		return { mode: 'build', category: category.value }
+	if (holds(BUILD_TILES)) {
+		return 'build'
 	}
 	if (holds(FURNISH_TILES)) {
-		return { mode: 'furnish' }
+		return 'furnish'
 	}
 	if (holds(NETWORK_TILES)) {
-		return { mode: 'network' }
+		return 'network'
 	}
-	return tool === 'image' || tool === 'calibrate' || tool === 'align' ? { mode: 'plan' } : null
+	return tool === 'image' || tool === 'calibrate' || tool === 'align' ? 'plan' : null
 }
 
 /** Drawing tool of each kind of selected item, for its name and icon. */
@@ -1463,11 +1456,11 @@ export function DrawnPlanEditor(props: {
 	/** Scale points on the reference image: the first, then both while the distance is asked. */
 	const [calibration, setCalibration] = createSignal<{ a: Point; b: Point | null } | null>(null)
 	const [askDistance, setAskDistance] = createSignal(false)
+	const [showShortcuts, setShowShortcuts] = createSignal(false)
 	const [undoStack, setUndoStack] = createSignal<Snapshot[]>([])
 	const [redoStack, setRedoStack] = createSignal<Snapshot[]>([])
 	const [search, setSearch] = createSignal('')
 	const [mode, setMode] = createSignal<DockMode>('build')
-	const [buildCategory, setBuildCategory] = createSignal<BuildCategory>('walls')
 	const [dragged, setDragged] = createSignal<string | null>(null)
 	const [sequence, setSequence] = createSignal<number | null>(null)
 	const [stage, setStage] = createSignal<HTMLDivElement>()
@@ -4275,10 +4268,15 @@ export function DrawnPlanEditor(props: {
 	// --- keys, leave guard ----------------------------------------------------
 
 	const onKeyDown = (e: KeyboardEvent): void => {
-		if (typingIn(e.target)) {
+		if (typingIn(e.target) || showShortcuts()) {
 			return
 		}
 		const mod = e.ctrlKey || e.metaKey
+		if (e.key === '?' && !mod && !e.altKey) {
+			e.preventDefault()
+			setShowShortcuts(true)
+			return
+		}
 		if (mod && e.key.toLowerCase() === 'z') {
 			e.preventDefault()
 			if (e.shiftKey) {
@@ -4611,14 +4609,11 @@ export function DrawnPlanEditor(props: {
 		</button>
 	)
 
-	/** Shows the dock's mode and category holding `next`, so the picked tool is in view. */
+	/** Shows the dock's mode holding `next`, so the picked tool is in view. */
 	function revealTool(next: Tool): void {
-		const place = catalogPlace(next)
+		const place = catalogMode(next)
 		if (place) {
-			setMode(place.mode)
-			if (place.category) {
-				setBuildCategory(place.category)
-			}
+			setMode(place)
 		}
 	}
 
@@ -4911,6 +4906,16 @@ export function DrawnPlanEditor(props: {
 					>
 						<IconMagnet size={18} aria-hidden="true" />
 					</button>
+					<button
+						type="button"
+						class="drawn-plan-rail-button"
+						aria-label={t('drawnPlan.shortcuts')}
+						aria-keyshortcuts="?"
+						title={t('drawnPlan.withKey', { name: t('drawnPlan.shortcuts'), key: '?' })}
+						onClick={() => setShowShortcuts(true)}
+					>
+						<IconKeyboard size={18} aria-hidden="true" />
+					</button>
 				</div>
 				<Show when={tool() !== 'select'}>
 					<div class="drawn-plan-hintbar" aria-live="polite">
@@ -5021,6 +5026,26 @@ export function DrawnPlanEditor(props: {
 				: 'drawnPlan.toolDemolish'
 	}
 
+	/** Every shortcut, the tool keys first, for the shortcut overview. */
+	function shortcutGroups(): ShortcutGroup[] {
+		return [
+			{
+				title: 'drawnPlan.shortcutsTools',
+				shortcuts: [
+					...RAIL_TOOLS.map((entry: (typeof RAIL_TOOLS)[number]) => ({
+						keys: [[entry.key]],
+						label: toolLabelOf(entry.tool),
+					})),
+					...SHORTCUT_TOOLS.map((entry: Tool, index: number) => ({
+						keys: [[String(index + 1)]],
+						label: DRAW_TOOLS[entry as DrawTool].label,
+					})),
+				],
+			},
+			...EDITOR_SHORTCUTS,
+		]
+	}
+
 	/** The catalog right of the stage: modes, their tiles or panes, and the active tool's fields. */
 	function dock(): JSX.Element {
 		return (
@@ -5055,23 +5080,8 @@ export function DrawnPlanEditor(props: {
 				<div class="drawn-plan-catalog">
 					<Switch>
 						<Match when={mode() === 'build'}>
-							<div class="drawn-plan-categories">
-								<For each={BUILD_CATEGORIES}>
-									{(entry: (typeof BUILD_CATEGORIES)[number]): JSX.Element => (
-										<button
-											type="button"
-											class="drawn-plan-category"
-											classList={{ active: buildCategory() === entry.value }}
-											aria-pressed={buildCategory() === entry.value}
-											onClick={() => setBuildCategory(entry.value)}
-										>
-											{t(entry.label)}
-										</button>
-									)}
-								</For>
-							</div>
 							<div class="drawn-plan-tiles">
-								<For each={BUILD_TILES[buildCategory()]}>{tileButton}</For>
+								<For each={BUILD_TILES}>{tileButton}</For>
 							</div>
 						</Match>
 						<Match when={mode() === 'furnish'}>
@@ -5099,9 +5109,7 @@ export function DrawnPlanEditor(props: {
 						<Dynamic component={toolUi().icon} size={16} aria-hidden="true" />
 						{t(toolUi().label)}
 					</h5>
-					<Show when={tool() === 'select'} fallback={toolFields()}>
-						<p class="floorplan-hint">{t('drawnPlan.drawHint')}</p>
-					</Show>
+					{toolFields()}
 				</aside>
 			</section>
 		)
@@ -6620,6 +6628,12 @@ export function DrawnPlanEditor(props: {
 				</DrawnPlanStage>
 				{dock()}
 			</div>
+			<Show when={showShortcuts()}>
+				<ShortcutsDialog
+					groups={shortcutGroups()}
+					on_close={() => setShowShortcuts(false)}
+				/>
+			</Show>
 			<Show when={askDistance()}>
 				<ScaleDistanceDialog
 					centimeters={null}

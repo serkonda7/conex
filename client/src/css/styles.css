@@ -34,6 +34,7 @@
 	--link: #74caff;
 	--error: #ffa48d;
 	--error-bg: rgba(225, 71, 71, 0.16);
+	--red: #e14747; /* Solid red, for marks that must stand out (the pressed mouse button). */
 	--success: #5be584;
 	--warning: #f5d76e;
 	--muted-dot: #64686f;
@@ -7059,36 +7060,6 @@ a.drawn-plan-name:hover {
 	overflow-y: auto;
 }
 
-.drawn-plan-categories {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.25rem;
-	padding: 0.3rem 0.6rem 0;
-	border-bottom: 1px solid var(--border);
-}
-
-.drawn-plan-category {
-	padding: 0.3rem 0.6rem;
-	border: none;
-	border-bottom: 2px solid transparent;
-	border-radius: 0;
-	background: none;
-	color: var(--text-muted);
-	font-size: var(--font-size-sm);
-	font-weight: 600;
-}
-
-.drawn-plan-category:hover {
-	background: none;
-	color: var(--text);
-}
-
-.drawn-plan-category.active {
-	border-bottom-color: var(--primary-text);
-	background: none;
-	color: var(--text);
-}
-
 .drawn-plan-tiles {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
@@ -7302,11 +7273,6 @@ a.drawn-plan-name:hover {
 
 .drawn-plan-options-title svg {
 	color: var(--primary-text);
-}
-
-.drawn-plan-options .floorplan-hint {
-	margin: 0;
-	font-size: var(--font-size-sm);
 }
 
 @media (max-width: 900px) {
@@ -7887,4 +7853,102 @@ span.bundle-rule-op {
 
 .plan-fullscreen .drawn-plan-3d {
 	height: calc(100dvh - 9rem);
+}
+
+/* Floor plan shortcut overview: groups in two columns, each a list of rows,
+   the action on the left and its keys on the right. */
+.modal.drawn-plan-shortcuts {
+	--modal-width: 48rem;
+}
+
+.modal.drawn-plan-shortcuts-single {
+	--modal-width: 26rem;
+}
+
+.drawn-plan-shortcut-groups {
+	columns: 2 20rem;
+	column-gap: 2.5rem;
+}
+
+.drawn-plan-shortcut-groups section {
+	break-inside: avoid;
+	padding-bottom: 1rem;
+}
+
+.drawn-plan-shortcut-groups h3 {
+	margin: 0 0 0.4rem;
+	font-size: var(--font-size-sm);
+	color: var(--text-muted);
+}
+
+.drawn-plan-shortcut-groups dl {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	margin: 0;
+}
+
+.drawn-plan-shortcut {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+}
+
+.drawn-plan-shortcut dt {
+	font-weight: normal;
+}
+
+.drawn-plan-shortcut dd {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 0.25rem 0.4rem;
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--font-size-sm);
+}
+
+.drawn-plan-shortcut-combo {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+	white-space: nowrap;
+}
+
+.drawn-plan-shortcut-or {
+	color: var(--text-muted);
+}
+
+/* A mouse gesture: the mouse, its pressed button filled, then the motion. */
+.drawn-plan-gesture {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.1rem;
+	color: var(--text-secondary);
+	font-size: var(--font-size-sm);
+}
+
+.drawn-plan-mouse {
+	width: 1.2rem;
+	height: 1.6rem;
+}
+
+.drawn-plan-mouse-body {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.3;
+	stroke-linejoin: round;
+}
+
+.drawn-plan-mouse-pressed {
+	fill: var(--red);
+}
+
+/* The wheel over the button divider, cut free of it by a ring in the dialog's color. */
+.drawn-plan-mouse-wheel {
+	fill: var(--red);
+	stroke: var(--bg-surface);
+	stroke-width: 1.5;
 }
