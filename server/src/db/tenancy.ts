@@ -84,6 +84,7 @@ import {
 	prunePlacements,
 } from './floorplan_markers'
 import {
+	allIdsExist,
 	checkExists,
 	checkNoDependents,
 	checkTenantExists,
@@ -258,15 +259,92 @@ export async function createTenantGroup(
 		description: input.description ?? null,
 		comments: input.comments ?? null,
 	}
-	const id = await tryWrite(async () =>
-		insertedId(
-			await getDb().insert(tenant_groups).values(row).returning({ id: tenant_groups.id }),
-		),
+	const tenantIds = input.tenant_ids ?? []
+	const exist = await allIdsExist(tenants, tenants.id, tenantIds, 'Tenant not found')
+	if (Result.isError(exist)) {
+		return exist
+	}
+	const changes = await groupTenantChanges(null, tenantIds)
+	const id = await tryWrite(() =>
+		withTransaction(async () => {
+			const created = insertedId(
+				await getDb().insert(tenant_groups).values(row).returning({ id: tenant_groups.id }),
+			)
+			await writeGroupTenants(created, tenantIds)
+			return created
+		}),
 	)
 	if (Result.isError(id)) {
 		return id
 	}
-	return await logCreate('tenant_group', await getTenantGroup(id.value))
+	const result = await logCreate('tenant_group', await getTenantGroup(id.value))
+	await changes.log()
+	return result
+}
+
+/** Ids of the tenants in group `groupId`. */
+async function groupTenantIds(groupId: number): Promise<number[]> {
+	const rows = await getDb()
+		.select({ id: tenants.id })
+		.from(tenants)
+		.where(eq(tenants.tenant_group_id, groupId))
+	return rows.map((r) => r.id)
+}
+
+/** Makes `tenantIds` the tenants of group `groupId`; the others leave it. */
+async function writeGroupTenants(groupId: number, tenantIds: readonly number[]): Promise<void> {
+	await getDb()
+		.update(tenants)
+		.set({ tenant_group_id: null })
+		.where(
+			and(
+				eq(tenants.tenant_group_id, groupId),
+				tenantIds.length > 0 ? notInArray(tenants.id, [...tenantIds]) : undefined,
+			),
+		)
+	if (tenantIds.length > 0) {
+		await getDb()
+			.update(tenants)
+			.set({ tenant_group_id: groupId })
+			.where(inArray(tenants.id, [...tenantIds]))
+	}
+}
+
+/**
+ * Change-log recorder for the tenants whose group changes when group
+ * `groupId` (null for a new one) gets the tenants `tenantIds`: takes their
+ * snapshots now; `log` records their updates after the write.
+ */
+async function groupTenantChanges(
+	groupId: number | null,
+	tenantIds: readonly number[] | undefined,
+): Promise<{ log: () => Promise<void> }> {
+	if (tenantIds === undefined) {
+		return { log: async () => {} }
+	}
+	const current = groupId === null ? [] : await groupTenantIds(groupId)
+	const next = new Set(tenantIds)
+	const affected = [
+		...current.filter((id) => !next.has(id)),
+		...tenantIds.filter((id) => !current.includes(id)),
+	]
+	const snapshots = async (): Promise<TenantDetail[]> =>
+		(await Promise.all(affected.map(getTenant))).flatMap((r) =>
+			Result.isOk(r) ? [r.value] : [],
+		)
+	const before = await snapshots()
+	return {
+		log: async () => {
+			const after = new Map((await snapshots()).map((row) => [row.id, row]))
+			await logUpdates(
+				'tenant',
+				before.flatMap((row) => {
+					const updated = after.get(row.id)
+					return updated ? [[row, updated] as [TenantDetail, TenantDetail]] : []
+				}),
+			)
+		},
+	}
 }
 
 export async function updateTenantGroup(
@@ -277,16 +355,33 @@ export async function updateTenantGroup(
 	if (Result.isError(current)) {
 		return current
 	}
+	const tenantIds = input.tenant_ids
+	if (tenantIds !== undefined) {
+		const exist = await allIdsExist(tenants, tenants.id, tenantIds, 'Tenant not found')
+		if (Result.isError(exist)) {
+			return exist
+		}
+	}
+	const changes = await groupTenantChanges(id, tenantIds)
 	const patch = pickDefined(input, ['name', 'description', 'comments'])
-	if (!isPatchEmpty(patch)) {
+	if (!isPatchEmpty(patch) || tenantIds !== undefined) {
 		const written = await tryWrite(() =>
-			getDb().update(tenant_groups).set(patch).where(eq(tenant_groups.id, id)),
+			withTransaction(async () => {
+				if (!isPatchEmpty(patch)) {
+					await getDb().update(tenant_groups).set(patch).where(eq(tenant_groups.id, id))
+				}
+				if (tenantIds !== undefined) {
+					await writeGroupTenants(id, tenantIds)
+				}
+			}),
 		)
 		if (Result.isError(written)) {
 			return written
 		}
 	}
-	return await logUpdate('tenant_group', current.value, await getTenantGroup(id))
+	const result = await logUpdate('tenant_group', current.value, await getTenantGroup(id))
+	await changes.log()
+	return result
 }
 
 export async function deleteTenantGroup(id: number): Promise<Result<TenantGroupRow, Error>> {

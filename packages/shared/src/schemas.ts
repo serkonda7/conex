@@ -222,17 +222,28 @@ export function withEmailDomain(address: string, domain: string | null): string 
 	return `${local}@${domain}`
 }
 
+/** Member tenants of a group, without duplicates. */
+const TenantGroupTenantIdsSchema = v.pipe(
+	v.array(IdSchema),
+	v.maxLength(1000),
+	v.check((ids) => new Set(ids).size === ids.length, 'Tenants must be unique'),
+)
+
 /** Tenant groups are flat: a named bundle of tenants, no parent. */
 export const TenantGroupCreateSchema = v.strictObject({
 	name: NameSchema,
 	description: DescriptionSchema,
 	comments: CommentsSchema,
+	/** Tenants moved into the new group (out of their previous one). */
+	tenant_ids: v.optional(TenantGroupTenantIdsSchema, undefined),
 })
 
 export const TenantGroupUpdateSchema = v.strictObject({
 	name: v.optional(NameSchema, undefined),
 	description: NullableDescriptionSchema,
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
+	/** Replaces the member tenants; tenants left out lose their group. Omitted keeps them. */
+	tenant_ids: v.optional(TenantGroupTenantIdsSchema, undefined),
 })
 
 /** Optional customer number / device ID: free text, unique when set. */

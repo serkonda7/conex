@@ -469,8 +469,7 @@ export const de: Messages = {
 	'tenantGroup.loadingOne': 'Firmengruppe wird geladen…',
 	'tenantGroup.notFound': 'Firmengruppe nicht gefunden.',
 	'tenantGroup.details': 'Firmengruppendetails',
-	'tenantGroup.noTenants': 'In dieser Gruppe sind noch keine Firmen.',
-	'tenantGroup.related': 'Zugehörige Objekte',
+	'tenantGroup.confirmMove': 'Aus ihrer bisherigen Gruppe verschieben: {tenants}?',
 
 	// site
 	'site.empty': 'Noch keine Standorte vorhanden. Fügen Sie oben den ersten hinzu.',
@@ -1287,8 +1286,6 @@ export const de: Messages = {
 	'drawnPlan.open': 'Grundriss öffnen',
 	'drawnPlan.create': 'Grundriss zeichnen',
 	'drawnPlan.creating': 'Wird angelegt…',
-	'drawnPlan.empty':
-		'Noch nichts gezeichnet. Bearbeite die Zeichnung, um Wände, Türen und Fenster zu zeichnen, optional über einem Referenzbild, und um Racks, Geräte und Dosen zu platzieren.',
 	'drawnPlan.disclaimer': 'Zeichnung dient nur der Veranschaulichung. Maße können abweichen!',
 	'drawnPlan.walls': 'Wände',
 	'drawnPlan.drawHint': 'Werkzeug wählen, dann auf den Plan klicken',

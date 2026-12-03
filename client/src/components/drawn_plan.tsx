@@ -275,9 +275,6 @@ function DrawnPlanViewer(props: {
 	)
 	return (
 		<div class="drawn-plan-view">
-			<Show when={empty()}>
-				<p class="floorplan-hint">{t('drawnPlan.empty')}</p>
-			</Show>
 			<div class="drawn-plan-layout">
 				<aside class="drawn-plan-side">
 					<FloorsPanel drawing={props.drawing} stack={props.stack} />

@@ -467,8 +467,7 @@ export const en = {
 	'tenantGroup.loadingOne': 'Loading tenant group…',
 	'tenantGroup.notFound': 'Tenant group not found.',
 	'tenantGroup.details': 'Tenant group details',
-	'tenantGroup.noTenants': 'No tenants in this group yet.',
-	'tenantGroup.related': 'Related objects',
+	'tenantGroup.confirmMove': 'Move out of their current group: {tenants}?',
 
 	// site
 	'site.empty': 'No sites yet. Add the first one above.',
@@ -1272,8 +1271,6 @@ export const en = {
 	'drawnPlan.open': 'Open floor plan',
 	'drawnPlan.create': 'Draw floor plan',
 	'drawnPlan.creating': 'Creating…',
-	'drawnPlan.empty':
-		'Nothing is drawn yet. Edit the drawing to draw walls, doors and windows, optionally over a reference image, and to place racks, devices and outlets.',
 	'drawnPlan.disclaimer':
 		'The drawing is only a visualization: measurements and distances may not be accurate.',
 	'drawnPlan.walls': 'Walls',
