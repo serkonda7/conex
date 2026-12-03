@@ -2233,13 +2233,18 @@ tbody tr:last-child td {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	align-self: flex-end;
-	width: 2.25rem;
-	height: 2.25rem;
+	align-self: flex-start;
+	width: 1.75rem;
+	height: 1.75rem;
 	padding: 0;
 	background-color: var(--primary);
 	border-color: var(--primary);
 	color: var(--primary-contrast);
+}
+
+/* Lines up with the inputs, past the drag handles and their gap. */
+.contact-add-sortable {
+	margin-left: 1.5rem;
 }
 
 .contact-add:hover {
