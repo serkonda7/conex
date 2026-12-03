@@ -823,6 +823,17 @@ function typingIn(target: EventTarget | null): boolean {
 	)
 }
 
+/**
+ * Drops the focus a mouse click leaves on a toggle button: otherwise the next
+ * shortcut key turns it `:focus-visible` and the outline doubles its active border.
+ * Keyboard activation (`detail` 0) keeps focus.
+ */
+function blurAfterClick(e: MouseEvent): void {
+	if (e.detail > 0 && e.currentTarget instanceof HTMLElement) {
+		e.currentTarget.blur()
+	}
+}
+
 function round2(value: number): number {
 	return Math.round(value * 100) / 100
 }
@@ -4828,7 +4839,10 @@ export function DrawnPlanEditor(props: {
 						setHover(null)
 					}
 				}}
-				onClick={() => pickTile(tile)}
+				onClick={(e: MouseEvent) => {
+					blurAfterClick(e)
+					pickTile(tile)
+				}}
 			>
 				<TileThumb tile={tile} />
 				<span class="drawn-plan-tile-name">{t(entry.label)}</span>
@@ -4860,9 +4874,10 @@ export function DrawnPlanEditor(props: {
 										name: label(),
 										key: entry.key,
 									})}
-									onClick={() =>
+									onClick={(e: MouseEvent) => {
+										blurAfterClick(e)
 										setTool(tool() === entry.tool ? 'select' : entry.tool)
-									}
+									}}
 								>
 									<Icon size={18} aria-hidden="true" />
 									<kbd class="drawn-plan-key">{entry.key}</kbd>
@@ -4878,7 +4893,10 @@ export function DrawnPlanEditor(props: {
 						aria-pressed={snapEnabled()}
 						aria-label={t('drawnPlan.snap')}
 						title={t('drawnPlan.snapHint')}
-						onClick={toggleSnap}
+						onClick={(e: MouseEvent) => {
+							blurAfterClick(e)
+							toggleSnap()
+						}}
 					>
 						<IconMagnet size={18} aria-hidden="true" />
 					</button>

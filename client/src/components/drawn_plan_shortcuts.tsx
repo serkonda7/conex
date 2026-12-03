@@ -123,9 +123,20 @@ export const PLAN_SHORTCUTS: ShortcutGroup = {
 export const VIEW_3D_SHORTCUTS: ShortcutGroup = {
 	title: 'drawnPlan.view3d',
 	shortcuts: [
-		{ keys: [['drag']], label: 'drawnPlan.shortcutRotate' },
-		{ keys: [['rightDrag'], ['shift', 'drag']], label: 'drawnPlan.shortcutPan' },
-		{ keys: [['ctrl', 'scroll']], label: 'drawnPlan.shortcutZoom' },
+		{ keys: [['drag'], ['←', '→']], label: 'drawnPlan.shortcutRotate' },
+		{ keys: [['↑', '↓']], label: 'drawnPlan.shortcutTilt' },
+		{
+			keys: [['W', 'A', 'S', 'D'], ['rightDrag']],
+			label: 'drawnPlan.shortcutPan',
+		},
+		{
+			keys: [
+				['ctrl', 'scroll'],
+				['Q', 'E'],
+				['+', '-'],
+			],
+			label: 'drawnPlan.shortcutZoom',
+		},
 	],
 }
 

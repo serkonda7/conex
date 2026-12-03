@@ -1273,7 +1273,7 @@ export const de: Messages = {
 	'drawnPlan.empty':
 		'Noch nichts gezeichnet. Bearbeite die Zeichnung, um Wände, Türen und Fenster zu zeichnen, optional über einem Referenzbild, und um Racks, Geräte und Dosen zu platzieren.',
 	'drawnPlan.disclaimer':
-		'Die Zeichnung dient nur der Veranschaulichung: Maße und Abstände können ungenau sein.',
+		'Zeichnung dient nur der Veranschaulichung. Maße können abweichen!',
 	'drawnPlan.listEmpty':
 		'Noch keine Grundrisse. Zeichne einen auf der Seite eines Standorts oder Ortes.',
 	'drawnPlan.walls': 'Wände',
@@ -1330,6 +1330,7 @@ export const de: Messages = {
 	'drawnPlan.keyDragEmpty': 'Ziehen auf leerer Fläche',
 	'drawnPlan.keyRightDrag': 'Ziehen mit rechter Maustaste',
 	'drawnPlan.shortcutRotate': 'Drehen',
+	'drawnPlan.shortcutTilt': 'Neigen',
 	'drawnPlan.shortcutPanZoomed': 'Verschieben',
 	'drawnPlan.keyMiddleDrag': 'Ziehen mit mittlerer Maustaste',
 	'drawnPlan.keyScroll': 'Mausrad',
@@ -1466,8 +1467,6 @@ export const de: Messages = {
 	'drawnPlan.layerFloorBelow': 'Etage darunter',
 	'drawnPlan.view3d': '3D',
 	'drawnPlan.resetView': 'Ansicht zurücksetzen',
-	'drawnPlan.hint3d':
-		'Ziehen dreht, Rechts- oder Umschalt-Ziehen verschiebt, Strg + Scrollen oder Zwei-Finger-Geste zoomt',
 	'drawnPlan.noWebgl': 'Die 3D-Ansicht braucht WebGL, das dieser Browser nicht bietet.',
 
 	// elevation

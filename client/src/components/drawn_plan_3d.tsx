@@ -4,9 +4,10 @@
  * markers and the room and desk labels as HTML on top, so they keep their
  * screen size and link like on the 2D plan. Loaded on demand with three.js.
  *
- * Drag rotates, right-drag or Shift + drag pans, Ctrl + wheel and pinch
- * zoom (a plain wheel scrolls the page, like on the 2D stage). The view
- * renders only when something changed.
+ * Drag rotates, right-drag pans, Ctrl + wheel and pinch
+ * zoom (a plain wheel scrolls the page, like on the 2D stage). On the
+ * keyboard W A S D pan, the arrow keys rotate and tilt, Q / E and + / - zoom. The
+ * view renders only when something changed.
  */
 import { IconFocus2 } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
@@ -16,10 +17,12 @@ import {
 	Color,
 	DirectionalLight,
 	HemisphereLight,
+	MOUSE,
 	type Object3D,
 	PerspectiveCamera,
 	Raycaster,
 	Scene,
+	Spherical,
 	Vector3,
 	WebGLRenderer,
 } from 'three'
@@ -39,6 +42,7 @@ import {
 } from './drawn_plan_scene'
 import { isOutlet, type OutletPlacement, OutletPopover } from './floorplan_outlet'
 import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './plan_markers'
+import { typingIn } from './zoom_viewport'
 
 /** Vertical field of view, degrees. */
 const FOV = 45
@@ -54,6 +58,42 @@ const START_ELEVATION = 55
 
 /** The camera stays this far (degrees) above the floor. */
 const MIN_ELEVATION = 5
+
+/** A camera move: pan right, pan forward, rotate left, tilt up, zoom in; each -1..1. */
+type KeyMove = [number, number, number, number, number]
+
+/** Moves of the keys by `KeyboardEvent.code`, the same keys on any layout. */
+const KEY_MOVES: Record<string, KeyMove> = {
+	KeyW: [0, 1, 0, 0, 0],
+	KeyS: [0, -1, 0, 0, 0],
+	KeyA: [-1, 0, 0, 0, 0],
+	KeyD: [1, 0, 0, 0, 0],
+	ArrowLeft: [0, 0, 1, 0, 0],
+	ArrowRight: [0, 0, -1, 0, 0],
+	ArrowUp: [0, 0, 0, 1, 0],
+	ArrowDown: [0, 0, 0, -1, 0],
+	KeyQ: [0, 0, 0, 0, 1],
+	KeyE: [0, 0, 0, 0, -1],
+}
+
+/** Zoom keys by `KeyboardEvent.key`, as + and - sit on different keys per layout. */
+const KEY_ZOOM: Record<string, number> = { '+': 1, '=': 1, '-': -1 }
+
+/** Pan speed of the keys, camera distances per second. */
+const KEY_PAN_SPEED = 0.55
+
+/** Rotate and tilt speed of the keys, radians per second. */
+const KEY_TURN_SPEED: number = Math.PI / 3
+const KEY_TILT_SPEED: number = Math.PI / 6
+
+/** Zoom speed of the keys: the distance changes by e^speed per second. */
+const KEY_ZOOM_SPEED = 0.8
+
+/** Time constant (s) in which a key move eases toward its speed, on press and release. */
+const KEY_EASE = 0.15
+
+/** Speed (fraction of full) below which a released key move stops. */
+const KEY_REST = 0.01
 
 /** The theme's colors under `host`, as colors three.js can read. */
 function sceneColors(host: HTMLElement): SceneColors {
@@ -112,6 +152,8 @@ interface Viewer {
 	render: () => void
 	/** Runs once the camera came to rest after rendering. */
 	on_rest: (() => void) | null
+	/** Runs before each frame with the seconds since the last; true asks for another frame. */
+	on_frame: ((seconds: number) => boolean) | null
 	dispose: () => void
 }
 
@@ -154,15 +196,26 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 	controls.dampingFactor = 0.1
 	controls.maxPolarAngle = ((90 - MIN_ELEVATION) * Math.PI) / 180
 	controls.screenSpacePanning = false
+	// OrbitControls pans on Shift + left drag; read per press, PAN + Shift rotates instead.
+	const leftRotates = (e: PointerEvent): void => {
+		controls.mouseButtons.LEFT = e.shiftKey ? MOUSE.PAN : MOUSE.ROTATE
+	}
+	renderer.domElement.addEventListener('pointerdown', leftRotates, { capture: true })
 
 	let frame = 0
+	/** Time of the last frame of a run of frames, -1 before its first. */
+	let lastFrame = -1
 	let rest: ReturnType<typeof setTimeout> | undefined
 	const before = new Vector3()
-	const draw = (): void => {
+	const draw = (now: number): void => {
 		frame = 0
 		before.copy(camera.position)
+		const seconds =
+			lastFrame < 0 ? 1 / 60 : Math.min(0.05, Math.max(0, (now - lastFrame) / 1000))
+		lastFrame = now
+		const stepping = viewer.on_frame?.(seconds) ?? false
 		// Damping keeps the camera moving after a drag: render until it stops.
-		const moving = controls.update()
+		const moving = controls.update() || stepping
 		renderer.render(scene, camera)
 		labels.render(scene, camera)
 		// Damping fades out slowly: the camera rests once it barely moves.
@@ -179,6 +232,8 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 		}
 		if (moving) {
 			render()
+		} else {
+			lastFrame = -1
 		}
 	}
 	const render = (): void => {
@@ -209,12 +264,14 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 		controls,
 		render,
 		on_rest: null,
+		on_frame: null,
 		dispose: () => {
 			cancelAnimationFrame(frame)
 			clearTimeout(rest)
 			resize.disconnect()
 			controls.dispose()
 			renderer.domElement.removeEventListener('wheel', passWheel, { capture: true })
+			renderer.domElement.removeEventListener('pointerdown', leftRotates, { capture: true })
 			renderer.dispose()
 			renderer.forceContextLoss()
 			renderer.domElement.remove()
@@ -222,6 +279,117 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 		},
 	}
 	return Result.ok(viewer)
+}
+
+/**
+ * Moves the camera by the held keys: `velocity` eases toward their moves and
+ * steps the camera each frame. Returns the frame hook and the key handlers.
+ */
+function keyNavigation(
+	viewer: Viewer,
+	shown: () => boolean,
+	on_start: () => void,
+): {
+	on_frame: (seconds: number) => boolean
+	keydown: (e: KeyboardEvent) => void
+	keyup: (e: KeyboardEvent) => void
+	stop: () => void
+} {
+	const { camera, controls } = viewer
+	/** Held keys by `KeyboardEvent.code`, with their move. */
+	const held = new Map<string, KeyMove>()
+	let velocity: KeyMove = [0, 0, 0, 0, 0]
+	const offset = new Vector3()
+	const forward = new Vector3()
+	const right = new Vector3()
+	const spherical = new Spherical()
+
+	const on_frame = (seconds: number): boolean => {
+		const target: KeyMove = [0, 0, 0, 0, 0]
+		for (const move of held.values()) {
+			for (let i = 0; i < 5; i++) {
+				target[i] += move[i]
+			}
+		}
+		// Diagonal pans go no faster than straight ones; opposite keys cancel.
+		const pan = Math.hypot(target[0], target[1])
+		if (pan > 1) {
+			target[0] /= pan
+			target[1] /= pan
+		}
+		for (let i = 2; i < 5; i++) {
+			target[i] = Math.max(-1, Math.min(1, target[i]))
+		}
+		const blend = 1 - Math.exp(-seconds / KEY_EASE)
+		velocity = velocity.map((v: number, i: number) => {
+			const next = v + (target[i] - v) * blend
+			return held.size === 0 && Math.abs(next) < KEY_REST ? 0 : next
+		}) as KeyMove
+		const [panX, panY, turn, tilt, zoom] = velocity
+		if (velocity.every((v: number) => v === 0)) {
+			return false
+		}
+
+		const distance = controls.getDistance()
+		// Pan along the floor, forward being where the camera looks.
+		forward.subVectors(controls.target, camera.position).setY(0)
+		if (forward.lengthSq() < 1e-9) {
+			forward.set(0, 0, -1)
+		}
+		forward.normalize()
+		right.set(-forward.z, 0, forward.x)
+		const step = distance * KEY_PAN_SPEED * seconds
+		const shift = right.multiplyScalar(panX * step).addScaledVector(forward, panY * step)
+		controls.target.add(shift)
+		camera.position.add(shift)
+
+		offset.subVectors(camera.position, controls.target)
+		spherical.setFromVector3(offset)
+		spherical.theta -= turn * KEY_TURN_SPEED * seconds
+		spherical.phi = Math.max(
+			Math.max(1e-3, controls.minPolarAngle),
+			Math.min(controls.maxPolarAngle, spherical.phi - tilt * KEY_TILT_SPEED * seconds),
+		)
+		spherical.radius = Math.max(
+			controls.minDistance,
+			Math.min(
+				controls.maxDistance,
+				spherical.radius * Math.exp(-zoom * KEY_ZOOM_SPEED * seconds),
+			),
+		)
+		offset.setFromSpherical(spherical)
+		camera.position.copy(controls.target).add(offset)
+		return true
+	}
+
+	const keydown = (e: KeyboardEvent): void => {
+		if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target) || !shown()) {
+			return
+		}
+		const zoom = KEY_ZOOM[e.key]
+		const move: KeyMove | undefined =
+			KEY_MOVES[e.code] ?? (zoom === undefined ? undefined : [0, 0, 0, 0, zoom])
+		if (!move) {
+			return
+		}
+		e.preventDefault()
+		if (held.size === 0) {
+			on_start()
+		}
+		held.set(e.code, move)
+		viewer.render()
+	}
+
+	const keyup = (e: KeyboardEvent): void => {
+		held.delete(e.code)
+	}
+
+	const stop = (): void => {
+		held.clear()
+		velocity = [0, 0, 0, 0, 0]
+	}
+
+	return { on_frame, keydown, keyup, stop }
 }
 
 /** Points the camera at the sheet's center from the south, the whole sheet in view. */
@@ -304,6 +472,21 @@ export default function DrawnPlan3D(props: {
 		viewer.on_rest = dimHidden
 		// Moving the camera leaves an open outlet popover behind its marker: close it.
 		viewer.controls.addEventListener('start', () => setOutlet(null))
+		const frame = host
+		const keys = keyNavigation(
+			viewer,
+			() => frame.getClientRects().length > 0,
+			() => setOutlet(null),
+		)
+		viewer.on_frame = keys.on_frame
+		window.addEventListener('keydown', keys.keydown)
+		window.addEventListener('keyup', keys.keyup)
+		window.addEventListener('blur', keys.stop)
+		onCleanup(() => {
+			window.removeEventListener('keydown', keys.keydown)
+			window.removeEventListener('keyup', keys.keyup)
+			window.removeEventListener('blur', keys.stop)
+		})
 		setReady(true)
 		frameSheet(viewer, props.drawing)
 	})
@@ -466,9 +649,6 @@ export default function DrawnPlan3D(props: {
 					</button>
 				</Show>
 				{props.bar}
-				<Show when={error() === null}>
-					<span class="drawn-plan-3d-hint">{t('drawnPlan.hint3d')}</span>
-				</Show>
 			</div>
 		</div>
 	)

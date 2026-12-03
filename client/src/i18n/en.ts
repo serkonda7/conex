@@ -1313,6 +1313,7 @@ export const en = {
 	'drawnPlan.keyDragEmpty': 'Drag on empty space',
 	'drawnPlan.keyRightDrag': 'Right-drag',
 	'drawnPlan.shortcutRotate': 'Rotate',
+	'drawnPlan.shortcutTilt': 'Tilt',
 	'drawnPlan.shortcutPanZoomed': 'Pan (zoomed in)',
 	'drawnPlan.keyMiddleDrag': 'Middle mouse drag',
 	'drawnPlan.keyScroll': 'Scroll',
@@ -1444,8 +1445,6 @@ export const en = {
 	'drawnPlan.layerFloorBelow': 'Floor below',
 	'drawnPlan.view3d': '3D',
 	'drawnPlan.resetView': 'Reset the view',
-	'drawnPlan.hint3d':
-		'Drag to rotate, right-drag or Shift + drag to pan, Ctrl + scroll or pinch to zoom',
 	'drawnPlan.noWebgl': 'The 3D view needs WebGL, which this browser does not offer.',
 
 	// faceplate (symbolic device images)
