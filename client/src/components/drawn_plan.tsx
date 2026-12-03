@@ -167,6 +167,28 @@ function DrawnPlanViewer(props: {
 	const [outlet, setOutlet] = createSignal<OutletPlacement | null>(null)
 	const [pointer, setPointer] = createSignal<Point | null>(null)
 	let stage: HTMLDivElement | undefined
+	let main: HTMLDivElement | undefined
+	/** Key of the room whose label the pointer is over. */
+	const [hoveredRoom, setHoveredRoom] = createSignal<string | null>(null)
+	/** Hover handlers of a room's label, which highlight the room. */
+	const hoverLabel = (
+		label: PlanLabel,
+	): { onPointerEnter?: () => void; onPointerLeave?: () => void } =>
+		label.kind === 'room'
+			? {
+					onPointerEnter: (): void => {
+						setHoveredRoom(label.key)
+					},
+					onPointerLeave: (): void => {
+						setHoveredRoom(null)
+					},
+				}
+			: {}
+	/** Focus leaves the mode radios for the view, so its keys work right away. */
+	const switchMode = (next: boolean): void => {
+		setMode3d(next)
+		main?.focus({ preventScroll: true })
+	}
 	onMount(() => {
 		const onKeyDown = (e: KeyboardEvent): void => {
 			if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingIn(e.target)) {
@@ -281,11 +303,11 @@ function DrawnPlanViewer(props: {
 					<ViewPanel
 						stack={props.stack}
 						shown3d={shown3d()}
-						on_mode={setMode3d}
+						on_mode={switchMode}
 						reference={props.drawing.reference !== null}
 					/>
 				</aside>
-				<div class="drawn-plan-main">
+				<div class="drawn-plan-main" tabIndex={-1} ref={main}>
 					<Show
 						when={!shown3d()}
 						fallback={
@@ -327,6 +349,7 @@ function DrawnPlanViewer(props: {
 									<Show when={layerVisible('rooms')}>
 										<RoomLayer
 											rooms={stageItems('room', props.drawing.rooms)}
+											hovered={hoveredRoom()}
 										/>
 									</Show>
 									<StairLayer
@@ -369,6 +392,7 @@ function DrawnPlanViewer(props: {
 													selected: labelFocused(label),
 												}}
 												style={at({ x: label.at[0], y: label.at[1] })}
+												{...hoverLabel(label)}
 											>
 												{label.text}
 											</span>
@@ -385,6 +409,7 @@ function DrawnPlanViewer(props: {
 												style={at({ x: label.at[0], y: label.at[1] })}
 												title={label.text}
 												draggable={false}
+												{...hoverLabel(label)}
 											>
 												{label.text}
 											</a>

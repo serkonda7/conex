@@ -319,11 +319,15 @@ interface LayerEditing {
 
 /**
  * Rooms, under everything else. Only their outline takes presses (the
- * editor also selects a room by its label), so clicks inside reach the
- * floor below.
+ * editor also selects a room by its label, or by a click on the floor
+ * inside it), so presses inside reach the floor below.
  */
 export function RoomLayer(
-	props: { rooms: StageItem<FloorplanRoom>[] } & LayerEditing,
+	props: {
+		rooms: StageItem<FloorplanRoom>[]
+		/** Key of the room whose label the pointer is over; highlighted. */
+		hovered?: string | null
+	} & LayerEditing,
 ): JSX.Element {
 	return (
 		<For each={props.rooms}>
@@ -331,6 +335,7 @@ export function RoomLayer(
 				<g
 					class="drawn-plan-room"
 					classList={{
+						hovered: props.hovered === entry.key,
 						selected: props.selected?.has(entry.key) === true,
 						editable: props.on_press !== undefined,
 						linked: entry.item.location_id !== undefined,

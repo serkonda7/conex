@@ -6090,6 +6090,10 @@ a.rack-shelf-plate:hover {
 	align-items: start;
 }
 
+.drawn-plan-main:focus {
+	outline: none;
+}
+
 .drawn-plan-side {
 	display: flex;
 	flex-direction: column;
@@ -6506,6 +6510,16 @@ a.rack-shelf-plate:hover {
 	vector-effect: non-scaling-stroke;
 }
 
+/* The room whose label the pointer is over. */
+.drawn-plan-room.hovered .drawn-plan-room-area {
+	fill: color-mix(in srgb, var(--link) 20%, transparent);
+}
+
+.drawn-plan-room.hovered .drawn-plan-room-edge {
+	stroke: var(--link);
+	stroke-dasharray: none;
+}
+
 .drawn-plan-room.selected .drawn-plan-room-area {
 	fill: color-mix(in srgb, var(--primary) 14%, transparent);
 }
@@ -6746,6 +6760,14 @@ a.rack-shelf-plate:hover {
 	color: var(--text-secondary);
 	text-decoration: none;
 	border-radius: 0.25rem;
+}
+
+/* Room names: a card, so they stand out over walls, desks and the reference image. */
+.drawn-plan-name:not(.drawn-plan-name-desk) {
+	color: var(--text);
+	background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+	border: 1px solid var(--border-strong);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
 
 a.drawn-plan-name:hover {

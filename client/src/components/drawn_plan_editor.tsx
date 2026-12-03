@@ -273,7 +273,7 @@ import {
 	widenedStair,
 	withFlightLength,
 } from './drawn_plan_geometry'
-import { followWalls, inRoom, rectangleRoom, roomInWalls } from './drawn_plan_rooms'
+import { followWalls, inRoom, rectangleRoom, roomAt, roomInWalls } from './drawn_plan_rooms'
 import { EDITOR_SHORTCUTS, type ShortcutGroup, ShortcutsDialog } from './drawn_plan_shortcuts'
 import {
 	type Box,
@@ -1612,6 +1612,8 @@ export function DrawnPlanEditor(props: {
 	)
 	/** Every desk, alone or of a group, for its location label. */
 	const seats = createMemo((): DeskSeat[] => deskSeats(stageDesks(), stageGroups()))
+	/** Key of the room whose label the pointer is over. */
+	const [hoveredRoom, setHoveredRoom] = createSignal<string | null>(null)
 	const stageRooms = createMemo((): StageItem<EditRoom>[] =>
 		rooms().map((room: EditRoom) => ({ key: `room:${room.id}`, item: room })),
 	)
@@ -2156,7 +2158,8 @@ export function DrawnPlanEditor(props: {
 	 * A press on the empty sheet in the select tool: a drag draws a selection
 	 * box that selects the desks and markers lying wholly inside (with Ctrl,
 	 * everything; with Shift, adds them), a click
-	 * drops the selection (with Shift, keeps it).
+	 * selects the room under it (with Shift, adds or removes it), else drops
+	 * the selection (with Shift, keeps it).
 	 */
 	function startMarquee(e: PointerEvent): void {
 		e.preventDefault()
@@ -2186,8 +2189,22 @@ export function DrawnPlanEditor(props: {
 			window.removeEventListener('pointerup', onUp)
 			window.removeEventListener('pointercancel', onUp)
 			setMarquee(null)
-			if (!moved) {
+			if (moved) {
+				return
+			}
+			const room = roomAt(a, rooms())
+			if (!room) {
 				setSelection(base)
+				return
+			}
+			const item: Selected = { kind: 'room', id: room.id }
+			const key = keyOf(item)
+			if (!e.shiftKey) {
+				setSelection([item])
+			} else if (base.some((x: Selected) => keyOf(x) === key)) {
+				setSelection(base.filter((x: Selected) => keyOf(x) !== key))
+			} else {
+				setSelection([...base, item])
 			}
 		}
 		window.addEventListener('pointermove', onMove)
@@ -5990,6 +6007,7 @@ export function DrawnPlanEditor(props: {
 						<>
 							<RoomLayer
 								rooms={stageRooms()}
+								hovered={hoveredRoom()}
 								selected={selectedKeys()}
 								on_press={withRailTool(pressRoom)}
 							/>
@@ -6236,6 +6254,8 @@ export function DrawnPlanEditor(props: {
 										onPointerDown={(e: PointerEvent) =>
 											withRailTool(pressRoom)(e, `room:${room.id}`)
 										}
+										onPointerEnter={() => setHoveredRoom(`room:${room.id}`)}
+										onPointerLeave={() => setHoveredRoom(null)}
 									>
 										{text()}
 									</span>

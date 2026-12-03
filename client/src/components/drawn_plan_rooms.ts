@@ -84,6 +84,13 @@ export function inRoom(p: Point, rooms: { points: Point[] }[]): boolean {
 	return rooms.some((room) => insideRing(p, room.points))
 }
 
+/** The smallest room of `rooms` that `p` lies inside, if any. */
+export function roomAt<R extends { points: Point[] }>(p: Point, rooms: R[]): R | undefined {
+	return rooms
+		.filter((room: R) => insideRing(p, room.points))
+		.sort((x: R, y: R) => Math.abs(signedArea(x.points)) - Math.abs(signedArea(y.points)))[0]
+}
+
 // --- the closed areas of the walls -----------------------------------------
 
 interface Edge {
