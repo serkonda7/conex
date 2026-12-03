@@ -17,7 +17,7 @@ export function ManagedServicePill(props: {
 	const bundles = (): ServiceBundle[] => props.service()?.bundles ?? []
 	return (
 		<Show when={bundles().length > 0}>
-			<div class="tenant-subheading">
+			<div class="detail-subheading">
 				<ul class="pill-list">
 					<For each={bundles()}>
 						{(b: ServiceBundle): JSX.Element => (

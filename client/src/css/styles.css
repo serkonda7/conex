@@ -1051,7 +1051,7 @@ tbody tr:last-child td {
 	font-size: var(--font-size-base);
 }
 
-.tenant-subheading {
+.detail-subheading {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -1059,12 +1059,12 @@ tbody tr:last-child td {
 	margin: 0.25rem 0 0.6rem;
 }
 
-.tenant-subheading .page-subtitle {
+.detail-subheading .page-subtitle {
 	margin: 0;
 }
 
 /* Dot between the subheading's parts, whichever of them are shown. */
-.tenant-subheading > :not(:empty) ~ :not(:empty)::before {
+.detail-subheading > :not(:empty) ~ :not(:empty)::before {
 	content: "·";
 	margin-right: 0.6rem;
 	color: var(--text-secondary);
@@ -1078,7 +1078,7 @@ tbody tr:last-child td {
 }
 
 /* The flex gap already spaces the dot from the first pill. */
-.tenant-subheading > :not(:empty) ~ .tenant-bundles::before {
+.detail-subheading > :not(:empty) ~ .tenant-bundles::before {
 	margin-right: 0;
 }
 

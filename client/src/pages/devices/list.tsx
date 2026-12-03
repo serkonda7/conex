@@ -40,8 +40,8 @@ import { DeviceStatusBadge } from './status'
 /**
  * /devices — NetBox-style device list of devices and virtual machines:
  * search, sortable columns, kind / status / rack / role / EOL / tenant filters (tenant,
- * role and device type deep-linkable via `?tenant=<id>`, `?role=<id>` and
- * `?device_type=<id>`), and icon actions with clone, move to another tenant
+ * role, device type and location deep-linkable via `?tenant=<id>`, `?role=<id>`,
+ * `?device_type=<id>` and `?location=<id>`), and icon actions with clone, move to another tenant
  * and delete in a row menu. Ids collide across the two kinds, so rows are
  * keyed `device-<id>` / `vm-<id>`.
  */
@@ -71,6 +71,7 @@ export function DevicesPage(): JSX.Element {
 	const [filterType] = useQueryFilter('device_type')
 	const [filterManufacturer] = useQueryFilter('manufacturer')
 	const [filterSite] = useQueryFilter('site')
+	const [filterLocation] = useQueryFilter('location')
 	const [filterEmployee, setFilterEmployee] = useQueryFilterList('employee')
 	const [filterKind, setFilterKind] = useQueryFilterList('kind')
 	const [filterPastEol, setFilterPastEol] = useQueryFilterList('past_eol')
@@ -89,6 +90,7 @@ export function DevicesPage(): JSX.Element {
 			device_type: parseId(filterType()) ?? undefined,
 			manufacturer: parseId(filterManufacturer()) ?? undefined,
 			site: parseId(filterSite()) ?? undefined,
+			location: parseId(filterLocation()) ?? undefined,
 			employee: idsOf(filterEmployee()),
 			// Both values chosen is the same as no filter.
 			past_eol: filterPastEol().length === 1 ? filterPastEol()[0] === 'true' : undefined,
@@ -336,6 +338,7 @@ export function DevicesPage(): JSX.Element {
 					filterType() !== '' ||
 					filterManufacturer() !== '' ||
 					filterSite() !== '' ||
+					filterLocation() !== '' ||
 					tenantContext().kind !== 'all'
 				}
 				columns={columns}

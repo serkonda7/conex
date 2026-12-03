@@ -197,6 +197,7 @@ const RackAddPage = lazyPage(() => import('../pages/racks/add').then((m) => m.Ra
 const RackDetailPage = lazyPage(() => import('../pages/racks/detail').then((m) => m.RackDetailPage))
 const RackEditPage = lazyPage(() => import('../pages/racks/edit').then((m) => m.RackEditPage))
 const RacksPage = lazyPage(() => import('../pages/racks/list').then((m) => m.RacksPage))
+const OutletsPage = lazyPage(() => import('../pages/outlets/list').then((m) => m.OutletsPage))
 const RoleAddPage = lazyPage(() => import('../pages/roles/form').then((m) => m.RoleAddPage))
 const RoleEditPage = lazyPage(() => import('../pages/roles/form').then((m) => m.RoleEditPage))
 const RolesPage = lazyPage(() => import('../pages/roles/list').then((m) => m.RolesPage))
@@ -368,6 +369,15 @@ export const SECTIONS: readonly Section[] = [
 		add: DeviceAddPage,
 		detail: DeviceDetailPage,
 		edit: DeviceEditPage,
+	},
+	{
+		// Read-only: outlets are edited on their patch panel.
+		path: 'outlets',
+		noun: (n: number): string => tp('entity.outlet', n),
+		permission: 'view',
+		icon: IconPlugConnected,
+		hideAddInNav: true,
+		list: OutletsPage,
 	},
 	{
 		// Virtual machines are listed in the devices table.

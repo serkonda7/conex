@@ -28,6 +28,7 @@ import { interfacesApp } from './routes/interfaces'
 import { locationsApp } from './routes/locations'
 import { m365ConsentApp } from './routes/m365_consent'
 import { manufacturersApp } from './routes/manufacturers'
+import { outletsApp } from './routes/outlets'
 import { rackTypesApp } from './routes/rack_types'
 import { racksApp } from './routes/racks'
 import { rolesApp } from './routes/roles'
@@ -101,6 +102,7 @@ export function createApp() {
 			.route('/devices', devicesApp)
 			.route('/virtual-machines', virtualMachinesApp)
 			.route('/interfaces', interfacesApp)
+			.route('/outlets', outletsApp)
 			.route('/cables', cablesApp)
 			.route('/search', searchApp)
 			// Public (no session) and therefore ahead of `integrationsApp`'s auth.

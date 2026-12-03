@@ -259,7 +259,7 @@ function Subheading(props: {
 }): JSX.Element {
 	const hasBundles = (): boolean => (props.tenant?.bundles?.length ?? 0) > 0
 	return (
-		<div class="tenant-subheading">
+		<div class="detail-subheading">
 			<Show when={props.tenant?.customer_number}>
 				<span class="page-subtitle">#{props.tenant?.customer_number}</span>
 			</Show>

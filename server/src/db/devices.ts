@@ -30,7 +30,8 @@ import type {
 	ExpandedInterface,
 	InterfaceCreate,
 	InterfaceUpdate,
-	LocationOutletJson,
+	OutletJson,
+	OutletListQuery,
 	PanelFace,
 	PoeType,
 	PortSide,
@@ -2056,66 +2057,112 @@ async function relocateJackSiblings(port: InterfaceJson, locationId: number | nu
 	)
 }
 
-/**
- * Outlets located in a location or one of its descendants, ordered by
- * panel name and port creation order. `scopeTenantIds` keeps only outlets
- * on panels of those tenants.
- */
-export async function listLocationOutlets(
-	locationId: number,
-	scopeTenantIds?: readonly number[],
-): Promise<LocationOutletJson[]> {
-	const peer = alias(interfaces, 'peer_iface')
-	const peerDevice = alias(devices, 'peer_device')
-	const ends = cableEnds()
-	const subtree = sql`(
+export interface OutletListParams extends ListParams, TenantFilterParams {
+	sort: OutletListQuery['sort']
+	order: 'asc' | 'desc'
+	site?: number[]
+	/** Locations whose outlets, and those of their descendants, are listed. */
+	location?: number[]
+	connected?: boolean
+}
+
+/** Ids of `ids` and all their descendant locations, as a subquery. */
+function locationSubtree(ids: number[]): SQL {
+	return sql`(
 		with recursive subtree(id) as (
-			select ${locationId}::integer
+			select l.id from ${locations} l where l.id in (${sql.join(
+				ids.map((id) => sql`${id}::integer`),
+				sql`, `,
+			)})
 			union
 			select l.id from ${locations} l join subtree on l.parent_id = subtree.id
 		)
 		select id from subtree
 	)`
-	const rows = await getDb()
-		.select({
-			id: interfaces.id,
-			name: interfaces.name,
-			connected: interfaces.connected,
-			device_id: devices.id,
-			device_name: devices.name,
-			location_id: locations.id,
-			location_name: locations.name,
-			peer_device_id: peerDevice.id,
-			peer_device_name: peerDevice.name,
-			peer_device_tenant_id: peerDevice.tenant_id,
-			peer_interface_name: peer.name,
-		})
-		.from(interfaces)
-		.innerJoin(devices, eq(devices.id, interfaces.device_id))
-		.innerJoin(locations, eq(locations.id, interfaces.location_id))
-		.leftJoin(ends.table, eq(ends.interface_id, interfaces.id))
-		.leftJoin(peer, eq(peer.id, ends.peer_interface_id))
-		.leftJoin(peerDevice, eq(peerDevice.id, peer.device_id))
-		.where(
-			and(
-				sql`${interfaces.location_id} in ${subtree}`,
-				scopeCondition(devices.tenant_id, scopeTenantIds),
-			),
-		)
-		.orderBy(asc(devices.name), asc(devices.id), asc(interfaces.id))
-	return rows.map(
+}
+
+/**
+ * One page of outlets (rear ports with a location), with their panel,
+ * location, site and the port cabled to them. Tenant filters apply to the
+ * panel's tenant; a peer outside `scopeTenantIds` stays anonymous.
+ */
+export async function listOutletPage(params: OutletListParams): Promise<Page<OutletJson>> {
+	const peer = alias(interfaces, 'peer_iface')
+	const peerDevice = alias(devices, 'peer_device')
+	const ends = cableEnds()
+	const where = and(
+		isNotNull(interfaces.location_id),
+		searchCondition(params.search, [interfaces.name, devices.name, locations.name, sites.name]),
+		params.site ? inArray(locations.site_id, params.site) : undefined,
+		params.location
+			? sql`${interfaces.location_id} in ${locationSubtree(params.location)}`
+			: undefined,
+		params.connected === undefined
+			? undefined
+			: eq(interfaces.connected, params.connected ? 1 : 0),
+		...tenantConditions(devices.tenant_id, params),
+	)
+	const orderColumn = {
+		panel: devices.name,
+		port: interfaces.name,
+		location: locations.name,
+		site: sites.name,
+		peer: peerDevice.name,
+	}[params.sort]
+	const db = getDb()
+	const [rows, [total]] = await Promise.all([
+		db
+			.select({
+				id: interfaces.id,
+				name: interfaces.name,
+				connected: interfaces.connected,
+				device_id: devices.id,
+				device_name: devices.name,
+				location_id: locations.id,
+				location_name: locations.name,
+				site_id: sites.id,
+				site_name: sites.name,
+				peer_device_id: peerDevice.id,
+				peer_device_name: peerDevice.name,
+				peer_device_tenant_id: peerDevice.tenant_id,
+				peer_interface_name: peer.name,
+			})
+			.from(interfaces)
+			.innerJoin(devices, eq(devices.id, interfaces.device_id))
+			.innerJoin(locations, eq(locations.id, interfaces.location_id))
+			.innerJoin(sites, eq(sites.id, locations.site_id))
+			.leftJoin(ends.table, eq(ends.interface_id, interfaces.id))
+			.leftJoin(peer, eq(peer.id, ends.peer_interface_id))
+			.leftJoin(peerDevice, eq(peerDevice.id, peer.device_id))
+			.where(where)
+			.orderBy(
+				orderOf(orderColumn, params.order),
+				asc(devices.name),
+				asc(devices.id),
+				asc(interfaces.id),
+			)
+			.limit(params.limit)
+			.offset(offsetOf(params)),
+		db
+			.select({ value: count() })
+			.from(interfaces)
+			.innerJoin(devices, eq(devices.id, interfaces.device_id))
+			.innerJoin(locations, eq(locations.id, interfaces.location_id))
+			.innerJoin(sites, eq(sites.id, locations.site_id))
+			.where(where),
+	])
+	const items = rows.map(
 		({
 			peer_device_id,
 			peer_device_name,
 			peer_device_tenant_id,
 			peer_interface_name,
 			...row
-		}) => ({
+		}): OutletJson => ({
 			...row,
 			connected: row.connected !== 0,
-			// A peer outside the requester's scope stays anonymous.
 			peer:
-				peer_device_id === null || !inScope(peer_device_tenant_id, scopeTenantIds)
+				peer_device_id === null || !inScope(peer_device_tenant_id, params.scopeTenantIds)
 					? null
 					: {
 							device_id: peer_device_id,
@@ -2124,4 +2171,5 @@ export async function listLocationOutlets(
 						},
 		}),
 	)
+	return pageOf(items, total?.value ?? 0, params)
 }

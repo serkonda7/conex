@@ -1837,11 +1837,27 @@ export const InterfaceUpdateSchema = v.strictObject({
 	patched: v.optional(v.boolean(), undefined),
 })
 
+export const OutletListQuerySchema = v.object({
+	...ListQueryEntries,
+	/** Only outlets in locations of these sites. */
+	site: OptionalIdListEntry,
+	/** Only outlets in these locations or their descendants. */
+	location: OptionalIdListEntry,
+	/** Only outlets with (`true`) or without (`false`) a cable. */
+	connected: v.optional(looseBoolean(false), undefined),
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(v.picklist(['panel', 'port', 'location', 'site', 'peer']), 'panel'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type OutletListQuery = v.InferOutput<typeof OutletListQuerySchema>
+
 /**
- * `GET /locations/:id/outlets`: an outlet located in the location or one
- * of its descendants, with its panel and the port cabled to it.
+ * `GET /outlets`: an outlet (patch-panel rear port with a location), with
+ * its panel, location and the port cabled to it.
  */
-export interface LocationOutletJson {
+export interface OutletJson {
 	/** The outlet (rear port) interface. */
 	id: number
 	/** Port name on the panel (`12`). */
@@ -1852,6 +1868,8 @@ export interface LocationOutletJson {
 	device_name: string
 	location_id: number
 	location_name: string
+	site_id: number
+	site_name: string
 	/** Port at the other end of the outlet's cable, if any. */
 	peer: { device_id: number; device_name: string; interface_name: string } | null
 }

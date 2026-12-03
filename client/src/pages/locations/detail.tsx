@@ -1,54 +1,39 @@
+import { Pill } from '@serkonda7/solid-components'
+import { IconDevices, IconPlugConnected, IconStack3 } from '@tabler/icons-solidjs'
 import { locationHasFloorplan } from 'shared/src/schemas'
-import type { LocationOutletJson } from 'shared/src/types'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
-import { fetch_device_roles } from '../../api/device_roles'
-import { type DeviceListDevice, type DeviceListItem, fetch_device_list } from '../../api/devices'
+import { fetch_device_list } from '../../api/devices'
 import { fetch_drawing_ref } from '../../api/floorplan_drawings'
-import { fetch_racks, type RackRow } from '../../api/racks'
-import { fetch_device_types } from '../../api/templates'
+import { fetch_outlets } from '../../api/outlets'
+import { fetch_racks } from '../../api/racks'
 import {
 	delete_location,
 	fetch_location,
 	fetch_location_employees,
-	fetch_location_outlets,
 	fetch_locations,
 	fetch_site,
 	type LocationListRow,
 } from '../../api/tenancy'
 import { AttachmentsSection, createOwnerImages } from '../../components/attachments'
-import { type DataTableColumn, descriptionColumn } from '../../components/data_table'
 import {
 	DetailHeader,
 	DetailShell,
-	DetailSubtitle,
-	RelatedPreview,
-	type RelatedTab,
-	RelatedTabs,
+	type DetailStat,
+	DetailStats,
 	useDetailDelete,
 } from '../../components/detail_page'
 import { useCreateDrawing } from '../../components/drawn_plan_link'
 import { InlineError } from '../../components/feedback'
-import { IconLabel } from '../../components/icon_label'
 import { LocationName } from '../../components/location_name'
 import { PlanButton, storeyTopDown, treeIndent } from '../../components/plan_tree'
-import type { PluralKey } from '../../i18n'
-import { t, tp } from '../../i18n'
-import { deviceRoleLabel, locationTypeLabel } from '../../i18n/labels'
-import { deviceRoleIcon } from '../../lib/icons'
-import { useNameOf } from '../../lib/lookup'
-import {
-	createDerived,
-	createRecord,
-	createRows,
-	createRowsFor,
-	type ErrorSink,
-} from '../../lib/resource'
+import { t } from '../../i18n'
+import { locationTypeLabel } from '../../i18n/labels'
+import { locationTypeIcon } from '../../lib/icons'
+import { createDerived, createRecord, createRowsFor, type ErrorSink } from '../../lib/resource'
 import type { Crumb } from '../../lib/router'
 import { can } from '../../lib/session'
 import { siteTrail } from '../../lib/trails'
 import { EmployeeLinks } from '../devices/employee_assignment'
-import { DeviceStatusBadge } from '../devices/status'
-import { rackHeightColumn } from '../racks/columns'
 
 /**
  * The site, the location's ancestors, the location itself and its
@@ -129,38 +114,10 @@ function LocationTree(props: {
 	)
 }
 
-/** One flat related-object tab listing all its rows. */
-function locationTab<Row extends { id: number }>(opts: {
-	key: string
-	label: string
-	rows: () => Row[] | undefined
-	loading: () => boolean
-	noun: PluralKey
-	emptyText: string
-	columns: DataTableColumn<Row>[]
-}): RelatedTab {
-	return {
-		key: opts.key,
-		label: opts.label,
-		count: (opts.rows() ?? []).length,
-		content: (): JSX.Element => (
-			<RelatedPreview
-				rows={opts.rows() ?? []}
-				loading={opts.loading()}
-				all
-				columnLines
-				noun={opts.noun}
-				emptyText={opts.emptyText}
-				columns={opts.columns}
-			/>
-		),
-	}
-}
-
 /**
- * /locations/:id — location detail: header with the type icon, spec sheet
- * (general, the location tree with floor plans), the floor plan preview and images, and
- * tabs with the racks, devices and outlets.
+ * /locations/:id — location detail: header, the type pill and description,
+ * a strip of rack/device/outlet counts linking their lists, spec sheet
+ * (employees of a desk, the location tree with floor plans) and images.
  */
 export function LocationDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -186,35 +143,29 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 	const ownPlanAllowed = (): boolean =>
 		locationHasFloorplan(location()?.type ?? 'room') &&
 		!(siteLocations() ?? []).some((l) => l.id === props.id && l.linked_floorplan !== null)
-	const [racks] = createRowsFor(
+	// Only the totals: the stats link the filtered lists.
+	const [racks] = createRecord(
 		id,
-		(key: number) => fetch_racks({ location: [key], limit: 200 }),
+		(key: number) => fetch_racks({ location: [key], limit: 1 }),
 		setError,
 	)
-	const [deviceItems] = createRowsFor(
+	const [devices] = createRecord(
 		id,
-		(key: number) => fetch_device_list({ location: key, kind: 'device', limit: 200 }),
+		(key: number) => fetch_device_list({ location: key, kind: 'device', limit: 1 }),
 		setError,
 	)
-	const devices = (): DeviceListDevice[] | undefined =>
-		deviceItems()?.filter(
-			(row: DeviceListItem): row is DeviceListDevice => row.kind === 'device',
-		)
+	// Outlets of this location and its descendants, wherever their panel sits.
+	const [outlets] = createRecord(
+		id,
+		(key: number) => fetch_outlets({ location: [key], limit: 1 }),
+		setError,
+	)
 	// Employees sitting at the location when it is a desk.
 	const [employees] = createRowsFor(
 		() => (location()?.type === 'desk' ? id() : null),
 		fetch_location_employees,
 		setError,
 	)
-	// Outlets of this location and its descendants, wherever their panel sits.
-	const [outlets] = createRowsFor(id, fetch_location_outlets, setError)
-	const [roles] = createRows(fetch_device_roles, setError)
-	const [deviceTypes] = createRows(fetch_device_types, setError)
-	const roleName = useNameOf(roles, deviceRoleLabel)
-	const typeName = useNameOf(deviceTypes, (type) => type.model)
-	const rackName = useNameOf(racks)
-	const roleIcon = (roleId: number): ReturnType<typeof deviceRoleIcon> =>
-		deviceRoleIcon(roles()?.find((role) => role.id === roleId)?.icon)
 
 	const images = createOwnerImages({ location_id: props.id }, setError)
 
@@ -227,132 +178,28 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 		listRoute: '/locations',
 	})
 
-	const rackColumns: DataTableColumn<RackRow>[] = [
+	const stats = (): DetailStat[] => [
 		{
-			key: 'name',
-			label: t('common.name'),
-			class: 'component-name',
-			getValue: (r: RackRow): JSX.Element => <a href={`/racks/${r.id}`}>{r.name}</a>,
-		},
-		rackHeightColumn(),
-		descriptionColumn<RackRow>(),
-	]
-
-	const deviceColumns: DataTableColumn<DeviceListDevice>[] = [
-		{
-			key: 'name',
-			label: t('common.name'),
-			class: 'component-name',
-			getValue: (d: DeviceListDevice): JSX.Element => (
-				<IconLabel icon={roleIcon(d.device_role_id)}>
-					<a href={`/devices/${d.id}`}>{d.name}</a>
-				</IconLabel>
-			),
-		},
-		{
-			key: 'status',
-			label: t('common.status'),
-			getValue: (d: DeviceListDevice): JSX.Element => <DeviceStatusBadge status={d.status} />,
-		},
-		{
-			key: 'role',
-			label: tp('entity.deviceRole', 1),
-			getValue: (d: DeviceListDevice): string => roleName(d.device_role_id),
-		},
-		{
-			key: 'type',
-			label: t('common.type'),
-			getValue: (d: DeviceListDevice): JSX.Element => (
-				<a href={`/device-types/${d.device_type_id}`}>{typeName(d.device_type_id)}</a>
-			),
-		},
-		{
-			key: 'rack',
-			label: tp('entity.rack', 1),
-			getValue: (d: DeviceListDevice): JSX.Element => (
-				<Show when={d.rack_id} fallback="—">
-					{(rack: () => number) => (
-						<a href={`/racks/${rack()}`}>
-							{d.position_u === null
-								? d.shelf_id === null
-									? rackName(rack())
-									: `${rackName(rack())} · ${t('elevation.onShelf')}`
-								: t('device.mountPosition', {
-										rack: rackName(rack()),
-										u: d.position_u,
-									})}
-						</a>
-					)}
-				</Show>
-			),
-		},
-	]
-
-	const outletColumns: DataTableColumn<LocationOutletJson>[] = [
-		{
-			key: 'panel',
-			label: t('location.outletPanel'),
-			class: 'component-name',
-			getValue: (o: LocationOutletJson): JSX.Element => (
-				<a href={`/devices/${o.device_id}`}>{o.device_name}</a>
-			),
-		},
-		{
-			key: 'port',
-			label: t('location.outletPort'),
-			getValue: (o: LocationOutletJson): JSX.Element => <code>{o.name}</code>,
-		},
-		{
-			key: 'location',
-			label: tp('entity.location', 1),
-			getValue: (o: LocationOutletJson): JSX.Element => (
-				<a href={`/locations/${o.location_id}`}>{o.location_name}</a>
-			),
-		},
-		{
-			key: 'peer',
-			label: t('location.outletPeer'),
-			getValue: (o: LocationOutletJson): JSX.Element => (
-				<Show when={o.peer} fallback="—">
-					{(peer: () => NonNullable<LocationOutletJson['peer']>): JSX.Element => (
-						<span>
-							<a href={`/devices/${peer().device_id}`}>{peer().device_name}</a>{' '}
-							<code>{peer().interface_name}</code>
-						</span>
-					)}
-				</Show>
-			),
-		},
-	]
-
-	const tabs = (): RelatedTab[] => [
-		locationTab({
 			key: 'racks',
-			label: tp('entity.rack', 2),
-			rows: racks,
-			loading: () => racks.loading,
-			noun: 'noun.rack',
-			emptyText: t('location.noRacks'),
-			columns: rackColumns,
-		}),
-		locationTab({
+			count: racks()?.total ?? 0,
+			noun: 'entity.rack',
+			icon: IconStack3,
+			href: `/racks?location=${props.id}`,
+		},
+		{
 			key: 'devices',
-			label: tp('entity.device', 2),
-			rows: devices,
-			loading: () => deviceItems.loading,
-			noun: 'noun.device',
-			emptyText: t('location.noDevices'),
-			columns: deviceColumns,
-		}),
-		locationTab({
+			count: devices()?.total ?? 0,
+			noun: 'entity.device',
+			icon: IconDevices,
+			href: `/devices?location=${props.id}&kind=device`,
+		},
+		{
 			key: 'outlets',
-			label: tp('entity.outlet', 2),
-			rows: outlets,
-			loading: () => outlets.loading,
-			noun: 'noun.outlet',
-			emptyText: t('location.noOutlets'),
-			columns: outletColumns,
-		}),
+			count: outlets()?.total ?? 0,
+			noun: 'entity.outlet',
+			icon: IconPlugConnected,
+			href: `/outlets?location=${props.id}`,
+		},
 	]
 
 	return (
@@ -369,33 +216,37 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 					editHref={`/locations/${props.id}/edit`}
 					onDelete={handleDelete}
 				/>
-				<DetailSubtitle description={location()?.description} />
+				<div class="detail-subheading">
+					<span>
+						<Pill
+							variant="neutral"
+							icon={locationTypeIcon(location()?.type ?? 'other')}
+						>
+							{locationTypeLabel(location()?.type ?? 'other')}
+							<Show when={location()?.type === 'floor' && location()?.level != null}>
+								{` · ${t('location.storeyNr')} ${location()?.level}`}
+							</Show>
+						</Pill>
+					</span>
+					<span class="page-subtitle">
+						{location()?.description || t('common.noDescription')}
+					</span>
+				</div>
+				<DetailStats label={t('location.related')} stats={stats()} />
 
 				<div class="detail-overview">
 					<section class="spec-sheet stacked" aria-label={t('location.details')}>
-						<section>
-							<h4>{t('location.section.general')}</h4>
-							<dl>
-								<dt>{t('common.type')}</dt>
-								<dd>
-									{locationTypeLabel(location()?.type ?? 'other')}
-									<Show
-										when={
-											location()?.type === 'floor' &&
-											location()?.level != null
-										}
-									>
-										{` · ${t('location.storeyNr')} ${location()?.level}`}
-									</Show>
-								</dd>
-								<Show when={location()?.type === 'desk'}>
+						<Show when={location()?.type === 'desk'}>
+							<section>
+								<h4>{t('location.section.general')}</h4>
+								<dl>
 									<dt>{t('location.employees')}</dt>
 									<dd>
 										<EmployeeLinks employees={employees() ?? []} />
 									</dd>
-								</Show>
-							</dl>
-						</section>
+								</dl>
+							</section>
+						</Show>
 						<section>
 							<h4>{t('location.section.locations')}</h4>
 							<LocationTree
@@ -413,13 +264,6 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 						<AttachmentsSection id="location-attachments" images={images} />
 					</div>
 				</div>
-
-				<RelatedTabs
-					id="location-related"
-					label={t('location.related')}
-					class="flat-table"
-					tabs={tabs()}
-				/>
 			</DetailShell>
 
 			<InlineError message={error()} />

@@ -46,7 +46,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
 		label: 'app.navGroup.organization',
 		paths: ['employees', 'sites', 'locations'],
 	},
-	{ label: 'entity.device.other', paths: ['racks', 'devices'] },
+	{ label: 'entity.device.other', paths: ['racks', 'devices', 'outlets'] },
 	{
 		label: 'app.navGroup.catalog',
 		paths: ['manufacturers', 'device-types', 'device-roles', 'rack-types', 'managed-bundles'],
