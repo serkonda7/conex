@@ -11,6 +11,7 @@ import {
 import {
 	type FindingKind,
 	type IntegrationProvider,
+	type LocationType,
 	type TenantBundleJson,
 	websiteUrl,
 } from 'shared/src/schemas'
@@ -492,14 +493,40 @@ function SiteList(props: {
 	)
 }
 
+const PLAN_TYPE_RANK: Partial<Record<LocationType, number>> = { building: 0, floor: 1 }
+
+/**
+ * Entry plan of a site without its own: a building's, else the floor nearest
+ * the ground floor (its plan switches floors), else any; ties by name.
+ */
+function firstLocationPlan(
+	plans: FloorplanDrawingListJson[],
+): FloorplanDrawingListJson | undefined {
+	const rank = (p: FloorplanDrawingListJson): number =>
+		PLAN_TYPE_RANK[p.location_type ?? 'other'] ?? 2
+	// Ground floor first, then up before down: 0, 1, -1, 2, -2, …
+	const storey = (p: FloorplanDrawingListJson): number =>
+		p.level === null ? Infinity : Math.abs(p.level) * 2 - (p.level > 0 ? 1 : 0)
+	return plans.toSorted(
+		(a: FloorplanDrawingListJson, b: FloorplanDrawingListJson) =>
+			rank(a) - rank(b) ||
+			storey(a) - storey(b) ||
+			a.owner_name.localeCompare(b.owner_name, undefined, { numeric: true }),
+	)[0]
+}
+
 function SiteLine(props: {
 	tenantId: number
 	site: SiteListItem
 	floorplans: FloorplanDrawingListJson[]
 }): JSX.Element {
 	const sitePlan = (): FloorplanDrawingListJson | undefined =>
-		props.floorplans.find(
-			(p: FloorplanDrawingListJson) => p.site_id === props.site.id && p.location_id === null,
+		props.floorplans.find((p: FloorplanDrawingListJson) => p.site_id === props.site.id) ??
+		firstLocationPlan(
+			props.floorplans.filter(
+				(p: FloorplanDrawingListJson) =>
+					p.location_id !== null && p.owner_site_id === props.site.id,
+			),
 		)
 	return (
 		<li>

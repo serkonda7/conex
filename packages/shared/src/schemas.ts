@@ -3485,6 +3485,10 @@ export interface FloorplanDrawingListJson {
 	location_id: number | null
 	owner_name: string
 	location_type: LocationType | null
+	/** Storey of a floor's plan, else null. */
+	level: number | null
+	/** Site of the owner: the site itself or the location's site. */
+	owner_site_id: number
 	site_name: string
 	tenant_id: number | null
 	tenant_name: string | null

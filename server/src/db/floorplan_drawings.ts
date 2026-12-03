@@ -967,7 +967,7 @@ export async function listDrawings(
 			order: 'asc' | 'desc'
 		},
 ): Promise<Page<FloorplanDrawingListJson>> {
-	const ownerSite = sql`coalesce(${floorplan_drawings.site_id}, ${locations.site_id})`
+	const ownerSite = sql<number>`coalesce(${floorplan_drawings.site_id}, ${locations.site_id})`
 	const siteName = sql<string>`(select s.name from ${sites} s where s.id = ${ownerSite})`
 	const ownerTenant = sql<number | null>`coalesce(${sites.tenant_id}, ${locations.tenant_id})`
 	const ownerName = sql<string>`coalesce(${sites.name}, ${locations.name})`
@@ -983,6 +983,8 @@ export async function listDrawings(
 			location_id: floorplan_drawings.location_id,
 			owner_name: ownerName,
 			location_type: locations.type,
+			level: locations.level,
+			owner_site_id: ownerSite,
 			site_name: siteName,
 			tenant_id: ownerTenant,
 			tenant_name: tenants.name,
