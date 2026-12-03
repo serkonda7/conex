@@ -1436,13 +1436,9 @@ export const de: Messages = {
 		'{count} Treppenläufe kommen aus der Etage darunter: klicke auf einen gestrichelten Umriss, um ihn hier hinzuzufügen.',
 	'drawnPlan.adoptStairs':
 		'Treppe aus der Etage darunter: klicken, um sie dieser Etage hinzuzufügen',
-	'drawnPlan.underlay': 'Etage darunter',
-	'drawnPlan.underlayHint': 'Eine andere Etage des Gebäudes blass unter diesem Plan zeigen',
-	'drawnPlan.noUnderlay': 'Keine',
 	'drawnPlan.snapUnderlay': 'An Etage einrasten',
 	'drawnPlan.snapUnderlayHint':
 		'Auch an Wänden, Treppen und Räumen der Etage darunter einrasten (bei eingeschaltetem Einrasten)',
-	'drawnPlan.floorOption': '{level}: {name}',
 	'drawnPlan.floors': 'Etagen',
 	'drawnPlan.openBuilding': '{name} öffnen',
 	'drawnPlan.shownBeneath': 'Unter diesem Plan gezeigt',

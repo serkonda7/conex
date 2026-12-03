@@ -2,13 +2,12 @@
  * Floors of a building, stacked: the plans of a location's child locations,
  * or of a site's top-level floors, share the building's frame through their
  * offsets (a sheet point `p` lies at `p + offset` in the building). A plan lists the
- * other floors of its building, may show one of them faded beneath its
- * drawing (the underlay: on or off per browser, by default the floor
- * directly below, else the one picked while the page is open; shared by the
+ * other floors of its building, may show the floor directly below faded
+ * beneath its drawing (the underlay: on or off per browser, shared by the
  * view and the editor), and the editor may snap to it and offers the
  * stairs arriving from the floor directly below as ghosts to take over.
  */
-import { IconMagnet, IconStack2 } from '@tabler/icons-solidjs'
+import { IconMagnet } from '@tabler/icons-solidjs'
 import { type Accessor, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import {
 	type FloorplanDrawingJson,
@@ -65,13 +64,6 @@ export function floorShift(own: FloorplanOffset, other: FloorplanOffset): Point 
 	return [other.x - own.x, other.y - own.y]
 }
 
-/** A floor as the pickers name it: its storey, if any, and its location. */
-export function floorLabel(floor: { level: number | null; owner_name: string }): string {
-	return floor.level === null
-		? floor.owner_name
-		: t('drawnPlan.floorOption', { level: floor.level, name: floor.owner_name })
-}
-
 /** The nearest floor below `level` of `floors` (lowest first); none without a storey. */
 export function floorBelow(
 	floors: FloorplanStackFloorJson[],
@@ -103,15 +95,10 @@ export function setUnderlayVisible(shown: boolean): void {
 /** The other floors of a plan's building and the one shown beneath it. */
 export interface FloorStack {
 	floors: Accessor<FloorplanStackFloorJson[]>
-	/**
-	 * The floor shown beneath, while that is on: the one picked, while it is
-	 * still one of `floors`, else the floor directly below.
-	 */
+	/** The floor shown beneath, while that is on: the floor directly below. */
 	underlay: Accessor<FloorplanStackFloorJson | undefined>
 	/** The underlay's plan, once loaded. */
 	underlayDrawing: Accessor<FloorplanDrawingJson | null>
-	/** Shows floor `id` beneath; `null` shows none. */
-	setUnderlay: (id: number | null) => void
 }
 
 /** The stack of `drawing`'s building; loads nothing for a plan without one. */
@@ -125,24 +112,14 @@ export function createFloorStack(
 		onError,
 	)
 	const floors = (): FloorplanStackFloorJson[] => rows() ?? []
-	const [chosen, setChosen] = createSignal<number | null>(null)
 	const underlay = createMemo(() =>
-		underlayShown()
-			? (floors().find((floor: FloorplanStackFloorJson) => floor.id === chosen()) ??
-				floorBelow(floors(), drawing().level))
-			: undefined,
+		underlayShown() ? floorBelow(floors(), drawing().level) : undefined,
 	)
 	const [underlayDrawing] = createFloorDrawing(() => underlay()?.id, onError)
 	return {
 		floors,
 		underlay,
 		underlayDrawing: () => (underlay() ? (underlayDrawing() ?? null) : null),
-		setUnderlay: (id: number | null) => {
-			if (id !== null) {
-				setChosen(id)
-			}
-			setUnderlayVisible(id !== null)
-		},
 	}
 }
 
@@ -152,32 +129,6 @@ export function createFloorDrawing(
 	onError: ErrorSink,
 ): QueryReturn<FloorplanDrawingJson | null> {
 	return createRecord(id, fetch_drawing, onError)
-}
-
-/** The underlay picker of the stage bar; hidden while the building has no other floor. */
-export function UnderlayPicker(props: { stack: FloorStack }): JSX.Element {
-	return (
-		<Show when={props.stack.floors().length > 0}>
-			<label class="floorplan-grid-size" title={t('drawnPlan.underlayHint')}>
-				<IconStack2 size={12} aria-hidden="true" />
-				<span>{t('drawnPlan.underlay')}</span>
-				<select
-					value={String(props.stack.underlay()?.id ?? '')}
-					onChange={(e: Event & { currentTarget: HTMLSelectElement }) => {
-						const raw = e.currentTarget.value
-						props.stack.setUnderlay(raw === '' ? null : Number(raw))
-					}}
-				>
-					<option value="">{t('drawnPlan.noUnderlay')}</option>
-					<For each={props.stack.floors()}>
-						{(floor: FloorplanStackFloorJson) => (
-							<option value={String(floor.id)}>{floorLabel(floor)}</option>
-						)}
-					</For>
-				</select>
-			</label>
-		</Show>
-	)
 }
 
 /** The editor's toggle for snapping to the floor beneath; shown while one is. */

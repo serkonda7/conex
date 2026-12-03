@@ -39,12 +39,7 @@ import { useDetailDelete } from './detail_page'
 import { DrawnPlanEditor } from './drawn_plan_editor'
 import { type Point, polygonCenter } from './drawn_plan_geometry'
 import { FloorsPanel, layerVisible, ViewPanel } from './drawn_plan_panels'
-import {
-	createFloorStack,
-	type FloorStack,
-	UnderlayLayer,
-	UnderlayPicker,
-} from './drawn_plan_stack'
+import { createFloorStack, type FloorStack, UnderlayLayer } from './drawn_plan_stack'
 import {
 	DeskGroupLayer,
 	DeskLayer,
@@ -349,7 +344,6 @@ function DrawnPlanViewer(props: {
 									/>
 								</>
 							}
-							bar={<UnderlayPicker stack={props.stack} />}
 						>
 							<For each={shownLabels()}>
 								{(label: PlanLabel) => (

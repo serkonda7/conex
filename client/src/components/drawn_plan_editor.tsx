@@ -290,7 +290,6 @@ import {
 	floorBelow,
 	GhostStairLayer,
 	UnderlayLayer,
-	UnderlayPicker,
 	UnderlaySnapToggle,
 	type UnderlayTargets,
 	underlaySnapEnabled,
@@ -6031,7 +6030,6 @@ export function DrawnPlanEditor(props: {
 									</For>
 								</select>
 							</label>
-							<UnderlayPicker stack={props.stack} />
 							<UnderlaySnapToggle stack={props.stack} />
 						</>
 					}

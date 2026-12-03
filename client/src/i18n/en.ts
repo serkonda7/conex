@@ -1414,13 +1414,9 @@ export const en = {
 	'drawnPlan.arrivingStairs.other':
 		'{count} flights of stairs arrive from the floor below: click a dashed outline to add it here.',
 	'drawnPlan.adoptStairs': 'Stairs from the floor below: click to add them to this floor',
-	'drawnPlan.underlay': 'Floor beneath',
-	'drawnPlan.underlayHint': 'Show another floor of the building faded under this plan',
-	'drawnPlan.noUnderlay': 'None',
 	'drawnPlan.snapUnderlay': 'Snap to floor',
 	'drawnPlan.snapUnderlayHint':
 		'Also snap to the walls, stairs and rooms of the floor beneath (needs snapping on)',
-	'drawnPlan.floorOption': '{level}: {name}',
 	'drawnPlan.floors': 'Floors',
 	'drawnPlan.openBuilding': 'Open {name}',
 	'drawnPlan.shownBeneath': 'Shown beneath this plan',
