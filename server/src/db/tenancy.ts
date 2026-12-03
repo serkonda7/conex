@@ -143,6 +143,12 @@ export interface TenantCounts {
 /** Tenant detail page: the tenant and its object counts. */
 export type TenantPage = TenantDetail & { counts: TenantCounts }
 export type SiteRow = typeof sites.$inferSelect
+
+/** Objects of a site, counted for the stat strip of its detail page. */
+export type SiteCounts = Pick<
+	TenantCounts,
+	'pcs' | 'servers' | 'network_devices' | 'other_devices' | 'device_roles' | 'racks'
+> & { locations: number }
 export type SiteGroupRow = typeof site_groups.$inferSelect
 export type LocationRow = typeof locations.$inferSelect
 
@@ -475,12 +481,11 @@ async function bundlesOf(tenantId: number, bundleId?: number): Promise<TenantBun
 		.orderBy(asc(managed_bundles.name))
 }
 
-/** {@link getTenant} plus its {@link TenantCounts}, counted in one statement. */
-export async function getTenantPage(id: number): Promise<Result<TenantPage, Error>> {
-	const tenant = await getTenant(id)
-	if (Result.isError(tenant)) {
-		return tenant
-	}
+/** Role filters of the device count tiles: pc, server, network (switch, ap), other. */
+type DeviceRoleGroups = TenantCounts['device_roles']
+
+/** The built-in roles' subtrees and every other role, split like the count tiles. */
+async function deviceRoleGroups(): Promise<DeviceRoleGroups> {
 	const roles = await getDb()
 		.select({ id: device_roles.id, key: device_roles.key })
 		.from(device_roles)
@@ -488,15 +493,25 @@ export async function getTenantPage(id: number): Promise<Result<TenantPage, Erro
 		const role = roles.find((r) => r.key === key)
 		return role ? deviceRoleSubtrees([role.id]) : Promise.resolve([])
 	}
-	const [pcRoles, serverRoles, switchRoles, apRoles] = await Promise.all([
+	const [pc, server, switchRoles, apRoles] = await Promise.all([
 		subtree('pc'),
 		subtree('server'),
 		subtree('switch'),
 		subtree('ap'),
 	])
-	const networkRoles = [...new Set([...switchRoles, ...apRoles])]
-	const split = new Set([...pcRoles, ...serverRoles, ...networkRoles])
-	const otherRoles = roles.map((r) => r.id).filter((roleId) => !split.has(roleId))
+	const network = [...new Set([...switchRoles, ...apRoles])]
+	const split = new Set([...pc, ...server, ...network])
+	const other = roles.map((r) => r.id).filter((roleId) => !split.has(roleId))
+	return { pc, server, network, other }
+}
+
+/** {@link getTenant} plus its {@link TenantCounts}, counted in one statement. */
+export async function getTenantPage(id: number): Promise<Result<TenantPage, Error>> {
+	const tenant = await getTenant(id)
+	if (Result.isError(tenant)) {
+		return tenant
+	}
+	const roleGroups = await deviceRoleGroups()
 	// Devices and VMs: the device list without a kind filter shows both.
 	const devicesOf = (roleIds: number[]): SQL<number> => {
 		if (roleIds.length === 0) {
@@ -519,10 +534,10 @@ export async function getTenantPage(id: number): Promise<Result<TenantPage, Erro
 	}
 	const [counts] = await getDb()
 		.select({
-			pcs: devicesOf(pcRoles),
-			servers: devicesOf(serverRoles),
-			network_devices: devicesOf(networkRoles),
-			other_devices: devicesOf(otherRoles),
+			pcs: devicesOf(roleGroups.pc),
+			servers: devicesOf(roleGroups.server),
+			network_devices: devicesOf(roleGroups.network),
+			other_devices: devicesOf(roleGroups.other),
 			racks: countWhere(racks.tenant_id, tenants.id),
 			employees: countWhere(
 				employee_tenants.tenant_id,
@@ -544,15 +559,7 @@ export async function getTenantPage(id: number): Promise<Result<TenantPage, Erro
 	}
 	return Result.ok({
 		...tenant.value,
-		counts: {
-			...counts,
-			device_roles: {
-				pc: pcRoles,
-				server: serverRoles,
-				network: networkRoles,
-				other: otherRoles,
-			},
-		},
+		counts: { ...counts, device_roles: roleGroups },
 	})
 }
 
@@ -878,6 +885,37 @@ export function listSites(params: SiteListParams): Promise<Page<SiteListItem>> {
 
 export function getSite(id: number): Promise<Result<SiteRow, Error>> {
 	return findById(sites, id, 'Site not found')
+}
+
+/**
+ * Active devices (no VMs: the device list's site filter hides them) by role
+ * group, racks and locations of a site, for the stat strip of its detail page.
+ */
+export async function getSiteCounts(id: number): Promise<Result<SiteCounts, Error>> {
+	const roleGroups = await deviceRoleGroups()
+	const devicesOf = (roleIds: number[]): SQL<number> =>
+		roleIds.length === 0
+			? sql<number>`0`.mapWith(Number)
+			: countWhere(
+					devices.site_id,
+					sites.id,
+					and(eq(devices.status, 'active'), inArray(devices.device_role_id, roleIds)),
+				)
+	const [counts] = await getDb()
+		.select({
+			pcs: devicesOf(roleGroups.pc),
+			servers: devicesOf(roleGroups.server),
+			network_devices: devicesOf(roleGroups.network),
+			other_devices: devicesOf(roleGroups.other),
+			racks: countWhere(racks.site_id, sites.id),
+			locations: countWhere(locations.site_id, sites.id),
+		})
+		.from(sites)
+		.where(eq(sites.id, id))
+	if (counts === undefined) {
+		return Result.err(new NotFoundError('Site not found'))
+	}
+	return Result.ok({ ...counts, device_roles: roleGroups })
 }
 
 /** FK guards shared by site create/update. */

@@ -7,6 +7,7 @@ import type { Result } from 'better-result'
 import type {
 	LocationListRow,
 	LocationRow,
+	SiteCounts,
 	SiteGroupRow,
 	SiteListItem,
 	SiteRow,
@@ -45,6 +46,7 @@ export type {
 	LocationListRow,
 	LocationRow,
 	LocationType,
+	SiteCounts,
 	SiteGroupRow,
 	SiteListItem,
 	SiteRow,
@@ -186,6 +188,12 @@ export async function fetch_sites(
 export async function fetch_site(id: number): Promise<Result<SiteRow, Error>> {
 	const res = await client.sites[':id'].$get(by_id(id))
 	return to_result<SiteRow>(res, failed.load('noun.site'))
+}
+
+/** The site's object counts for the stat strip of its detail page. */
+export async function fetch_site_counts(id: number): Promise<Result<SiteCounts, Error>> {
+	const res = await client.sites[':id'].counts.$get(by_id(id))
+	return to_result<SiteCounts>(res, failed.load('noun.site'))
 }
 
 export async function create_site(input: SiteCreate): Promise<Result<SiteRow, Error>> {

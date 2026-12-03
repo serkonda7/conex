@@ -492,13 +492,9 @@ export const de: Messages = {
 	'site.section.locations': 'Bereiche & Grundrisse',
 	'site.parentLocation': 'Übergeordneter Bereich',
 	'site.topLevel': 'Oberste Ebene',
-	'site.noLocations': 'Noch keine Bereiche vorhanden.',
-	'site.noRacks': 'Für diesen Standort sind noch keine Racks vorhanden.',
-	'site.noDevices': 'Für diesen Standort sind noch keine Geräte vorhanden.',
 	'site.related': 'Zugehörige Objekte',
-	'site.locationRack': 'Bereich / Rack',
-	'site.noEmployees': 'Für die Firma dieses Standorts sind noch keine Mitarbeiter vorhanden.',
-	'site.noVms': 'Auf den Geräten dieses Standorts laufen noch keine virtuellen Maschinen.',
+	'site.servers.one': 'Server',
+	'site.servers.other': 'Server',
 
 	// siteGroup
 	'siteGroup.empty': 'Noch keine Standortgruppen vorhanden. Fügen Sie oben die erste hinzu.',

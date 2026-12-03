@@ -490,13 +490,9 @@ export const en = {
 	'site.section.locations': 'Locations & floor plans',
 	'site.parentLocation': 'Parent location',
 	'site.topLevel': 'Top level',
-	'site.noLocations': 'No locations yet.',
-	'site.noRacks': 'No racks at this site yet.',
-	'site.noDevices': 'No devices at this site yet.',
 	'site.related': 'Related objects',
-	'site.locationRack': 'Location / Rack',
-	'site.noEmployees': "No employees at this site's tenant yet.",
-	'site.noVms': "No virtual machines on this site's devices yet.",
+	'site.servers.one': 'Server',
+	'site.servers.other': 'Servers',
 
 	// siteGroup
 	'siteGroup.empty': 'No site groups yet. Add the first one above.',
