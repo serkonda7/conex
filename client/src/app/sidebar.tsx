@@ -44,7 +44,7 @@ interface NavGroup {
 const NAV_GROUPS: readonly NavGroup[] = [
 	{
 		label: 'app.navGroup.organization',
-		paths: ['floorplans', 'employees', 'sites', 'locations'],
+		paths: ['employees', 'sites', 'locations'],
 	},
 	{ label: 'entity.device.other', paths: ['racks', 'devices'] },
 	{

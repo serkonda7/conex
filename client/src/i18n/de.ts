@@ -492,6 +492,7 @@ export const de: Messages = {
 	'site.parentLocation': 'Übergeordneter Bereich',
 	'site.topLevel': 'Oberste Ebene',
 	'site.noLocations': 'Noch keine Bereiche vorhanden.',
+	'site.noFloorplans': 'Für diesen Standort sind noch keine Grundrisse vorhanden.',
 	'site.noRacks': 'Für diesen Standort sind noch keine Racks vorhanden.',
 	'site.noDevices': 'Für diesen Standort sind noch keine Geräte vorhanden.',
 	'site.related': 'Zugehörige Objekte',
@@ -1289,8 +1290,6 @@ export const de: Messages = {
 	'drawnPlan.empty':
 		'Noch nichts gezeichnet. Bearbeite die Zeichnung, um Wände, Türen und Fenster zu zeichnen, optional über einem Referenzbild, und um Racks, Geräte und Dosen zu platzieren.',
 	'drawnPlan.disclaimer': 'Zeichnung dient nur der Veranschaulichung. Maße können abweichen!',
-	'drawnPlan.listEmpty':
-		'Noch keine Grundrisse. Zeichne einen auf der Seite eines Standorts oder Ortes.',
 	'drawnPlan.walls': 'Wände',
 	'drawnPlan.drawHint': 'Werkzeug wählen, dann auf den Plan klicken',
 	'drawnPlan.openingPlaceHint':

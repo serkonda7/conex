@@ -5,6 +5,7 @@ import {
 	eq,
 	getTableColumns,
 	inArray,
+	isNotNull,
 	isNull,
 	ne,
 	notExists,
@@ -37,6 +38,7 @@ import {
 	employee_tenants,
 	employees,
 	floorplan_drawing_placements,
+	floorplan_drawings,
 	interfaces,
 	locations,
 	managed_bundles,
@@ -104,6 +106,7 @@ import {
 	relatedValue,
 	scopeCondition,
 	searchCondition,
+	subquery,
 	type TenantFilterParams,
 	tenantConditions,
 	tryWrite,
@@ -150,6 +153,8 @@ export type LocationRow = typeof locations.$inferSelect
 export type LocationListRow = LocationRow & {
 	site_name: string
 	tenant_name: string
+	/** The location's own floor plan. */
+	floorplan_id: number | null
 	depth: number
 	child_count: number
 	ancestor_ids: number[]
@@ -707,6 +712,8 @@ export async function deleteTenant(
 
 export interface SiteListParams extends ListParams, TenantFilterParams {
 	group?: number[]
+	/** Only sites with (`true`) or without (`false`) their own floor plan. */
+	has_floorplan?: boolean
 	sort: 'name' | 'description' | 'tenant' | 'group'
 	order: 'asc' | 'desc'
 }
@@ -719,12 +726,23 @@ export interface SiteListParams extends ListParams, TenantFilterParams {
 export interface SiteListItem extends SiteRow {
 	rack_count: number
 	device_count: number
+	/** The site's own floor plan. */
+	floorplan_id: number | null
 }
 
 export function listSites(params: SiteListParams): Promise<Page<SiteListItem>> {
+	const floorplanId = sql<number | null>`(${subquery
+		.select({ id: floorplan_drawings.id })
+		.from(floorplan_drawings)
+		.where(eq(floorplan_drawings.site_id, sites.id))})`
 	const where = and(
 		searchCondition(params.search, [sites.name, sites.description]),
 		params.group ? inArray(sites.site_group_id, params.group) : undefined,
+		params.has_floorplan === undefined
+			? undefined
+			: params.has_floorplan
+				? isNotNull(floorplanId)
+				: isNull(floorplanId),
 		...tenantConditions(sites.tenant_id, params),
 	)
 	const orderColumn = {
@@ -736,6 +754,7 @@ export function listSites(params: SiteListParams): Promise<Page<SiteListItem>> {
 	const counts = {
 		rack_count: countWhere(racks.site_id, sites.id, eq(racks.tenant_id, sites.tenant_id)),
 		device_count: countWhere(devices.site_id, sites.id, eq(devices.tenant_id, sites.tenant_id)),
+		floorplan_id: floorplanId,
 	}
 	return pageRows(
 		sites,
@@ -1081,6 +1100,8 @@ export interface LocationListParams extends ListParams, TenantFilterParams {
 	site?: number[]
 	parent?: number
 	type?: LocationType[]
+	/** Only locations with (`true`) or without (`false`) their own floor plan. */
+	has_floorplan?: boolean
 	sort: 'name' | 'description' | 'type' | 'site' | 'tenant'
 	order: 'asc' | 'desc'
 }
@@ -1091,6 +1112,11 @@ export async function listLocations(params: LocationListParams): Promise<Page<Lo
 		params.site ? inArray(locations.site_id, params.site) : undefined,
 		params.parent ? eq(locations.parent_id, params.parent) : undefined,
 		params.type ? inArray(locations.type, params.type) : undefined,
+		params.has_floorplan === undefined
+			? undefined
+			: params.has_floorplan
+				? isNotNull(floorplan_drawings.id)
+				: isNull(floorplan_drawings.id),
 		...tenantConditions(locations.tenant_id, params),
 	)
 	const matching = await getDb()
@@ -1098,10 +1124,12 @@ export async function listLocations(params: LocationListParams): Promise<Page<Lo
 			...getTableColumns(locations),
 			site_name: sites.name,
 			tenant_name: tenants.name,
+			floorplan_id: floorplan_drawings.id,
 		})
 		.from(locations)
 		.innerJoin(sites, eq(sites.id, locations.site_id))
 		.innerJoin(tenants, eq(tenants.id, locations.tenant_id))
+		.leftJoin(floorplan_drawings, eq(floorplan_drawings.location_id, locations.id))
 		.where(where)
 	const ordered = sortHierarchically(
 		matching,

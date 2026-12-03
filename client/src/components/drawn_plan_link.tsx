@@ -1,16 +1,41 @@
 /**
  * Detail-grid row of a site's or location's floor plan: a link to it,
  * or for an editor without one a button that creates it and opens the
- * editor. Kept apart from `drawn_plan.tsx`, so owner pages do not load the
- * editor.
+ * editor; and the list column linking it. Kept apart from `drawn_plan.tsx`,
+ * so owner pages and lists do not load the editor.
  */
+import { IconMap } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { type JSX, Show } from 'solid-js'
 import { create_drawing, type DrawingOwner, fetch_drawing_ref } from '../api/floorplan_drawings'
-import { t } from '../i18n'
+import { t, tp } from '../i18n'
 import { createRecord, type ErrorSink, useAction } from '../lib/resource'
 import { navigate } from '../lib/router'
 import { can } from '../lib/session'
+import type { DataTableColumn } from './data_table'
+
+/** List column linking a site's or location's own floor plan, or a dash. */
+export function floorplanColumn<
+	Row extends { floorplan_id: number | null },
+>(): DataTableColumn<Row> {
+	return {
+		key: 'floorplan',
+		label: tp('entity.floorplan', 1),
+		getValue: (row: Row): JSX.Element => (
+			<Show when={row.floorplan_id} fallback="—">
+				{(id: () => number) => (
+					<a
+						href={`/floorplans/${id()}`}
+						title={t('drawnPlan.open')}
+						aria-label={t('drawnPlan.open')}
+					>
+						<IconMap size={16} aria-hidden="true" />
+					</a>
+				)}
+			</Show>
+		),
+	}
+}
 
 export function DrawnPlanLink(props: { owner: DrawingOwner; onError: ErrorSink }): JSX.Element {
 	const [ref] = createRecord(() => props.owner, fetch_drawing_ref, props.onError)

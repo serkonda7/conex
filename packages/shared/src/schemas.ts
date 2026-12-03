@@ -572,6 +572,8 @@ export const SiteListQuerySchema = v.object({
 	tenant_group: OptionalIdEntry,
 	/** Only sites of these site groups. */
 	group: OptionalIdListEntry,
+	/** Only sites with (`true`) or without (`false`) their own floor plan. */
+	has_floorplan: v.optional(looseBoolean(false), undefined),
 	sort: v.optional(v.picklist(['name', 'description', 'tenant', 'group']), 'name'),
 	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
 })
@@ -594,6 +596,8 @@ export const LocationListQuerySchema = v.object({
 		v.pipe(CsvListSchema, v.array(LocationTypeSchema), v.transform(emptyAsUndefined)),
 		undefined,
 	),
+	/** Only locations with (`true`) or without (`false`) their own floor plan. */
+	has_floorplan: v.optional(looseBoolean(false), undefined),
 	sort: v.optional(v.picklist(['name', 'description', 'type', 'site', 'tenant']), 'name'),
 	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
 })
@@ -2741,12 +2745,14 @@ export interface FloorplanCandidateJson {
 }
 
 /**
- * `GET /floorplan-drawings?search=&page=&limit=&tenant=&tenant_group=`:
- * the floor plans, filtered by their owner's tenant and searched by owner
- * or site name.
+ * `GET /floorplan-drawings?search=&page=&limit=&site=&tenant=&tenant_group=`:
+ * the floor plans, filtered by their owner's site and tenant and searched by
+ * owner or site name.
  */
 export const FloorplanListQuerySchema = v.object({
 	...ListQueryEntries,
+	/** Plans of this site and of its locations. */
+	site: OptionalIdEntry,
 	tenant: OptionalIdEntry,
 	tenant_group: OptionalIdEntry,
 	/** Default: by site, then owner name. */
@@ -3462,7 +3468,7 @@ export interface FloorplanDrawingRefJson {
 export const FloorplanDrawingListQuerySchema: typeof FloorplanListQuerySchema =
 	FloorplanListQuerySchema
 
-/** Floor plan row of the `/floorplans` list. */
+/** Floor plan row of a site's floor plans tab. */
 export interface FloorplanDrawingListJson {
 	id: number
 	site_id: number | null

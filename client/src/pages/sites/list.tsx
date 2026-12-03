@@ -4,10 +4,12 @@ import {
 	fetch_site_groups,
 	fetch_sites,
 	fetch_tenants,
+	type SiteListItem,
 	type SiteRow,
 	type SiteSort,
 } from '../../api/tenancy'
 import { type DataTableColumn, descriptionColumn, nameColumn } from '../../components/data_table'
+import { floorplanColumn } from '../../components/drawn_plan_link'
 import {
 	EntityListPage,
 	idOptions,
@@ -18,6 +20,7 @@ import {
 	useQueryFilterList,
 } from '../../components/list_page'
 import { t, tp } from '../../i18n'
+import { yesNoOptions } from '../../i18n/labels'
 import { useNameOf } from '../../lib/lookup'
 import { createRows } from '../../lib/resource'
 import { parseId } from '../../lib/router'
@@ -38,17 +41,21 @@ export function siteTabs(active: 'sites' | 'site-groups', tenant: string): ListT
 
 /**
  * /sites — NetBox-style site list: search, sortable columns, site group
- * filter (deep-linkable via `?group=<id>`), tenant filter (deep-linkable via
- * `?tenant=<id>`), and icon actions with delete in a row menu.
+ * filter (deep-linkable via `?group=<id>`), floor plan filter and link,
+ * tenant filter (deep-linkable via `?tenant=<id>`), and icon actions with
+ * delete in a row menu.
  */
 export function SitesPage(): JSX.Element {
 	const [filterTenant] = useQueryFilter('tenant')
 	const [filterGroup, setFilterGroup] = useQueryFilterList('group')
+	const [filterPlan, setFilterPlan] = useQueryFilterList('has_floorplan')
 	const list = useEntityList({
 		noun: 'noun.site',
 		sort: 'name' as SiteSort,
 		filters: () => ({
 			group: idsOf(filterGroup()),
+			// Both values chosen is the same as no filter.
+			has_floorplan: filterPlan().length === 1 ? filterPlan()[0] === 'true' : undefined,
 			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
 		}),
 		fetch: fetch_sites,
@@ -60,21 +67,22 @@ export function SitesPage(): JSX.Element {
 	const tenantName = useNameOf(tenants)
 	const groupName = useNameOf(groups)
 
-	const columns: DataTableColumn<SiteRow>[] = [
+	const columns: DataTableColumn<SiteListItem>[] = [
 		nameColumn(tp('entity.site', 1), '/sites', { sortable: true }),
 		descriptionColumn({ sortable: true }),
 		{
 			key: 'tenant',
 			label: tp('entity.tenant', 1),
 			sortable: true,
-			getValue: (s: SiteRow): string => tenantName(s.tenant_id),
+			getValue: (s: SiteListItem): string => tenantName(s.tenant_id),
 		},
 		{
 			key: 'group',
 			label: t('common.group'),
 			sortable: true,
-			getValue: (s: SiteRow): string => groupName(s.site_group_id),
+			getValue: (s: SiteListItem): string => groupName(s.site_group_id),
 		},
+		floorplanColumn<SiteListItem>(),
 	]
 
 	return (
@@ -91,11 +99,18 @@ export function SitesPage(): JSX.Element {
 					value: filterGroup,
 					onChange: setFilterGroup,
 				},
+				{
+					key: 'has_floorplan',
+					label: tp('entity.floorplan', 1),
+					options: yesNoOptions(),
+					value: filterPlan,
+					onChange: setFilterPlan,
+				},
 			]}
 			filtered={filterTenant() !== '' || tenantContext().kind !== 'all'}
 			columns={columns}
 			columnsKey="sites"
-			defaultColumns={['name', 'description', 'group']}
+			defaultColumns={['name', 'description', 'group', 'floorplan']}
 			rowName={(s: SiteRow): string => s.name}
 			editHref={(s: SiteRow): string => `/sites/${s.id}/edit`}
 			emptyText={t('site.empty')}

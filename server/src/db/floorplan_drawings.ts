@@ -961,6 +961,8 @@ export async function deleteDrawing(id: number): Promise<Result<undefined, Error
 export async function listDrawings(
 	params: TenantFilterParams &
 		ListParams & {
+			/** Plans of this site and of its locations. */
+			site?: number
 			sort: 'owner' | 'type' | 'site' | 'tenant'
 			order: 'asc' | 'desc'
 		},
@@ -971,6 +973,7 @@ export async function listDrawings(
 	const ownerName = sql<string>`coalesce(${sites.name}, ${locations.name})`
 	const where = and(
 		searchCondition(params.search, [ownerName, siteName]),
+		params.site === undefined ? undefined : sql`${ownerSite} = ${params.site}`,
 		...tenantConditions(ownerTenant, params),
 	)
 	const base = getDb()

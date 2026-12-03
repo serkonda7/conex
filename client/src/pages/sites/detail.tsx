@@ -8,6 +8,7 @@ import {
 	fetch_devices,
 } from '../../api/devices'
 import { type EmployeeRow, fetch_employees } from '../../api/employees'
+import { type FloorplanDrawingListJson, fetch_drawings } from '../../api/floorplan_drawings'
 import { fetch_racks, type RackRow } from '../../api/racks'
 import { fetch_device_types } from '../../api/templates'
 import {
@@ -87,7 +88,7 @@ function SiteAddress(props: {
 
 /**
  * /sites/:id — site detail: header with description, the detail grid,
- * and the related locations/racks/devices sections.
+ * and the related devices, locations, floor plans, racks, employees and VMs.
  */
 export function SiteDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -104,6 +105,12 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 		setError,
 	)
 	const [racks] = createRowsFor(id, (key: number) => fetch_racks({ site: [key] }), setError)
+	// The site's own plan and those of its locations.
+	const [plans] = createRowsFor(
+		id,
+		(key: number) => fetch_drawings({ site: key, sort: 'owner', limit: 200 }),
+		setError,
+	)
 	// Pages, not rows: the tab counts the total beyond the first page.
 	const [devicePage] = createRecord(id, (key: number) => fetch_devices({ site: key }), setError)
 	const [employeePage] = createRecord(
@@ -172,6 +179,32 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 			),
 		},
 	]
+	const planColumns: DataTableColumn<FloorplanDrawingListJson>[] = [
+		{
+			key: 'owner',
+			label: tp('entity.floorplan', 1),
+			getValue: (p: FloorplanDrawingListJson): JSX.Element => (
+				<a href={`/floorplans/${p.id}`}>{p.owner_name}</a>
+			),
+		},
+		{
+			key: 'type',
+			label: t('common.type'),
+			getValue: (p: FloorplanDrawingListJson): JSX.Element =>
+				p.location_type === null ? (
+					<span>{tp('entity.site', 1)}</span>
+				) : (
+					<IconLabel icon={locationTypeIcon(p.location_type)}>
+						{locationTypeLabel(p.location_type)}
+					</IconLabel>
+				),
+		},
+		{
+			key: 'markers',
+			label: t('floorplan.markers'),
+			getValue: (p: FloorplanDrawingListJson): string => String(p.placements),
+		},
+	]
 	const employeeColumns = relatedEmployeeColumns()
 	const vmColumns: DataTableColumn<DeviceListItem>[] = [
 		vmNameColumn(),
@@ -207,6 +240,22 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 					noun="noun.location"
 					emptyText={t('site.noLocations')}
 					columns={locationColumns}
+				/>
+			),
+		},
+		{
+			key: 'floorplans',
+			label: tp('entity.floorplan', 2),
+			count: plans()?.length ?? 0,
+			content: (): JSX.Element => (
+				<RelatedPreview
+					rows={plans() ?? []}
+					loading={plans.loading}
+					noun="noun.floorplan"
+					emptyText={t('site.noFloorplans')}
+					columns={planColumns}
+					// No list page to view the rest on, and a site has few plans.
+					all
 				/>
 			),
 		},

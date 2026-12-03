@@ -162,9 +162,7 @@ export async function fetch_drawing_stack(
 	return to_result<FloorplanStackFloorJson[]>(res, failed.load('noun.floorplan'))
 }
 
-export type DrawingSort = FloorplanListQuery['sort']
-
-/** One page of the floor plans, narrowed by search and tenant filters. */
+/** One page of the floor plans, narrowed by search, site and tenant filters. */
 export async function fetch_drawings(
 	filters: Partial<FloorplanListQuery>,
 ): Promise<Result<Page<FloorplanDrawingListJson>, Error>> {
@@ -172,6 +170,7 @@ export async function fetch_drawings(
 		client['floorplan-drawings'].$get({
 			query: to_query({
 				...paging(filters),
+				site: filters.site,
 				tenant: filters.tenant,
 				tenant_group: filters.tenant_group,
 				sort: filters.sort ?? 'site',

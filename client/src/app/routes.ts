@@ -22,7 +22,6 @@ import {
 	IconLayoutDashboard,
 	IconListDetails,
 	IconLocation,
-	IconMap,
 	IconMapPin,
 	IconPackages,
 	IconPlugConnected,
@@ -114,9 +113,6 @@ const EmployeeEditPage = lazyPage(() =>
 const EmployeesPage = lazyPage(() => import('../pages/employees/list').then((m) => m.EmployeesPage))
 const FloorplanDetailPage = lazyPage(() =>
 	import('../pages/floorplans/detail').then((m) => m.FloorplanDetailPage),
-)
-const FloorplansPage = lazyPage(() =>
-	import('../pages/floorplans/list').then((m) => m.FloorplansPage),
 )
 const GlobalSettingsPage = lazyPage(() =>
 	import('../pages/global_settings/view').then((m) => m.GlobalSettingsPage),
@@ -315,13 +311,12 @@ export const SECTIONS: readonly Section[] = [
 		edit: TenantEditPage,
 	},
 	{
-		// Floor plans are created from their site's or location's page.
+		// No list: floor plans are listed and created on their site's or
+		// location's pages; breadcrumbs start at the sites.
 		path: 'floorplans',
+		parent: 'sites',
 		noun: (n: number): string => tp('entity.floorplan', n),
 		permission: 'view',
-		icon: IconMap,
-		hideAddInNav: true,
-		list: FloorplansPage,
 		detail: FloorplanDetailPage,
 	},
 	{

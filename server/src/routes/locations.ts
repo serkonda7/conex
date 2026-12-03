@@ -36,7 +36,12 @@ const baseLocationsApp = makeTenantApp({
 	// A location belongs to the tenant of its site.
 	createTenant: (body: LocationCreate) => siteTenant(body.site_id),
 	remove: (id: number, query: DeleteQuery) => deleteLocation(id, query.confirm === 'floorplan'),
-	filters: (q: LocationListQuery) => ({ site: q.site, parent: q.parent, type: q.type }),
+	filters: (q: LocationListQuery) => ({
+		site: q.site,
+		parent: q.parent,
+		type: q.type,
+		has_floorplan: q.has_floorplan,
+	}),
 })
 
 /** Outlets in the location or its descendants, on panels the requester may see. */

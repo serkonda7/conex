@@ -490,6 +490,7 @@ export const en = {
 	'site.parentLocation': 'Parent location',
 	'site.topLevel': 'Top level',
 	'site.noLocations': 'No locations yet.',
+	'site.noFloorplans': 'No floor plans at this site yet.',
 	'site.noRacks': 'No racks at this site yet.',
 	'site.noDevices': 'No devices at this site yet.',
 	'site.related': 'Related objects',
@@ -1275,7 +1276,6 @@ export const en = {
 		'Nothing is drawn yet. Edit the drawing to draw walls, doors and windows, optionally over a reference image, and to place racks, devices and outlets.',
 	'drawnPlan.disclaimer':
 		'The drawing is only a visualization: measurements and distances may not be accurate.',
-	'drawnPlan.listEmpty': 'No floor plans yet. Draw one from the page of a site or location.',
 	'drawnPlan.walls': 'Walls',
 	'drawnPlan.drawHint': 'Pick a tool, then click the plan',
 	'drawnPlan.openingPlaceHint': 'Drag onto a wall, or click and then click a wall',

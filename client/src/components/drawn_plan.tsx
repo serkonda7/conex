@@ -503,7 +503,12 @@ export function DrawnPlanView(props: {
 		id: props.drawing.id,
 		remove: delete_drawing,
 		setError,
-		listRoute: '/floorplans',
+		// No plan list: back to the owner's page.
+		listRoute:
+			props.drawing.site_id !== null
+				? `/sites/${props.drawing.site_id}`
+				: `/locations/${props.drawing.location_id}`,
+		detailBase: '/floorplans',
 	})
 
 	return (
