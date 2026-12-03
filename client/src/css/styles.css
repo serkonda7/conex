@@ -6626,6 +6626,51 @@ a.rack-shelf-plate:hover {
 	pointer-events: auto;
 }
 
+.drawn-plan-3d-cube {
+	--cube-size: 3.25rem;
+	position: absolute;
+	top: 1.25rem;
+	right: 1.25rem;
+	z-index: 1;
+	width: var(--cube-size);
+	height: var(--cube-size);
+	touch-action: none;
+	user-select: none;
+}
+
+.drawn-plan-3d-cube-body {
+	position: absolute;
+	inset: 0;
+	transform-style: preserve-3d;
+}
+
+.drawn-plan-3d-cube-face {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 1px solid var(--border-strong);
+	border-radius: 0;
+	background: var(--bg-surface);
+	color: var(--text-secondary);
+	font-size: 0.625rem;
+	font-weight: 600;
+	backface-visibility: hidden;
+	cursor: pointer;
+}
+
+.drawn-plan-3d-cube-face:hover {
+	background: var(--bg-hover);
+	color: var(--text);
+}
+
+.drawn-plan-3d-cube-dragging,
+.drawn-plan-3d-cube-dragging .drawn-plan-3d-cube-face {
+	cursor: grabbing;
+}
+
 .drawn-plan-3d-hint {
 	color: var(--text-muted);
 }

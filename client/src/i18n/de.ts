@@ -1466,6 +1466,11 @@ export const de: Messages = {
 	'drawnPlan.layerLabels': 'Beschriftungen',
 	'drawnPlan.layerFloorBelow': 'Etage darunter',
 	'drawnPlan.view3d': '3D',
+	'drawnPlan.cubeTop': 'Oben',
+	'drawnPlan.cubeFront': 'Vorne',
+	'drawnPlan.cubeBack': 'Hinten',
+	'drawnPlan.cubeLeft': 'Links',
+	'drawnPlan.cubeRight': 'Rechts',
 	'drawnPlan.resetView': 'Ansicht zurücksetzen',
 	'drawnPlan.noWebgl': 'Die 3D-Ansicht braucht WebGL, das dieser Browser nicht bietet.',
 

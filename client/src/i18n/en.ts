@@ -1444,6 +1444,11 @@ export const en = {
 	'drawnPlan.layerLabels': 'Labels',
 	'drawnPlan.layerFloorBelow': 'Floor below',
 	'drawnPlan.view3d': '3D',
+	'drawnPlan.cubeTop': 'Top',
+	'drawnPlan.cubeFront': 'Front',
+	'drawnPlan.cubeBack': 'Back',
+	'drawnPlan.cubeLeft': 'Left',
+	'drawnPlan.cubeRight': 'Right',
 	'drawnPlan.resetView': 'Reset the view',
 	'drawnPlan.noWebgl': 'The 3D view needs WebGL, which this browser does not offer.',
 
