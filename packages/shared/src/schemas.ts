@@ -316,7 +316,8 @@ export const SiteCommentsSchema = v.optional(
 
 export const SiteCreateSchema = v.strictObject({
 	name: NameSchema,
-	tenant_id: NullableIdSchema,
+	// Required; omitted only by users limited to a single tenant (server fills it).
+	tenant_id: v.optional(IdSchema, undefined),
 	site_group_id: NullableIdSchema,
 	description: DescriptionSchema,
 	comments: SiteCommentsSchema,
@@ -330,7 +331,7 @@ export const SiteCreateSchema = v.strictObject({
 
 export const SiteUpdateSchema = v.strictObject({
 	name: v.optional(NameSchema, undefined),
-	tenant_id: NullableIdSchema,
+	tenant_id: v.optional(IdSchema, undefined),
 	site_group_id: NullableIdSchema,
 	description: NullableDescriptionSchema,
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),

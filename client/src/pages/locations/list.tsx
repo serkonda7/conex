@@ -111,12 +111,9 @@ export function LocationsPage(): JSX.Element {
 			key: 'tenant',
 			label: tp('entity.tenant', 1),
 			sortable: true,
-			getValue: (l: LocationListRow): JSX.Element =>
-				l.tenant_id === null ? (
-					<span>—</span>
-				) : (
-					<a href={`/tenants/${l.tenant_id}`}>{l.tenant_name}</a>
-				),
+			getValue: (l: LocationListRow): JSX.Element => (
+				<a href={`/tenants/${l.tenant_id}`}>{l.tenant_name}</a>
+			),
 		},
 	]
 

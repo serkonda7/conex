@@ -115,7 +115,7 @@ export type LocationRow = typeof locations.$inferSelect
  */
 export type LocationListRow = LocationRow & {
 	site_name: string
-	tenant_name: string | null
+	tenant_name: string
 	depth: number
 	child_count: number
 	ancestor_ids: number[]
@@ -632,13 +632,20 @@ async function checkSiteInput(input: {
 	return checkExists(site_groups, input.site_group_id, 'Site group not found')
 }
 
-export async function createSite(input: SiteCreate): Promise<Result<SiteRow, Error>> {
+/** `tenant_id` is resolved by the route; `null` means none was given. */
+export async function createSite(
+	input: Omit<SiteCreate, 'tenant_id'> & { tenant_id?: number | null },
+): Promise<Result<SiteRow, Error>> {
+	const tenantId = input.tenant_id
+	if (tenantId === undefined || tenantId === null) {
+		return Result.err(new ValidationError('A site needs a tenant'))
+	}
 	const valid = await checkSiteInput(input)
 	if (Result.isError(valid)) {
 		return valid
 	}
 	const row: Omit<SiteRow, 'id'> = {
-		tenant_id: input.tenant_id ?? null,
+		tenant_id: tenantId,
 		site_group_id: input.site_group_id ?? null,
 		name: input.name,
 		description: input.description ?? null,
@@ -946,7 +953,7 @@ export async function listLocations(params: LocationListParams): Promise<Page<Lo
 		})
 		.from(locations)
 		.innerJoin(sites, eq(sites.id, locations.site_id))
-		.leftJoin(tenants, eq(tenants.id, locations.tenant_id))
+		.innerJoin(tenants, eq(tenants.id, locations.tenant_id))
 		.where(where)
 	const ordered = sortHierarchically(
 		matching,
@@ -1131,7 +1138,7 @@ async function checkStorey(
 }
 
 /** Tenant of a site, `undefined` when the site does not exist. */
-export async function siteTenant(siteId: number): Promise<number | null | undefined> {
+export async function siteTenant(siteId: number): Promise<number | undefined> {
 	const [site] = await getDb()
 		.select({ tenant_id: sites.tenant_id })
 		.from(sites)

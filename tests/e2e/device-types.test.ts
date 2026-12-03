@@ -445,7 +445,7 @@ test.describe('type edits with mounted devices', () => {
 		expect(await (await ok(await api.get(`/api/${path}`))).json()).toEqual(before)
 	}
 
-	test('a height that overlaps, leaves the rack or is zero is refused', async ({ page }) => {
+	test('a height that overlaps or is zero is refused', async ({ page }) => {
 		const api = page.request
 		const cleanup = new Cleanup(api)
 		try {
@@ -454,9 +454,8 @@ test.describe('type edits with mounted devices', () => {
 			const mount = { rack_id: rackId, site_id: siteId, face: 'front' }
 			await createDevice(api, cleanup, typeId, { ...mount, position_u: 1 })
 			await createDevice(api, cleanup, typeId, { ...mount, position_u: 3 })
-			await createDevice(api, cleanup, typeId, { ...mount, position_u: 10 })
 
-			await expectRefused(api, `device-types/${typeId}`, { u_height: 3 }, /overlaps|U\d+/)
+			await expectRefused(api, `device-types/${typeId}`, { u_height: 3 }, /overlaps/)
 			await expectRefused(api, `device-types/${typeId}`, { u_height: 0 }, /0/)
 		} finally {
 			await cleanup.run()

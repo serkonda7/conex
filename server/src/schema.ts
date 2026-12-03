@@ -259,7 +259,10 @@ export const sites = pgTable(
 	'sites',
 	{
 		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
-		tenant_id: integer('tenant_id').references(() => tenants.id),
+		// Required: the operator's own sites belong to an internal tenant.
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
 		site_group_id: integer('site_group_id').references(() => site_groups.id),
 		name: text('name').notNull(),
 		description: text('description'),
@@ -286,7 +289,10 @@ export const locations = pgTable(
 			.notNull()
 			.references(() => sites.id),
 		parent_id: integer('parent_id').references((): AnyPgColumn => locations.id),
-		tenant_id: integer('tenant_id').references(() => tenants.id),
+		// Copy of the site's tenant (service layer).
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
 		name: text('name').notNull(),
 		type: text('type', { enum: LOCATION_TYPES }).notNull().default('other'),
 		// Storey in the building (the parent, or the site for a top-level floor):
