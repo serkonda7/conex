@@ -32,8 +32,10 @@ import {
 	type TenantUpdate,
 } from 'shared/src/schemas'
 import {
+	device_roles,
 	devices,
 	employee_tenants,
+	employees,
 	floorplan_drawing_placements,
 	interfaces,
 	locations,
@@ -67,6 +69,7 @@ import {
 	listDeskEmployees,
 	writeDeskEmployees,
 } from './desks'
+import { deviceRoleSubtrees } from './device_roles'
 import { listEmployeesByIds } from './employees'
 import { ConflictError, DuplicateError, NotFoundError, ValidationError } from './errors'
 import { deleteExternalLinks } from './external_links'
@@ -110,6 +113,30 @@ export type TenantGroupRow = typeof tenant_groups.$inferSelect
 export type TenantRow = typeof tenants.$inferSelect
 /** A tenant with its contracted bundles, sorted by bundle name. */
 export type TenantDetail = TenantRow & { bundles: TenantBundleJson[] }
+
+/**
+ * Objects of a tenant, counted for the stat strip of its detail page. The
+ * device counts include the role's virtual machines, like the device list
+ * filtered by role alone; devices, VMs and employees count only active ones.
+ */
+export interface TenantCounts {
+	/** Devices of the built-in `pc` role and its child roles. */
+	pcs: number
+	/** Devices of the built-in `server` role and its child roles. */
+	servers: number
+	/** Devices of the built-in `switch` and `ap` roles and their child roles. */
+	network_devices: number
+	/** Devices of every other role. */
+	other_devices: number
+	/** Role filters of the device list matching each device count. */
+	device_roles: { pc: number[]; server: number[]; network: number[]; other: number[] }
+	racks: number
+	employees: number
+	site_groups: number
+}
+
+/** Tenant detail page: the tenant and its object counts. */
+export type TenantPage = TenantDetail & { counts: TenantCounts }
 export type SiteRow = typeof sites.$inferSelect
 export type SiteGroupRow = typeof site_groups.$inferSelect
 export type LocationRow = typeof locations.$inferSelect
@@ -341,6 +368,87 @@ async function bundlesOf(tenantId: number, bundleId?: number): Promise<TenantBun
 			),
 		)
 		.orderBy(asc(managed_bundles.name))
+}
+
+/** {@link getTenant} plus its {@link TenantCounts}, counted in one statement. */
+export async function getTenantPage(id: number): Promise<Result<TenantPage, Error>> {
+	const tenant = await getTenant(id)
+	if (Result.isError(tenant)) {
+		return tenant
+	}
+	const roles = await getDb()
+		.select({ id: device_roles.id, key: device_roles.key })
+		.from(device_roles)
+	const subtree = (key: string): Promise<number[]> => {
+		const role = roles.find((r) => r.key === key)
+		return role ? deviceRoleSubtrees([role.id]) : Promise.resolve([])
+	}
+	const [pcRoles, serverRoles, switchRoles, apRoles] = await Promise.all([
+		subtree('pc'),
+		subtree('server'),
+		subtree('switch'),
+		subtree('ap'),
+	])
+	const networkRoles = [...new Set([...switchRoles, ...apRoles])]
+	const split = new Set([...pcRoles, ...serverRoles, ...networkRoles])
+	const otherRoles = roles.map((r) => r.id).filter((roleId) => !split.has(roleId))
+	// Devices and VMs: the device list without a kind filter shows both.
+	const devicesOf = (roleIds: number[]): SQL<number> => {
+		if (roleIds.length === 0) {
+			return sql<number>`0`.mapWith(Number)
+		}
+		const physical = countWhere(
+			devices.tenant_id,
+			tenants.id,
+			and(eq(devices.status, 'active'), inArray(devices.device_role_id, roleIds)),
+		)
+		const virtual = countWhere(
+			virtual_machines.tenant_id,
+			tenants.id,
+			and(
+				eq(virtual_machines.status, 'active'),
+				inArray(virtual_machines.device_role_id, roleIds),
+			),
+		)
+		return sql<number>`${physical} + ${virtual}`.mapWith(Number)
+	}
+	const [counts] = await getDb()
+		.select({
+			pcs: devicesOf(pcRoles),
+			servers: devicesOf(serverRoles),
+			network_devices: devicesOf(networkRoles),
+			other_devices: devicesOf(otherRoles),
+			racks: countWhere(racks.tenant_id, tenants.id),
+			employees: countWhere(
+				employee_tenants.tenant_id,
+				tenants.id,
+				inArray(
+					employee_tenants.employee_id,
+					getDb()
+						.select({ id: employees.id })
+						.from(employees)
+						.where(eq(employees.active, 1)),
+				),
+			),
+			site_groups: countWhere(site_groups.tenant_id, tenants.id),
+		})
+		.from(tenants)
+		.where(eq(tenants.id, id))
+	if (counts === undefined) {
+		return Result.err(new NotFoundError('Tenant not found'))
+	}
+	return Result.ok({
+		...tenant.value,
+		counts: {
+			...counts,
+			device_roles: {
+				pc: pcRoles,
+				server: serverRoles,
+				network: networkRoles,
+				other: otherRoles,
+			},
+		},
+	})
 }
 
 export async function getTenant(id: number): Promise<Result<TenantDetail, Error>> {

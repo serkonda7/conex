@@ -33,8 +33,8 @@ function sortValue(ticket: ExternalTicketJson, key: TicketSort): number | string
 	}
 }
 
-/** Tickets listed before "Show all". */
-const PREVIEW_ROWS = 5
+/** Tickets listed before "Show all"; up to this many show without it. */
+const PREVIEW_ROWS = 10
 
 /** Shared loader: the tickets card and the company link reuse one query. */
 function fetchTenantTickets(tenant: number): Promise<Result<TicketListJson, Error>> {

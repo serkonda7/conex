@@ -1,73 +1,58 @@
 import { Pill } from '@serkonda7/solid-components'
 import {
+	IconDeviceDesktop,
+	IconDevices,
+	IconFolder,
+	IconMap,
+	IconNetwork,
+	IconServer,
+	IconStack3,
+	IconUsers,
+} from '@tabler/icons-solidjs'
+import {
 	type FindingKind,
 	type IntegrationProvider,
-	primaryEmail,
 	type TenantBundleJson,
 	websiteUrl,
 } from 'shared/src/schemas'
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import { fetch_changelog, type ObjectChangeJson } from '../../api/changelog'
-import { fetch_device_roles } from '../../api/device_roles'
-import {
-	type DeviceListDevice,
-	type DeviceListItem,
-	type EmployeeRef,
-	fetch_device_list,
-	fetch_devices,
-} from '../../api/devices'
-import { type EmployeeRow, fetch_employees } from '../../api/employees'
 import { type FloorplanDrawingListJson, fetch_drawings } from '../../api/floorplan_drawings'
-import { fetch_racks, type RackRow } from '../../api/racks'
 import {
 	delete_tenant,
-	fetch_site_groups,
 	fetch_sites,
 	fetch_tenant,
 	fetch_tenant_group,
-	type SiteGroupRow,
 	type SiteListItem,
 	type TenantDetail,
 	type TenantGroupRow,
 } from '../../api/tenancy'
 import { EmailList, PhoneList } from '../../components/contacts'
-import { type DataTableColumn, nameColumn } from '../../components/data_table'
 import {
 	DetailHeader,
 	DetailShell,
+	type DetailStat,
+	DetailStats,
 	RecordLink,
-	RelatedPreview,
-	type RelatedTab,
-	RelatedTabs,
 	useDetailDelete,
 } from '../../components/detail_page'
 import { ExternalSystemLink, providerIcon } from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { Markdown } from '../../components/markdown'
 import { t, tp } from '../../i18n'
-import {
-	deviceRoleLabel,
-	deviceStatusLabel,
-	findingKindLabel,
-	providerLabel,
-} from '../../i18n/labels'
-import { useNameOf } from '../../lib/lookup'
-import { createRecord, createRows, createRowsFor, type QueryResource } from '../../lib/resource'
+import { findingKindLabel, providerLabel } from '../../i18n/labels'
+import { createRecord, createRowsFor, type QueryResource } from '../../lib/resource'
 import { path, useRoutePath } from '../../lib/router'
 import { can } from '../../lib/session'
 import { setTenantContext } from '../../lib/tenant_context'
 import { formatRelative } from '../../lib/time'
 import { ChangeActionBadge, ChangedObjectLink, changeUser } from '../changelog/common'
-import { EmployeeLinks } from '../devices/employee_assignment'
-import { deviceListHref } from '../devices/links'
-import { EmailLink } from '../employees/list'
 import {
 	type TenantIntegration,
 	tenantReportHref,
 	useTenantIntegrations,
 } from '../integrations/cards'
 import { M365TenantCard } from '../integrations/m365'
-import { rackHeightColumn } from '../racks/columns'
 import { TICKET_PROVIDER } from '../tickets/add'
 import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
 
@@ -75,10 +60,11 @@ import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
 const RECENT_CHANGES = 5
 
 /**
- * /tenants/:id — tenant dashboard: the details, open tickets, site cards and
- * the related devices/employees/racks/VMs/site groups (if any) as tabs on the
- * left; "Needs attention" (integration findings) and the recent changes on
- * the right.
+ * /tenants/:id — tenant dashboard: a strip of rack/PC/server/network device/
+ * other device (each with its VMs)/employee/site group counts linking their lists; the details with the
+ * sites (and their floor plans), open tickets
+ * and the M365 card on the left; "Needs attention" (integration findings)
+ * and the recent changes on the right.
  */
 export function TenantDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -97,31 +83,6 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 	// A group that fails to load just shows as its id.
 	const [group] = createRecord(groupId, fetch_tenant_group)
 	const [sites] = createRowsFor(id, (key: number) => fetch_sites({ tenant: key }), setError)
-	const [siteGroups] = createRowsFor(
-		id,
-		(key: number) => fetch_site_groups({ tenant: key }),
-		setError,
-	)
-	// Pages, not rows: the tabs count the totals beyond the first page.
-	const [rackPage] = createRecord(id, (key: number) => fetch_racks({ tenant: key }), setError)
-	const [devicePage] = createRecord(id, (key: number) => fetch_devices({ tenant: key }), setError)
-	const [vmPage] = createRecord(
-		id,
-		(key: number) => fetch_device_list({ tenant: key, kind: 'vm' }),
-		setError,
-	)
-	const [employeePage] = createRecord(
-		id,
-		(key: number) => fetch_employees({ tenant: key }),
-		setError,
-	)
-	const [roles] = createRows(fetch_device_roles, setError)
-	const racks = (): RackRow[] => rackPage()?.items ?? []
-	const devices = (): DeviceListDevice[] => devicePage()?.items ?? []
-	const employees = (): EmployeeRow[] => employeePage()?.items ?? []
-	const siteName = useNameOf(sites)
-	const rackName = useNameOf(racks)
-	const roleName = useNameOf(roles, deviceRoleLabel)
 	const [floorplans] = createRowsFor(
 		id,
 		(key: number) => fetch_drawings({ tenant: key }),
@@ -143,120 +104,65 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 		listRoute: '/tenants',
 	})
 
-	const deviceColumns: DataTableColumn<DeviceListDevice>[] = [
-		nameColumn<DeviceListDevice>(t('common.name'), '/devices'),
-		roleColumn<DeviceListDevice>(roleName),
-		{
-			key: 'site',
-			label: t('tenant.siteRack'),
-			getValue: (d: DeviceListDevice): string => siteRackLabel(d, siteName, rackName),
-		},
-		employeeColumn<DeviceListDevice>(),
-	]
-	const employeeColumns = relatedEmployeeColumns()
-	const rackColumns: DataTableColumn<RackRow>[] = [
-		nameColumn<RackRow>(t('common.name'), '/racks'),
-		{
-			key: 'site',
-			label: tp('entity.site', 1),
-			getValue: (r: RackRow): string => siteName(r.site_id),
-		},
-		rackHeightColumn(),
-	]
-	const vmColumns: DataTableColumn<DeviceListItem>[] = [
-		vmNameColumn(),
-		statusColumn<DeviceListItem>(),
-		roleColumn<DeviceListItem>(roleName),
-		{
-			key: 'host',
-			label: t('vm.host'),
-			getValue: vmHost,
-		},
-		employeeColumn<DeviceListItem>(),
-	]
-	const siteGroupColumns: DataTableColumn<SiteGroupRow>[] = [
-		nameColumn<SiteGroupRow>(t('common.name'), '/site-groups'),
-	]
-
-	const tabs = (): RelatedTab[] => {
-		const result: RelatedTab[] = [
+	/** The tenant's active devices and VMs of these roles (the list adds their child roles). */
+	const devicesHref = (roles: number[]): string =>
+		`/devices?tenant=${props.id}&status=active&role=${roles.join(',')}`
+	const stats = (): DetailStat[] => {
+		const counts = tenant()?.counts
+		if (!counts) {
+			return []
+		}
+		const result: DetailStat[] = [
 			{
-				key: 'devices',
-				label: tp('entity.device', 2),
-				count: devicePage()?.total ?? 0,
-				viewAllHref: `/devices?tenant=${props.id}&kind=device`,
-				content: () => (
-					<RelatedPreview
-						rows={devices()}
-						loading={devicePage.loading}
-						noun="noun.device"
-						emptyText={t('tenant.noDevices')}
-						columns={deviceColumns}
-					/>
-				),
+				key: 'racks',
+				count: counts.racks,
+				noun: 'entity.rack',
+				icon: IconStack3,
+				href: `/racks?tenant=${props.id}`,
+			},
+			{
+				key: 'pcs',
+				count: counts.pcs,
+				noun: 'tenant.pcs',
+				icon: IconDeviceDesktop,
+				href: devicesHref(counts.device_roles.pc),
+			},
+			{
+				key: 'servers',
+				count: counts.servers,
+				noun: 'tenant.serversVms',
+				icon: IconServer,
+				href: devicesHref(counts.device_roles.server),
+			},
+			{
+				key: 'network-devices',
+				count: counts.network_devices,
+				noun: 'tenant.networkDevices',
+				icon: IconNetwork,
+				href: devicesHref(counts.device_roles.network),
+			},
+			{
+				key: 'other-devices',
+				count: counts.other_devices,
+				noun: 'tenant.otherDevices',
+				icon: IconDevices,
+				href: devicesHref(counts.device_roles.other),
 			},
 			{
 				key: 'employees',
-				label: tp('entity.employee', 2),
-				count: employeePage()?.total ?? 0,
-				viewAllHref: `/employees?tenant=${props.id}`,
-				content: () => (
-					<RelatedPreview
-						rows={employees()}
-						loading={employeePage.loading}
-						noun="noun.employee"
-						emptyText={t('tenant.noEmployees')}
-						columns={employeeColumns}
-					/>
-				),
-			},
-			{
-				key: 'racks',
-				label: tp('entity.rack', 2),
-				count: rackPage()?.total ?? 0,
-				viewAllHref: `/racks?tenant=${props.id}`,
-				content: () => (
-					<RelatedPreview
-						rows={racks()}
-						loading={rackPage.loading}
-						noun="noun.rack"
-						emptyText={t('tenant.noRacks')}
-						columns={rackColumns}
-					/>
-				),
-			},
-			{
-				key: 'vms',
-				label: tp('entity.virtualMachine', 2),
-				count: vmPage()?.total ?? 0,
-				viewAllHref: `/devices?tenant=${props.id}&kind=vm`,
-				content: () => (
-					<RelatedPreview
-						rows={vmPage()?.items ?? []}
-						loading={vmPage.loading}
-						noun="noun.virtualMachine"
-						emptyText={t('tenant.noVms')}
-						columns={vmColumns}
-					/>
-				),
+				count: counts.employees,
+				noun: 'entity.employee',
+				icon: IconUsers,
+				href: `/employees?tenant=${props.id}&active=true`,
 			},
 		]
-		const groups = siteGroups() ?? []
-		if (groups.length > 0) {
+		if (counts.site_groups > 0) {
 			result.push({
 				key: 'site-groups',
-				label: tp('entity.siteGroup', 2),
-				count: groups.length,
-				viewAllHref: `/site-groups?tenant=${props.id}`,
-				content: () => (
-					<RelatedPreview
-						rows={groups}
-						loading={siteGroups.loading}
-						noun="noun.siteGroup"
-						emptyText={t('tenant.noSiteGroups')}
-						columns={siteGroupColumns}
-					/>
-				),
+				count: counts.site_groups,
+				noun: 'entity.siteGroup',
+				icon: IconFolder,
+				href: `/site-groups?tenant=${props.id}`,
 			})
 		}
 		return result
@@ -281,23 +187,23 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 					group={group}
 					integrations={integrations() ?? []}
 				/>
+				<DetailStats label={t('tenant.related')} stats={stats()} />
 
 				<div class="tenant-dashboard">
 					<div>
-						<DetailsCard tenant={tenant()} />
+						<DetailsCard
+							tenant={tenant()}
+							sites={
+								<SiteList
+									tenantId={props.id}
+									sites={sites() ?? []}
+									loading={sites.loading}
+									floorplans={floorplans() ?? []}
+								/>
+							}
+						/>
 						<TenantTickets tenantId={props.id} />
 						<M365TenantCard tenantId={props.id} />
-						<SitesCard
-							tenantId={props.id}
-							sites={sites() ?? []}
-							loading={sites.loading}
-							floorplans={floorplans() ?? []}
-						/>
-						<RelatedTabs
-							id="tenant-related"
-							label={t('tenant.related')}
-							tabs={tabs()}
-						/>
 					</div>
 
 					<div>
@@ -443,14 +349,20 @@ function BundleLevelPill(props: { group: LevelGroup }): JSX.Element {
 	)
 }
 
-/** Website, emails, phones and comments. */
-function DetailsCard(props: { tenant: TenantDetail | null | undefined }): JSX.Element {
+/** Sites, website, emails, phones and comments. */
+function DetailsCard(props: {
+	tenant: TenantDetail | null | undefined
+	/** The {@link SiteList}. */
+	sites: JSX.Element
+}): JSX.Element {
 	return (
 		<section class="card" aria-labelledby="tenant-details">
 			<div class="card-header">
 				<h3 id="tenant-details">{t('tenant.details')}</h3>
 			</div>
 			<dl class="detail-grid tenant-facts">
+				<dt>{tp('entity.site', 2)}</dt>
+				<dd>{props.sites}</dd>
 				<dt>{t('tenant.website')}</dt>
 				<dd>
 					<Show when={props.tenant?.website} fallback="—">
@@ -551,49 +463,36 @@ function AttentionRow(props: { tenantId: number; item: AttentionItem }): JSX.Ele
 	)
 }
 
-/** One card per site with its rack/device counts and floor plan/racks links. */
-function SitesCard(props: {
+/**
+ * The tenant's sites, one line each with its rack/device counts and floor
+ * plan; most tenants have a single site.
+ */
+function SiteList(props: {
 	tenantId: number
 	sites: SiteListItem[]
 	loading: boolean
 	floorplans: FloorplanDrawingListJson[]
 }): JSX.Element {
 	return (
-		<section class="card" aria-labelledby="tenant-sites">
-			<div class="card-header">
-				<h3 id="tenant-sites">
-					{tp('entity.site', 2)} <span class="badge">{props.sites.length}</span>
-				</h3>
-				<a href={`/sites?tenant=${props.tenantId}`}>
-					{t('common.viewIn', { target: tp('entity.site', 2) })}
-				</a>
-			</div>
-			<Show
-				when={!props.loading}
-				fallback={<Loading message={t('list.loading', { noun: tp('noun.site', 2) })} />}
-			>
-				<Show
-					when={props.sites.length > 0}
-					fallback={<Empty message={t('tenant.noSites')} />}
-				>
-					<div class="tenant-site-grid">
-						<For each={props.sites}>
-							{(site: SiteListItem): JSX.Element => (
-								<SiteCard
-									tenantId={props.tenantId}
-									site={site}
-									floorplans={props.floorplans}
-								/>
-							)}
-						</For>
-					</div>
-				</Show>
+		<Show when={!props.loading} fallback="…">
+			<Show when={props.sites.length > 0} fallback="—">
+				<ul class="tenant-sites">
+					<For each={props.sites}>
+						{(site: SiteListItem): JSX.Element => (
+							<SiteLine
+								tenantId={props.tenantId}
+								site={site}
+								floorplans={props.floorplans}
+							/>
+						)}
+					</For>
+				</ul>
 			</Show>
-		</section>
+		</Show>
 	)
 }
 
-function SiteCard(props: {
+function SiteLine(props: {
 	tenantId: number
 	site: SiteListItem
 	floorplans: FloorplanDrawingListJson[]
@@ -603,26 +502,34 @@ function SiteCard(props: {
 			(p: FloorplanDrawingListJson) => p.site_id === props.site.id && p.location_id === null,
 		)
 	return (
-		<div class="tenant-site">
+		<li>
 			<a class="tenant-site-name" href={`/sites/${props.site.id}`}>
 				{props.site.name}
 			</a>
 			<span class="text-muted">
-				<a href={`/racks?site=${props.site.id}`}>
+				<a class="tenant-site-count" href={`/racks?site=${props.site.id}`}>
 					{tp('tenant.siteRacks', props.site.rack_count)}
 				</a>
 				{' · '}
-				<a href={`/devices?tenant=${props.tenantId}&site=${props.site.id}&kind=device`}>
+				<a
+					class="tenant-site-count"
+					href={`/devices?tenant=${props.tenantId}&site=${props.site.id}&kind=device`}
+				>
 					{tp('tenant.siteDevices', props.site.device_count)}
 				</a>
-				{' · '}
-				<Show when={sitePlan()} fallback={t('tenant.noFloorplan')}>
+				<Show when={sitePlan()}>
 					{(plan: () => FloorplanDrawingListJson) => (
-						<a href={`/floorplans/${plan().id}`}>{tp('entity.floorplan', 1)}</a>
+						<>
+							{' '}
+							<a class="tenant-site-plan" href={`/floorplans/${plan().id}`}>
+								<IconMap size={14} aria-hidden="true" />
+								{tp('entity.floorplan', 1)}
+							</a>
+						</>
 					)}
 				</Show>
 			</span>
-		</div>
+		</li>
 	)
 }
 
@@ -672,87 +579,4 @@ function ChangeRow(props: { change: ObjectChangeJson }): JSX.Element {
 			</span>
 		</li>
 	)
-}
-
-/** Host device link of a VM, or "Cloud" for a VM without host. */
-export function vmHost(vm: DeviceListItem): JSX.Element {
-	if (vm.kind === 'vm' && vm.host_device_id !== null) {
-		return <a href={`/devices/${vm.host_device_id}`}>{vm.host_name}</a>
-	}
-	return <span>{t('deviceRoleIcon.cloud')}</span>
-}
-
-/** Name of a device list row (here a VM), linking its detail page. */
-export function vmNameColumn(): DataTableColumn<DeviceListItem> {
-	return {
-		key: 'name',
-		label: t('common.name'),
-		getValue: (vm: DeviceListItem): JSX.Element => <a href={deviceListHref(vm)}>{vm.name}</a>,
-	}
-}
-
-/** Name, title and primary email of the related employees. */
-export function relatedEmployeeColumns(): DataTableColumn<EmployeeRow>[] {
-	return [
-		nameColumn<EmployeeRow>(t('common.name'), '/employees'),
-		{
-			key: 'title',
-			label: t('employee.title'),
-			getValue: (e: EmployeeRow): string => e.title ?? '—',
-		},
-		{
-			key: 'email',
-			label: t('employee.email'),
-			getValue: (e: EmployeeRow): JSX.Element => <EmailLink email={primaryEmail(e.emails)} />,
-		},
-	]
-}
-
-/** Status pill of a device or VM. */
-function statusColumn<Row extends { status: string }>(): DataTableColumn<Row> {
-	return {
-		key: 'status',
-		label: t('common.status'),
-		getValue: (row: Row): JSX.Element => (
-			<span class={`badge badge-${row.status}`}>{deviceStatusLabel(row.status)}</span>
-		),
-	}
-}
-
-export function roleColumn<Row extends { device_role_id: number }>(
-	roleName: (id: number) => string,
-): DataTableColumn<Row> {
-	return {
-		key: 'role',
-		label: tp('entity.deviceRole', 1),
-		getValue: (row: Row): string => roleName(row.device_role_id),
-	}
-}
-
-function employeeColumn<Row extends { employees: readonly EmployeeRef[] }>(): DataTableColumn<Row> {
-	return {
-		key: 'employee',
-		label: t('device.assignedEmployees'),
-		getValue: (row: Row): JSX.Element => <EmployeeLinks employees={row.employees} />,
-	}
-}
-
-/** `Site / Rack U<position>` of a device, as far as it is placed. */
-function siteRackLabel(
-	d: DeviceListDevice,
-	siteName: (id: number) => string,
-	rackName: (id: number) => string,
-): string {
-	const parts: string[] = []
-	if (d.site_id !== null) {
-		parts.push(siteName(d.site_id))
-	}
-	if (d.rack_id !== null) {
-		parts.push(
-			d.position_u === null
-				? rackName(d.rack_id)
-				: t('device.mountPosition', { rack: rackName(d.rack_id), u: d.position_u }),
-		)
-	}
-	return parts.length > 0 ? parts.join(' / ') : '—'
 }

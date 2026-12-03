@@ -1,3 +1,4 @@
+import { IconUsers } from '@tabler/icons-solidjs'
 import { createSignal, type JSX } from 'solid-js'
 import {
 	delete_tenant_group,
@@ -10,13 +11,13 @@ import {
 	DetailCard,
 	DetailHeader,
 	DetailShell,
+	DetailStats,
 	DetailSubtitle,
 	RelatedSection,
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
 import { Markdown } from '../../components/markdown'
-import { ScrollLink } from '../../components/scroll_link'
 import { t, tp } from '../../i18n'
 import { createRecord, createRowsFor } from '../../lib/resource'
 
@@ -52,12 +53,18 @@ export function TenantGroupDetailPage(props: { id: number }): JSX.Element {
 				/>
 				<DetailSubtitle description={group()?.description} />
 
-				<div class="detail-stats">
-					<ScrollLink class="detail-stat" target="tenant-group-tenants">
-						<span class="detail-stat-value">{tenantCount()}</span>{' '}
-						<span class="detail-stat-label">{tp('entity.tenant', tenantCount())}</span>
-					</ScrollLink>
-				</div>
+				<DetailStats
+					label={t('tenantGroup.related')}
+					stats={[
+						{
+							key: 'tenants',
+							count: tenantCount(),
+							noun: 'entity.tenant',
+							icon: IconUsers,
+							target: 'tenant-group-tenants',
+						},
+					]}
+				/>
 
 				<DetailCard label={t('tenantGroup.details')}>
 					<dt>{t('common.comments')}</dt>

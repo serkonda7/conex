@@ -7,7 +7,8 @@
  */
 import { IconCopy, IconPencil } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
-import { createSignal, For, type JSX, type Setter, Show } from 'solid-js'
+import { type Component, createSignal, For, type JSX, type Setter, Show } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import { type PluralKey, t, tp } from '../i18n'
 import { type RemoveFn, removeConfirmingFloorplan } from '../lib/floorplan_delete'
 import type { QueryResource } from '../lib/resource'
@@ -19,6 +20,7 @@ import { IconLabel } from './icon_label'
 import { RowMenu, type RowMenuAction, useRowMenu } from './list_page'
 import { Markdown } from './markdown'
 import { MoreActionsButton } from './more_actions_button'
+import { ScrollLink } from './scroll_link'
 
 /**
  * Detail page shell: reports the object's name and ancestors to the document
@@ -245,6 +247,46 @@ export function RelatedSection<Row extends { id: number }>(props: {
 				</Show>
 			</Show>
 		</>
+	)
+}
+
+/** One tile of {@link DetailStats}: links a list page or scrolls to a section. */
+export type DetailStat = {
+	key: string
+	count: number
+	/** Plural key of the objects (e.g. `entity.*`), counted by `count`. */
+	noun: PluralKey
+	/** The objects' sidebar icon. */
+	icon: Component<{ size?: number }>
+} & ({ href: string } | { target: string })
+
+/** Strip of object counts below the header, each tile a link to those objects. */
+export function DetailStats(props: { label: string; stats: DetailStat[] }): JSX.Element {
+	return (
+		<nav class="detail-stats" aria-label={props.label}>
+			<For each={props.stats}>
+				{(stat: DetailStat): JSX.Element => {
+					const content = (
+						<>
+							<span class="detail-stat-icon" aria-hidden="true">
+								<Dynamic component={stat.icon} size={18} />
+							</span>
+							<span class="detail-stat-label">{tp(stat.noun, stat.count)}</span>
+							<span class="detail-stat-value">{stat.count}</span>
+						</>
+					)
+					return 'target' in stat ? (
+						<ScrollLink class="detail-stat" target={stat.target}>
+							{content}
+						</ScrollLink>
+					) : (
+						<a class="detail-stat" href={stat.href}>
+							{content}
+						</a>
+					)
+				}}
+			</For>
+		</nav>
 	)
 }
 

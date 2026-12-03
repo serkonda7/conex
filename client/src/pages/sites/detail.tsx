@@ -1,3 +1,4 @@
+import { primaryEmail } from 'shared/src/schemas'
 import { createMemo, createSignal, type JSX, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import {
@@ -40,9 +41,10 @@ import { locationTypeIcon } from '../../lib/icons'
 import { useNameOf } from '../../lib/lookup'
 import { createDerived, createRecord, createRows, createRowsFor } from '../../lib/resource'
 import { siteGroupTrail } from '../../lib/trails'
+import { deviceListHref } from '../devices/links'
+import { EmailLink } from '../employees/list'
 import { LocationTreeName } from '../locations/list'
 import { rackHeightColumn } from '../racks/columns'
-import { relatedEmployeeColumns, roleColumn, vmHost, vmNameColumn } from '../tenants/detail'
 
 /** The flat location list in tree preorder (siblings by name), with depths. */
 function treeOrder(rows: readonly LocationRow[]): { row: LocationRow; depth: number }[] {
@@ -322,4 +324,48 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 			<InlineError message={error()} />
 		</div>
 	)
+}
+
+/** Host device link of a VM, or "Cloud" for a VM without host. */
+function vmHost(vm: DeviceListItem): JSX.Element {
+	if (vm.kind === 'vm' && vm.host_device_id !== null) {
+		return <a href={`/devices/${vm.host_device_id}`}>{vm.host_name}</a>
+	}
+	return <span>{t('deviceRoleIcon.cloud')}</span>
+}
+
+/** Name of a device list row (here a VM), linking its detail page. */
+function vmNameColumn(): DataTableColumn<DeviceListItem> {
+	return {
+		key: 'name',
+		label: t('common.name'),
+		getValue: (vm: DeviceListItem): JSX.Element => <a href={deviceListHref(vm)}>{vm.name}</a>,
+	}
+}
+
+/** Name, title and primary email of the related employees. */
+function relatedEmployeeColumns(): DataTableColumn<EmployeeRow>[] {
+	return [
+		nameColumn<EmployeeRow>(t('common.name'), '/employees'),
+		{
+			key: 'title',
+			label: t('employee.title'),
+			getValue: (e: EmployeeRow): string => e.title ?? '—',
+		},
+		{
+			key: 'email',
+			label: t('employee.email'),
+			getValue: (e: EmployeeRow): JSX.Element => <EmailLink email={primaryEmail(e.emails)} />,
+		},
+	]
+}
+
+function roleColumn<Row extends { device_role_id: number }>(
+	roleName: (id: number) => string,
+): DataTableColumn<Row> {
+	return {
+		key: 'role',
+		label: tp('entity.deviceRole', 1),
+		getValue: (row: Row): string => roleName(row.device_role_id),
+	}
 }

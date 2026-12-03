@@ -10,10 +10,12 @@ import type {
 	SiteGroupRow,
 	SiteListItem,
 	SiteRow,
+	TenantCounts,
 	TenantDetail,
 	TenantGroupListItem,
 	TenantGroupRow,
 	TenantListItem,
+	TenantPage,
 	TenantRow,
 } from 'server/src/db/tenancy'
 import type {
@@ -46,9 +48,11 @@ export type {
 	SiteGroupRow,
 	SiteListItem,
 	SiteRow,
+	TenantCounts,
 	TenantDetail,
 	TenantGroupListItem,
 	TenantGroupRow,
+	TenantPage,
 	TenantRow,
 }
 
@@ -123,9 +127,10 @@ export async function fetch_tenants(
 	)
 }
 
-export async function fetch_tenant(id: number): Promise<Result<TenantDetail, Error>> {
+/** The tenant with the object counts of its detail page. */
+export async function fetch_tenant(id: number): Promise<Result<TenantPage, Error>> {
 	const res = await client.tenants[':id'].$get(by_id(id))
-	return to_result<TenantDetail>(res, failed.load('noun.tenant'))
+	return to_result<TenantPage>(res, failed.load('noun.tenant'))
 }
 
 export async function create_tenant(input: TenantCreate): Promise<Result<TenantDetail, Error>> {
