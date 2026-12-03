@@ -23,7 +23,7 @@ export function FloorplanDetailPage(props: { id: number }): JSX.Element {
 		const loaded = drawing()
 		return loaded ? t('drawnPlan.pageName', { name: loaded.owner_name }) : undefined
 	}
-	// Floor plans › site › location and its parents › this page.
+	// Sites › site › location and its parents › this page.
 	const ownerTrail = createDerived(
 		() => ({
 			site: ownerSite() ?? locationSite(),

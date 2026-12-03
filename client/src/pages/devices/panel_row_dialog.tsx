@@ -187,7 +187,8 @@ export function PanelRowDialog(props: PanelRowDialogProps): JSX.Element {
 		heading: string
 		caption: string
 		iface: InterfaceJson | null
-		name: string
+		/** Accessor, so typing does not rebuild the card (and drop the input's focus). */
+		name: () => string
 		setName: (name: string) => void
 		readOnly: boolean
 		autofocus: boolean
@@ -206,7 +207,7 @@ export function PanelRowDialog(props: PanelRowDialogProps): JSX.Element {
 								id={`${side.id}-name`}
 								class="panel-row-name"
 								ref={useAutofocus(() => side.autofocus)}
-								value={side.name}
+								value={side.name()}
 								onInput={(
 									e: InputEvent & { currentTarget: HTMLInputElement },
 								): void => side.setName(e.currentTarget.value)}
@@ -248,7 +249,7 @@ export function PanelRowDialog(props: PanelRowDialogProps): JSX.Element {
 							heading: t('device.panel.frontPort'),
 							caption: t('device.panel.frontCaption'),
 							iface: props.front,
-							name: frontName(),
+							name: frontName,
 							setName: setFrontName,
 							readOnly: false,
 							autofocus: true,
@@ -286,7 +287,7 @@ export function PanelRowDialog(props: PanelRowDialogProps): JSX.Element {
 									? t('device.panel.positions', { count: props.rear.positions })
 									: t('device.panel.rearCaption'),
 							iface: props.rear,
-							name: rearName(),
+							name: rearName,
 							setName: setRearName,
 							readOnly: !rearEditable(),
 							autofocus: !props.front,

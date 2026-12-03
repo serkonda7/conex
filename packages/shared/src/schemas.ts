@@ -222,17 +222,28 @@ export function withEmailDomain(address: string, domain: string | null): string 
 	return `${local}@${domain}`
 }
 
+/** Member tenants of a group, without duplicates. */
+const TenantGroupTenantIdsSchema = v.pipe(
+	v.array(IdSchema),
+	v.maxLength(1000),
+	v.check((ids) => new Set(ids).size === ids.length, 'Tenants must be unique'),
+)
+
 /** Tenant groups are flat: a named bundle of tenants, no parent. */
 export const TenantGroupCreateSchema = v.strictObject({
 	name: NameSchema,
 	description: DescriptionSchema,
 	comments: CommentsSchema,
+	/** Tenants moved into the new group (out of their previous one). */
+	tenant_ids: v.optional(TenantGroupTenantIdsSchema, undefined),
 })
 
 export const TenantGroupUpdateSchema = v.strictObject({
 	name: v.optional(NameSchema, undefined),
 	description: NullableDescriptionSchema,
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
+	/** Replaces the member tenants; tenants left out lose their group. Omitted keeps them. */
+	tenant_ids: v.optional(TenantGroupTenantIdsSchema, undefined),
 })
 
 /** Optional customer number / device ID: free text, unique when set. */
@@ -316,7 +327,8 @@ export const SiteCommentsSchema = v.optional(
 
 export const SiteCreateSchema = v.strictObject({
 	name: NameSchema,
-	tenant_id: NullableIdSchema,
+	// Required; omitted only by users limited to a single tenant (server fills it).
+	tenant_id: v.optional(IdSchema, undefined),
 	site_group_id: NullableIdSchema,
 	description: DescriptionSchema,
 	comments: SiteCommentsSchema,
@@ -330,7 +342,7 @@ export const SiteCreateSchema = v.strictObject({
 
 export const SiteUpdateSchema = v.strictObject({
 	name: v.optional(NameSchema, undefined),
-	tenant_id: NullableIdSchema,
+	tenant_id: v.optional(IdSchema, undefined),
 	site_group_id: NullableIdSchema,
 	description: NullableDescriptionSchema,
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
@@ -349,13 +361,44 @@ export const LocationTypeSchema = v.picklist(LOCATION_TYPES)
 
 export type LocationType = v.InferOutput<typeof LocationTypeSchema>
 
+/** Location kinds that get their own floor plan; rooms and desks are drawn on their floor's. */
+export function locationHasFloorplan(type: LocationType): boolean {
+	return type !== 'room' && type !== 'desk'
+}
+
+/** Lowest and highest storey of a building: basements below 0, the ground floor 0. */
+export const MIN_FLOOR_LEVEL = -20
+export const MAX_FLOOR_LEVEL = 200
+
+/**
+ * Storey of a location in its building (its parent, or the site for a
+ * top-level floor), which orders the stacked floor plans; `null` when the
+ * location is not stacked with the other floors.
+ */
+const FloorLevelSchema = v.nullable(
+	v.pipe(
+		v.number('Storey must be a number'),
+		v.integer('Storey must be a whole number'),
+		v.minValue(MIN_FLOOR_LEVEL, `Storeys go down to ${MIN_FLOOR_LEVEL}`),
+		v.maxValue(MAX_FLOOR_LEVEL, `Storeys go up to ${MAX_FLOOR_LEVEL}`),
+	),
+)
+
+/** Employees at a desk, without duplicates; only desks have employees. */
+const LocationEmployeeIdsSchema = v.pipe(
+	v.array(IdSchema),
+	v.maxLength(200),
+	v.check((ids) => new Set(ids).size === ids.length, 'Employees must be unique'),
+)
+
 export const LocationCreateSchema = v.strictObject({
 	name: NameSchema,
 	type: v.optional(LocationTypeSchema, 'other'),
 	site_id: IdSchema,
 	parent_id: NullableIdSchema,
-	tenant_id: NullableIdSchema,
+	level: v.optional(FloorLevelSchema, null),
 	description: DescriptionSchema,
+	employee_ids: v.optional(LocationEmployeeIdsSchema, undefined),
 })
 
 export const SiteGroupCreateSchema = v.strictObject({
@@ -378,27 +421,30 @@ export const LocationUpdateSchema = v.strictObject({
 	// site_id is immutable after create: moving a subtree across sites
 	// would silently re-parent every descendant.
 	parent_id: NullableIdSchema,
-	tenant_id: NullableIdSchema,
+	level: v.optional(FloorLevelSchema, undefined),
 	description: NullableDescriptionSchema,
+	/** Replaces the employees at the desk; omitted keeps them. */
+	employee_ids: v.optional(LocationEmployeeIdsSchema, undefined),
 })
 
-/**
- * Tenants of an employee, in order: the first is the primary tenant (mail
- * domain, main number for extensions).
- */
-const EmployeeTenantIdsSchema = v.pipe(
+/** Desks (locations of type `desk`) of an employee, without duplicates. */
+const EmployeeDeskIdsSchema = v.pipe(
 	v.array(IdSchema),
-	v.minLength(1, 'An employee needs at least one tenant'),
-	v.maxLength(50),
-	v.check((ids) => new Set(ids).size === ids.length, 'Tenants must be unique'),
+	v.maxLength(100),
+	v.check((ids) => new Set(ids).size === ids.length, 'Desks must be unique'),
 )
 
-/** Employees always belong to at least one tenant (contact persons of customers). */
+/**
+ * Employees belong to a home tenant (contact persons of customers; its mail
+ * domain and main number apply); `whole_group` adds the other tenants of its group.
+ */
 export const EmployeeCreateSchema = v.strictObject({
 	first_name: v.optional(NameSchema, undefined),
 	last_name: NameSchema,
 	salutation: v.optional(v.nullable(EmployeeSalutationSchema), undefined),
-	tenant_ids: EmployeeTenantIdsSchema,
+	tenant_id: IdSchema,
+	whole_group: v.optional(v.boolean(), false),
+	desk_ids: v.optional(EmployeeDeskIdsSchema, []),
 	title: v.optional(ContactFieldSchema, undefined),
 	emails: v.optional(EmployeeEmailsSchema, []),
 	phones: v.optional(EmployeePhonesSchema, []),
@@ -411,7 +457,10 @@ export const EmployeeUpdateSchema = v.strictObject({
 	first_name: v.optional(v.nullable(NameSchema), undefined),
 	last_name: v.optional(NameSchema, undefined),
 	salutation: v.optional(v.nullable(EmployeeSalutationSchema), undefined),
-	tenant_ids: v.optional(EmployeeTenantIdsSchema, undefined),
+	tenant_id: v.optional(IdSchema, undefined),
+	whole_group: v.optional(v.boolean(), undefined),
+	/** Replaces the desks; omitted keeps them. */
+	desk_ids: v.optional(EmployeeDeskIdsSchema, undefined),
 	title: v.optional(v.nullable(ContactFieldSchema), undefined),
 	emails: v.optional(EmployeeEmailsSchema, undefined),
 	phones: v.optional(EmployeePhonesSchema, undefined),
@@ -533,6 +582,8 @@ export const SiteListQuerySchema = v.object({
 	tenant_group: OptionalIdEntry,
 	/** Only sites of these site groups. */
 	group: OptionalIdListEntry,
+	/** Only sites with (`true`) or without (`false`) their own floor plan. */
+	has_floorplan: v.optional(looseBoolean(false), undefined),
 	sort: v.optional(v.picklist(['name', 'description', 'tenant', 'group']), 'name'),
 	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
 })
@@ -555,6 +606,8 @@ export const LocationListQuerySchema = v.object({
 		v.pipe(CsvListSchema, v.array(LocationTypeSchema), v.transform(emptyAsUndefined)),
 		undefined,
 	),
+	/** Only locations with (`true`) or without (`false`) their own floor plan. */
+	has_floorplan: v.optional(looseBoolean(false), undefined),
 	sort: v.optional(v.picklist(['name', 'description', 'type', 'site', 'tenant']), 'name'),
 	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
 })
@@ -1095,11 +1148,21 @@ export type DeviceRoleIcon = (typeof DEVICE_ROLE_ICONS)[number]
 
 export const DeviceRoleIconSchema = v.picklist(DEVICE_ROLE_ICONS)
 
+/**
+ * Where devices of a role are usually assigned: to employees (`personal`),
+ * to a desk (`desk`) or to a rack (`rack`). A UI hint only, never enforced.
+ */
+export const DEVICE_ROLE_ASSIGNMENTS = ['personal', 'desk', 'rack'] as const
+export type DeviceRoleAssignment = (typeof DEVICE_ROLE_ASSIGNMENTS)[number]
+
+export const DeviceRoleAssignmentSchema = v.picklist(DEVICE_ROLE_ASSIGNMENTS)
+
 export const DeviceRoleCreateSchema = v.strictObject({
 	name: NameSchema,
 	parent_id: NullableIdSchema,
 	description: DescriptionSchema,
 	icon: v.optional(v.nullable(DeviceRoleIconSchema), undefined),
+	assignment: v.optional(v.nullable(DeviceRoleAssignmentSchema), undefined),
 	can_host_vms: v.optional(v.boolean(), false),
 })
 
@@ -1108,6 +1171,7 @@ export const DeviceRoleUpdateSchema = v.strictObject({
 	parent_id: NullableIdSchema,
 	description: NullableDescriptionSchema,
 	icon: v.optional(v.nullable(DeviceRoleIconSchema), undefined),
+	assignment: v.optional(v.nullable(DeviceRoleAssignmentSchema), undefined),
 	can_host_vms: v.optional(v.boolean(), undefined),
 })
 
@@ -1531,8 +1595,8 @@ export const ManagedBundleListQuerySchema = v.object({
 })
 
 /**
- * `POST /managed-bundles/preview`: the billable objects (devices and VMs
- * `active` or `staged`, active employees) that `device_rules` match, paged
+ * `POST /managed-bundles/preview`: the billable objects (`active` devices
+ * and VMs, active employees) that `device_rules` match, paged
  * and searchable by name.
  */
 export const BundlePreviewSchema = v.strictObject({
@@ -1581,16 +1645,19 @@ export interface DeviceServiceJson {
 // P4: devices / interfaces
 // ---------------------------------------------------------------------------
 
-/** Device lifecycle label. */
-export const DeviceStatusSchema = v.picklist([
-	'active',
-	'inactive',
-	'planned',
-	'staged',
-	'decommissioned',
-])
+/**
+ * Device and VM lifecycle, in display order: `active` is in service (billed,
+ * placeable on floor plans), `inactive` temporarily out of service,
+ * `decommissioned` retired for good.
+ */
+export const DEVICE_STATUSES = ['active', 'inactive', 'decommissioned'] as const
+
+export const DeviceStatusSchema = v.picklist(DEVICE_STATUSES)
 
 export type DeviceStatus = v.InferOutput<typeof DeviceStatusSchema>
+
+/** Device and VM statuses that are billed. */
+export const BILLABLE_STATUSES: readonly DeviceStatus[] = ['active']
 
 /** Interface name label (e.g. `eth1`). Same charset as stub prefixes. */
 export const InterfaceNameSchema = v.pipe(
@@ -1623,6 +1690,9 @@ export const DeviceCreateSchema = v.strictObject({
 	device_role_id: IdSchema,
 	name: NameSchema,
 	status: v.optional(DeviceStatusSchema, 'active'),
+	// Placement: send the most specific of rack_id, location_id, site_id. The
+	// server derives the rest (rack => location + site, location => site) and
+	// overwrites a conflicting site_id/location_id (see `resolvePlacement`).
 	site_id: NullableIdSchema,
 	location_id: NullableIdSchema,
 	rack_id: NullableIdSchema,
@@ -1767,11 +1837,27 @@ export const InterfaceUpdateSchema = v.strictObject({
 	patched: v.optional(v.boolean(), undefined),
 })
 
+export const OutletListQuerySchema = v.object({
+	...ListQueryEntries,
+	/** Only outlets in locations of these sites. */
+	site: OptionalIdListEntry,
+	/** Only outlets in these locations or their descendants. */
+	location: OptionalIdListEntry,
+	/** Only outlets with (`true`) or without (`false`) a cable. */
+	connected: v.optional(looseBoolean(false), undefined),
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(v.picklist(['panel', 'port', 'location', 'site', 'peer']), 'panel'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type OutletListQuery = v.InferOutput<typeof OutletListQuerySchema>
+
 /**
- * `GET /locations/:id/outlets`: an outlet located in the location or one
- * of its descendants, with its panel and the port cabled to it.
+ * `GET /outlets`: an outlet (patch-panel rear port with a location), with
+ * its panel, location and the port cabled to it.
  */
-export interface LocationOutletJson {
+export interface OutletJson {
 	/** The outlet (rear port) interface. */
 	id: number
 	/** Port name on the panel (`12`). */
@@ -1782,6 +1868,8 @@ export interface LocationOutletJson {
 	device_name: string
 	location_id: number
 	location_name: string
+	site_id: number
+	site_name: string
 	/** Port at the other end of the outlet's cable, if any. */
 	peer: { device_id: number; device_name: string; interface_name: string } | null
 }
@@ -1893,10 +1981,19 @@ export const DeviceListQuerySchema = v.object({
 	/** Devices whose type comes from this manufacturer (hides VMs). */
 	manufacturer: OptionalIdEntry,
 	employee: OptionalIdListEntry,
+	/** Devices at a desk of one of these employees (hides VMs). */
+	desk_employee: OptionalIdListEntry,
 	tenant: OptionalIdEntry,
 	tenant_group: OptionalIdEntry,
-	status: v.optional(DeviceStatusSchema, undefined),
-	/** `true` hides inactive devices and VMs, `false` lists only those. */
+	/** Devices and VMs in one of these statuses (`?status=inactive,decommissioned`). */
+	status: v.optional(
+		v.pipe(CsvListSchema, v.array(DeviceStatusSchema), v.transform(emptyAsUndefined)),
+		undefined,
+	),
+	/**
+	 * Legacy alias of `status` for older links: `true` lists `active` devices
+	 * and VMs, `false` the others (inactive and decommissioned).
+	 */
 	active: v.optional(looseBoolean(false), undefined),
 	/** Placed = U-mounted; unplaced = neither mounted nor rack-assigned. */
 	placed: v.optional(looseBoolean(false), undefined),
@@ -2676,12 +2773,14 @@ export interface FloorplanCandidateJson {
 }
 
 /**
- * `GET /floorplan-drawings?search=&page=&limit=&tenant=&tenant_group=`:
- * the floor plans, filtered by their owner's tenant and searched by owner
- * or site name.
+ * `GET /floorplan-drawings?search=&page=&limit=&site=&tenant=&tenant_group=`:
+ * the floor plans, filtered by their owner's site and tenant and searched by
+ * owner or site name.
  */
 export const FloorplanListQuerySchema = v.object({
 	...ListQueryEntries,
+	/** Plans of this site and of its locations. */
+	site: OptionalIdEntry,
 	tenant: OptionalIdEntry,
 	tenant_group: OptionalIdEntry,
 	/** Default: by site, then owner name. */
@@ -2889,10 +2988,16 @@ export function defaultStairRise(steps: number): number {
 	return Math.min(steps * STAIR_RISER, DEFAULT_STOREY_HEIGHT)
 }
 
+/** Most landings of one flight of stairs. */
+export const MAX_STAIR_TURNS = 8
+
 /**
- * A straight flight of stairs from `a` (its foot) up to `b` (its head), cm,
- * `width` cm wide and centered on that line, with `steps` treads of equal
- * depth, climbing `rise` cm in all (missing, usual steps up to a storey).
+ * Stairs from `a` (their foot) up to `b` (their head), cm, along the line
+ * through `turns` (missing, none: a straight flight), `width` cm wide and
+ * centered on that line. Each turn is a landing that joins two flights
+ * (two turns a stair width apart make the half landing of U-shaped stairs).
+ * The flights share `steps` treads, climbing `rise` cm in all (missing,
+ * usual steps up to a storey).
  */
 export const FloorplanStairSchema = v.pipe(
 	v.strictObject({
@@ -2910,11 +3015,18 @@ export const FloorplanStairSchema = v.pipe(
 			v.maxValue(MAX_STAIR_STEPS, `Stairs have at most ${MAX_STAIR_STEPS} steps`),
 		),
 		rise: v.optional(heightSchema('The rise of stairs', MIN_STAIR_RISE), undefined),
+		turns: v.optional(
+			v.pipe(
+				v.array(DrawingPointSchema),
+				v.maxLength(MAX_STAIR_TURNS, `Stairs have at most ${MAX_STAIR_TURNS} landings`),
+			),
+			[],
+		),
 	}),
-	v.check(
-		(stair) => stair.a[0] !== stair.b[0] || stair.a[1] !== stair.b[1],
-		'Stairs need a length',
-	),
+	v.check((stair) => {
+		const path = [stair.a, ...stair.turns, stair.b]
+		return path.slice(1).every((p, i) => p[0] !== path[i]?.[0] || p[1] !== path[i]?.[1])
+	}, 'Each flight of stairs needs a length'),
 	v.transform((stair) => ({ ...stair, rise: stair.rise ?? defaultStairRise(stair.steps) })),
 )
 
@@ -3183,23 +3295,6 @@ export const FloorplanReferenceSchema = v.strictObject({
 
 export type FloorplanReference = v.InferOutput<typeof FloorplanReferenceSchema>
 
-/** Lowest and highest storey of a building: basements below 0, the ground floor 0. */
-export const MIN_FLOOR_LEVEL = -20
-export const MAX_FLOOR_LEVEL = 200
-
-/**
- * Storey of a drawn plan in its building (the owning location's parent),
- * or `null` for a plan that is not stacked with the other floors.
- */
-const FloorLevelSchema = v.nullable(
-	v.pipe(
-		v.number('Storey must be a number'),
-		v.integer('Storey must be a whole number'),
-		v.minValue(MIN_FLOOR_LEVEL, `Storeys go down to ${MIN_FLOOR_LEVEL}`),
-		v.maxValue(MAX_FLOOR_LEVEL, `Storeys go up to ${MAX_FLOOR_LEVEL}`),
-	),
-)
-
 const OffsetCoordSchema = v.pipe(
 	v.number('Offset must be a number'),
 	v.minValue(-MAX_DRAWING_CM, 'The offset is at most 1 km'),
@@ -3238,7 +3333,6 @@ export const FloorplanDrawingPutSchema = v.pipe(
 		width: SheetSideSchema,
 		height: SheetSideSchema,
 		reference: v.optional(v.nullable(FloorplanReferenceSchema), null),
-		level: v.optional(FloorLevelSchema, null),
 		offset: v.optional(FloorplanOffsetSchema, { x: 0, y: 0 }),
 		walls: v.pipe(v.array(FloorplanWallSchema), v.maxLength(2000)),
 		openings: v.pipe(v.array(FloorplanOpeningSchema), v.maxLength(2000)),
@@ -3257,7 +3351,7 @@ export const FloorplanDrawingPutSchema = v.pipe(
 				...plan.walls.flatMap((wall) => [wall.a, wall.b]),
 				...plan.pillars.map((pillar) => pillar.center),
 				...plan.partitions.flatMap((partition) => [partition.a, partition.b]),
-				...plan.stairs.flatMap((stair) => [stair.a, stair.b]),
+				...plan.stairs.flatMap((stair) => [stair.a, ...stair.turns, stair.b]),
 				...plan.trays.flatMap((tray) => [tray.a, tray.b]),
 				...plan.desks.flatMap((desk) => [desk.a, desk.b]),
 				...plan.desk_groups.map((group) => group.center),
@@ -3348,7 +3442,7 @@ export interface FloorplanDrawingJson {
 	height: number
 	/** The reference image and where it lies; `null` without one. */
 	reference: (FloorplanReference & { attachment: AttachmentJson }) | null
-	/** Storey in the building; `null` when not stacked. */
+	/** Storey of the owning location in the building; `null` when not stacked. */
 	level: number | null
 	/** Where the sheet lies in the building's frame. */
 	offset: FloorplanOffset
@@ -3402,13 +3496,17 @@ export interface FloorplanDrawingRefJson {
 export const FloorplanDrawingListQuerySchema: typeof FloorplanListQuerySchema =
 	FloorplanListQuerySchema
 
-/** Floor plan row of the `/floorplans` list. */
+/** Floor plan row of a site's floor plans tab. */
 export interface FloorplanDrawingListJson {
 	id: number
 	site_id: number | null
 	location_id: number | null
 	owner_name: string
 	location_type: LocationType | null
+	/** Storey of a floor's plan, else null. */
+	level: number | null
+	/** Site of the owner: the site itself or the location's site. */
+	owner_site_id: number
 	site_name: string
 	tenant_id: number | null
 	tenant_name: string | null
@@ -3531,6 +3629,17 @@ export type DeviceTypeUpdateApply = v.InferOutput<typeof DeviceTypeUpdateApplySc
  * names resolve to ids server-side; `position_u` arrives as text and
  * coerces through Number.
  */
+/**
+ * Device status of an import row. Statuses conex no longer has still import
+ * from older exports and NetBox: `staged` as `active`, `planned` as `inactive`.
+ */
+const ImportDeviceStatusSchema = v.pipe(
+	v.string(),
+	v.trim(),
+	v.transform((raw) => (raw === 'staged' ? 'active' : raw === 'planned' ? 'inactive' : raw)),
+	DeviceStatusSchema,
+)
+
 export const DeviceImportRowSchema = v.object({
 	name: NameSchema,
 	asset_tag: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
@@ -3555,7 +3664,7 @@ export const DeviceImportRowSchema = v.object({
 		),
 		undefined,
 	),
-	status: v.optional(DeviceStatusSchema, 'active'),
+	status: v.optional(ImportDeviceStatusSchema, 'active'),
 })
 
 /** One cable CSV row: device/interface names resolve to ids server-side. */
@@ -4070,6 +4179,8 @@ export interface TicketListJson {
 	linked: boolean
 	/** Base URL of the external system (no trailing slash); null when not linked. */
 	base_url: string | null
+	/** Page of the linked company in the external system; null when not linked or unsupported. */
+	company_url: string | null
 	fetched_at: number | null
 	tickets: ExternalTicketJson[]
 }
@@ -4374,6 +4485,8 @@ export interface TenantIntegrationStatus {
 	links: {
 		link: ExternalLinkJson
 		external: ExternalTenantJson | null
+		/** Page of the external tenant in the provider's web UI; null when unsupported. */
+		url: string | null
 		site: { id: number; name: string } | null
 	}[]
 	finding_counts: Partial<Record<FindingKind, number>>
@@ -4795,6 +4908,20 @@ const OpencodeModelSchema = v.pipe(
 	v.regex(OPENCODE_MODEL_PATTERN, 'Expected "<provider>/<model>"'),
 )
 
+/** Cutoff that ends every billing period on the last Friday of the month. */
+export const BILLING_CUTOFF_LAST_FRIDAY = 'last_friday'
+
+/**
+ * When a billing period ends: a day of month (1–28) or the last Friday of the
+ * month. Null (in the settings) = the last day of the month.
+ */
+export const BillingCutoffSchema = v.union([
+	v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(28)),
+	v.literal(BILLING_CUTOFF_LAST_FRIDAY),
+])
+
+export type BillingCutoff = v.InferOutput<typeof BillingCutoffSchema>
+
 /**
  * `PATCH /global-settings`: only the given fields change. `null` clears a
  * setting, so the value from the server config applies again.
@@ -4802,11 +4929,7 @@ const OpencodeModelSchema = v.pipe(
 export const GlobalSettingsUpdateSchema = v.strictObject({
 	ai_claude_model: v.optional(v.nullable(ClaudeModelSchema), undefined),
 	ai_opencode_model: v.optional(v.nullable(OpencodeModelSchema), undefined),
-	/** Day of month the billing period ends (1–28); null = the last day. */
-	billing_cutoff_day: v.optional(
-		v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(28))),
-		undefined,
-	),
+	billing_cutoff: v.optional(v.nullable(BillingCutoffSchema), undefined),
 })
 
 export type GlobalSettingsUpdate = v.InferOutput<typeof GlobalSettingsUpdateSchema>
@@ -4817,8 +4940,8 @@ export interface GlobalSettingsJson {
 	ai_claude_model: string | null
 	/** Default opencode model; null = `[ai.opencode] model`, else opencode's own default. */
 	ai_opencode_model: string | null
-	/** Day of month the billing period ends; null = the last day. */
-	billing_cutoff_day: number | null
+	/** When the billing period ends; null = the last day of the month. */
+	billing_cutoff: BillingCutoff | null
 	/** Server config values that apply while a setting is null. */
 	config: {
 		/** `[ai] provider`; null when the assistant is not configured. */
@@ -4965,7 +5088,8 @@ export interface BillingOverviewJson {
 	current_period: string
 	/** Latest period whose cutoff has passed: the one to snapshot. */
 	due_period: string
-	cutoff_day: number | null
+	/** When a period ends; null = the last day of the month. */
+	cutoff: BillingCutoff | null
 }
 
 export const BillingItemsQuerySchema = v.object({

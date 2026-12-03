@@ -21,6 +21,8 @@ Exceptions:
 
 - Sidebar, top bar, stat cards, rack blocks and floor plan markers may use their
   own styling.
+- Floor plan buttons (`PlanButton`: a site's or location's plan, outlined, no
+  underline) look like buttons to read as the way into the plan.
 - The skip link uses `#main`.
 - Links may open forms for objects without a detail page (rack shelves) and in
   hint text.

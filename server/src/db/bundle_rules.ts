@@ -5,12 +5,14 @@
  */
 import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { type BundleRuleSubject, matchesBundleRules } from 'shared/src/bundle_rules'
-import type {
-	BundleMatchJson,
-	BundlePreview,
-	BundleRuleIdField,
-	BundleRules,
-	DeviceServiceJson,
+import {
+	BILLABLE_STATUSES,
+	type BundleMatchJson,
+	type BundlePreview,
+	type BundleRuleIdField,
+	type BundleRules,
+	type DeviceServiceJson,
+	type DeviceStatus,
 } from 'shared/src/schemas'
 import {
 	device_roles,
@@ -54,7 +56,7 @@ export interface RuleObject extends BundleRuleSubject {
  * `inactive`) and/or one device, VM or employee.
  */
 interface ObjectFilter {
-	statuses?: readonly string[]
+	statuses?: readonly DeviceStatus[]
 	device?: number
 	vm?: number
 	employee?: number
@@ -241,9 +243,6 @@ export function loadBundleRules(): Promise<
 		.orderBy(asc(managed_bundles.name), asc(managed_bundles.id))
 }
 
-/** Device and VM statuses the preview lists: the billed ones (`BILLABLE_STATUSES`). */
-const PREVIEW_STATUSES = ['active', 'staged']
-
 /**
  * The billable objects `input.device_rules` match, sorted by name.
  * `scopeTenantIds` (tenant-scoped users; undefined when global) hides
@@ -259,7 +258,7 @@ export async function previewBundleRules(
 	}
 	const search = input.search.toLocaleLowerCase()
 	const scope = scopeTenantIds === undefined ? null : new Set(scopeTenantIds)
-	const matching = (await loadRuleObjects({ statuses: PREVIEW_STATUSES }))
+	const matching = (await loadRuleObjects({ statuses: BILLABLE_STATUSES }))
 		.filter(
 			(o) =>
 				(scope === null || (o.tenant_id !== null && scope.has(o.tenant_id))) &&

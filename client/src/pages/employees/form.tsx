@@ -1,14 +1,14 @@
-import { IconStarFilled } from '@tabler/icons-solidjs'
 import { emailDomain, primaryPhone, withEmailDomain } from 'shared/src/schemas'
 import type { ContactScope, EmployeeCreate, EmployeeEmail, EmployeePhone } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
+import { fetch_all_pages } from '../../api/client'
 import {
 	create_employee,
 	type EmployeeRow,
 	fetch_employee,
 	update_employee,
 } from '../../api/employees'
-import { fetch_tenants } from '../../api/tenancy'
+import { fetch_locations, fetch_tenant_groups, fetch_tenants } from '../../api/tenancy'
 import {
 	ContactListField,
 	EmailInput,
@@ -22,6 +22,7 @@ import {
 	RowSelect,
 } from '../../components/contacts'
 import {
+	CheckboxField,
 	CommentsField,
 	DescriptionField,
 	FormPage,
@@ -32,7 +33,7 @@ import {
 	TextField,
 	ToggleField,
 } from '../../components/form'
-import { t } from '../../i18n'
+import { t, tp } from '../../i18n'
 import { contactScopeOptions, employeeSalutationOptions } from '../../i18n/labels'
 import {
 	type Cleared,
@@ -45,12 +46,13 @@ import { createRows } from '../../lib/resource'
 import { parseId, useFormReturnRoute } from '../../lib/router'
 import { can, sessionTenantIds } from '../../lib/session'
 import { newObjectTenantId } from '../../lib/tenant_context'
+import { deskOptions } from '../locations/options'
 
 const blankEmail = (): EmployeeEmail => ({ address: '', scope: 'work' })
 const blankPhone = (): PhoneRow<EmployeePhone> => ({ number: '', type: 'phone', scope: 'work' })
 
 /** Saved employee fields; the memberships go separately. */
-type EmployeeBody = Omit<EmployeeCreate, 'tenant_ids'>
+type EmployeeBody = Omit<EmployeeCreate, 'tenant_id' | 'whole_group' | 'desk_ids'>
 
 /** Employee create (`id` omitted) or edit form. */
 function EmployeeForm(props: { id?: number }): JSX.Element {
@@ -58,10 +60,9 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 	const [lastName, setLastName] = createSignal('')
 	const [salutation, setSalutation] = createSignal('')
 	// Edit only: new employees get the tenant of the global tenant selection.
-	// First = primary tenant.
-	const [editTenants, setEditTenants] = createSignal<string[]>([])
-	// Memberships outside a scoped user's tenants: kept as they are.
-	const [hiddenTenants, setHiddenTenants] = createSignal<number[]>([])
+	const [homeTenant, setHomeTenant] = createSignal('')
+	const [wholeGroup, setWholeGroup] = createSignal(false)
+	const [deskValues, setDeskValues] = createSignal<string[]>([])
 	const [title, setTitle] = createSignal('')
 	const [emails, setEmails] = createSignal<EmployeeEmail[]>([blankEmail()])
 	const [phones, setPhones] = createSignal<PhoneRow<EmployeePhone>[]>([blankPhone()])
@@ -75,10 +76,9 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 			setFirstName(row.first_name ?? '')
 			setLastName(row.last_name)
 			setSalutation(row.salutation ?? '')
-			const scope = sessionTenantIds()
-			const visible = (id: number): boolean => scope === null || scope.includes(id)
-			setEditTenants(row.tenant_ids.filter(visible).map(String))
-			setHiddenTenants(row.tenant_ids.filter((id) => !visible(id)))
+			setHomeTenant(String(row.tenant_id))
+			setWholeGroup(row.whole_group)
+			setDeskValues(row.desk_ids.map(String))
 			setTitle(row.title ?? '')
 			setEmails(row.emails.length > 0 ? row.emails : [blankEmail()])
 			setPhones(row.phones.length > 0 ? row.phones.map(phoneRow) : [blankPhone()])
@@ -88,35 +88,70 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 		},
 	})
 	const [tenants] = createRows(fetch_tenants, form.setError)
-	/** Chosen tenants, in order, without blanks and repeats. */
-	const editTenantIds = (): number[] => [
-		...new Set(
-			editTenants()
-				.map(parseId)
-				.filter((id): id is number => id !== null),
-		),
-	]
-	// Memberships also scope the employee's account: `employees.tenants` only.
-	const editsTenants = (): boolean => form.editing && can('employees.tenants')
-	/** The primary tenant is one the scoped user cannot see, so it stays primary. */
-	const hiddenPrimary = (): boolean => {
-		const primary = form.record()?.tenant_ids[0]
-		return primary !== undefined && hiddenTenants().includes(primary)
+	const [deskRows] = createRows(
+		() => fetch_all_pages((page) => fetch_locations({ type: ['desk'], ...page })),
+		form.setError,
+	)
+	/** Tenants whose desks can be picked: the ones the employee ends up in. */
+	const deskTenants = (): number[] => {
+		const home = tenant()
+		if (home === null) {
+			return []
+		}
+		const group = groupOf(home)
+		return savedWholeGroup()
+			? (tenants() ?? [])
+					.filter((row) => row.id === home || row.tenant_group_id === group)
+					.map((row) => row.id)
+			: [home]
 	}
-	/** Memberships to save: hidden ones keep their place when primary, else go last. */
-	const savedTenantIds = (): number[] => {
-		const hidden = hiddenTenants()
-		const primary = form.record()?.tenant_ids[0]
-		const first = primary !== undefined && hiddenPrimary() ? [primary] : []
-		return [...first, ...editTenantIds(), ...hidden.filter((id) => id !== primary)]
+	const deskChoices = (): NonNullable<ReturnType<typeof deskRows>> =>
+		(deskRows() ?? []).filter((row) => deskTenants().includes(row.tenant_id))
+	/** Desks to save: the picked ones, plus assigned ones the user cannot see (kept as they are). */
+	const savedDeskIds = (): number[] => {
+		const known = new Set((deskRows() ?? []).map((row) => row.id))
+		const offered = new Set(deskChoices().map((row) => row.id))
+		const hidden = (form.record()?.desk_ids ?? []).filter((id) => !known.has(id))
+		return [
+			...deskValues()
+				.map(Number)
+				.filter((id) => offered.has(id)),
+			...hidden,
+		]
 	}
-	/** Tenant whose mail domain and main number apply: the primary one. */
+	// Memberships also scope the employee's account: `employees.tenants` only,
+	// and not for a home tenant outside a scoped user's tenants.
+	const editsTenants = (): boolean => {
+		const home = form.record()?.tenant_id
+		const scope = sessionTenantIds()
+		return (
+			form.editing &&
+			can('employees.tenants') &&
+			home !== undefined &&
+			(scope === null || scope.includes(home))
+		)
+	}
+	/** Home tenant: its mail domain and main number apply. */
 	const tenant = (): number | null =>
 		editsTenants()
-			? (savedTenantIds()[0] ?? null)
+			? parseId(homeTenant())
 			: form.editing
-				? (form.record()?.tenant_ids[0] ?? null)
+				? (form.record()?.tenant_id ?? null)
 				: newObjectTenantId()
+	const groupOf = (tenantId: number): number | null =>
+		tenants()?.find((row) => row.id === tenantId)?.tenant_group_id ?? null
+	const [groups] = createRows(fetch_tenant_groups, form.setError)
+	/** Name of the home tenant's group; null without one. */
+	const groupName = (): string | null => {
+		const home = tenant()
+		const group = home === null ? null : groupOf(home)
+		return group === null ? null : (groups()?.find((g) => g.id === group)?.name ?? null)
+	}
+	/** The group switch: on create and with `employees.tenants`, for a grouped home tenant. */
+	const choosesGroup = (): boolean => (!form.editing || editsTenants()) && groupName() !== null
+	/** `whole_group` to save: off once the home tenant has no group. */
+	const savedWholeGroup = (): boolean =>
+		choosesGroup() ? wholeGroup() : (form.record()?.whole_group ?? false)
 	/** Company mail domain of the tenant, from its primary mail address. */
 	const domainOf = (tenantId: number | null): string | null =>
 		emailDomain(tenants()?.find((row) => row.id === tenantId)?.emails ?? [])
@@ -167,11 +202,21 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 			name: lastName(),
 			nameError: t('employee.lastNameRequired'),
 			body: (values: FormValues) => body(values, tenantId),
-			create: (input: EmployeeBody) => create_employee({ ...input, tenant_ids: [tenantId] }),
+			create: (input: EmployeeBody) =>
+				create_employee({
+					...input,
+					tenant_id: tenantId,
+					whole_group: savedWholeGroup(),
+					desk_ids: savedDeskIds(),
+				}),
 			update: (id: number, patch: Cleared<EmployeeBody>) =>
 				update_employee(id, {
 					...patch,
-					...(editsTenants() ? { tenant_ids: savedTenantIds() } : {}),
+					...(editsTenants()
+						? { tenant_id: tenantId, whole_group: savedWholeGroup() }
+						: {}),
+					// Not before the desks are known: the list replaces them.
+					...(deskRows.loading ? {} : { desk_ids: savedDeskIds() }),
 				}),
 			navigateTo: backTo(),
 			reset: () => {
@@ -179,6 +224,8 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 				setLastName('')
 				setSalutation('')
 				setTitle('')
+				setDeskValues([])
+				setWholeGroup(false)
 				setEmails([blankEmail()])
 				setPhones([blankPhone()])
 			},
@@ -230,28 +277,31 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 				onInput={setLastName}
 			/>
 			<Show when={editsTenants()}>
-				<MultiSelectField
+				<SelectField
 					id={`${prefix}-tenant`}
-					label={t('employee.tenants')}
-					values={editTenants()}
-					onChange={setEditTenants}
+					label={tp('entity.tenant', 1)}
+					value={homeTenant()}
+					onChange={setHomeTenant}
 					options={row_options(tenants() ?? [])}
-					required={hiddenTenants().length === 0}
-					sortable
-					chipStart={(_value: string, index: number) => (
-						<Show when={index === 0 && !hiddenPrimary()}>
-							<span
-								class="primary-chip-mark"
-								role="img"
-								title={t('employee.primaryTenant')}
-								aria-label={t('employee.primaryTenant')}
-							>
-								<IconStarFilled size={12} aria-hidden="true" />
-							</span>
-						</Show>
-					)}
+					required
 				/>
 			</Show>
+			<Show when={choosesGroup()}>
+				<CheckboxField
+					id={`${prefix}-whole-group`}
+					label={t('employee.wholeGroup', { group: groupName() ?? '' })}
+					checked={wholeGroup()}
+					onChange={setWholeGroup}
+				/>
+			</Show>
+			<MultiSelectField
+				id={`${prefix}-desks`}
+				label={t('employee.desks')}
+				values={deskValues()}
+				onChange={setDeskValues}
+				options={deskOptions(deskChoices())}
+				disabled={deskRows.loading}
+			/>
 			<TextField
 				id={`${prefix}-title`}
 				label={t('employee.title')}

@@ -1,22 +1,19 @@
-import { createSignal, type JSX } from 'solid-js'
+import { createSignal, For, type JSX, Show } from 'solid-js'
 import {
 	delete_tenant_group,
 	fetch_tenant_group,
 	fetch_tenants,
 	type TenantWithCounts,
 } from '../../api/tenancy'
-import { nameColumn } from '../../components/data_table'
 import {
 	DetailCard,
 	DetailHeader,
 	DetailShell,
 	DetailSubtitle,
-	RelatedSection,
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
 import { Markdown } from '../../components/markdown'
-import { ScrollLink } from '../../components/scroll_link'
 import { t, tp } from '../../i18n'
 import { createRecord, createRowsFor } from '../../lib/resource'
 
@@ -26,7 +23,6 @@ export function TenantGroupDetailPage(props: { id: number }): JSX.Element {
 	const id = (): number => props.id
 	const [group] = createRecord(id, fetch_tenant_group, setError)
 	const [tenants] = createRowsFor(id, (key: number) => fetch_tenants({ group: [key] }), setError)
-	const tenantCount = (): number => tenants()?.length ?? 0
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.tenantGroup',
@@ -52,48 +48,29 @@ export function TenantGroupDetailPage(props: { id: number }): JSX.Element {
 				/>
 				<DetailSubtitle description={group()?.description} />
 
-				<div class="detail-stats">
-					<ScrollLink class="detail-stat" target="tenant-group-tenants">
-						<span class="detail-stat-value">{tenantCount()}</span>{' '}
-						<span class="detail-stat-label">{tp('entity.tenant', tenantCount())}</span>
-					</ScrollLink>
-				</div>
-
 				<DetailCard label={t('tenantGroup.details')}>
+					<dt>{tp('entity.tenant', 2)}</dt>
+					<dd>
+						<Show when={!tenants.loading} fallback="…">
+							<Show when={(tenants() ?? []).length > 0} fallback="—">
+								<ul class="tenant-sites">
+									<For each={tenants()}>
+										{(tenant: TenantWithCounts): JSX.Element => (
+											<li>
+												<a href={`/tenants/${tenant.id}`}>{tenant.name}</a>
+											</li>
+										)}
+									</For>
+								</ul>
+							</Show>
+						</Show>
+					</dd>
 					<dt>{t('common.comments')}</dt>
 					<dd>
 						<Markdown text={group()?.comments} />
 					</dd>
 				</DetailCard>
 			</DetailShell>
-
-			<RelatedSection
-				id="tenant-group-tenants"
-				title={tp('entity.tenant', 2)}
-				noun="noun.tenant"
-				rows={tenants}
-				emptyText={t('tenantGroup.noTenants')}
-				viewAllHref={`/tenants?group=${props.id}`}
-				customizable
-				columns={[
-					nameColumn<TenantWithCounts>(t('common.name'), '/tenants'),
-					{
-						key: 'sites',
-						label: tp('entity.site', 2),
-						getValue: (row: TenantWithCounts): number => row.site_count,
-					},
-					{
-						key: 'racks',
-						label: tp('entity.rack', 2),
-						getValue: (row: TenantWithCounts): number => row.rack_count,
-					},
-					{
-						key: 'devices',
-						label: tp('entity.device', 2),
-						getValue: (row: TenantWithCounts): number => row.device_count,
-					},
-				]}
-			/>
 
 			<InlineError message={error()} />
 		</div>

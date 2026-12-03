@@ -5,6 +5,9 @@ import {
 	eq,
 	getTableColumns,
 	inArray,
+	isNotNull,
+	isNull,
+	ne,
 	notExists,
 	notInArray,
 	or,
@@ -30,9 +33,12 @@ import {
 	type TenantUpdate,
 } from 'shared/src/schemas'
 import {
+	device_roles,
 	devices,
 	employee_tenants,
+	employees,
 	floorplan_drawing_placements,
+	floorplan_drawings,
 	interfaces,
 	locations,
 	managed_bundles,
@@ -57,19 +63,29 @@ import {
 } from '../services/hierarchy'
 import { removeAttachmentFiles } from '../storage'
 import { type AttachmentRow, deleteOwnerAttachments } from './attachments'
-import { logCreate, logDelete, logDeletes, logUpdate } from './changelog'
+import { logCreate, logDelete, logDeletes, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
-import { ConflictError, DuplicateError, NotFoundError } from './errors'
+import {
+	checkDeskEmployees,
+	hasDeskEmployees,
+	listDeskEmployees,
+	writeDeskEmployees,
+} from './desks'
+import { deviceRoleSubtrees } from './device_roles'
+import { listEmployeesByIds, syncGroupMemberships } from './employees'
+import { ConflictError, DuplicateError, NotFoundError, ValidationError } from './errors'
 import { deleteExternalLinks } from './external_links'
 import {
 	checkContentsDelete,
 	checkFloorplanDelete,
 	inferOutletLocations,
+	linkingPlans,
 	outletPlacedSql,
 	plansLinking,
 	prunePlacements,
 } from './floorplan_markers'
 import {
+	allIdsExist,
 	checkExists,
 	checkNoDependents,
 	checkTenantExists,
@@ -92,6 +108,7 @@ import {
 	relatedValue,
 	scopeCondition,
 	searchCondition,
+	subquery,
 	type TenantFilterParams,
 	tenantConditions,
 	tryWrite,
@@ -101,7 +118,37 @@ export type TenantGroupRow = typeof tenant_groups.$inferSelect
 export type TenantRow = typeof tenants.$inferSelect
 /** A tenant with its contracted bundles, sorted by bundle name. */
 export type TenantDetail = TenantRow & { bundles: TenantBundleJson[] }
+
+/**
+ * Objects of a tenant, counted for the stat strip of its detail page. The
+ * device counts include the role's virtual machines, like the device list
+ * filtered by role alone; devices, VMs and employees count only active ones.
+ */
+export interface TenantCounts {
+	/** Devices of the built-in `pc` role and its child roles. */
+	pcs: number
+	/** Devices of the built-in `server` role and its child roles. */
+	servers: number
+	/** Devices of the built-in `switch` and `ap` roles and their child roles. */
+	network_devices: number
+	/** Devices of every other role. */
+	other_devices: number
+	/** Role filters of the device list matching each device count. */
+	device_roles: { pc: number[]; server: number[]; network: number[]; other: number[] }
+	racks: number
+	employees: number
+	site_groups: number
+}
+
+/** Tenant detail page: the tenant and its object counts. */
+export type TenantPage = TenantDetail & { counts: TenantCounts }
 export type SiteRow = typeof sites.$inferSelect
+
+/** Objects of a site, counted for the stat strip of its detail page. */
+export type SiteCounts = Pick<
+	TenantCounts,
+	'pcs' | 'servers' | 'network_devices' | 'other_devices' | 'device_roles' | 'racks'
+> & { locations: number }
 export type SiteGroupRow = typeof site_groups.$inferSelect
 export type LocationRow = typeof locations.$inferSelect
 
@@ -113,7 +160,11 @@ export type LocationRow = typeof locations.$inferSelect
  */
 export type LocationListRow = LocationRow & {
 	site_name: string
-	tenant_name: string | null
+	tenant_name: string
+	/** The location's own floor plan. */
+	floorplan_id: number | null
+	/** Without its own: a plan whose room, desk or desk group links to it. */
+	linked_floorplan: { id: number; owner_name: string } | null
 	depth: number
 	child_count: number
 	ancestor_ids: number[]
@@ -217,15 +268,93 @@ export async function createTenantGroup(
 		description: input.description ?? null,
 		comments: input.comments ?? null,
 	}
-	const id = await tryWrite(async () =>
-		insertedId(
-			await getDb().insert(tenant_groups).values(row).returning({ id: tenant_groups.id }),
-		),
+	const tenantIds = input.tenant_ids ?? []
+	const exist = await allIdsExist(tenants, tenants.id, tenantIds, 'Tenant not found')
+	if (Result.isError(exist)) {
+		return exist
+	}
+	const changes = await groupTenantChanges(null, tenantIds)
+	const id = await tryWrite(() =>
+		withTransaction(async () => {
+			const created = insertedId(
+				await getDb().insert(tenant_groups).values(row).returning({ id: tenant_groups.id }),
+			)
+			await writeGroupTenants(created, tenantIds)
+			await syncGroupMemberships()
+			return created
+		}),
 	)
 	if (Result.isError(id)) {
 		return id
 	}
-	return await logCreate('tenant_group', await getTenantGroup(id.value))
+	const result = await logCreate('tenant_group', await getTenantGroup(id.value))
+	await changes.log()
+	return result
+}
+
+/** Ids of the tenants in group `groupId`. */
+async function groupTenantIds(groupId: number): Promise<number[]> {
+	const rows = await getDb()
+		.select({ id: tenants.id })
+		.from(tenants)
+		.where(eq(tenants.tenant_group_id, groupId))
+	return rows.map((r) => r.id)
+}
+
+/** Makes `tenantIds` the tenants of group `groupId`; the others leave it. */
+async function writeGroupTenants(groupId: number, tenantIds: readonly number[]): Promise<void> {
+	await getDb()
+		.update(tenants)
+		.set({ tenant_group_id: null })
+		.where(
+			and(
+				eq(tenants.tenant_group_id, groupId),
+				tenantIds.length > 0 ? notInArray(tenants.id, [...tenantIds]) : undefined,
+			),
+		)
+	if (tenantIds.length > 0) {
+		await getDb()
+			.update(tenants)
+			.set({ tenant_group_id: groupId })
+			.where(inArray(tenants.id, [...tenantIds]))
+	}
+}
+
+/**
+ * Change-log recorder for the tenants whose group changes when group
+ * `groupId` (null for a new one) gets the tenants `tenantIds`: takes their
+ * snapshots now; `log` records their updates after the write.
+ */
+async function groupTenantChanges(
+	groupId: number | null,
+	tenantIds: readonly number[] | undefined,
+): Promise<{ log: () => Promise<void> }> {
+	if (tenantIds === undefined) {
+		return { log: async () => {} }
+	}
+	const current = groupId === null ? [] : await groupTenantIds(groupId)
+	const next = new Set(tenantIds)
+	const affected = [
+		...current.filter((id) => !next.has(id)),
+		...tenantIds.filter((id) => !current.includes(id)),
+	]
+	const snapshots = async (): Promise<TenantDetail[]> =>
+		(await Promise.all(affected.map(getTenant))).flatMap((r) =>
+			Result.isOk(r) ? [r.value] : [],
+		)
+	const before = await snapshots()
+	return {
+		log: async () => {
+			const after = new Map((await snapshots()).map((row) => [row.id, row]))
+			await logUpdates(
+				'tenant',
+				before.flatMap((row) => {
+					const updated = after.get(row.id)
+					return updated ? [[row, updated] as [TenantDetail, TenantDetail]] : []
+				}),
+			)
+		},
+	}
 }
 
 export async function updateTenantGroup(
@@ -236,16 +365,34 @@ export async function updateTenantGroup(
 	if (Result.isError(current)) {
 		return current
 	}
+	const tenantIds = input.tenant_ids
+	if (tenantIds !== undefined) {
+		const exist = await allIdsExist(tenants, tenants.id, tenantIds, 'Tenant not found')
+		if (Result.isError(exist)) {
+			return exist
+		}
+	}
+	const changes = await groupTenantChanges(id, tenantIds)
 	const patch = pickDefined(input, ['name', 'description', 'comments'])
-	if (!isPatchEmpty(patch)) {
+	if (!isPatchEmpty(patch) || tenantIds !== undefined) {
 		const written = await tryWrite(() =>
-			getDb().update(tenant_groups).set(patch).where(eq(tenant_groups.id, id)),
+			withTransaction(async () => {
+				if (!isPatchEmpty(patch)) {
+					await getDb().update(tenant_groups).set(patch).where(eq(tenant_groups.id, id))
+				}
+				if (tenantIds !== undefined) {
+					await writeGroupTenants(id, tenantIds)
+					await syncGroupMemberships()
+				}
+			}),
 		)
 		if (Result.isError(written)) {
 			return written
 		}
 	}
-	return await logUpdate('tenant_group', current.value, await getTenantGroup(id))
+	const result = await logUpdate('tenant_group', current.value, await getTenantGroup(id))
+	await changes.log()
+	return result
 }
 
 export async function deleteTenantGroup(id: number): Promise<Result<TenantGroupRow, Error>> {
@@ -332,6 +479,88 @@ async function bundlesOf(tenantId: number, bundleId?: number): Promise<TenantBun
 			),
 		)
 		.orderBy(asc(managed_bundles.name))
+}
+
+/** Role filters of the device count tiles: pc, server, network (switch, ap), other. */
+type DeviceRoleGroups = TenantCounts['device_roles']
+
+/** The built-in roles' subtrees and every other role, split like the count tiles. */
+async function deviceRoleGroups(): Promise<DeviceRoleGroups> {
+	const roles = await getDb()
+		.select({ id: device_roles.id, key: device_roles.key })
+		.from(device_roles)
+	const subtree = (key: string): Promise<number[]> => {
+		const role = roles.find((r) => r.key === key)
+		return role ? deviceRoleSubtrees([role.id]) : Promise.resolve([])
+	}
+	const [pc, server, switchRoles, apRoles] = await Promise.all([
+		subtree('pc'),
+		subtree('server'),
+		subtree('switch'),
+		subtree('ap'),
+	])
+	const network = [...new Set([...switchRoles, ...apRoles])]
+	const split = new Set([...pc, ...server, ...network])
+	const other = roles.map((r) => r.id).filter((roleId) => !split.has(roleId))
+	return { pc, server, network, other }
+}
+
+/** {@link getTenant} plus its {@link TenantCounts}, counted in one statement. */
+export async function getTenantPage(id: number): Promise<Result<TenantPage, Error>> {
+	const tenant = await getTenant(id)
+	if (Result.isError(tenant)) {
+		return tenant
+	}
+	const roleGroups = await deviceRoleGroups()
+	// Devices and VMs: the device list without a kind filter shows both.
+	const devicesOf = (roleIds: number[]): SQL<number> => {
+		if (roleIds.length === 0) {
+			return sql<number>`0`.mapWith(Number)
+		}
+		const physical = countWhere(
+			devices.tenant_id,
+			tenants.id,
+			and(eq(devices.status, 'active'), inArray(devices.device_role_id, roleIds)),
+		)
+		const virtual = countWhere(
+			virtual_machines.tenant_id,
+			tenants.id,
+			and(
+				eq(virtual_machines.status, 'active'),
+				inArray(virtual_machines.device_role_id, roleIds),
+			),
+		)
+		return sql<number>`${physical} + ${virtual}`.mapWith(Number)
+	}
+	const [counts] = await getDb()
+		.select({
+			pcs: devicesOf(roleGroups.pc),
+			servers: devicesOf(roleGroups.server),
+			network_devices: devicesOf(roleGroups.network),
+			other_devices: devicesOf(roleGroups.other),
+			racks: countWhere(racks.tenant_id, tenants.id),
+			employees: countWhere(
+				employee_tenants.tenant_id,
+				tenants.id,
+				inArray(
+					employee_tenants.employee_id,
+					getDb()
+						.select({ id: employees.id })
+						.from(employees)
+						.where(eq(employees.active, 1)),
+				),
+			),
+			site_groups: countWhere(site_groups.tenant_id, tenants.id),
+		})
+		.from(tenants)
+		.where(eq(tenants.id, id))
+	if (counts === undefined) {
+		return Result.err(new NotFoundError('Tenant not found'))
+	}
+	return Result.ok({
+		...tenant.value,
+		counts: { ...counts, device_roles: roleGroups },
+	})
 }
 
 export async function getTenant(id: number): Promise<Result<TenantDetail, Error>> {
@@ -441,6 +670,9 @@ export async function createTenant(input: TenantCreate): Promise<Result<TenantDe
 					await getDb().insert(tenants).values(row).returning({ id: tenants.id }),
 				)
 				await writeBundles(newId, input.bundles)
+				if (row.tenant_group_id !== null) {
+					await syncGroupMemberships()
+				}
 				return newId
 			}),
 		duplicateTenantError,
@@ -480,6 +712,12 @@ export async function updateTenant(
 				withTransaction(async () => {
 					if (!isPatchEmpty(patch)) {
 						await getDb().update(tenants).set(patch).where(eq(tenants.id, id))
+					}
+					if (
+						patch.tenant_group_id !== undefined &&
+						patch.tenant_group_id !== current.value.tenant_group_id
+					) {
+						await syncGroupMemberships()
 					}
 					if (bundles !== undefined) {
 						await writeBundles(id, bundles)
@@ -531,19 +769,14 @@ export async function deleteTenant(
 			'Tenant still has virtual machines; move or delete them first',
 		],
 		[
-			employee_tenants,
-			eq(employee_tenants.tenant_id, id),
-			'Tenant still has employees; remove them from the tenant or delete them first',
+			employees,
+			eq(employees.tenant_id, id),
+			'Tenant still has employees; move them to another tenant or delete them first',
 		],
 		[
 			user_tenants,
 			eq(user_tenants.tenant_id, id),
 			'Tenant still has users; reassign them before deleting',
-		],
-		[
-			locations,
-			and(eq(locations.tenant_id, id), notInArray(locations.site_id, siteIds)) as SQL,
-			"Tenant still has locations at other tenants' sites; move or delete them first",
 		],
 		[
 			sites,
@@ -578,6 +811,8 @@ export async function deleteTenant(
 				.where(inArray(site_groups.id, ids(ownGroups)))
 			await logDeletes('site_group', ownGroups)
 			await deleteExternalLinks('tenant', id)
+			// Memberships of employees covering the tenant's group.
+			await getDb().delete(employee_tenants).where(eq(employee_tenants.tenant_id, id))
 			await getDb().delete(tenants).where(eq(tenants.id, id))
 			return removed
 		}),
@@ -595,14 +830,37 @@ export async function deleteTenant(
 
 export interface SiteListParams extends ListParams, TenantFilterParams {
 	group?: number[]
+	/** Only sites with (`true`) or without (`false`) their own floor plan. */
+	has_floorplan?: boolean
 	sort: 'name' | 'description' | 'tenant' | 'group'
 	order: 'asc' | 'desc'
 }
 
-export function listSites(params: SiteListParams): Promise<Page<SiteRow>> {
+/**
+ * One site row for the list view, with the counts of the site's racks and
+ * devices that belong to the site's tenant (so a scoped requester never
+ * counts rows of other tenants).
+ */
+export interface SiteListItem extends SiteRow {
+	rack_count: number
+	device_count: number
+	/** The site's own floor plan. */
+	floorplan_id: number | null
+}
+
+export function listSites(params: SiteListParams): Promise<Page<SiteListItem>> {
+	const floorplanId = sql<number | null>`(${subquery
+		.select({ id: floorplan_drawings.id })
+		.from(floorplan_drawings)
+		.where(eq(floorplan_drawings.site_id, sites.id))})`
 	const where = and(
 		searchCondition(params.search, [sites.name, sites.description]),
 		params.group ? inArray(sites.site_group_id, params.group) : undefined,
+		params.has_floorplan === undefined
+			? undefined
+			: params.has_floorplan
+				? isNotNull(floorplanId)
+				: isNull(floorplanId),
 		...tenantConditions(sites.tenant_id, params),
 	)
 	const orderColumn = {
@@ -611,16 +869,53 @@ export function listSites(params: SiteListParams): Promise<Page<SiteRow>> {
 		tenant: relatedValue(tenants.name, tenants.id, sites.tenant_id),
 		group: relatedValue(site_groups.name, site_groups.id, sites.site_group_id),
 	}[params.sort]
+	const counts = {
+		rack_count: countWhere(racks.site_id, sites.id, eq(racks.tenant_id, sites.tenant_id)),
+		device_count: countWhere(devices.site_id, sites.id, eq(devices.tenant_id, sites.tenant_id)),
+		floorplan_id: floorplanId,
+	}
 	return pageRows(
 		sites,
 		where,
 		[orderOf(orderColumn, params.order), asc(sites.name), asc(sites.id)],
 		params,
+		counts,
 	)
 }
 
 export function getSite(id: number): Promise<Result<SiteRow, Error>> {
 	return findById(sites, id, 'Site not found')
+}
+
+/**
+ * Active devices (no VMs: the device list's site filter hides them) by role
+ * group, racks and locations of a site, for the stat strip of its detail page.
+ */
+export async function getSiteCounts(id: number): Promise<Result<SiteCounts, Error>> {
+	const roleGroups = await deviceRoleGroups()
+	const devicesOf = (roleIds: number[]): SQL<number> =>
+		roleIds.length === 0
+			? sql<number>`0`.mapWith(Number)
+			: countWhere(
+					devices.site_id,
+					sites.id,
+					and(eq(devices.status, 'active'), inArray(devices.device_role_id, roleIds)),
+				)
+	const [counts] = await getDb()
+		.select({
+			pcs: devicesOf(roleGroups.pc),
+			servers: devicesOf(roleGroups.server),
+			network_devices: devicesOf(roleGroups.network),
+			other_devices: devicesOf(roleGroups.other),
+			racks: countWhere(racks.site_id, sites.id),
+			locations: countWhere(locations.site_id, sites.id),
+		})
+		.from(sites)
+		.where(eq(sites.id, id))
+	if (counts === undefined) {
+		return Result.err(new NotFoundError('Site not found'))
+	}
+	return Result.ok({ ...counts, device_roles: roleGroups })
 }
 
 /** FK guards shared by site create/update. */
@@ -635,13 +930,20 @@ async function checkSiteInput(input: {
 	return checkExists(site_groups, input.site_group_id, 'Site group not found')
 }
 
-export async function createSite(input: SiteCreate): Promise<Result<SiteRow, Error>> {
+/** `tenant_id` is resolved by the route; `null` means none was given. */
+export async function createSite(
+	input: Omit<SiteCreate, 'tenant_id'> & { tenant_id?: number | null },
+): Promise<Result<SiteRow, Error>> {
+	const tenantId = input.tenant_id
+	if (tenantId === undefined || tenantId === null) {
+		return Result.err(new ValidationError('A site needs a tenant'))
+	}
 	const valid = await checkSiteInput(input)
 	if (Result.isError(valid)) {
 		return valid
 	}
 	const row: Omit<SiteRow, 'id'> = {
-		tenant_id: input.tenant_id ?? null,
+		tenant_id: tenantId,
 		site_group_id: input.site_group_id ?? null,
 		name: input.name,
 		description: input.description ?? null,
@@ -671,6 +973,15 @@ export async function updateSite(id: number, input: SiteUpdate): Promise<Result<
 	if (Result.isError(valid)) {
 		return valid
 	}
+	if (
+		input.tenant_id !== undefined &&
+		input.tenant_id !== current.value.tenant_id &&
+		(await siteHasDeskEmployees(id))
+	) {
+		return Result.err(
+			new ConflictError('Site still has desks with employees; unassign them first'),
+		)
+	}
 	const patch = pickDefined(input, [
 		'name',
 		'tenant_id',
@@ -686,13 +997,31 @@ export async function updateSite(id: number, input: SiteUpdate): Promise<Result<
 	])
 	if (!isPatchEmpty(patch)) {
 		const written = await tryWrite(() =>
-			getDb().update(sites).set(patch).where(eq(sites.id, id)),
+			withTransaction(async () => {
+				await getDb().update(sites).set(patch).where(eq(sites.id, id))
+				// Locations belong to the tenant of their site.
+				if (patch.tenant_id !== undefined && patch.tenant_id !== current.value.tenant_id) {
+					await getDb()
+						.update(locations)
+						.set({ tenant_id: patch.tenant_id })
+						.where(eq(locations.site_id, id))
+				}
+			}),
 		)
 		if (Result.isError(written)) {
 			return written
 		}
 	}
 	return await logUpdate('site', current.value, await getSite(id))
+}
+
+/** Whether any employee sits at a desk of the site. */
+async function siteHasDeskEmployees(siteId: number): Promise<boolean> {
+	const rows = await getDb()
+		.select({ id: locations.id })
+		.from(locations)
+		.where(eq(locations.site_id, siteId))
+	return rows.length > 0 && (await hasDeskEmployees(rows.map((row) => row.id)))
 }
 
 function ids(rows: readonly { id: number }[]): number[] {
@@ -920,6 +1249,8 @@ export interface LocationListParams extends ListParams, TenantFilterParams {
 	site?: number[]
 	parent?: number
 	type?: LocationType[]
+	/** Only locations with (`true`) or without (`false`) their own floor plan. */
+	has_floorplan?: boolean
 	sort: 'name' | 'description' | 'type' | 'site' | 'tenant'
 	order: 'asc' | 'desc'
 }
@@ -930,6 +1261,11 @@ export async function listLocations(params: LocationListParams): Promise<Page<Lo
 		params.site ? inArray(locations.site_id, params.site) : undefined,
 		params.parent ? eq(locations.parent_id, params.parent) : undefined,
 		params.type ? inArray(locations.type, params.type) : undefined,
+		params.has_floorplan === undefined
+			? undefined
+			: params.has_floorplan
+				? isNotNull(floorplan_drawings.id)
+				: isNull(floorplan_drawings.id),
 		...tenantConditions(locations.tenant_id, params),
 	)
 	const matching = await getDb()
@@ -937,10 +1273,12 @@ export async function listLocations(params: LocationListParams): Promise<Page<Lo
 			...getTableColumns(locations),
 			site_name: sites.name,
 			tenant_name: tenants.name,
+			floorplan_id: floorplan_drawings.id,
 		})
 		.from(locations)
 		.innerJoin(sites, eq(sites.id, locations.site_id))
-		.leftJoin(tenants, eq(tenants.id, locations.tenant_id))
+		.innerJoin(tenants, eq(tenants.id, locations.tenant_id))
+		.leftJoin(floorplan_drawings, eq(floorplan_drawings.location_id, locations.id))
 		.where(where)
 	const ordered = sortHierarchically(
 		matching,
@@ -958,8 +1296,20 @@ export async function listLocations(params: LocationListParams): Promise<Page<Lo
 	const offset = offsetOf(params)
 	const items = linked.slice(offset, offset + params.limit)
 	const paths = await ancestorPaths(items, matching, params.scopeTenantIds)
+	const linking = await linkingPlans(
+		items.filter((row) => row.floorplan_id === null).map((row) => row.id),
+		params.scopeTenantIds,
+	)
+	const linkedPlan = (id: number): LocationListRow['linked_floorplan'] => {
+		const plan = linking.get(id)
+		return plan ? { id: plan.drawing_id, owner_name: plan.owner_name } : null
+	}
 	return pageOf(
-		items.map((row) => ({ ...row, path: paths.get(row.id) ?? [] })),
+		items.map((row) => ({
+			...row,
+			linked_floorplan: linkedPlan(row.id),
+			path: paths.get(row.id) ?? [],
+		})),
 		matching.length,
 		params,
 	)
@@ -1086,14 +1436,59 @@ async function checkLocationParent(
 	return Result.ok(undefined)
 }
 
-export async function createLocation(input: LocationCreate): Promise<Result<LocationRow, Error>> {
-	const site = await checkExists(sites, input.site_id, 'Site not found')
-	if (Result.isError(site)) {
-		return site
+/**
+ * Only floors have a storey, and no other floor of their building (the
+ * parent location, or the site for a top-level floor) may have it. `id` is the
+ * location itself when it already exists.
+ */
+async function checkStorey(
+	location: Pick<LocationRow, 'site_id' | 'parent_id' | 'type' | 'level'>,
+	id?: number,
+): Promise<Result<undefined, Error>> {
+	const { level } = location
+	if (level === null) {
+		return Result.ok(undefined)
 	}
-	const tenantCheck = await checkTenantExists(input.tenant_id)
-	if (Result.isError(tenantCheck)) {
-		return tenantCheck
+	if (location.type !== 'floor') {
+		return Result.err(new ValidationError('Only a floor can have a storey'))
+	}
+	const [taken] = await getDb()
+		.select({ name: locations.name })
+		.from(locations)
+		.where(
+			and(
+				location.parent_id !== null
+					? eq(locations.parent_id, location.parent_id)
+					: and(
+							eq(locations.site_id, location.site_id),
+							isNull(locations.parent_id),
+							eq(locations.type, 'floor'),
+						),
+				eq(locations.level, level),
+				id === undefined ? undefined : ne(locations.id, id),
+			),
+		)
+		.limit(1)
+	return taken
+		? Result.err(new ValidationError(`Storey ${level} is already taken by "${taken.name}"`))
+		: Result.ok(undefined)
+}
+
+/** Tenant of a site, `undefined` when the site does not exist. */
+export async function siteTenant(siteId: number): Promise<number | undefined> {
+	const [site] = await getDb()
+		.select({ tenant_id: sites.tenant_id })
+		.from(sites)
+		.where(eq(sites.id, siteId))
+		.limit(1)
+	return site?.tenant_id
+}
+
+/** A location belongs to the tenant of its site. */
+export async function createLocation(input: LocationCreate): Promise<Result<LocationRow, Error>> {
+	const tenantId = await siteTenant(input.site_id)
+	if (tenantId === undefined) {
+		return Result.err(new NotFoundError('Site not found'))
 	}
 	const parentId = input.parent_id ?? null
 	if (parentId !== null) {
@@ -1105,18 +1500,71 @@ export async function createLocation(input: LocationCreate): Promise<Result<Loca
 	const row: Omit<LocationRow, 'id'> = {
 		site_id: input.site_id,
 		parent_id: parentId,
-		tenant_id: input.tenant_id ?? null,
+		tenant_id: tenantId,
 		name: input.name,
 		type: input.type,
+		level: input.level,
 		description: input.description ?? null,
 	}
-	const id = await tryWrite(async () =>
-		insertedId(await getDb().insert(locations).values(row).returning({ id: locations.id })),
+	const storey = await checkStorey(row)
+	if (Result.isError(storey)) {
+		return storey
+	}
+	const employeeIds = input.employee_ids ?? []
+	const staff = await checkDeskEmployees(employeeIds, row.type, tenantId)
+	if (Result.isError(staff)) {
+		return staff
+	}
+	const changes = await deskEmployeeChanges(null, employeeIds)
+	const id = await tryWrite(() =>
+		withTransaction(async () => {
+			const created = insertedId(
+				await getDb().insert(locations).values(row).returning({ id: locations.id }),
+			)
+			await writeDeskEmployees(getDb(), created, tenantId, employeeIds)
+			return created
+		}),
 	)
 	if (Result.isError(id)) {
 		return id
 	}
-	return await logCreate('location', await getLocation(id.value))
+	const result = await logCreate('location', await getLocation(id.value))
+	await changes.log()
+	return result
+}
+
+/**
+ * Change-log recorder for the employees whose desks change when desk
+ * `locationId` (null for a new one) gets the employees `employeeIds`: takes
+ * their snapshots now; `log` records their updates after the write.
+ */
+async function deskEmployeeChanges(
+	locationId: number | null,
+	employeeIds: readonly number[] | undefined,
+): Promise<{ log: () => Promise<void> }> {
+	if (employeeIds === undefined) {
+		return { log: async () => {} }
+	}
+	const current =
+		locationId === null ? [] : (await listDeskEmployees(locationId)).map((e) => e.id)
+	const next = new Set(employeeIds)
+	const affected = [
+		...current.filter((id) => !next.has(id)),
+		...employeeIds.filter((id) => !current.includes(id)),
+	]
+	const before = await listEmployeesByIds(affected)
+	return {
+		log: async () => {
+			const after = new Map((await listEmployeesByIds(affected)).map((row) => [row.id, row]))
+			await logUpdates(
+				'employee',
+				before.flatMap((row) => {
+					const updated = after.get(row.id)
+					return updated ? [[row, updated] as [typeof row, typeof row]] : []
+				}),
+			)
+		},
+	}
 }
 
 export async function updateLocation(
@@ -1128,10 +1576,6 @@ export async function updateLocation(
 		return current
 	}
 	const node = current.value
-	const tenantCheck = await checkTenantExists(input.tenant_id)
-	if (Result.isError(tenantCheck)) {
-		return tenantCheck
-	}
 	const effectiveParent = input.parent_id !== undefined ? input.parent_id : node.parent_id
 	if (effectiveParent !== null) {
 		const parent = await checkLocationParent(node.site_id, effectiveParent, id)
@@ -1139,14 +1583,51 @@ export async function updateLocation(
 			return parent
 		}
 	}
-	const patch = pickDefined(input, ['name', 'type', 'parent_id', 'tenant_id', 'description'])
-	if (!isPatchEmpty(patch)) {
+	// A new parent or type can leave the storey without a building or taken.
+	const storey = await checkStorey(
+		{
+			site_id: node.site_id,
+			parent_id: effectiveParent,
+			type: input.type ?? node.type,
+			level: input.level !== undefined ? input.level : node.level,
+		},
+		id,
+	)
+	if (Result.isError(storey)) {
+		return storey
+	}
+	const type = input.type ?? node.type
+	const employeeIds = input.employee_ids
+	if (
+		employeeIds === undefined &&
+		type !== 'desk' &&
+		node.type === 'desk' &&
+		(await hasDeskEmployees([id]))
+	) {
+		return Result.err(
+			new ConflictError('Location still has employees assigned; unassign them first'),
+		)
+	}
+	if (employeeIds !== undefined) {
+		const staff = await checkDeskEmployees(employeeIds, type, node.tenant_id)
+		if (Result.isError(staff)) {
+			return staff
+		}
+	}
+	const changes = await deskEmployeeChanges(id, employeeIds)
+	const patch = pickDefined(input, ['name', 'type', 'parent_id', 'level', 'description'])
+	if (!isPatchEmpty(patch) || employeeIds !== undefined) {
 		// A new parent can take placed racks and devices out of a plan's scope.
 		const written = await tryWrite(() =>
 			withTransaction(async () => {
-				await getDb().update(locations).set(patch).where(eq(locations.id, id))
+				if (!isPatchEmpty(patch)) {
+					await getDb().update(locations).set(patch).where(eq(locations.id, id))
+				}
 				if (patch.parent_id !== undefined && patch.parent_id !== node.parent_id) {
 					await prunePlacements()
+				}
+				if (employeeIds !== undefined) {
+					await writeDeskEmployees(getDb(), id, node.tenant_id, employeeIds)
 				}
 			}),
 		)
@@ -1154,7 +1635,9 @@ export async function updateLocation(
 			return written
 		}
 	}
-	return await logUpdate('location', node, await getLocation(id))
+	const result = await logUpdate('location', node, await getLocation(id))
+	await changes.log()
+	return result
 }
 
 /**

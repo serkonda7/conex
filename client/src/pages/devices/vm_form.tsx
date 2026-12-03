@@ -1,4 +1,5 @@
 import { Result } from 'better-result'
+import type { DeviceStatus } from 'shared/src/types'
 import { createEffect, createSignal, type JSX, on, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import { type DeviceRow, fetch_device } from '../../api/devices'
@@ -36,7 +37,6 @@ import { deviceRoleOptions } from '../device-roles/options'
 import { BackedUpField, DeviceStatusField } from './add'
 import { useDeviceSearch } from './device_search'
 import { EmployeeAssignmentField } from './employee_assignment'
-import { inactiveStatusChange } from './status'
 
 /**
  * Host device of a VM: picked with the device search (limited to devices
@@ -105,7 +105,7 @@ function HostField(props: {
 function VirtualMachineForm(props: { id?: number }): JSX.Element {
 	const [name, setName] = createSignal('')
 	const [description, setDescription] = createSignal('')
-	const [inactive, setInactive] = createSignal(false)
+	const [status, setStatus] = createSignal<DeviceStatus>('active')
 	const [backedUp, setBackedUp] = createSignal(false)
 	const [roleId, setRoleId] = createSignal('')
 	const [hostId, setHostId] = createSignal<number | null>(parseId(queryParam('host')))
@@ -118,7 +118,7 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 		fill: (row: VirtualMachineRow) => {
 			fillFrom(row)
 			setName(row.name)
-			setInactive(row.status === 'inactive')
+			setStatus(row.status)
 			setEmployeeId(id_value(row.employee_id))
 		},
 	})
@@ -202,7 +202,7 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 							host_device_id: hostId(),
 							device_role_id: Number(roleId()),
 							name: values.name,
-							status: inactive() ? 'inactive' : 'active',
+							status: status(),
 							description: text(description()),
 							backed_up: backedUp(),
 							...(hostless ? { tenant_id: tenant } : {}),
@@ -212,10 +212,7 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 							host_device_id: hostId(),
 							device_role_id: Number(roleId()),
 							name: values.name,
-							status: inactiveStatusChange(
-								inactive(),
-								form.record()?.status ?? 'active',
-							),
+							status: status(),
 							description: text(description()) ?? null,
 							backed_up: backedUp(),
 							...(hostless ? { tenant_id: tenant } : {}),
@@ -237,11 +234,7 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 			onSubmit={handleSubmit}
 		>
 			<FormSection title={tp('entity.virtualMachine', 1)}>
-				<DeviceStatusField
-					id={`${prefix}-inactive`}
-					inactive={inactive()}
-					onChange={setInactive}
-				/>
+				<DeviceStatusField id={`${prefix}-status`} status={status()} onChange={setStatus} />
 				<NameField
 					id={`${prefix}-name`}
 					placeholder={t('vm.namePlaceholder')}

@@ -55,7 +55,9 @@ export const floorplanDrawingsApp = new Hono()
 			if (scope instanceof Response) {
 				return scope
 			}
-			return c.json(await listDrawings({ ...listQueryParams(query), ...scope }))
+			return c.json(
+				await listDrawings({ ...listQueryParams(query), site: query.site, ...scope }),
+			)
 		},
 	)
 	.get(

@@ -390,11 +390,7 @@ export function DeviceTypeDetailPage(props: { id: number }): JSX.Element {
 					onDelete={handleDelete}
 					actions={
 						<>
-							<button
-								type="button"
-								title={t('deviceType.exportYaml.hint')}
-								onClick={() => void exportYaml()}
-							>
+							<button type="button" onClick={() => void exportYaml()}>
 								<IconLabel icon={exported() ? IconCheck : IconFileExport}>
 									{exported()
 										? t('deviceType.exportYaml.copied')

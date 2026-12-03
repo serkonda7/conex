@@ -1,8 +1,9 @@
 import { Result } from 'better-result'
-import { and, asc, eq, getTableColumns, inArray, notInArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, ne, notInArray, type SQL, sql } from 'drizzle-orm'
 import type { EmployeeCreate, EmployeeListQuery, EmployeeUpdate } from 'shared/src/schemas'
 import {
 	device_employees,
+	employee_desks,
 	employee_tenants,
 	employees,
 	role_permissions,
@@ -12,6 +13,7 @@ import {
 } from '../schema'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
+import { checkEmployeeDesks, employeeDeskIds, writeEmployeeDesks } from './desks'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
 import { deleteExternalLinks } from './external_links'
 import {
@@ -34,11 +36,13 @@ import { countGlobalManagers } from './roles'
 import { nextLogin } from './users'
 
 /**
- * Employee with its tenants in membership order (first = primary) and the
+ * Employee with its tenants in membership order (first = home tenant) and the
  * username of its account (`login`, its primary mail address), if any.
  */
 export type EmployeeRow = typeof employees.$inferSelect & {
 	tenant_ids: number[]
+	/** Desks the employee sits at (locations of type `desk`), ascending. */
+	desk_ids: number[]
 	login: string | null
 }
 
@@ -59,8 +63,14 @@ const employeeLogin: SQL<string | null> = sql<string | null>`(
 /** Columns of an `EmployeeRow`. */
 const employeeColumns: ReturnType<typeof getTableColumns<typeof employees>> & {
 	tenant_ids: SQL<number[]>
+	desk_ids: SQL<number[]>
 	login: SQL<string | null>
-} = { ...getTableColumns(employees), tenant_ids: employeeTenantIds, login: employeeLogin }
+} = {
+	...getTableColumns(employees),
+	tenant_ids: employeeTenantIds,
+	desk_ids: employeeDeskIds,
+	login: employeeLogin,
+}
 
 /**
  * Employees with a membership matching all `conditions` (on
@@ -177,9 +187,58 @@ export async function getEmployee(id: number): Promise<Result<EmployeeRow, Error
 	return row ? Result.ok(row) : Result.err(new NotFoundError('Employee not found'))
 }
 
-/** Every id in `tenantIds` must name an existing tenant. */
-function checkTenantsExist(tenantIds: readonly number[]): Promise<Result<undefined, Error>> {
-	return allIdsExist(tenants, tenants.id, tenantIds, 'Tenant not found')
+/** The employees with `ids`, e.g. as change-log snapshots. */
+export function listEmployeesByIds(ids: readonly number[]): Promise<EmployeeRow[]> {
+	if (ids.length === 0) {
+		return Promise.resolve([])
+	}
+	return getDb()
+		.select(employeeColumns)
+		.from(employees)
+		.where(inArray(employees.id, [...ids]))
+}
+
+/** `tenantId` must name an existing tenant. */
+function checkTenantExists(tenantId: number): Promise<Result<undefined, Error>> {
+	return allIdsExist(tenants, tenants.id, [tenantId], 'Tenant not found')
+}
+
+/**
+ * Tenants of an employee with home tenant `tenantId`: that one first, then
+ * with `wholeGroup` the other tenants of its group, by name.
+ */
+export async function membershipTenantIds(
+	tenantId: number,
+	wholeGroup: boolean,
+): Promise<number[]> {
+	if (!wholeGroup) {
+		return [tenantId]
+	}
+	const home = getDb()
+		.select({ group: tenants.tenant_group_id })
+		.from(tenants)
+		.where(eq(tenants.id, tenantId))
+	const rows = await getDb()
+		.select({ id: tenants.id })
+		.from(tenants)
+		.where(and(eq(tenants.tenant_group_id, home), ne(tenants.id, tenantId)))
+		.orderBy(asc(tenants.name), asc(tenants.id))
+	return [tenantId, ...rows.map((r) => r.id)]
+}
+
+/**
+ * Re-derives the memberships of the employees covering a whole tenant group,
+ * after tenants joined or left groups. Call inside the group change's
+ * transaction: a dropped membership still referenced by an assignment fails it.
+ */
+export async function syncGroupMemberships(): Promise<void> {
+	const rows = await getDb()
+		.select({ id: employees.id, tenant_id: employees.tenant_id })
+		.from(employees)
+		.where(eq(employees.whole_group, true))
+	for (const row of rows) {
+		await writeMemberships(row.id, await membershipTenantIds(row.tenant_id, true))
+	}
 }
 
 /**
@@ -212,15 +271,22 @@ async function writeMemberships(employeeId: number, tenantIds: readonly number[]
 }
 
 export async function createEmployee(input: EmployeeCreate): Promise<Result<EmployeeRow, Error>> {
-	const tenant = await checkTenantsExist(input.tenant_ids)
+	const tenant = await checkTenantExists(input.tenant_id)
 	if (Result.isError(tenant)) {
 		return tenant
+	}
+	const tenantIds = await membershipTenantIds(input.tenant_id, input.whole_group)
+	const desks = await checkEmployeeDesks(input.desk_ids, tenantIds)
+	if (Result.isError(desks)) {
+		return desks
 	}
 	// `name` is generated from first + last name.
 	const row: Omit<typeof employees.$inferInsert, 'id'> = {
 		first_name: input.first_name ?? null,
 		last_name: input.last_name,
 		salutation: input.salutation ?? null,
+		tenant_id: input.tenant_id,
+		whole_group: input.whole_group,
 		title: input.title ?? null,
 		emails: input.emails,
 		phones: input.phones,
@@ -233,7 +299,8 @@ export async function createEmployee(input: EmployeeCreate): Promise<Result<Empl
 			const created = insertedId(
 				await getDb().insert(employees).values(row).returning({ id: employees.id }),
 			)
-			await writeMemberships(created, input.tenant_ids)
+			await writeMemberships(created, tenantIds)
+			await writeEmployeeDesks(getDb(), created, input.desk_ids)
 			return created
 		}),
 	)
@@ -264,12 +331,20 @@ export async function updateEmployee(
 	if (Result.isError(login)) {
 		return login
 	}
-	const tenantIds = input.tenant_ids
-	if (tenantIds !== undefined) {
-		const tenant = await checkTenantsExist(tenantIds)
+	const tenantIds =
+		input.tenant_id === undefined && input.whole_group === undefined
+			? undefined
+			: await membershipTenantIds(
+					input.tenant_id ?? current.value.tenant_id,
+					input.whole_group ?? current.value.whole_group,
+				)
+	if (input.tenant_id !== undefined) {
+		const tenant = await checkTenantExists(input.tenant_id)
 		if (Result.isError(tenant)) {
 			return tenant
 		}
+	}
+	if (tenantIds !== undefined) {
 		const removed = current.value.tenant_ids.filter((t) => !tenantIds.includes(t))
 		if (removed.length > 0 && (await hasAssignments(id, removed))) {
 			return Result.err(
@@ -278,6 +353,12 @@ export async function updateEmployee(
 				),
 			)
 		}
+	}
+	// Desks must stay in tenants of the employee; replacing them frees removed tenants.
+	const deskIds = input.desk_ids ?? current.value.desk_ids
+	const desks = await checkEmployeeDesks(deskIds, tenantIds ?? current.value.tenant_ids)
+	if (Result.isError(desks)) {
+		return desks
 	}
 	if (input.active === false && current.value.active === 1 && (await isLastManager(id))) {
 		return Result.err(
@@ -291,6 +372,8 @@ export async function updateEmployee(
 			'first_name',
 			'last_name',
 			'salutation',
+			'tenant_id',
+			'whole_group',
 			'title',
 			'emails',
 			'phones',
@@ -303,15 +386,25 @@ export async function updateEmployee(
 		tenantIds !== undefined &&
 		JSON.stringify(tenantIds) !== JSON.stringify(current.value.tenant_ids)
 	const nextAccount = login.value
-	if (!isPatchEmpty(patch) || membershipsChanged) {
+	const nextDesks = input.desk_ids
+	if (!isPatchEmpty(patch) || membershipsChanged || nextDesks !== undefined) {
 		const written = await tryWrite(
 			() =>
 				withTransaction(async () => {
 					if (!isPatchEmpty(patch)) {
 						await getDb().update(employees).set(patch).where(eq(employees.id, id))
 					}
+					if (nextDesks !== undefined) {
+						// Before the memberships: a removed tenant frees its desks.
+						await getDb()
+							.delete(employee_desks)
+							.where(eq(employee_desks.employee_id, id))
+					}
 					if (membershipsChanged) {
 						await writeMemberships(id, tenantIds)
+					}
+					if (nextDesks !== undefined) {
+						await writeEmployeeDesks(getDb(), id, nextDesks)
 					}
 					if (nextAccount) {
 						await getDb()
@@ -382,6 +475,7 @@ export async function deleteEmployee(id: number): Promise<Result<EmployeeRow, Er
 		withTransaction(async () => {
 			const db = getDb()
 			await deleteExternalLinks('employee', id)
+			await db.delete(employee_desks).where(eq(employee_desks.employee_id, id))
 			await db.delete(employees).where(eq(employees.id, id))
 		}),
 	)

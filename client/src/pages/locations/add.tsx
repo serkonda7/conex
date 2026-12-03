@@ -8,7 +8,6 @@ import {
 	SelectField,
 } from '../../components/form'
 import { t, tp } from '../../i18n'
-import { locationTypeOptions } from '../../i18n/labels'
 import {
 	type FormValues,
 	is_add_another_submit,
@@ -18,8 +17,10 @@ import {
 } from '../../lib/form'
 import { createRows, createRowsFor } from '../../lib/resource'
 import { parseId, queryParam } from '../../lib/router'
-import { newObjectTenantId, useNewObjectSites } from '../../lib/tenant_context'
+import { useNewObjectSites } from '../../lib/tenant_context'
+import { DeskEmployeesField, deskEmployeeIds } from './desk_employees'
 import { locationOptions } from './options'
+import { LocationTypeField, storeyValue } from './storey'
 
 /** /locations/add — NetBox-style location create form. */
 export function LocationAddPage(): JSX.Element {
@@ -28,7 +29,9 @@ export function LocationAddPage(): JSX.Element {
 	const [siteId, setSiteId] = createSignal(queryParam('site'))
 	const [locationType, setLocationType] = createSignal<LocationType>('other')
 	const [parentId, setParentId] = createSignal(queryParam('parent'))
+	const [storey, setStorey] = createSignal('')
 	const [description, setDescription] = createSignal('')
+	const [employeeValues, setEmployeeValues] = createSignal<string[]>([])
 
 	const [sites] = createRows(fetch_sites, form.setError)
 	// Parent options belong to a site, so they follow the site picker.
@@ -40,9 +43,14 @@ export function LocationAddPage(): JSX.Element {
 	// The tenant comes from the global tenant selection, which also limits the sites.
 	const siteOptions = useNewObjectSites(sites, siteId, handleSiteChange)
 
+	/** The tenant of the picked site: the desk's employees come from it. */
+	const tenantId = (): number | null =>
+		sites()?.find((row) => row.id === parseId(siteId()))?.tenant_id ?? null
+
 	function handleSiteChange(value: string): void {
 		setSiteId(value)
 		setParentId('')
+		setEmployeeValues([])
 	}
 
 	async function handleCreate(e: SubmitEvent): Promise<void> {
@@ -57,13 +65,15 @@ export function LocationAddPage(): JSX.Element {
 					type: locationType(),
 					site_id: Number(siteId()),
 					parent_id: parseId(parentId()),
-					tenant_id: newObjectTenantId(),
+					level: storeyValue(storey(), locationType()),
 					description: text(description()),
+					employee_ids: deskEmployeeIds(employeeValues(), locationType()),
 				}),
 			navigateTo: '/locations',
 			onSuccess: is_add_another_submit(e)
 				? (): void => {
 						setName('')
+						setEmployeeValues([])
 					}
 				: undefined,
 		})
@@ -84,15 +94,12 @@ export function LocationAddPage(): JSX.Element {
 				onInput={setName}
 				autofocus
 			/>
-			<SelectField
-				id="location-type"
-				label={t('common.type')}
-				required
-				value={locationType()}
-				onChange={(value: string): void => {
-					setLocationType(value as LocationType)
-				}}
-				options={locationTypeOptions()}
+			<LocationTypeField
+				prefix="location"
+				type={locationType()}
+				onType={setLocationType}
+				storey={storey()}
+				onStorey={setStorey}
 			/>
 			<SelectField
 				id="location-site"
@@ -111,6 +118,14 @@ export function LocationAddPage(): JSX.Element {
 				onChange={setParentId}
 				options={locationOptions(parents() ?? [])}
 				emptyLabel={t('site.topLevel')}
+			/>
+			<DeskEmployeesField
+				id="location-employees"
+				type={locationType()}
+				tenantId={tenantId()}
+				values={employeeValues()}
+				onChange={setEmployeeValues}
+				onError={form.setError}
 			/>
 			<DescriptionField
 				id="location-description"

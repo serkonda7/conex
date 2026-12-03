@@ -1,8 +1,10 @@
+import type { Result } from 'better-result'
 import { priorityLabel } from 'shared/src/priority'
-import type { ExternalTicketJson } from 'shared/src/types'
+import type { ExternalTicketJson, TicketListJson } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
 import { fetch_tickets } from '../../api/integrations'
 import { DataTable, type DataTableColumn } from '../../components/data_table'
+import { ExternalSystemLink, providerIcon } from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { useSort } from '../../components/list_page'
 import { PriorityPill } from '../../components/priority_pill'
@@ -31,8 +33,36 @@ function sortValue(ticket: ExternalTicketJson, key: TicketSort): number | string
 	}
 }
 
-/** Tickets listed before "Show all". */
-const PREVIEW_ROWS = 5
+/** Tickets listed before "Show all"; up to this many show without it. */
+const PREVIEW_ROWS = 10
+
+/** Shared loader: the tickets card and the company link reuse one query. */
+function fetchTenantTickets(tenant: number): Promise<Result<TicketListJson, Error>> {
+	return fetch_tickets(TICKET_PROVIDER, tenant)
+}
+
+/**
+ * Link to the tenant's linked company in the ticket system, with that
+ * system's favicon (`tickets.create`, like the tickets card); nothing when
+ * the tenant is not linked.
+ */
+export function TenantCompanyLink(props: { tenantId: number }): JSX.Element {
+	const [list] = createRecord(
+		() => (can('tickets.create') ? props.tenantId : null),
+		fetchTenantTickets,
+	)
+	return (
+		<Show when={list()?.company_url}>
+			{(url: () => string) => (
+				<ExternalSystemLink
+					href={url()}
+					label={providerLabel(TICKET_PROVIDER)}
+					iconUrl={providerIcon(TICKET_PROVIDER)}
+				/>
+			)}
+		</Show>
+	)
+}
 
 /**
  * Card with the open external tickets of a tenant on its detail page
@@ -45,7 +75,7 @@ export function TenantTickets(props: { tenantId: number }): JSX.Element {
 	const [showAll, setShowAll] = createSignal(false)
 	const [list] = createRecord(
 		() => (can('tickets.create') ? props.tenantId : null),
-		(tenant: number) => fetch_tickets(TICKET_PROVIDER, tenant),
+		fetchTenantTickets,
 		setError,
 	)
 

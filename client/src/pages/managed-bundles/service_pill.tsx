@@ -1,3 +1,4 @@
+import { Pill } from '@serkonda7/solid-components'
 import type { DeviceServiceJson } from 'shared/src/types'
 import { For, type JSX, Show } from 'solid-js'
 import { t } from '../../i18n'
@@ -16,27 +17,33 @@ export function ManagedServicePill(props: {
 	const bundles = (): ServiceBundle[] => props.service()?.bundles ?? []
 	return (
 		<Show when={bundles().length > 0}>
-			<div class="tenant-subheading">
-				<For each={bundles()}>
-					{(b: ServiceBundle): JSX.Element => (
-						<span class="badge tenant-bundle">
-							{b.name}
-							{' · '}
-							<Show
-								when={b.service_level}
-								fallback={
-									<span class="text-muted">
-										{t('device.bundleNotContracted')}
-									</span>
-								}
-							>
-								{(level: () => NonNullable<ServiceBundle['service_level']>) =>
-									level().name
-								}
-							</Show>
-						</span>
-					)}
-				</For>
+			<div class="detail-subheading">
+				<ul class="pill-list">
+					<For each={bundles()}>
+						{(b: ServiceBundle): JSX.Element => (
+							<li>
+								<Pill variant="neutral">
+									{b.name}
+									{' · '}
+									<Show
+										when={b.service_level}
+										fallback={
+											<span class="text-muted">
+												{t('device.bundleNotContracted')}
+											</span>
+										}
+									>
+										{(
+											level: () => NonNullable<
+												ServiceBundle['service_level']
+											>,
+										) => level().name}
+									</Show>
+								</Pill>
+							</li>
+						)}
+					</For>
+				</ul>
 			</div>
 		</Show>
 	)

@@ -473,6 +473,24 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 									fallback={<span class="skeleton">…</span>}
 								>
 									<EmployeeLinks employees={device()?.employees ?? []} />
+									<Show when={device()?.desk}>
+										{(desk: () => { id: number; name: string }) => (
+											<Show
+												when={(device()?.desk_employees ?? []).length > 0}
+											>
+												<div>
+													{t('device.viaDesk')}{' '}
+													<a href={`/locations/${desk().id}`}>
+														{desk().name}
+													</a>
+													{': '}
+													<EmployeeLinks
+														employees={device()?.desk_employees ?? []}
+													/>
+												</div>
+											</Show>
+										)}
+									</Show>
 								</Show>
 							</dd>
 							<dt>{t('device.section.ports')}</dt>

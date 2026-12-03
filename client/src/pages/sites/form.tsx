@@ -21,7 +21,14 @@ import {
 	TextField,
 } from '../../components/form'
 import { t } from '../../i18n'
-import { type FormValues, id_value, submit_entity_form, text, useEntityForm } from '../../lib/form'
+import {
+	type Cleared,
+	type FormValues,
+	id_value,
+	submit_entity_form,
+	text,
+	useEntityForm,
+} from '../../lib/form'
 import { createRows } from '../../lib/resource'
 import { parseId, queryParam, useFormReturnRoute } from '../../lib/router'
 import { newObjectTenantId, rowsOfTenant } from '../../lib/tenant_context'
@@ -132,7 +139,7 @@ function SiteForm(props: { id?: number }): JSX.Element {
 
 	const body = (values: FormValues): SiteCreate => ({
 		name: values.name,
-		tenant_id: tenant(),
+		tenant_id: tenant() ?? undefined,
 		site_group_id: parseId(groupId()),
 		description: text(description()),
 		comments: text(comments()),
@@ -150,7 +157,9 @@ function SiteForm(props: { id?: number }): JSX.Element {
 			name: name(),
 			body,
 			create: create_site,
-			update: update_site,
+			// The tenant is required: never sent as cleared.
+			update: (id: number, patch: Cleared<SiteCreate>) =>
+				update_site(id, { ...patch, tenant_id: patch.tenant_id ?? undefined }),
 			navigateTo: backTo(),
 			reset: () => setName(''),
 		})
@@ -179,6 +188,7 @@ function SiteForm(props: { id?: number }): JSX.Element {
 					value={tenantId()}
 					onChange={setTenantId}
 					tenants={tenants()}
+					required
 				/>
 			</Show>
 			<SelectField

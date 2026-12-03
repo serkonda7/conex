@@ -25,8 +25,10 @@ import { normalizeName } from './match'
 import {
 	enabledProviderFor,
 	enabledProviderMethod,
+	externalTenantUrl,
 	getIntegrationRow,
 	providerMethod,
+	webBaseUrl,
 } from './store'
 import type { ExternalTicket } from './types'
 
@@ -136,19 +138,27 @@ export async function listTickets(
 	}
 	const company = await linkOf(provider, 'tenant', tenant.id)
 	if (!company) {
-		return Result.ok({ linked: false, base_url: null, fetched_at: null, tickets: [] })
+		return Result.ok({
+			linked: false,
+			base_url: null,
+			company_url: null,
+			fetched_at: null,
+			tickets: [],
+		})
 	}
 	const row = await getIntegrationRow(provider)
 	if (Result.isError(row)) {
 		return row
 	}
-	const base_url = row.value.base_url?.replace(/\/+$/, '').replace(/\/backend$/i, '') ?? null
+	const base_url = webBaseUrl(row.value)
+	const company_url = externalTenantUrl(provider, row.value, company.external_id)
 	const key = `${provider}:${company.external_id}`
 	const cached = ticketCache.get(key)
 	if (cached && nowSeconds() - cached.fetched_at < TICKET_CACHE_SECONDS) {
 		return Result.ok({
 			linked: true,
 			base_url,
+			company_url,
 			fetched_at: cached.fetched_at,
 			tickets: await withPriorities(cached.tickets),
 		})
@@ -175,6 +185,7 @@ export async function listTickets(
 	return Result.ok({
 		linked: true,
 		base_url,
+		company_url,
 		fetched_at: entry.fetched_at,
 		tickets: await withPriorities(entry.tickets),
 	})

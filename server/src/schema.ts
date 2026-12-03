@@ -24,7 +24,9 @@ import {
 	type BillingLineMetricConfig,
 	type BillingMetricConfig,
 	type BundleRules,
+	DEVICE_ROLE_ASSIGNMENTS,
 	DEVICE_ROLE_ICONS,
+	DEVICE_STATUSES,
 	EMPLOYEE_SALUTATIONS,
 	type EmployeeEmail,
 	type EmployeePhone,
@@ -258,7 +260,10 @@ export const sites = pgTable(
 	'sites',
 	{
 		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
-		tenant_id: integer('tenant_id').references(() => tenants.id),
+		// Required: the operator's own sites belong to an internal tenant.
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
 		site_group_id: integer('site_group_id').references(() => site_groups.id),
 		name: text('name').notNull(),
 		description: text('description'),
@@ -285,21 +290,30 @@ export const locations = pgTable(
 			.notNull()
 			.references(() => sites.id),
 		parent_id: integer('parent_id').references((): AnyPgColumn => locations.id),
-		tenant_id: integer('tenant_id').references(() => tenants.id),
+		// Copy of the site's tenant (service layer).
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
 		name: text('name').notNull(),
 		type: text('type', { enum: LOCATION_TYPES }).notNull().default('other'),
+		// Storey in the building (the parent, or the site for a top-level floor):
+		// orders the stacked floor plans, unique per building; null when not stacked.
+		level: integer('level'),
 		description: text('description'),
 	},
 	(table) => [
 		index('locations_site_id_idx').on(table.site_id),
 		index('locations_parent_id_idx').on(table.parent_id),
 		index('locations_tenant_id_idx').on(table.tenant_id),
+		// Target of the composite FK of `employee_desks`.
+		unique('locations_id_tenant_id_unique').on(table.id, table.tenant_id),
 	],
 )
 
-// Employees: contact persons of tenants (NetBox-style contacts). The tenants
-// an employee belongs to are rows of `employee_tenants`, at least one per
-// employee (service layer). `active` is 0/1 like the other flags; inactive employees stay listed but
+// Employees: contact persons of tenants (NetBox-style contacts). Each has a
+// home tenant (`tenant_id`); `whole_group` extends it to every tenant of the
+// home tenant's group. The resulting memberships are kept in
+// `employee_tenants` by the service layer. `active` is 0/1 like the other flags; inactive employees stay listed but
 // are never reported as missing in an external system. `name` is generated
 // from first + last name, so lists, search and the changelog treat employees
 // like every other named row.
@@ -314,6 +328,12 @@ export const employees = pgTable(
 			.generatedAlwaysAs(sql`btrim(coalesce(first_name, '') || ' ' || last_name)`),
 		// `mr` (Herr) / `ms` (Frau); null when unknown.
 		salutation: text('salutation', { enum: EMPLOYEE_SALUTATIONS }),
+		// Home tenant: its mail domain and main number apply.
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
+		// Also a member of the other tenants of the home tenant's group.
+		whole_group: boolean('whole_group').notNull().default(false),
 		// Job title / function (`Managing director`, …).
 		title: text('title'),
 		// Mail addresses (first = primary) and phone numbers, in display order.
@@ -323,13 +343,16 @@ export const employees = pgTable(
 		description: text('description'),
 		comments: text('comments'),
 	},
-	(table) => [index('employees_name_idx').on(table.name)],
+	(table) => [
+		index('employees_name_idx').on(table.name),
+		index('employees_tenant_id_idx').on(table.tenant_id),
+	],
 )
 
-// Tenant memberships of employees, ordered by `position` (0 = primary
-// tenant: its mail domain completes addresses, its main number completes
-// extensions). Memberships go with their employee (cascade); tenant delete
-// is blocked while memberships exist (service layer). Device and VM
+// Tenant memberships of employees, derived from `employees.tenant_id` and
+// `whole_group` (service layer), ordered by `position` (0 = home tenant).
+// Memberships go with their employee (cascade); tenant delete is blocked
+// while home employees or assignments exist (service layer). Device and VM
 // assignments reference a membership, so a contact never belongs to another
 // tenant than the object it is assigned to.
 export const employee_tenants = pgTable(
@@ -526,6 +549,8 @@ export const device_roles = pgTable(
 		// Built-in roles (`DEVICE_ROLE_KEYS`) carry their key; they are seeded
 		// by migration and can be neither renamed nor deleted.
 		key: text('key').unique(),
+		// UI hint where devices of this role are assigned (never enforced).
+		assignment: text('assignment', { enum: DEVICE_ROLE_ASSIGNMENTS }),
 	},
 	(table) => [index('device_roles_parent_id_idx').on(table.parent_id)],
 )
@@ -675,7 +700,7 @@ export const devices = pgTable(
 		position_u: integer('position_u'),
 		// Shelf the device sits on (never U-mounted at the same time).
 		shelf_id: integer('shelf_id').references((): AnyPgColumn => shelves.id),
-		status: text('status').notNull().default('active'),
+		status: text('status', { enum: DEVICE_STATUSES }).notNull().default('active'),
 		name: text('name').notNull(),
 		serial: text('serial'),
 		asset_tag: text('asset_tag').unique(),
@@ -738,6 +763,39 @@ export const device_employees = pgTable(
 	],
 )
 
+// Employees sit at desks (locations of type `desk`, service layer). Many to
+// many: shared desks have several employees, an employee several desks. A
+// desk's devices are used by its employees. Like `device_employees` the rows
+// carry the tenant, so an employee only sits at desks of a tenant they belong
+// to: a tenant change of the location or a removed membership that would break
+// this is refused (service layer checks first, the FK is the backstop). The
+// employee's delete removes the rows in the service; deleting the location
+// drops its assignments, and a changed tenant of the location is carried along.
+export const employee_desks = pgTable(
+	'employee_desks',
+	{
+		employee_id: integer('employee_id').notNull(),
+		location_id: integer('location_id').notNull(),
+		tenant_id: integer('tenant_id').notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.employee_id, table.location_id] }),
+		index('employee_desks_location_id_idx').on(table.location_id),
+		foreignKey({
+			name: 'employee_desks_location_tenant_fk',
+			columns: [table.location_id, table.tenant_id],
+			foreignColumns: [locations.id, locations.tenant_id],
+		})
+			.onDelete('cascade')
+			.onUpdate('cascade'),
+		foreignKey({
+			name: 'employee_desks_employee_tenant_fk',
+			columns: [table.employee_id, table.tenant_id],
+			foreignColumns: [employee_tenants.employee_id, employee_tenants.tenant_id],
+		}),
+	],
+)
+
 // ---------------------------------------------------------------------------
 // Virtual machines. A VM runs on a host device, or has no host (IaaS / cloud).
 // A hosted VM always carries its host's tenant: the service layer copies it on
@@ -755,7 +813,7 @@ export const virtual_machines = pgTable(
 		device_role_id: integer('device_role_id')
 			.notNull()
 			.references(() => device_roles.id),
-		status: text('status').notNull().default('active'),
+		status: text('status', { enum: DEVICE_STATUSES }).notNull().default('active'),
 		name: text('name').notNull(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		employee_id: integer('employee_id'),
@@ -1014,8 +1072,6 @@ export const floorplan_drawings = pgTable(
 			onDelete: 'set null',
 		}),
 		reference_frame: jsonb('reference_frame').$type<{ x: number; y: number; width: number }>(),
-		// Storey in the building (the owning location's parent); null when not stacked.
-		level: integer('level'),
 		// Building point (cm) of the sheet's top-left corner, shared by the stacked floors.
 		offset_x: doublePrecision('offset_x').notNull().default(0),
 		offset_y: doublePrecision('offset_y').notNull().default(0),
@@ -1067,6 +1123,8 @@ export const floorplan_drawings = pgTable(
 					width: number
 					steps: number
 					rise: number
+					/** Missing on stairs saved before landings. */
+					turns?: [number, number][]
 				}[]
 			>()
 			.notNull()
@@ -1405,8 +1463,9 @@ export const global_settings = pgTable('global_settings', {
 	id: integer('id').primaryKey().default(1),
 	ai_claude_model: text('ai_claude_model'),
 	ai_opencode_model: text('ai_opencode_model'),
-	// Day of month (1–28) the billing period ends; null = the last day.
-	billing_cutoff_day: integer('billing_cutoff_day'),
+	// When the billing period ends: a day of month ("1"–"28") or "last_friday";
+	// null = the last day of the month.
+	billing_cutoff: text('billing_cutoff'),
 	updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
 })
 

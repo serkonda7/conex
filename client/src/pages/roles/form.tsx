@@ -1,3 +1,4 @@
+import { SegmentedControl } from '@serkonda7/solid-components'
 import { PERMISSIONS } from 'shared/src/schemas'
 import type { Permission } from 'shared/src/types'
 import { createSignal, For, type JSX } from 'solid-js'
@@ -82,28 +83,20 @@ function AccessLevelGroup<L extends string>(props: {
 	onChange: (level: L) => void
 }): JSX.Element {
 	return (
-		<div class="permission-group" role="radiogroup" aria-labelledby={`${props.id}-label`}>
+		<div class="permission-group">
 			<span class="permission-group-title" id={`${props.id}-label`}>
 				{props.title}
 			</span>
-			<div class="segmented">
-				<For each={props.choices}>
-					{(level: L): JSX.Element => (
-						<label class="segmented-option">
-							<input
-								type="radio"
-								name={props.id}
-								value={level}
-								checked={props.value === level}
-								onChange={() => props.onChange(level)}
-							/>
-							<span>
-								{level === '' ? t('role.noObjectAccess') : objectAccessLabel(level)}
-							</span>
-						</label>
-					)}
-				</For>
-			</div>
+			<SegmentedControl
+				name={props.id}
+				labelledBy={`${props.id}-label`}
+				options={props.choices.map((level: L) => ({
+					value: level,
+					label: level === '' ? t('role.noObjectAccess') : objectAccessLabel(level),
+				}))}
+				value={props.value}
+				onChange={props.onChange}
+			/>
 		</div>
 	)
 }

@@ -1,3 +1,4 @@
+import { Pill } from '@serkonda7/solid-components'
 import { PERMISSIONS } from 'shared/src/schemas'
 import type { Permission } from 'shared/src/types'
 import { For, type JSX, Show } from 'solid-js'
@@ -49,7 +50,7 @@ export function RolesPage(): JSX.Element {
 					key: 'permissions',
 					label: t('role.permissions'),
 					getValue: (r: RoleJson): JSX.Element => (
-						<PermissionBadges list={r.permissions} />
+						<PermissionPills list={r.permissions} />
 					),
 				},
 				{
@@ -70,17 +71,17 @@ export function RolesPage(): JSX.Element {
 }
 
 /**
- * Permissions as short badges (full label as tooltip): view/edit/delete
- * collapse to one object access badge and the integration permissions to
- * one integration access badge, matching the role form, and a role
- * granting every permission to a single "All permissions" badge.
+ * Permissions as short pills (full label as tooltip): view/edit/delete
+ * collapse to one object access pill and the integration permissions to
+ * one integration access pill, matching the role form, and a role
+ * granting every permission to a single "All permissions" pill.
  */
-function PermissionBadges(props: { list: Permission[] }): JSX.Element {
+function PermissionPills(props: { list: Permission[] }): JSX.Element {
 	if (props.list.length === 0) {
 		return <span class="text-muted">{t('role.noPermissions')}</span>
 	}
 	if (props.list.length === PERMISSIONS.length) {
-		return <span class="badge badge-active">{t('role.allPermissions')}</span>
+		return <Pill>{t('role.allPermissions')}</Pill>
 	}
 	const level = (): string => objectAccess(props.list)
 	const integrations = (): string => integrationAccess(props.list)
@@ -89,24 +90,32 @@ function PermissionBadges(props: { list: Permission[] }): JSX.Element {
 			(p) => !OBJECT_PERMISSIONS.includes(p) && !INTEGRATION_PERMISSIONS.includes(p),
 		)
 	return (
-		<span class="badge-list">
+		<ul class="pill-list">
 			<Show when={level() !== ''}>
-				<span class="badge">
-					{t('role.objectAccessBadge', { level: objectAccessLabel(level()) })}
-				</span>
+				<li>
+					<Pill variant="neutral">
+						{t('role.objectAccessBadge', { level: objectAccessLabel(level()) })}
+					</Pill>
+				</li>
 			</Show>
 			<Show when={integrations() !== ''}>
-				<span class="badge">
-					{t('role.integrationAccessBadge', { level: objectAccessLabel(integrations()) })}
-				</span>
+				<li>
+					<Pill variant="neutral">
+						{t('role.integrationAccessBadge', {
+							level: objectAccessLabel(integrations()),
+						})}
+					</Pill>
+				</li>
 			</Show>
 			<For each={others()}>
 				{(p: Permission): JSX.Element => (
-					<span class="badge" title={permissionLabel(p)}>
-						{permissionShortLabel(p)}
-					</span>
+					<li>
+						<Pill variant="neutral" title={permissionLabel(p)}>
+							{permissionShortLabel(p)}
+						</Pill>
+					</li>
 				)}
 			</For>
-		</span>
+		</ul>
 	)
 }

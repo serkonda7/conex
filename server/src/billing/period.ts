@@ -1,9 +1,10 @@
 /**
  * Billing period calendar. A period is a month (`YYYY-MM`) that ends at the
- * cutoff: midnight after the cutoff day (or after the month's last day when
- * no day is set), Europe/Berlin. Pure functions, so the calendar stays
- * testable without a database.
+ * cutoff: midnight after the cutoff day (a fixed day, the month's last Friday,
+ * or the month's last day when no cutoff is set), Europe/Berlin. Pure
+ * functions, so the calendar stays testable without a database.
  */
+import { BILLING_CUTOFF_LAST_FRIDAY, type BillingCutoff } from 'shared/src/schemas'
 
 /** Time zone the cutoff midnight is read in. */
 export const BILLING_TIME_ZONE = 'Europe/Berlin'
@@ -67,12 +68,35 @@ export function shiftPeriod(period: string, delta: number): string {
 	return formatPeriod(year, month + delta)
 }
 
+const FRIDAY = 5
+
+/** Day of month of the last Friday of `month` (1-based). */
+function lastFriday(year: number, month: number): number {
+	const last = new Date(Date.UTC(year, month, 0))
+	return last.getUTCDate() - ((last.getUTCDay() - FRIDAY + 7) % 7)
+}
+
+/** Day of `month` (1-based) a period ends on under `cutoff`. */
+function cutoffDayOf(year: number, month: number, cutoff: BillingCutoff | null): number {
+	if (cutoff === null) {
+		return new Date(Date.UTC(year, month, 0)).getUTCDate()
+	}
+	return cutoff === BILLING_CUTOFF_LAST_FRIDAY ? lastFriday(year, month) : cutoff
+}
+
 /** Unix seconds at which `period` ends. */
-export function cutoffAt(period: string, cutoffDay: number | null): number {
+export function cutoffAt(period: string, cutoff: BillingCutoff | null): number {
 	const { year, month } = parsePeriod(period)
-	return cutoffDay === null
-		? zonedMidnight(year, month + 1, 1, BILLING_TIME_ZONE)
-		: zonedMidnight(year, month, cutoffDay + 1, BILLING_TIME_ZONE)
+	return zonedMidnight(year, month, cutoffDayOf(year, month, cutoff) + 1, BILLING_TIME_ZONE)
+}
+
+/** Reads a stored cutoff (`"1"`–`"28"` or `"last_friday"`); anything else = null. */
+export function parseCutoff(stored: string | null): BillingCutoff | null {
+	if (stored === BILLING_CUTOFF_LAST_FRIDAY) {
+		return BILLING_CUTOFF_LAST_FRIDAY
+	}
+	const day = Number(stored)
+	return stored !== null && Number.isInteger(day) && day >= 1 && day <= 28 ? day : null
 }
 
 /** Calendar month of `nowS` in the billing time zone. */
@@ -88,16 +112,16 @@ function localPeriod(nowS: number): string {
 }
 
 /** The period running at `nowS`: the first whose cutoff lies ahead. */
-export function currentPeriod(nowS: number, cutoffDay: number | null): string {
+export function currentPeriod(nowS: number, cutoff: BillingCutoff | null): string {
 	let period = localPeriod(nowS)
 	// A cutoff before the month's end moves the rest of the month on.
-	while (cutoffAt(period, cutoffDay) <= nowS) {
+	while (cutoffAt(period, cutoff) <= nowS) {
 		period = shiftPeriod(period, 1)
 	}
 	return period
 }
 
 /** The latest period whose cutoff has passed at `nowS`. */
-export function duePeriod(nowS: number, cutoffDay: number | null): string {
-	return shiftPeriod(currentPeriod(nowS, cutoffDay), -1)
+export function duePeriod(nowS: number, cutoff: BillingCutoff | null): string {
+	return shiftPeriod(currentPeriod(nowS, cutoff), -1)
 }

@@ -97,6 +97,7 @@ export const devicesApp = new Hono()
 				device_type: query.device_type,
 				manufacturer: query.manufacturer,
 				employee: query.employee,
+				desk_employee: query.desk_employee,
 				status: query.status,
 				active: query.active,
 				placed: query.placed,

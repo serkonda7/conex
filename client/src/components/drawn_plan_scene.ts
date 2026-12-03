@@ -54,6 +54,7 @@ import {
 	partitionOutline,
 	pillarOutline,
 	polygonCenter,
+	stairBlocks,
 	wallPieces,
 } from './drawn_plan_geometry'
 
@@ -398,20 +399,11 @@ export function buildPlanScene(
 		batch.add(partition, prism(partitionOutline(item), 0, item.height))
 	}
 
-	// Stairs: one block per step, each a riser higher than the one before.
+	// Stairs: one block per tread and landing, each a riser higher than the one before.
 	for (const flight of drawing.stairs) {
-		const steps = Math.max(1, Math.round(flight.steps))
-		const depth = distance(flight.a, flight.b) / steps
-		const rise = flight.rise / steps
-		for (let i = 0; i < steps; i++) {
-			batch.add(
-				stair,
-				prism(
-					strip(flight.a, flight.b, flight.width, depth * i, depth * (i + 1)),
-					0,
-					rise * (i + 1),
-				),
-			)
+		const { blocks, risers } = stairBlocks(flight)
+		for (const block of blocks) {
+			batch.add(stair, prism(block.points, 0, (flight.rise / risers) * block.level))
 		}
 	}
 

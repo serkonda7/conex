@@ -1,10 +1,11 @@
+import { SegmentedControl } from '@serkonda7/solid-components'
 import { Result } from 'better-result'
 import type {
 	ElevationDeviceRef,
 	ElevationShelfDeviceRef,
 	ElevationShelfRef,
 } from 'shared/src/types'
-import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
+import { createMemo, createSignal, type JSX, Show } from 'solid-js'
 import { type DeviceRow, fetch_devices, swap_devices, update_device } from '../../api/devices'
 import {
 	delete_rack,
@@ -407,30 +408,19 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 						</div>
 						<Show when={FEATURES.schematics}>
 							<div class="rack-elev-toolbar">
-								<div
-									class="segmented"
-									role="radiogroup"
-									aria-label={t('elevation.display')}
-								>
-									<For each={DISPLAYS}>
-										{(value: ElevationDisplay): JSX.Element => (
-											<label class="segmented-option">
-												<input
-													type="radio"
-													name="rack-elevation-display"
-													value={value}
-													checked={display() === value}
-													onChange={() => setDisplay(value)}
-												/>
-												<span>
-													{value === 'images'
-														? t('elevation.displayImages')
-														: t('elevation.displayLabels')}
-												</span>
-											</label>
-										)}
-									</For>
-								</div>
+								<SegmentedControl
+									name="rack-elevation-display"
+									ariaLabel={t('elevation.display')}
+									options={DISPLAYS.map((value: ElevationDisplay) => ({
+										value,
+										label:
+											value === 'images'
+												? t('elevation.displayImages')
+												: t('elevation.displayLabels'),
+									}))}
+									value={display()}
+									onChange={setDisplay}
+								/>
 							</div>
 						</Show>
 						<Show

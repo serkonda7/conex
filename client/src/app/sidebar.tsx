@@ -1,163 +1,37 @@
 /**
  * Main navigation: routed sections in labeled groups (NetBox-style, with
- * quick add/import buttons for writers).
+ * quick add/import buttons for writers), on the solid-components `NavSidebar`.
  * The whole sidebar collapses to an icon rail (persisted to localStorage);
  * its toggle sits in the top bar's corner cell above it. Each group folds
  * away under its label (also persisted); the rail always shows every group.
  * Version, commit and build date sit below the nav (hover on the rail).
  */
 import {
-	IconChevronDown,
-	IconChevronRight,
-	IconChevronsLeft,
-	IconChevronsRight,
-	IconDownload,
-	IconPlus,
-	IconX,
-} from '@tabler/icons-solidjs'
-import { createEffect, createSignal, For, type JSX, onCleanup, Show } from 'solid-js'
+	Modal,
+	NavSidebar,
+	type NavSidebarAction,
+	type NavSidebarGroup,
+	type NavSidebarItem,
+	NavSidebarToggle,
+} from '@serkonda7/solid-components'
+import { IconDownload, IconPlus } from '@tabler/icons-solidjs'
+import { createSignal, type JSX, Show } from 'solid-js'
 import { type MessageKey, t } from '../i18n'
 import { goTo, path } from '../lib/router'
-import { readStored, readStoredJson, writeStored, writeStoredJson } from '../lib/storage'
+import { readStored, writeStored } from '../lib/storage'
 import { formatTime } from '../lib/time'
 import { canAddInSection, canOpenSection, routeSection, SECTIONS, type Section } from './routes'
 
-/** Hover shortcut next to a nav row; without `href` a disabled placeholder. */
-function NavShortcut(props: {
-	href?: string
-	icon: typeof IconPlus
-	label: string
-	class?: string
-	onNavigate?: () => void
-}): JSX.Element {
-	return (
-		<button
-			type="button"
-			class={props.class ? `app-nav-add ${props.class}` : 'app-nav-add'}
-			disabled={props.href === undefined}
-			aria-label={props.label}
-			title={props.label}
-			onClick={(e: MouseEvent): void => {
-				e.stopPropagation()
-				if (props.href) {
-					goTo(e, props.href, { sameTab: true })
-					props.onNavigate?.()
-				}
-			}}
-		>
-			<span aria-hidden="true" class="app-nav-add-icon">
-				<props.icon size={14} />
-			</span>
-		</button>
-	)
-}
-
 const COLLAPSED_KEY = 'conex:sidebar-collapsed'
 
-function loadCollapsed(): boolean {
-	return readStored(COLLAPSED_KEY) === '1'
-}
+/** Folded group labels (message keys), stored as a JSON array. */
+const FOLDED_GROUPS_KEY = 'conex:sidebar-collapsed-groups'
 
-const [collapsed, setCollapsedSignal] = createSignal(loadCollapsed())
+const [collapsed, setCollapsedSignal] = createSignal(readStored(COLLAPSED_KEY) === '1')
 
 function setCollapsed(next: boolean): void {
 	setCollapsedSignal(next)
 	writeStored(COLLAPSED_KEY, next ? '1' : '0')
-}
-
-const COLLAPSED_GROUPS_KEY = 'conex:sidebar-collapsed-groups'
-
-/** Labels of the folded groups; labels of removed groups are harmless. */
-function loadCollapsedGroups(): string[] {
-	const raw = readStoredJson<unknown>(COLLAPSED_GROUPS_KEY, [])
-	return Array.isArray(raw) ? raw.filter((key): key is string => typeof key === 'string') : []
-}
-
-const [collapsedGroups, setCollapsedGroups] = createSignal(loadCollapsedGroups())
-
-function toggleGroup(label: string): void {
-	const next = collapsedGroups().includes(label)
-		? collapsedGroups().filter((key) => key !== label)
-		: [...collapsedGroups(), label]
-	setCollapsedGroups(next)
-	writeStoredJson(COLLAPSED_GROUPS_KEY, next)
-}
-
-/**
- * One section row: icon and list link plus the add/import shortcuts
- * (the shortcuts are hidden while the sidebar is collapsed).
- */
-function NavItem(props: {
-	section: Section
-	collapsed: boolean
-	onNavigate?: () => void
-}): JSX.Element {
-	const href = (): string => `/${props.section.path}`
-	const active = (): boolean => {
-		const current = routeSection(path())
-		if (!current) {
-			return false
-		}
-		if (current === props.section) {
-			return true
-		}
-		// Group lists live as tabs of their parent page but keep their own
-		// route: highlight the parent nav entry while on them.
-		const parent = NAV_PARENT[current.path]
-		return parent !== undefined && parent === props.section.path
-	}
-	const label = (): string => props.section.navLabel?.() ?? props.section.noun(2)
-	const addHref = (): string | undefined => (props.section.add ? `${href()}/add` : undefined)
-	return (
-		<div classList={{ 'app-nav-item': true, active: active() }}>
-			<a
-				href={href()}
-				class={active() ? 'active' : ''}
-				aria-current={active() ? 'page' : undefined}
-				aria-label={props.collapsed ? label() : undefined}
-				title={props.collapsed ? label() : undefined}
-				onClick={(e: MouseEvent): void => {
-					goTo(e, href(), { sameTab: true })
-					props.onNavigate?.()
-				}}
-			>
-				<Show when={props.section.icon}>
-					{(icon: () => NonNullable<Section['icon']>): JSX.Element => {
-						const Icon = icon()
-						return (
-							<span aria-hidden="true" class="app-nav-icon">
-								<Icon size={20} />
-							</span>
-						)
-					}}
-				</Show>
-				<span class="app-nav-text">{label()}</span>
-			</a>
-			<Show when={!props.collapsed && canAddInSection(props.section)}>
-				<Show when={props.section.hideAddInNav !== true}>
-					<NavShortcut
-						href={addHref()}
-						icon={IconPlus}
-						onNavigate={props.onNavigate}
-						label={
-							addHref()
-								? t('app.navAdd', { label: label() })
-								: t('app.navAddSoon', { label: label() })
-						}
-					/>
-				</Show>
-				<Show when={props.section.import}>
-					<NavShortcut
-						href={`${href()}/import`}
-						icon={IconDownload}
-						label={t('app.navImport', { label: label() })}
-						class="app-nav-import"
-						onNavigate={props.onNavigate}
-					/>
-				</Show>
-			</Show>
-		</div>
-	)
 }
 
 interface NavGroup {
@@ -170,9 +44,9 @@ interface NavGroup {
 const NAV_GROUPS: readonly NavGroup[] = [
 	{
 		label: 'app.navGroup.organization',
-		paths: ['floorplans', 'employees', 'sites', 'locations'],
+		paths: ['employees', 'sites', 'locations'],
 	},
-	{ label: 'entity.device.other', paths: ['racks', 'devices'] },
+	{ label: 'entity.device.other', paths: ['racks', 'devices', 'outlets'] },
 	{
 		label: 'app.navGroup.catalog',
 		paths: ['manufacturers', 'device-types', 'device-roles', 'rack-types', 'managed-bundles'],
@@ -213,50 +87,69 @@ function navSections(paths: readonly string[]): Section[] {
 		)
 }
 
-/**
- * Labeled group whose label folds its sections away; in the icon rail the
- * label gives way to a divider and the sections always show.
- */
-function NavGroupSection(props: {
-	group: NavGroup
-	sections: Section[]
-	collapsed: boolean
-	onNavigate?: () => void
-}): JSX.Element {
-	const id = `app-nav-group-${props.group.label.replace(/\W+/g, '-')}`
-	const folded = (): boolean => !props.collapsed && collapsedGroups().includes(props.group.label)
-	return (
-		<div class="app-nav-group">
-			<Show
-				when={!props.collapsed}
-				fallback={<div class="app-nav-label">{t(props.group.label)}</div>}
-			>
-				<button
-					type="button"
-					class="app-nav-label"
-					aria-expanded={!folded()}
-					aria-controls={id}
-					onClick={(): void => toggleGroup(props.group.label)}
-				>
-					<span class="app-nav-label-text">{t(props.group.label)}</span>
-					<span aria-hidden="true" class="app-nav-label-chevron">
-						{folded() ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
-					</span>
-				</button>
-			</Show>
-			<div id={id} class="app-nav-group-items" hidden={folded()}>
-				<For each={props.sections}>
-					{(section: Section): JSX.Element => (
-						<NavItem
-							section={section}
-							collapsed={props.collapsed}
-							onNavigate={props.onNavigate}
-						/>
-					)}
-				</For>
-			</div>
-		</div>
-	)
+/** Whether `section` is the current route's nav entry. */
+function isActive(section: Section): boolean {
+	const current = routeSection(path())
+	if (!current) {
+		return false
+	}
+	if (current === section) {
+		return true
+	}
+	// Group lists live as tabs of their parent page but keep their own
+	// route: highlight the parent nav entry while on them.
+	return NAV_PARENT[current.path] === section.path
+}
+
+/** Add (a disabled placeholder until the section has a form) and import shortcuts. */
+function navActions(section: Section, label: string): NavSidebarAction[] {
+	if (!canAddInSection(section)) {
+		return []
+	}
+	const href = `/${section.path}`
+	const actions: NavSidebarAction[] = []
+	if (section.hideAddInNav !== true) {
+		actions.push(
+			section.add
+				? { label: t('app.navAdd', { label }), icon: IconPlus, href: `${href}/add` }
+				: { label: t('app.navAddSoon', { label }), icon: IconPlus },
+		)
+	}
+	if (section.import) {
+		actions.push({
+			label: t('app.navImport', { label }),
+			icon: IconDownload,
+			href: `${href}/import`,
+		})
+	}
+	return actions
+}
+
+/** `active` is a getter, so a route change updates it without rebuilding the items. */
+function navItem(section: Section): NavSidebarItem {
+	const label = section.navLabel?.() ?? section.noun(2)
+	return {
+		href: `/${section.path}`,
+		label,
+		icon: section.icon,
+		get active(): boolean {
+			return isActive(section)
+		},
+		actions: navActions(section, label),
+	}
+}
+
+/** The dashboard on top without a heading, then the labeled groups. */
+function navGroups(): NavSidebarGroup[] {
+	const dashboard = SECTIONS.find((section) => section.path === 'dashboard')
+	return [
+		{ items: dashboard ? [navItem(dashboard)] : [] },
+		...NAV_GROUPS.map((group) => ({
+			id: group.label,
+			label: t(group.label),
+			items: navSections(group.paths).map(navItem),
+		})),
+	]
 }
 
 /** Version (with commit when known) and build date of the client bundle. */
@@ -275,60 +168,25 @@ interface SidebarProps {
 export function Sidebar(props: SidebarProps): JSX.Element {
 	const isCollapsed = (): boolean => !props.mobile && collapsed()
 	return (
-		<aside
-			classList={{ 'app-sidebar': true, collapsed: isCollapsed() }}
-			aria-label={t('app.mainNavigation')}
-		>
-			<Show when={props.mobile}>
-				<div class="app-mobile-nav-header">
-					<strong>{t('app.mainNavigation')}</strong>
-					<button
-						type="button"
-						class="app-mobile-nav-toggle"
-						aria-label={t('app.closeNavigation')}
-						onClick={props.onClose}
-					>
-						<IconX size={22} aria-hidden="true" />
-					</button>
-				</div>
-			</Show>
-			<nav class="app-nav">
-				<Show when={SECTIONS.find((section) => section.path === 'dashboard')}>
-					{(section: () => Section): JSX.Element => (
-						<NavItem
-							section={section()}
-							collapsed={isCollapsed()}
-							onNavigate={props.onClose}
-						/>
-					)}
+		<NavSidebar
+			class="app-sidebar"
+			ariaLabel={t('app.mainNavigation')}
+			groups={navGroups()}
+			collapsed={isCollapsed()}
+			storageKey={FOLDED_GROUPS_KEY}
+			onNavigate={(e: MouseEvent, href: string): void => {
+				goTo(e, href, { sameTab: true })
+				props.onClose?.()
+			}}
+			footer={
+				<Show
+					when={!isCollapsed()}
+					fallback={<span title={buildInfo()}>{__APP_VERSION__}</span>}
+				>
+					<span class="app-build-info">{buildInfo()}</span>
 				</Show>
-				<For each={NAV_GROUPS}>
-					{(group: NavGroup): JSX.Element => {
-						const sections = (): Section[] => navSections(group.paths)
-						return (
-							<Show when={sections().length > 0}>
-								<NavGroupSection
-									group={group}
-									sections={sections()}
-									collapsed={isCollapsed()}
-									onNavigate={props.onClose}
-								/>
-							</Show>
-						)
-					}}
-				</For>
-			</nav>
-			<Show
-				when={!isCollapsed()}
-				fallback={
-					<span class="app-build-info" title={buildInfo()}>
-						{__APP_VERSION__}
-					</span>
-				}
-			>
-				<span class="app-build-info">{buildInfo()}</span>
-			</Show>
-		</aside>
+			}
+		/>
 	)
 }
 
@@ -341,61 +199,34 @@ export function SidebarCorner(props: { children: JSX.Element }): JSX.Element {
 	return (
 		<div classList={{ 'app-sidebar-corner': true, collapsed: collapsed() }}>
 			<Show when={!collapsed()}>{props.children}</Show>
-			<button
-				type="button"
+			<NavSidebarToggle
 				class="app-sidebar-toggle"
-				aria-expanded={!collapsed()}
-				aria-label={collapsed() ? t('app.expandSidebar') : t('app.collapseSidebar')}
-				title={collapsed() ? t('app.expandSidebar') : t('app.collapseSidebar')}
-				onClick={() => setCollapsed(!collapsed())}
-			>
-				<span aria-hidden="true" class="app-nav-icon">
-					<Show when={collapsed()} fallback={<IconChevronsLeft size={14} />}>
-						<IconChevronsRight size={14} />
-					</Show>
-				</span>
-			</button>
+				collapsed={collapsed()}
+				onCollapsedChange={setCollapsed}
+				expandLabel={t('app.expandSidebar')}
+				collapseLabel={t('app.collapseSidebar')}
+			/>
 		</div>
 	)
 }
 
-/** Native modal behavior provides focus containment, Escape and focus restoration. */
-export function MobileSidebar(
-	props: SidebarProps & { id: string; open: boolean; onClose: () => void },
-): JSX.Element {
-	let dialog: HTMLDialogElement | undefined
-
-	createEffect(() => {
-		if (props.open) {
-			dialog?.showModal()
-			const previousOverflow = document.body.style.overflow
-			document.body.style.overflow = 'hidden'
-			onCleanup(() => {
-				document.body.style.overflow = previousOverflow
-			})
-		} else {
-			dialog?.close()
-		}
-	})
-
+/** The sidebar as a drawer from the left edge, for narrow screens. */
+export function MobileSidebar(props: {
+	id: string
+	open: boolean
+	onClose: () => void
+}): JSX.Element {
 	return (
-		<dialog
-			ref={dialog}
+		<Modal
 			id={props.id}
 			class="app-mobile-nav-dialog"
-			aria-label={t('app.mainNavigation')}
-			onCancel={(e: Event): void => {
-				e.preventDefault()
-				props.onClose()
-			}}
+			placement="start"
+			open={props.open}
 			onClose={props.onClose}
-			onPointerDown={(e: PointerEvent): void => {
-				if (e.target === e.currentTarget) {
-					props.onClose()
-				}
-			}}
+			title={t('app.mainNavigation')}
+			closeLabel={t('app.closeNavigation')}
 		>
 			<Sidebar mobile onClose={props.onClose} />
-		</dialog>
+		</Modal>
 	)
 }

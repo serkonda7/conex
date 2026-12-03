@@ -1,69 +1,36 @@
-import { createMemo, createSignal, type JSX, Show } from 'solid-js'
-import { fetch_device_roles } from '../../api/device_roles'
 import {
-	type DeviceListItem,
-	type DeviceRow,
-	fetch_device_list,
-	fetch_devices,
-} from '../../api/devices'
-import { type EmployeeRow, fetch_employees } from '../../api/employees'
-import { fetch_racks, type RackRow } from '../../api/racks'
-import { fetch_device_types } from '../../api/templates'
+	IconDeviceDesktop,
+	IconDevices,
+	IconLocation,
+	IconNetwork,
+	IconServer,
+	IconStack3,
+} from '@tabler/icons-solidjs'
+import { createSignal, type JSX, Show } from 'solid-js'
+import { fetch_drawings } from '../../api/floorplan_drawings'
 import {
 	delete_site,
 	fetch_locations,
 	fetch_site,
-	fetch_site_group,
+	fetch_site_counts,
 	fetch_tenant,
-	type LocationRow,
 } from '../../api/tenancy'
 import { AttachmentsSection, createOwnerImages } from '../../components/attachments'
-import { type DataTableColumn, nameColumn } from '../../components/data_table'
 import {
-	DetailCard,
 	DetailHeader,
 	DetailShell,
+	type DetailStat,
+	DetailStats,
 	DetailSubtitle,
 	RecordLink,
-	RelatedPreview,
-	type RelatedTab,
-	RelatedTabs,
+	SpecSheetComments,
 	useDetailDelete,
 } from '../../components/detail_page'
-import { DrawnPlanLink } from '../../components/drawn_plan_link'
 import { InlineError } from '../../components/feedback'
-import { IconLabel } from '../../components/icon_label'
-import { Markdown } from '../../components/markdown'
 import { t, tp } from '../../i18n'
-import { deviceRoleLabel, locationTypeLabel } from '../../i18n/labels'
-import { locationTypeIcon } from '../../lib/icons'
-import { useNameOf } from '../../lib/lookup'
-import { createDerived, createRecord, createRows, createRowsFor } from '../../lib/resource'
+import { createDerived, createRecord, createRowsFor } from '../../lib/resource'
 import { siteGroupTrail } from '../../lib/trails'
-import { LocationTreeName } from '../locations/list'
-import { rackHeightColumn } from '../racks/columns'
-import { relatedEmployeeColumns, roleColumn, vmHost, vmNameColumn } from '../tenants/detail'
-
-/** The flat location list in tree preorder (siblings by name), with depths. */
-function treeOrder(rows: readonly LocationRow[]): { row: LocationRow; depth: number }[] {
-	const children = new Map<number | null, LocationRow[]>()
-	const ids = new Set(rows.map((row) => row.id))
-	for (const row of rows) {
-		// Locations whose parent is not listed become roots.
-		const parent = row.parent_id !== null && ids.has(row.parent_id) ? row.parent_id : null
-		children.set(parent, [...(children.get(parent) ?? []), row])
-	}
-	const out: { row: LocationRow; depth: number }[] = []
-	const visit = (parent: number | null, depth: number): void => {
-		const level = [...(children.get(parent) ?? [])].sort((a, b) => a.name.localeCompare(b.name))
-		for (const row of level) {
-			out.push({ row, depth })
-			visit(row.id, depth + 1)
-		}
-	}
-	visit(null, 0)
-	return out
-}
+import { SiteTree } from './overview'
 
 /** Address as "street" over "postcode city", or a dash when empty. */
 function SiteAddress(props: {
@@ -84,175 +51,87 @@ function SiteAddress(props: {
 }
 
 /**
- * /sites/:id — site detail: header with description, the detail grid,
- * and the related locations/racks/devices sections.
+ * /sites/:id — site detail: header with description, a strip of rack/PC/
+ * server/network device/other device/location counts linking their lists,
+ * and the spec sheet (general, locations with their floor plans, comments)
+ * beside the images.
  */
 export function SiteDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const id = (): number => props.id
 	const [site] = createRecord(id, fetch_site, setError)
+	const [counts] = createRecord(id, fetch_site_counts, setError)
 	const tenantId = (): number | null | undefined => site()?.tenant_id
 	const groupId = (): number | null | undefined => site()?.site_group_id
 	const [tenant] = createRecord(tenantId, fetch_tenant, setError)
-	const [siteGroup] = createRecord(groupId, fetch_site_group, setError)
 	const trail = createDerived(() => groupId() ?? null, siteGroupTrail)
 	const [locations] = createRowsFor(
 		id,
 		(key: number) => fetch_locations({ site: [key] }),
 		setError,
 	)
-	const [racks] = createRowsFor(id, (key: number) => fetch_racks({ site: [key] }), setError)
-	// Pages, not rows: the tab counts the total beyond the first page.
-	const [devicePage] = createRecord(id, (key: number) => fetch_devices({ site: key }), setError)
-	const [employeePage] = createRecord(
-		tenantId,
-		(key: number) => fetch_employees({ tenant: key }),
+	// The site's own plan and those of its locations.
+	const [plans] = createRowsFor(
+		id,
+		(key: number) => fetch_drawings({ site: key, sort: 'owner', limit: 200 }),
 		setError,
 	)
-	const [vmPage] = createRecord(
-		tenantId,
-		(key: number) => fetch_device_list({ tenant: key, kind: 'vm' }),
-		setError,
-	)
-	const [roles] = createRows(fetch_device_roles, setError)
-	const [types] = createRows(fetch_device_types, setError)
-	const devices = (): DeviceRow[] => devicePage()?.items ?? []
-	const employees = (): EmployeeRow[] => employeePage()?.items ?? []
-	// VMs have no site of their own: they belong to the site of their host.
-	const vms = (): DeviceListItem[] => {
-		const hosts = new Set(devices().map((d) => d.id))
-		return (vmPage()?.items ?? []).filter(
-			(vm) => vm.kind === 'vm' && vm.host_device_id !== null && hosts.has(vm.host_device_id),
-		)
-	}
-	const roleName = useNameOf(roles, deviceRoleLabel)
-	const typeName = useNameOf(types, (row) => row.model)
-	const rackName = useNameOf(racks)
-	const locationName = useNameOf(locations)
-	const tree = createMemo(() => treeOrder(locations() ?? []))
-	const depthOf = createMemo(() => new Map(tree().map((entry) => [entry.row.id, entry.depth])))
 
 	const images = createOwnerImages({ site_id: props.id }, setError)
 
-	const deviceColumns: DataTableColumn<DeviceRow>[] = [
-		nameColumn<DeviceRow>(t('common.name'), '/devices'),
-		roleColumn<DeviceRow>(roleName),
-		{
-			key: 'type',
-			label: t('common.type'),
-			getValue: (d: DeviceRow): string => typeName(d.device_type_id),
-		},
-		{
-			key: 'place',
-			label: t('site.locationRack'),
-			getValue: (d: DeviceRow): string => {
-				const parts = [
-					d.location_id === null ? null : locationName(d.location_id),
-					d.rack_id === null ? null : rackName(d.rack_id),
-				].filter((part): part is string => part !== null)
-				return parts.length > 0 ? parts.join(' / ') : '—'
+	/** The site's active devices of these roles (the list adds their child roles). */
+	const devicesHref = (roles: number[]): string =>
+		`/devices?site=${props.id}&kind=device&status=active&role=${roles.join(',')}`
+	const stats = (): DetailStat[] => {
+		const c = counts()
+		if (!c) {
+			return []
+		}
+		return [
+			{
+				key: 'racks',
+				count: c.racks,
+				noun: 'entity.rack',
+				icon: IconStack3,
+				href: `/racks?site=${props.id}`,
 			},
-		},
-	]
-	const locationColumns: DataTableColumn<LocationRow>[] = [
-		{
-			key: 'name',
-			label: tp('entity.location', 1),
-			getValue: (l: LocationRow): JSX.Element => (
-				<LocationTreeName location={l} depth={depthOf().get(l.id) ?? 0} />
-			),
-		},
-		{
-			key: 'type',
-			label: t('common.type'),
-			getValue: (l: LocationRow): JSX.Element => (
-				<IconLabel icon={locationTypeIcon(l.type)}>{locationTypeLabel(l.type)}</IconLabel>
-			),
-		},
-	]
-	const employeeColumns = relatedEmployeeColumns()
-	const vmColumns: DataTableColumn<DeviceListItem>[] = [
-		vmNameColumn(),
-		roleColumn<DeviceListItem>(roleName),
-		{ key: 'host', label: t('vm.host'), getValue: vmHost },
-	]
-
-	const tabs = (): RelatedTab[] => [
-		{
-			key: 'devices',
-			label: tp('entity.device', 2),
-			count: devicePage()?.total ?? 0,
-			viewAllHref: `/devices?site=${props.id}&kind=device`,
-			content: (): JSX.Element => (
-				<RelatedPreview
-					rows={devices()}
-					loading={devicePage.loading}
-					noun="noun.device"
-					emptyText={t('site.noDevices')}
-					columns={deviceColumns}
-				/>
-			),
-		},
-		{
-			key: 'locations',
-			label: tp('entity.location', 2),
-			count: locations()?.length ?? 0,
-			viewAllHref: `/locations?site=${props.id}`,
-			content: (): JSX.Element => (
-				<RelatedPreview
-					rows={tree().map((entry) => entry.row)}
-					loading={locations.loading}
-					noun="noun.location"
-					emptyText={t('site.noLocations')}
-					columns={locationColumns}
-				/>
-			),
-		},
-		{
-			key: 'racks',
-			label: tp('entity.rack', 2),
-			count: racks()?.length ?? 0,
-			viewAllHref: `/racks?site=${props.id}`,
-			content: (): JSX.Element => (
-				<RelatedPreview
-					rows={racks() ?? []}
-					loading={racks.loading}
-					noun="noun.rack"
-					emptyText={t('site.noRacks')}
-					columns={[nameColumn<RackRow>(t('common.name'), '/racks'), rackHeightColumn()]}
-				/>
-			),
-		},
-		{
-			key: 'employees',
-			label: tp('entity.employee', 2),
-			count: employeePage()?.total ?? 0,
-			viewAllHref: tenantId() ? `/employees?tenant=${tenantId()}` : undefined,
-			content: (): JSX.Element => (
-				<RelatedPreview
-					rows={employees()}
-					loading={employeePage.loading}
-					noun="noun.employee"
-					emptyText={t('site.noEmployees')}
-					columns={employeeColumns}
-				/>
-			),
-		},
-		{
-			key: 'vms',
-			label: tp('entity.virtualMachine', 2),
-			count: vms().length,
-			content: (): JSX.Element => (
-				<RelatedPreview
-					rows={vms()}
-					loading={vmPage.loading}
-					noun="noun.virtualMachine"
-					emptyText={t('site.noVms')}
-					columns={vmColumns}
-				/>
-			),
-		},
-	]
+			{
+				key: 'pcs',
+				count: c.pcs,
+				noun: 'tenant.pcs',
+				icon: IconDeviceDesktop,
+				href: devicesHref(c.device_roles.pc),
+			},
+			{
+				key: 'servers',
+				count: c.servers,
+				noun: 'site.servers',
+				icon: IconServer,
+				href: devicesHref(c.device_roles.server),
+			},
+			{
+				key: 'network-devices',
+				count: c.network_devices,
+				noun: 'tenant.networkDevices',
+				icon: IconNetwork,
+				href: devicesHref(c.device_roles.network),
+			},
+			{
+				key: 'other-devices',
+				count: c.other_devices,
+				noun: 'tenant.otherDevices',
+				icon: IconDevices,
+				href: devicesHref(c.device_roles.other),
+			},
+			{
+				key: 'locations',
+				count: c.locations,
+				noun: 'entity.location',
+				icon: IconLocation,
+				href: `/locations?site=${props.id}`,
+			},
+		]
+	}
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.site',
@@ -278,46 +157,53 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 					onDelete={handleDelete}
 				/>
 				<DetailSubtitle description={site()?.description} />
+				<DetailStats label={t('site.related')} stats={stats()} />
 
-				<div class="detail-split">
-					<DetailCard label={t('site.details')}>
-						<dt>{tp('entity.tenant', 1)}</dt>
-						<dd>
-							<RecordLink id={tenantId()} record={tenant} base="/tenants" />
-						</dd>
-						<dt>{t('common.group')}</dt>
-						<dd>
-							<RecordLink id={groupId()} record={siteGroup} base="/site-groups" />
-						</dd>
-						<DrawnPlanLink owner={{ site: props.id }} onError={setError} />
-						<dt>{t('common.comments')}</dt>
-						<dd>
-							<Markdown text={site()?.comments} />
-						</dd>
-						<dt>{t('site.physicalAddress')}</dt>
-						<dd>
-							<SiteAddress
-								street={site()?.physical_street}
-								postcode={site()?.physical_postcode}
-								city={site()?.physical_city}
+				<div class="detail-overview">
+					<section class="spec-sheet stacked" aria-label={t('site.details')}>
+						<section>
+							<h4>{t('site.section.general')}</h4>
+							<dl>
+								<dt>{tp('entity.tenant', 1)}</dt>
+								<dd>
+									<RecordLink id={tenantId()} record={tenant} base="/tenants" />
+								</dd>
+								<dt>{t('site.physicalAddress')}</dt>
+								<dd>
+									<SiteAddress
+										street={site()?.physical_street}
+										postcode={site()?.physical_postcode}
+										city={site()?.physical_city}
+									/>
+								</dd>
+								<dt>{t('site.shippingAddress')}</dt>
+								<dd>
+									<SiteAddress
+										street={site()?.shipping_street}
+										postcode={site()?.shipping_postcode}
+										city={site()?.shipping_city}
+									/>
+								</dd>
+							</dl>
+						</section>
+						<section>
+							<h4>{t('site.section.locations')}</h4>
+							<SiteTree
+								siteId={props.id}
+								name={site()?.name}
+								group={trail()?.[0]}
+								plans={plans() ?? []}
+								locations={locations() ?? []}
+								onError={setError}
 							/>
-						</dd>
-						<dt>{t('site.shippingAddress')}</dt>
-						<dd>
-							<SiteAddress
-								street={site()?.shipping_street}
-								postcode={site()?.shipping_postcode}
-								city={site()?.shipping_city}
-							/>
-						</dd>
-					</DetailCard>
+						</section>
+						<SpecSheetComments text={site()?.comments} />
+					</section>
 					<div>
 						<AttachmentsSection id="site-attachments" images={images} />
 					</div>
 				</div>
 			</DetailShell>
-
-			<RelatedTabs id="site-related" label={t('site.related')} tabs={tabs()} />
 
 			<InlineError message={error()} />
 		</div>

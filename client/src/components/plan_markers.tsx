@@ -1,33 +1,17 @@
 /**
  * Markers of floor plans (racks, devices and outlets), shared by the 2D
  * view, the 3D view and the editor: the glyph, name label, tooltip, link
- * and state classes of a marker, and whether names are shown beside the
- * markers (kept per browser).
+ * and state classes of a marker. Names show with the Labels layer.
  */
 import { IconBox, IconServer } from '@tabler/icons-solidjs'
 import type { FloorplanOutletPortJson, FloorplanPortJson } from 'shared/src/types'
-import { type Accessor, createSignal, For, type JSX, Show } from 'solid-js'
+import { type Accessor, For, type JSX, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import type { FloorplanDrawingPlacementJson } from '../api/floorplan_drawings'
 import { t, tp } from '../i18n'
 import { deviceStatusLabel } from '../i18n/labels'
 import { deviceRoleIcon, type IconComponent, panelKindIcon } from '../lib/icons'
-import { readStored, writeStored } from '../lib/storage'
-
-const NAMES_STORAGE_KEY = 'conex:floorplan-marker-names'
-
-const [markerNames, setMarkerNames] = createSignal(readStored(NAMES_STORAGE_KEY) === 'true')
-
-/** Whether markers show their rack, device or outlet name beside them. */
-export function markerNamesVisible(): boolean {
-	return markerNames()
-}
-
-export function toggleMarkerNames(): void {
-	const next = !markerNames()
-	setMarkerNames(next)
-	writeStored(NAMES_STORAGE_KEY, String(next))
-}
+import { layerVisible } from './drawn_plan_panels'
 
 /** Rack glyph for racks, the connector for outlets, the role glyph for devices (a generic one without). */
 export function markerIcon(
@@ -130,10 +114,10 @@ export function MarkerGlyph(props: {
 	)
 }
 
-/** Name label right of a marker, while names are shown (`markerNamesVisible`). */
+/** Name label right of a marker, while the Labels layer shows. */
 export function MarkerName(props: { placement: FloorplanDrawingPlacementJson }): JSX.Element {
 	return (
-		<Show when={markerNamesVisible()}>
+		<Show when={layerVisible('labels')}>
 			<span class="floorplan-marker-name" aria-hidden="true">
 				{props.placement.name}
 			</span>

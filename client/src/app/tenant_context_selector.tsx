@@ -31,6 +31,9 @@ interface ContextOption {
 	nested: boolean
 }
 
+/** A dropdown row: a selectable option or a muted group heading. */
+type ContextRow = { heading: string; key: string } | ContextOption
+
 function contextKey(ctx: TenantContext): string {
 	return ctx.kind === 'all' ? 'all' : `${ctx.kind}:${ctx.id}`
 }
@@ -41,9 +44,10 @@ function matches(text: string, query: string): boolean {
 
 /**
  * Top-bar tenant context selector: a searchable dropdown offering all
- * tenants, a whole tenant group, or a single tenant (listed under its
- * group). Users allowed to create tenants get an add button; when the
- * search matches nothing it offers to create a tenant with that name.
+ * tenants or a single tenant. Tenants are listed under their group's
+ * heading, which is not selectable. Users allowed to create tenants get an
+ * add button; when the search matches nothing it offers to create a tenant
+ * with that name.
  * A list button next to it opens the tenants page (not in the sidebar).
  * Scoped users get a fixed label with their own tenant instead.
  */
@@ -67,12 +71,12 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 		return t('common.allTenants')
 	}
 
-	// Groups first (each followed by its tenants), then ungrouped tenants.
-	// A matching group keeps all its tenants; a matching tenant keeps its
-	// group row so the hierarchy stays readable.
-	const options = createMemo((): ContextOption[] => {
+	// Group headings first (each followed by its tenants), then ungrouped
+	// tenants. A matching group keeps all its tenants; a matching tenant keeps
+	// its group heading so the hierarchy stays readable.
+	const rows = createMemo((): ContextRow[] => {
 		const q = query().trim().toLocaleLowerCase()
-		const out: ContextOption[] = []
+		const out: ContextRow[] = []
 		if (q === '') {
 			out.push({
 				key: 'all',
@@ -94,15 +98,10 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 			const members = contextTenantRows().filter((row) => row.tenant_group_id === group.id)
 			const groupHit = q === '' || matches(group.name, q)
 			const hits = groupHit ? members : members.filter((row) => matches(row.name, q))
-			if (!groupHit && hits.length === 0) {
+			if (hits.length === 0) {
 				continue
 			}
-			out.push({
-				key: `group:${group.id}`,
-				context: { kind: 'group', id: group.id },
-				label: t('app.tenantContextGroup', { name: group.name }),
-				nested: false,
-			})
+			out.push({ key: `group:${group.id}`, heading: group.name })
 			for (const row of hits) {
 				out.push(tenantOption(row, true))
 			}
@@ -117,6 +116,11 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 		}
 		return out
 	})
+
+	/** Selectable rows; `active` indexes into these. */
+	const options = createMemo((): ContextOption[] =>
+		rows().filter((row): row is ContextOption => !('heading' in row)),
+	)
 
 	/** True when no tenant is named exactly like the search. */
 	const offerCreate = (): boolean => {
@@ -239,32 +243,48 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 							onKeyDown={onKeyDown}
 						/>
 						<div class="app-tenant-context-options" role="listbox" id={listId}>
-							<For each={options()}>
-								{(option: ContextOption, index: () => number): JSX.Element => (
-									<button
-										type="button"
-										tabIndex={-1}
-										id={`${listId}-${index()}`}
-										role="option"
-										aria-selected={option.key === contextKey(tenantContext())}
-										classList={{
-											'app-tenant-context-option': true,
-											nested: option.nested,
-											group: option.context.kind === 'group',
-											active: index() === active(),
-											selected: option.key === contextKey(tenantContext()),
-										}}
-										onPointerEnter={() => setActive(index())}
-										// pointerdown keeps focus in the search input.
-										onPointerDown={(e: PointerEvent) => e.preventDefault()}
-										onClick={() => choose(option)}
-									>
-										{option.label}
-									</button>
-								)}
+							<For each={rows()}>
+								{(row: ContextRow): JSX.Element => {
+									if ('heading' in row) {
+										return (
+											<div
+												role="presentation"
+												class="app-tenant-context-heading"
+											>
+												{row.heading}
+											</div>
+										)
+									}
+									const option = row
+									const index = (): number => options().indexOf(option)
+									return (
+										<button
+											type="button"
+											tabIndex={-1}
+											id={`${listId}-${index()}`}
+											role="option"
+											aria-selected={
+												option.key === contextKey(tenantContext())
+											}
+											classList={{
+												'app-tenant-context-option': true,
+												nested: option.nested,
+												active: index() === active(),
+												selected:
+													option.key === contextKey(tenantContext()),
+											}}
+											onPointerEnter={() => setActive(index())}
+											// pointerdown keeps focus in the search input.
+											onPointerDown={(e: PointerEvent) => e.preventDefault()}
+											onClick={() => choose(option)}
+										>
+											{option.label}
+										</button>
+									)
+								}}
 							</For>
 						</div>
-						<Show when={options().length === 0}>
+						<Show when={rows().length === 0}>
 							<p class="app-tenant-context-empty">
 								{t('app.tenantContextNoMatch', { search: query().trim() })}
 							</p>

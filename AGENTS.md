@@ -26,3 +26,6 @@
   order, paging), not for a one-off change to a single page or the app shell.
   To reverse one, add a new decision that replaces it; one that turns out not
   to be such a convention may be trimmed or deleted directly.
+- Hints (tooltips, field hints): terse and actionable, fragments fine, no filler
+  words (e.g. `Shift: free angle`). Only what the user needs to act; no
+  exhaustive lists, internals or behavior discovered by trying.

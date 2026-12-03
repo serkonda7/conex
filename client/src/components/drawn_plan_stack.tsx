@@ -2,12 +2,12 @@
  * Floors of a building, stacked: the plans of a location's child locations,
  * or of a site's top-level floors, share the building's frame through their
  * offsets (a sheet point `p` lies at `p + offset` in the building). A plan lists the
- * other floors of its building, may show one of them faded beneath its
- * drawing (the underlay, a view setting kept while the page is open, shared
- * by the view and the editor), and the editor may snap to it and offers the
+ * other floors of its building, may show the floor directly below faded
+ * beneath its drawing (the underlay: on or off per browser, shared by the
+ * view and the editor), and the editor may snap to it and offers the
  * stairs arriving from the floor directly below as ghosts to take over.
  */
-import { IconMagnet, IconStack2 } from '@tabler/icons-solidjs'
+import { IconMagnet } from '@tabler/icons-solidjs'
 import { type Accessor, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import {
 	type FloorplanDrawingJson,
@@ -21,9 +21,11 @@ import { t } from '../i18n'
 import { createRecord, createRowsFor, type ErrorSink, type QueryReturn } from '../lib/resource'
 import { readStored, writeStored } from '../lib/storage'
 import {
+	movedStair,
 	type Point,
 	pillarCorners,
 	pillarEdges,
+	stairPath,
 	stairShape,
 	wallFaceTargets,
 } from './drawn_plan_geometry'
@@ -62,13 +64,6 @@ export function floorShift(own: FloorplanOffset, other: FloorplanOffset): Point 
 	return [other.x - own.x, other.y - own.y]
 }
 
-/** A floor as the pickers name it: its storey, if any, and its location. */
-export function floorLabel(floor: { level: number | null; owner_name: string }): string {
-	return floor.level === null
-		? floor.owner_name
-		: t('drawnPlan.floorOption', { level: floor.level, name: floor.owner_name })
-}
-
 /** The nearest floor below `level` of `floors` (lowest first); none without a storey. */
 export function floorBelow(
 	floors: FloorplanStackFloorJson[],
@@ -83,14 +78,27 @@ export function floorBelow(
 				.at(-1)
 }
 
+const UNDERLAY_STORAGE_KEY = 'conex:drawn-plan-underlay'
+
+const [underlayShown, setUnderlayShown] = createSignal(readStored(UNDERLAY_STORAGE_KEY) === 'true')
+
+/** Whether a floor shows beneath the plan (off by default, kept per browser). */
+export function underlayVisible(): boolean {
+	return underlayShown()
+}
+
+export function setUnderlayVisible(shown: boolean): void {
+	setUnderlayShown(shown)
+	writeStored(UNDERLAY_STORAGE_KEY, String(shown))
+}
+
 /** The other floors of a plan's building and the one shown beneath it. */
 export interface FloorStack {
 	floors: Accessor<FloorplanStackFloorJson[]>
-	/** The floor chosen as the underlay, while it is still one of `floors`. */
+	/** The floor shown beneath, while that is on: the floor directly below. */
 	underlay: Accessor<FloorplanStackFloorJson | undefined>
 	/** The underlay's plan, once loaded. */
 	underlayDrawing: Accessor<FloorplanDrawingJson | null>
-	setUnderlay: (id: number | null) => void
 }
 
 /** The stack of `drawing`'s building; loads nothing for a plan without one. */
@@ -104,16 +112,14 @@ export function createFloorStack(
 		onError,
 	)
 	const floors = (): FloorplanStackFloorJson[] => rows() ?? []
-	const [chosen, setChosen] = createSignal<number | null>(null)
 	const underlay = createMemo(() =>
-		floors().find((floor: FloorplanStackFloorJson) => floor.id === chosen()),
+		underlayShown() ? floorBelow(floors(), drawing().level) : undefined,
 	)
 	const [underlayDrawing] = createFloorDrawing(() => underlay()?.id, onError)
 	return {
 		floors,
 		underlay,
 		underlayDrawing: () => (underlay() ? (underlayDrawing() ?? null) : null),
-		setUnderlay: setChosen,
 	}
 }
 
@@ -123,32 +129,6 @@ export function createFloorDrawing(
 	onError: ErrorSink,
 ): QueryReturn<FloorplanDrawingJson | null> {
 	return createRecord(id, fetch_drawing, onError)
-}
-
-/** The underlay picker of the stage bar; hidden while the building has no other floor. */
-export function UnderlayPicker(props: { stack: FloorStack }): JSX.Element {
-	return (
-		<Show when={props.stack.floors().length > 0}>
-			<label class="floorplan-grid-size" title={t('drawnPlan.underlayHint')}>
-				<IconStack2 size={12} aria-hidden="true" />
-				<span>{t('drawnPlan.underlay')}</span>
-				<select
-					value={String(props.stack.underlay()?.id ?? '')}
-					onChange={(e: Event & { currentTarget: HTMLSelectElement }) => {
-						const raw = e.currentTarget.value
-						props.stack.setUnderlay(raw === '' ? null : Number(raw))
-					}}
-				>
-					<option value="">{t('drawnPlan.noUnderlay')}</option>
-					<For each={props.stack.floors()}>
-						{(floor: FloorplanStackFloorJson) => (
-							<option value={String(floor.id)}>{floorLabel(floor)}</option>
-						)}
-					</For>
-				</select>
-			</label>
-		</Show>
-	)
 }
 
 /** The editor's toggle for snapping to the floor beneath; shown while one is. */
@@ -187,8 +167,7 @@ export function underlayTargets(
 	const faces = wallFaceTargets(walls)
 	const outlines = [
 		...drawing.stairs.map(
-			(stair: FloorplanStair) =>
-				stairShape({ ...stair, a: move(stair.a), b: move(stair.b) }).outline,
+			(stair: FloorplanStair) => stairShape(movedStair(stair, move)).outline,
 		),
 		...drawing.rooms.map((room) => room.points.map(move)),
 	]
@@ -264,13 +243,12 @@ export function arrivingStairs(
 	const onSheet = (p: Point): boolean =>
 		p[0] >= 0 && p[1] >= 0 && p[0] <= sheet.width && p[1] <= sheet.height
 	return below.stairs.flatMap((stair: FloorplanStair) => {
-		const a: Point = [stair.a[0] + dx, stair.a[1] + dy]
-		const b: Point = [stair.b[0] + dx, stair.b[1] + dy]
+		const moved = movedStair(stair, (p: Point): Point => [p[0] + dx, p[1] + dy])
 		const known = drawn.some(
 			(other: Pick<FloorplanStair, 'a' | 'b'>) =>
-				samePoint(other.a, a) && samePoint(other.b, b),
+				samePoint(other.a, moved.a) && samePoint(other.b, moved.b),
 		)
-		return onSheet(a) && onSheet(b) && !known ? [{ ...stair, a, b }] : []
+		return stairPath(moved).every(onSheet) && !known ? [moved] : []
 	})
 }
 

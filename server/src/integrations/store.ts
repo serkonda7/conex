@@ -127,6 +127,22 @@ export async function getIntegrationRow(
 	return Result.ok(row)
 }
 
+/** Root of the provider's web UI: no trailing slash, TANSS' `/backend` API path stripped. */
+export function webBaseUrl(row: IntegrationRow): string | null {
+	return row.base_url?.replace(/\/+$/, '').replace(/\/backend$/i, '') ?? null
+}
+
+/** Page of a linked external tenant in the provider's web UI; null when unsupported. */
+export function externalTenantUrl(
+	provider: ProviderId,
+	row: IntegrationRow,
+	externalTenantId: string,
+): string | null {
+	const base = webBaseUrl(row)
+	const tenantUrl = providerDefinition(provider).tenantUrl
+	return base !== null && tenantUrl ? tenantUrl(base, externalTenantId) : null
+}
+
 /** Start time of the last successful run; reused as the incremental cursor. */
 export async function lastSuccessfulSyncStartedAt(provider: ProviderId): Promise<number | null> {
 	const row = (

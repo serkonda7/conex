@@ -1,5 +1,6 @@
 import { IconArrowsExchange, IconCloudPlus } from '@tabler/icons-solidjs'
-import type { DeviceListKind } from 'shared/src/types'
+import { DEVICE_STATUSES } from 'shared/src/schemas'
+import type { DeviceListKind, DeviceStatus } from 'shared/src/types'
 import { createMemo, createSignal, type JSX, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import {
@@ -28,7 +29,7 @@ import { deviceRoleLabel, deviceStatusLabel } from '../../i18n/labels'
 import { floorplanHref } from '../../lib/floorplan_link'
 import { deviceRoleIcon } from '../../lib/icons'
 import { createRows } from '../../lib/resource'
-import { navigate, parseId } from '../../lib/router'
+import { navigate, parseId, queryParam } from '../../lib/router'
 import { can, canGlobal } from '../../lib/session'
 import { tenantContext, tenantContextFilters } from '../../lib/tenant_context'
 import { EmployeeLinks } from './employee_assignment'
@@ -38,12 +39,31 @@ import { DeviceStatusBadge } from './status'
 
 /**
  * /devices — NetBox-style device list of devices and virtual machines:
- * search, sortable columns, kind / active / rack / role / EOL / tenant filters (tenant,
- * role and device type deep-linkable via `?tenant=<id>`, `?role=<id>` and
- * `?device_type=<id>`), and icon actions with clone, move to another tenant
+ * search, sortable columns, kind / status / rack / role / EOL / tenant filters (tenant,
+ * role, device type and location deep-linkable via `?tenant=<id>`, `?role=<id>`,
+ * `?device_type=<id>` and `?location=<id>`), and icon actions with clone, move to another tenant
  * and delete in a row menu. Ids collide across the two kinds, so rows are
  * keyed `device-<id>` / `vm-<id>`.
  */
+/**
+ * Status filter seeded from `?status=a,b`, or from `?active=true|false` of
+ * older links: `true` is `active`, `false` the inactive and decommissioned.
+ */
+function initialStatusFilter(): string[] {
+	const status = queryParam('status').split(',').filter(Boolean)
+	if (status.length > 0) {
+		return status
+	}
+	const active = queryParam('active')
+	return active === 'true' ? ['active'] : active === 'false' ? ['inactive', 'decommissioned'] : []
+}
+
+/** Chosen status filter values the server knows; `undefined` when none is set. */
+function statusesOf(values: readonly string[]): DeviceStatus[] | undefined {
+	const statuses = DEVICE_STATUSES.filter((s) => values.includes(s))
+	return statuses.length > 0 ? statuses : undefined
+}
+
 export function DevicesPage(): JSX.Element {
 	const [filterRack, setFilterRack] = createSignal<string[]>([])
 	const [filterRole, setFilterRole] = useQueryFilterList('role')
@@ -51,10 +71,11 @@ export function DevicesPage(): JSX.Element {
 	const [filterType] = useQueryFilter('device_type')
 	const [filterManufacturer] = useQueryFilter('manufacturer')
 	const [filterSite] = useQueryFilter('site')
+	const [filterLocation] = useQueryFilter('location')
 	const [filterEmployee, setFilterEmployee] = useQueryFilterList('employee')
 	const [filterKind, setFilterKind] = useQueryFilterList('kind')
 	const [filterPastEol, setFilterPastEol] = useQueryFilterList('past_eol')
-	const [filterActive, setFilterActive] = useQueryFilterList('active')
+	const [filterStatus, setFilterStatus] = createSignal(initialStatusFilter())
 	const [movingRow, setMovingRow] = createSignal<DeviceListItem | null>(null)
 	const list = useEntityList({
 		noun: 'noun.device',
@@ -69,10 +90,11 @@ export function DevicesPage(): JSX.Element {
 			device_type: parseId(filterType()) ?? undefined,
 			manufacturer: parseId(filterManufacturer()) ?? undefined,
 			site: parseId(filterSite()) ?? undefined,
+			location: parseId(filterLocation()) ?? undefined,
 			employee: idsOf(filterEmployee()),
 			// Both values chosen is the same as no filter.
 			past_eol: filterPastEol().length === 1 ? filterPastEol()[0] === 'true' : undefined,
-			active: filterActive().length === 1 ? filterActive()[0] === 'true' : undefined,
+			status: statusesOf(filterStatus()),
 			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
 		}),
 		fetch: fetch_device_list,
@@ -270,14 +292,14 @@ export function DevicesPage(): JSX.Element {
 						onChange: setFilterKind,
 					},
 					{
-						key: 'active',
+						key: 'status',
 						label: t('common.status'),
-						options: [
-							{ value: 'true', label: deviceStatusLabel('active') },
-							{ value: 'false', label: deviceStatusLabel('inactive') },
-						],
-						value: filterActive,
-						onChange: setFilterActive,
+						options: DEVICE_STATUSES.map((value: DeviceStatus) => ({
+							value,
+							label: deviceStatusLabel(value),
+						})),
+						value: filterStatus,
+						onChange: setFilterStatus,
 					},
 					{
 						key: 'employee',
@@ -316,6 +338,7 @@ export function DevicesPage(): JSX.Element {
 					filterType() !== '' ||
 					filterManufacturer() !== '' ||
 					filterSite() !== '' ||
+					filterLocation() !== '' ||
 					tenantContext().kind !== 'all'
 				}
 				columns={columns}

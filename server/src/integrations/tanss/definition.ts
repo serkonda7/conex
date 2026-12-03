@@ -31,6 +31,10 @@ export const tanssDefinition: ProviderDefinition<'tanss'> = {
 	},
 	incremental: true,
 	secretLabels: { password: 'Password', erp_token: 'ERP API token' },
+	// `initFirma` switches the company selected in the user's TANSS session.
+	tenantUrl(baseUrl: string, externalTenantId: string): string {
+		return `${baseUrl}/index.php?section=internFirma&initFirma=1&neueFirma=${encodeURIComponent(externalTenantId)}`
+	},
 	build(
 		config: IntegrationConfig,
 		secrets: IntegrationSecrets<'tanss'>,

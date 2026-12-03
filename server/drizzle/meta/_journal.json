@@ -155,6 +155,62 @@
       "when": 1796048552777,
       "tag": "0021_tenant_billing_ignored",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796113920679,
+      "tag": "0022_device_status_three",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796206267395,
+      "tag": "0023_billing_cutoff",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796226599980,
+      "tag": "0024_location_storey",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796227446986,
+      "tag": "0025_location_site_tenant",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796298007615,
+      "tag": "0026_site_tenant_required",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796384407615,
+      "tag": "0027_device_placement_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796470807615,
+      "tag": "0028_employee_desks",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796470900000,
+      "tag": "0029_employee_home_tenant",
+      "breakpoints": true
     }
   ]
 }

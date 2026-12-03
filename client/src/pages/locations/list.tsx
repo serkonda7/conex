@@ -9,6 +9,7 @@ import {
 	type LocationType,
 } from '../../api/tenancy'
 import { type DataTableColumn, descriptionColumn } from '../../components/data_table'
+import { floorplanColumn } from '../../components/drawn_plan_link'
 import { IconLabel } from '../../components/icon_label'
 import {
 	EntityListPage,
@@ -20,7 +21,7 @@ import {
 } from '../../components/list_page'
 import { TreeName, type TreeToggle } from '../../components/tree_name'
 import { t, tp } from '../../i18n'
-import { locationTypeLabel, locationTypeOptions } from '../../i18n/labels'
+import { locationTypeLabel, locationTypeOptions, yesNoOptions } from '../../i18n/labels'
 import { createCollapsedTree } from '../../lib/collapsed_tree'
 import { locationTypeIcon } from '../../lib/icons'
 import { createRowsFor } from '../../lib/resource'
@@ -42,14 +43,16 @@ export function LocationTreeName(props: {
 
 /**
  * /locations — NetBox-style location list: search, sortable columns, nested
- * locations indented under their parent and collapsible, type and site
- * filters (site options limited to the active tenant), site + tenant deep
+ * locations indented under their parent and collapsible, type, site and
+ * floor plan filters (site options limited to the active tenant), the link
+ * to each location's own floor plan, site + tenant deep
  * links (`?site=<id>` / `?tenant=<id>`), and icon actions with delete in a
  * row menu.
  */
 export function LocationsPage(): JSX.Element {
 	const [filterType, setFilterType] = useQueryFilterList('type')
 	const [filterSite, setFilterSite] = useQueryFilterList('site')
+	const [filterPlan, setFilterPlan] = useQueryFilterList('has_floorplan')
 	const [filterTenant] = useQueryFilter('tenant')
 	const tree = createCollapsedTree('locations')
 	const list = useEntityList({
@@ -58,6 +61,8 @@ export function LocationsPage(): JSX.Element {
 		filters: () => ({
 			site: idsOf(filterSite()),
 			type: filterType().length > 0 ? (filterType() as LocationType[]) : undefined,
+			// Both values chosen is the same as no filter.
+			has_floorplan: filterPlan().length === 1 ? filterPlan()[0] === 'true' : undefined,
 			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
 		}),
 		fetch: fetch_locations,
@@ -106,17 +111,15 @@ export function LocationsPage(): JSX.Element {
 				<a href={`/sites/${l.site_id}`}>{l.site_name}</a>
 			),
 		},
+		floorplanColumn<LocationListRow>((l: LocationListRow) => l.linked_floorplan),
 		descriptionColumn({ sortable: true }),
 		{
 			key: 'tenant',
 			label: tp('entity.tenant', 1),
 			sortable: true,
-			getValue: (l: LocationListRow): JSX.Element =>
-				l.tenant_id === null ? (
-					<span>—</span>
-				) : (
-					<a href={`/tenants/${l.tenant_id}`}>{l.tenant_name}</a>
-				),
+			getValue: (l: LocationListRow): JSX.Element => (
+				<a href={`/tenants/${l.tenant_id}`}>{l.tenant_name}</a>
+			),
 		},
 	]
 
@@ -140,11 +143,18 @@ export function LocationsPage(): JSX.Element {
 					value: filterSite,
 					onChange: setFilterSite,
 				},
+				{
+					key: 'has_floorplan',
+					label: tp('entity.floorplan', 1),
+					options: yesNoOptions(),
+					value: filterPlan,
+					onChange: setFilterPlan,
+				},
 			]}
 			filtered={filterTenant() !== '' || tenantContext().kind !== 'all'}
 			columns={columns}
 			columnsKey="locations"
-			defaultColumns={['name', 'type', 'site']}
+			defaultColumns={['name', 'type', 'site', 'floorplan']}
 			rowName={(l: LocationRow): string => l.name}
 			editHref={(l: LocationRow): string => `/locations/${l.id}/edit`}
 			emptyText={t('location.empty')}

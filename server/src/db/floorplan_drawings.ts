@@ -20,10 +20,10 @@
  *
  * Plans of locations sharing a parent (the floors of a building) stack, as
  * do the plans of a site's top-level floors (`type` floor, the site then
- * being the one building). Each may carry its storey (`level`, unique per
- * building) and the building point of its sheet's top-left corner
- * (`offset_x` / `offset_y`), so the floors share one frame and each can
- * show another under its drawing.
+ * being the one building). They are ordered by their location's storey
+ * (`locations.level`, unique per building) and each carries the building
+ * point of its sheet's top-left corner (`offset_x` / `offset_y`), so the
+ * floors share one frame and each can show another under its drawing.
  */
 import { Result } from 'better-result'
 import {
@@ -52,6 +52,7 @@ import type {
 	FloorplanReference,
 	FloorplanStackFloorJson,
 } from 'shared/src/schemas'
+import { locationHasFloorplan } from 'shared/src/schemas'
 import {
 	attachments,
 	device_roles,
@@ -76,6 +77,8 @@ import {
 	containedIn,
 	firstJackPort,
 	inferOutletLocations,
+	linkedLocationIds,
+	linkingPlans,
 	outletNameSql,
 	outletPorts,
 	outsideScope,
@@ -185,6 +188,20 @@ export async function createDrawing(
 	if (Result.isError(found)) {
 		return found
 	}
+	if (owner.location_id !== undefined) {
+		const [loc] = await getDb()
+			.select({ type: locations.type })
+			.from(locations)
+			.where(eq(locations.id, owner.location_id))
+		if (loc && !locationHasFloorplan(loc.type)) {
+			return Result.err(new ValidationError('Rooms and desks have no own floor plan'))
+		}
+		if ((await linkingPlans([owner.location_id])).size > 0) {
+			return Result.err(
+				new ValidationError('Location is drawn as a room on another floor plan'),
+			)
+		}
+	}
 	const now = nowSeconds()
 	const id = await tryWrite(
 		async () =>
@@ -266,6 +283,18 @@ async function buildingOf(row: Pick<DrawingRow, 'location_id'>): Promise<Buildin
 		: null
 }
 
+/** Storey of the owning location; `null` for a site's plan or a location without one. */
+async function ownerLevel(row: Pick<DrawingRow, 'location_id'>): Promise<number | null> {
+	if (row.location_id === null) {
+		return null
+	}
+	const [found] = await getDb()
+		.select({ level: locations.level })
+		.from(locations)
+		.where(eq(locations.id, row.location_id))
+	return found?.level ?? null
+}
+
 /** Locations whose plans stack in `building`: its children, or the site's top-level floors. */
 function floorsOf(building: Building): SQL | undefined {
 	return building.location_id !== null
@@ -299,7 +328,7 @@ export async function listDrawingStack(
 			id: floorplan_drawings.id,
 			location_id: locations.id,
 			owner_name: locations.name,
-			level: floorplan_drawings.level,
+			level: locations.level,
 			offset_x: floorplan_drawings.offset_x,
 			offset_y: floorplan_drawings.offset_y,
 		})
@@ -313,7 +342,7 @@ export async function listDrawingStack(
 			),
 		)
 		.orderBy(
-			sql`${floorplan_drawings.level} asc nulls last`,
+			sql`${locations.level} asc nulls last`,
 			asc(locations.name),
 			asc(floorplan_drawings.id),
 		)
@@ -323,24 +352,6 @@ export async function listDrawingStack(
 			offset: { x: offset_x, y: offset_y },
 		})),
 	)
-}
-
-/** Location ids the plan's desks, desk groups and rooms link to, each once. */
-function linkedLocationIds(plan: {
-	desks: { location_id?: number }[]
-	desk_groups: { location_ids: (number | null)[] }[]
-	rooms: { location_id?: number }[]
-}): number[] {
-	return [
-		...new Set([
-			...[...plan.desks, ...plan.rooms].flatMap((item) =>
-				item.location_id === undefined ? [] : [item.location_id],
-			),
-			...plan.desk_groups.flatMap((group) =>
-				group.location_ids.filter((id): id is number => id !== null),
-			),
-		]),
-	]
 }
 
 // biome-ignore lint/nursery/useExplicitType: drizzle infers the selected row from this column map
@@ -409,7 +420,7 @@ export async function getDrawing(
 		return found
 	}
 	const row = found.value
-	const [placementRows, reference, name, total, linked, building] = await Promise.all([
+	const [placementRows, reference, name, total, linked, building, level] = await Promise.all([
 		getDb()
 			.select({
 				id: floorplan_drawing_placements.id,
@@ -453,6 +464,7 @@ export async function getDrawing(
 				),
 		linkedLocations(linkedLocationIds(row), scopeTenantIds),
 		buildingOf(row),
+		ownerLevel(row),
 	])
 	const portsOf = await outletPorts(placementRows)
 	const placements = placementRows.map(
@@ -477,14 +489,14 @@ export async function getDrawing(
 						attachment: attachmentJson(reference.value),
 					}
 				: null,
-		level: row.level,
+		level: building === null ? null : level,
 		offset: { x: row.offset_x, y: row.offset_y },
 		building,
 		walls: row.walls,
 		openings: row.openings,
 		pillars: row.pillars,
 		partitions: row.partitions,
-		stairs: row.stairs,
+		stairs: row.stairs.map((stair) => ({ ...stair, turns: stair.turns ?? [] })),
 		trays: row.trays,
 		desks: row.desks,
 		desk_groups: row.desk_groups,
@@ -499,8 +511,9 @@ export async function getDrawing(
 /**
  * Racks, unracked devices and outlets the editor may place on a drawn plan:
  * in the owner's scope, visible, and not on another plan. Those on this
- * plan are included. Racked devices are left out, as are outlets cabled to
- * another panel (links between panels) and unpatched ones.
+ * plan are included. Racked devices and devices not `active` (inactive,
+ * decommissioned) are left out, as are outlets cabled to another panel
+ * (links between panels) and unpatched ones.
  */
 export async function listDrawingCandidates(
 	id: number,
@@ -557,7 +570,7 @@ export async function listDrawingCandidates(
 				// Racked devices are managed in the rack view, not on plans.
 				isNull(devices.rack_id),
 				free,
-				or(ne(devices.status, 'inactive'), onThisPlan),
+				or(eq(devices.status, 'active'), onThisPlan),
 				scopeCondition(devices.tenant_id, scopeTenantIds),
 			),
 		)
@@ -654,12 +667,6 @@ async function checkDrawingInput(
 			return Result.err(
 				new ValidationError('The reference image must be an image of the same owner'),
 			)
-		}
-	}
-	if (input.level !== null) {
-		const stacked = await checkLevel(stored, input.level)
-		if (Result.isError(stacked)) {
-			return stacked
 		}
 	}
 	const pick = (key: 'rack_id' | 'device_id' | 'interface_id' | 'jack_id'): number[] =>
@@ -773,41 +780,6 @@ async function checkDrawingInput(
 		.limit(1)
 	return elsewhere.length > 0
 		? Result.err(new ConflictError(ALREADY_PLACED))
-		: Result.ok(undefined)
-}
-
-/**
- * A storey needs a building (the owner lies in another location or is a
- * top-level floor), and no other floor of that building may have it. Checks against every
- * sibling's plan, also those hidden from the requester.
- */
-async function checkLevel(stored: DrawingRow, level: number): Promise<Result<undefined, Error>> {
-	const building = await buildingOf(stored)
-	if (building === null) {
-		return Result.err(
-			new ValidationError(
-				'Only the plan of a floor or of a location inside another one can have a storey',
-			),
-		)
-	}
-	const [taken] = await getDb()
-		.select({ name: locations.name })
-		.from(floorplan_drawings)
-		.innerJoin(locations, eq(locations.id, floorplan_drawings.location_id))
-		.where(
-			and(
-				floorsOf(building),
-				ne(floorplan_drawings.id, stored.id),
-				eq(floorplan_drawings.level, level),
-			),
-		)
-		.limit(1)
-	return taken
-		? Result.err(
-				new ValidationError(
-					`Storey ${level} of "${building.name}" is already taken by "${taken.name}"`,
-				),
-			)
 		: Result.ok(undefined)
 }
 
@@ -930,7 +902,6 @@ export async function putDrawing(
 						reference_frame: reference
 							? { x: reference.x, y: reference.y, width: reference.width }
 							: null,
-						level: input.level,
 						offset_x: input.offset.x,
 						offset_y: input.offset.y,
 						walls: input.walls,
@@ -969,7 +940,7 @@ export async function putDrawing(
 }
 
 /** Deletes a plan with its markers; the reference image stays an attachment. */
-export async function deleteDrawing(id: number): Promise<Result<undefined, Error>> {
+export async function deleteDrawing(id: number): Promise<Result<{ id: number }, Error>> {
 	const found = await findById(floorplan_drawings, id, NOT_FOUND)
 	if (Result.isError(found)) {
 		return found
@@ -977,7 +948,8 @@ export async function deleteDrawing(id: number): Promise<Result<undefined, Error
 	const before = await drawingSnapshot(found.value)
 	await getDb().delete(floorplan_drawings).where(eq(floorplan_drawings.id, id))
 	await logDelete('floorplan_drawing', before)
-	return Result.ok(undefined)
+	// A JSON body like the other deletes: the client parses one.
+	return Result.ok({ id })
 }
 
 /**
@@ -989,16 +961,19 @@ export async function deleteDrawing(id: number): Promise<Result<undefined, Error
 export async function listDrawings(
 	params: TenantFilterParams &
 		ListParams & {
+			/** Plans of this site and of its locations. */
+			site?: number
 			sort: 'owner' | 'type' | 'site' | 'tenant'
 			order: 'asc' | 'desc'
 		},
 ): Promise<Page<FloorplanDrawingListJson>> {
-	const ownerSite = sql`coalesce(${floorplan_drawings.site_id}, ${locations.site_id})`
+	const ownerSite = sql<number>`coalesce(${floorplan_drawings.site_id}, ${locations.site_id})`
 	const siteName = sql<string>`(select s.name from ${sites} s where s.id = ${ownerSite})`
 	const ownerTenant = sql<number | null>`coalesce(${sites.tenant_id}, ${locations.tenant_id})`
 	const ownerName = sql<string>`coalesce(${sites.name}, ${locations.name})`
 	const where = and(
 		searchCondition(params.search, [ownerName, siteName]),
+		params.site === undefined ? undefined : sql`${ownerSite} = ${params.site}`,
 		...tenantConditions(ownerTenant, params),
 	)
 	const base = getDb()
@@ -1008,6 +983,8 @@ export async function listDrawings(
 			location_id: floorplan_drawings.location_id,
 			owner_name: ownerName,
 			location_type: locations.type,
+			level: locations.level,
+			owner_site_id: ownerSite,
 			site_name: siteName,
 			tenant_id: ownerTenant,
 			tenant_name: tenants.name,

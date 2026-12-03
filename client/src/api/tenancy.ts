@@ -7,19 +7,22 @@ import type { Result } from 'better-result'
 import type {
 	LocationListRow,
 	LocationRow,
+	SiteCounts,
 	SiteGroupRow,
+	SiteListItem,
 	SiteRow,
+	TenantCounts,
 	TenantDetail,
 	TenantGroupListItem,
 	TenantGroupRow,
 	TenantListItem,
+	TenantPage,
 	TenantRow,
 } from 'server/src/db/tenancy'
 import type {
 	DeleteQuery,
 	LocationCreate,
 	LocationListQuery,
-	LocationOutletJson,
 	LocationType,
 	LocationUpdate,
 	Page,
@@ -42,11 +45,15 @@ export type {
 	LocationListRow,
 	LocationRow,
 	LocationType,
+	SiteCounts,
 	SiteGroupRow,
+	SiteListItem,
 	SiteRow,
+	TenantCounts,
 	TenantDetail,
 	TenantGroupListItem,
 	TenantGroupRow,
+	TenantPage,
 	TenantRow,
 }
 
@@ -121,9 +128,10 @@ export async function fetch_tenants(
 	)
 }
 
-export async function fetch_tenant(id: number): Promise<Result<TenantDetail, Error>> {
+/** The tenant with the object counts of its detail page. */
+export async function fetch_tenant(id: number): Promise<Result<TenantPage, Error>> {
 	const res = await client.tenants[':id'].$get(by_id(id))
-	return to_result<TenantDetail>(res, failed.load('noun.tenant'))
+	return to_result<TenantPage>(res, failed.load('noun.tenant'))
 }
 
 export async function create_tenant(input: TenantCreate): Promise<Result<TenantDetail, Error>> {
@@ -159,14 +167,15 @@ export type SiteSort = SiteListQuery['sort']
 
 export async function fetch_sites(
 	filters?: Partial<SiteListQuery>,
-): Promise<Result<Page<SiteRow>, Error>> {
-	return getPage<SiteRow>(
+): Promise<Result<Page<SiteListItem>, Error>> {
+	return getPage<SiteListItem>(
 		client.sites.$get({
 			query: to_query({
 				...paging(filters),
 				tenant: filters?.tenant,
 				tenant_group: filters?.tenant_group,
 				group: filters?.group,
+				has_floorplan: filters?.has_floorplan,
 				sort: filters?.sort ?? 'name',
 				order: filters?.order ?? 'asc',
 			}),
@@ -178,6 +187,12 @@ export async function fetch_sites(
 export async function fetch_site(id: number): Promise<Result<SiteRow, Error>> {
 	const res = await client.sites[':id'].$get(by_id(id))
 	return to_result<SiteRow>(res, failed.load('noun.site'))
+}
+
+/** The site's object counts for the stat strip of its detail page. */
+export async function fetch_site_counts(id: number): Promise<Result<SiteCounts, Error>> {
+	const res = await client.sites[':id'].counts.$get(by_id(id))
+	return to_result<SiteCounts>(res, failed.load('noun.site'))
 }
 
 export async function create_site(input: SiteCreate): Promise<Result<SiteRow, Error>> {
@@ -205,8 +220,11 @@ export async function delete_site(id: number, opts?: DeleteQuery): Promise<Resul
 
 export type LocationSort = LocationListQuery['sort']
 
-/** `type` defaults to `other` server-side. */
-export type LocationCreateInput = Omit<LocationCreate, 'type'> & { type?: LocationType }
+/** `type` defaults to `other` and `level` to none server-side; the tenant is the site's. */
+export type LocationCreateInput = Omit<LocationCreate, 'type' | 'level'> & {
+	type?: LocationType
+	level?: number | null
+}
 
 export async function fetch_locations(
 	filters?: Partial<LocationListQuery>,
@@ -220,6 +238,7 @@ export async function fetch_locations(
 				tenant_group: filters?.tenant_group,
 				parent: filters?.parent,
 				type: filters?.type,
+				has_floorplan: filters?.has_floorplan,
 				sort: filters?.sort ?? 'name',
 				order: filters?.order ?? 'asc',
 			}),
@@ -236,9 +255,7 @@ export async function fetch_location(id: number): Promise<Result<LocationRow, Er
 export async function create_location(
 	input: LocationCreateInput,
 ): Promise<Result<LocationRow, Error>> {
-	const res = await client.locations.$post({
-		json: { ...input, tenant_id: input.tenant_id ?? null },
-	})
+	const res = await client.locations.$post({ json: input })
 	return to_result<LocationRow>(res, failed.create('noun.location'))
 }
 
@@ -250,12 +267,12 @@ export async function update_location(
 	return to_result<LocationRow>(res, failed.update('noun.location'))
 }
 
-/** Outlets (patch-panel rear ports) located in the location or its descendants. */
-export async function fetch_location_outlets(
+/** Employees sitting at a desk (empty for other location types). */
+export async function fetch_location_employees(
 	id: number,
-): Promise<Result<LocationOutletJson[], Error>> {
-	const res = await client.locations[':id'].outlets.$get(by_id(id))
-	return to_result<LocationOutletJson[]>(res, failed.list('noun.outlet'))
+): Promise<Result<{ id: number; name: string }[], Error>> {
+	const res = await client.locations[':id'].employees.$get(by_id(id))
+	return to_result<{ id: number; name: string }[]>(res, failed.list('noun.employee'))
 }
 
 /** `opts.confirm` also deletes the location's floor-plan data (see `DeleteImpactError`). */

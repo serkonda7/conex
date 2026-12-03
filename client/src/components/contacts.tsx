@@ -200,11 +200,12 @@ export function ContactListField<T>(props: {
 			<button
 				type="button"
 				class="contact-add"
+				classList={{ 'contact-add-sortable': props.rows.length > 1 }}
 				aria-label={props.addLabel}
 				title={props.addLabel}
 				onClick={() => props.onChange([...props.rows, props.blank()])}
 			>
-				<IconPlus size={18} aria-hidden="true" />
+				<IconPlus size={16} aria-hidden="true" />
 			</button>
 		</Field>
 	)

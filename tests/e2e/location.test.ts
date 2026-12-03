@@ -8,7 +8,6 @@ test('selecting a site keeps the site present', async ({ page }) => {
 	await page.locator('#location-site').fill('E2E Site')
 	await page.getByRole('option', { name: 'E2E Site', exact: true }).click()
 
-	await expect(page.locator('#location-tenant')).toHaveCount(0)
 	await expect(page.locator('#location-site')).toHaveAttribute('data-value', /\d+/)
 	await expect(page.locator('#location-site')).toHaveValue('E2E Site')
 	await page.locator('#location-site').fill('E2E Site')

@@ -68,6 +68,12 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 		(key: number) => fetch_devices({ employee: [key] }),
 		setError,
 	)
+	// Devices at the employee's desks are used by them without being assigned.
+	const [deskDevices] = createRowsFor(
+		id,
+		(key: number) => fetch_devices({ desk_employee: [key] }),
+		setError,
+	)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.employee',
@@ -104,6 +110,19 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 									<>
 										{index() > 0 ? ', ' : ''}
 										<a href={`/tenants/${row.id}`}>{row.name}</a>
+									</>
+								)}
+							</For>
+						</Show>
+					</dd>
+					<dt>{t('employee.desks')}</dt>
+					<dd>
+						<Show when={(employee()?.desks ?? []).length > 0} fallback="—">
+							<For each={employee()?.desks}>
+								{(desk: { id: number; name: string }, index: () => number) => (
+									<>
+										{index() > 0 ? ', ' : ''}
+										<a href={`/locations/${desk.id}`}>{desk.name}</a>
 									</>
 								)}
 							</For>
@@ -168,7 +187,7 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 			</DetailShell>
 			<RelatedSection
 				id="employee-devices"
-				title={t('employee.assignedDevices')}
+				title={t('employee.personalDevices')}
 				noun="noun.device"
 				rows={devices}
 				emptyText={t('employee.noDevices')}
@@ -182,6 +201,24 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 					},
 				]}
 			/>
+
+			<Show when={(employee()?.desk_ids.length ?? 0) > 0}>
+				<RelatedSection
+					id="employee-desk-devices"
+					title={t('employee.deskDevices')}
+					noun="noun.device"
+					rows={deskDevices}
+					emptyText={t('employee.noDeskDevices')}
+					columns={[
+						nameColumn<DeviceRow>(t('common.name'), '/devices'),
+						{
+							key: 'device_id',
+							label: t('device.deviceId'),
+							getValue: (device: DeviceRow): string => device.device_id ?? '—',
+						},
+					]}
+				/>
+			</Show>
 
 			<InlineError message={error()} />
 		</div>

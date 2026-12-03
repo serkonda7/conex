@@ -1,3 +1,4 @@
+import { Pill } from '@serkonda7/solid-components'
 import type { JSX } from 'solid-js'
 
 /** Black or white, whichever reads better on the given `#rrggbb` background. */
@@ -7,14 +8,17 @@ function contrastText(hex: string): string {
 	return luminance > 0.6 ? '#000000' : '#ffffff'
 }
 
-/** Priority name on a pill filled with the priority's color. */
+/**
+ * Priority name on a pill filled with the priority's color. `Pill` takes no
+ * `style`, so the wrapper sets its color variables.
+ */
 export function PriorityPill(props: { name: string; color: string }): JSX.Element {
 	return (
 		<span
 			class="priority-pill"
-			style={{ 'background-color': props.color, color: contrastText(props.color) }}
+			style={{ '--pill-bg': props.color, '--pill-color': contrastText(props.color) }}
 		>
-			{props.name}
+			<Pill title={props.name}>{props.name}</Pill>
 		</span>
 	)
 }

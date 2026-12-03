@@ -521,9 +521,12 @@ export function MatchingPage(): JSX.Element {
 	function leftover(column: Column): number {
 		return leftoverRows(column).length
 	}
-	/** Ignored external objects are hidden in the cells but can be restored here. */
+	/**
+	 * Ignored external objects are hidden in the cells but can be restored here.
+	 * Inactive ones are left out: they are ignored by default and stay so.
+	 */
 	function ignoredExternal(column: Column): LinkBoardExternal[] {
-		return column.board.external.filter((e) => e.state === 'ignored')
+		return column.board.external.filter((e) => e.state === 'ignored' && e.active)
 	}
 	/** External devices and employees with a suggested counterpart are linked, not imported. */
 	function importable(column: Column): LinkBoardExternal[] {
@@ -538,12 +541,8 @@ export function MatchingPage(): JSX.Element {
 		return leftoverRows(column).filter((e) => !suggested.has(e.external_id))
 	}
 	const canImport = (): boolean => can('edit') && tenant() !== null
-	function importableDevice(column: Column, row: LinkBoardExternal): boolean {
-		return (
-			kind() === 'device' &&
-			canImport() &&
-			importable(column).some((e) => e.external_id === row.external_id)
-		)
+	function canImportRow(column: Column, row: LinkBoardExternal): boolean {
+		return canImport() && importable(column).some((e) => e.external_id === row.external_id)
 	}
 	const columnsWithExternal = createMemo(() =>
 		usableColumns().filter((c) => leftoverRows(c).length > 0 || ignoredExternal(c).length > 0),
@@ -560,21 +559,18 @@ export function MatchingPage(): JSX.Element {
 		}
 		await write.run(() => unlink_external(column.provider, linkId))
 	}
-	async function importAll(column: Column): Promise<void> {
+	/** Devices open the import dialog; employees have nothing to choose and import at once. */
+	async function importExternal(column: Column, row: LinkBoardExternal): Promise<void> {
 		const tenantId = tenant()
-		const importRows = importable(column)
-		if (tenantId === null || importRows.length === 0) {
+		if (tenantId === null) {
 			return
 		}
-		if (!window.confirm(tp('integration.confirmImportEmployees', importRows.length))) {
+		if (kind() === 'device') {
+			setImporting({ column, row })
 			return
 		}
 		await write.run(() =>
-			import_external_employees(
-				column.provider,
-				tenantId,
-				importRows.map((r) => r.external_id),
-			),
+			import_external_employees(column.provider, tenantId, [row.external_id]),
 		)
 	}
 
@@ -990,9 +986,7 @@ export function MatchingPage(): JSX.Element {
 													</span>
 												</Show>
 												<Show
-													when={
-														editable() && importableDevice(column, row)
-													}
+													when={editable() && canImportRow(column, row)}
 												>
 													<button
 														type="button"
@@ -1000,9 +994,9 @@ export function MatchingPage(): JSX.Element {
 														title={t('integration.importToConex')}
 														aria-label={t('integration.importToConex')}
 														disabled={write.pending()}
-														onClick={(): void => {
-															setImporting({ column, row })
-														}}
+														onClick={(): void =>
+															void importExternal(column, row)
+														}
 													>
 														<IconDownload size={18} />
 													</button>
@@ -1027,22 +1021,6 @@ export function MatchingPage(): JSX.Element {
 											</div>
 										)}
 									</For>
-									<Show
-										when={
-											kind() === 'employee' &&
-											canImport() &&
-											importable(column).length > 0
-										}
-									>
-										<button
-											type="button"
-											class="btn-small"
-											disabled={write.pending()}
-											onClick={(): void => void importAll(column)}
-										>
-											{t('integration.importToConex')}
-										</button>
-									</Show>
 									<For each={ignoredExternal(column)}>
 										{(row: LinkBoardExternal): JSX.Element => (
 											<div class="matching-external-item">

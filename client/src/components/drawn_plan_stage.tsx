@@ -4,7 +4,7 @@
  * another floor of the building faded beneath (the underlay), the grid,
  * the rooms, stairs, desks, desk groups, cable trays and room dividers, the
  * walls with their doors and windows, the pillars, and the owner's overlay pieces (`children`) on
- * top.
+ * top; a scale bar floats in the viewport's bottom-left corner.
  *
  * The SVG's user units are the sheet's centimeters (`viewBox` = sheet), so
  * walls are drawn at their real size. HTML overlay pieces (markers, labels,
@@ -56,6 +56,9 @@ const MIN_GRID_PX = 6
 
 /** Most grid lines per axis. */
 const MAX_GRID_LINES = 1000
+
+/** Longest the scale bar gets on screen, px. */
+const MAX_SCALE_BAR_PX = 120
 
 const OPACITY_STORAGE_KEY = 'conex:drawn-plan-reference-opacity'
 const REFERENCE_STORAGE_KEY = 'conex:drawn-plan-reference'
@@ -243,7 +246,7 @@ export interface StageStair {
 /** Stairs, under the walls. The editor passes a press handler and the selection. */
 export function StairLayer(props: {
 	stairs: StageStair[]
-	selected?: string | null
+	selected?: ReadonlySet<string>
 	on_press?: (e: PointerEvent, key: string) => void
 }): JSX.Element {
 	return (
@@ -252,7 +255,7 @@ export function StairLayer(props: {
 				<g
 					class="drawn-plan-stairs"
 					classList={{
-						selected: props.selected === item.key,
+						selected: props.selected?.has(item.key) === true,
 						editable: props.on_press !== undefined,
 					}}
 					onPointerDown={(e: PointerEvent) => props.on_press?.(e, item.key)}
@@ -309,17 +312,22 @@ export function deskSeats(
 
 /** Press handler and selection the editor passes to a layer; the view passes neither. */
 interface LayerEditing {
-	selected?: string | null
+	/** Keys of the selected items. */
+	selected?: ReadonlySet<string>
 	on_press?: (e: PointerEvent, key: string) => void
 }
 
 /**
  * Rooms, under everything else. Only their outline takes presses (the
- * editor also selects a room by its label), so clicks inside reach the
- * floor below.
+ * editor also selects a room by its label, or by a click on the floor
+ * inside it), so presses inside reach the floor below.
  */
 export function RoomLayer(
-	props: { rooms: StageItem<FloorplanRoom>[] } & LayerEditing,
+	props: {
+		rooms: StageItem<FloorplanRoom>[]
+		/** Key of the room whose label the pointer is over; highlighted. */
+		hovered?: string | null
+	} & LayerEditing,
 ): JSX.Element {
 	return (
 		<For each={props.rooms}>
@@ -327,7 +335,8 @@ export function RoomLayer(
 				<g
 					class="drawn-plan-room"
 					classList={{
-						selected: props.selected === entry.key,
+						hovered: props.hovered === entry.key,
+						selected: props.selected?.has(entry.key) === true,
 						editable: props.on_press !== undefined,
 						linked: entry.item.location_id !== undefined,
 					}}
@@ -354,7 +363,7 @@ export function DeskLayer(
 				<polygon
 					class="drawn-plan-desk"
 					classList={{
-						selected: props.selected === entry.key,
+						selected: props.selected?.has(entry.key) === true,
 						editable: props.on_press !== undefined,
 						linked: entry.item.location_id !== undefined,
 					}}
@@ -385,7 +394,7 @@ export function DeskGroupLayer(
 							<polygon
 								class="drawn-plan-desk"
 								classList={{
-									selected: props.selected === entry.key,
+									selected: props.selected?.has(entry.key) === true,
 									editable: props.on_press !== undefined,
 									linked: entry.item.location_ids[index] !== null,
 								}}
@@ -435,7 +444,7 @@ export function TrayLayer(
 						<g
 							class="drawn-plan-tray"
 							classList={{
-								selected: props.selected === entry.key,
+								selected: props.selected?.has(entry.key) === true,
 								editable: props.on_press !== undefined,
 							}}
 							onPointerDown={(e: PointerEvent) => props.on_press?.(e, entry.key)}
@@ -462,7 +471,7 @@ export function PartitionLayer(
 				<polygon
 					class="drawn-plan-partition"
 					classList={{
-						selected: props.selected === entry.key,
+						selected: props.selected?.has(entry.key) === true,
 						editable: props.on_press !== undefined,
 					}}
 					points={svgPoints(partitionOutline(entry.item))}
@@ -483,7 +492,7 @@ export function PillarLayer(
 				<polygon
 					class="drawn-plan-pillar"
 					classList={{
-						selected: props.selected === entry.key,
+						selected: props.selected?.has(entry.key) === true,
 						editable: props.on_press !== undefined,
 					}}
 					points={svgPoints(pillarOutline(entry.item))}
@@ -500,7 +509,7 @@ export function PillarLayer(
  */
 export function WallLayer(props: {
 	walls: StageWall[]
-	selected?: string | null
+	selected?: ReadonlySet<string>
 	on_wall_press?: (e: PointerEvent, key: string) => void
 	on_opening_press?: (e: PointerEvent, key: string) => void
 }): JSX.Element {
@@ -518,7 +527,7 @@ export function WallLayer(props: {
 							<polygon
 								class="drawn-plan-wall"
 								classList={{
-									selected: props.selected === item.key,
+									selected: props.selected?.has(item.key) === true,
 									editable: props.on_wall_press !== undefined,
 								}}
 								points={svgPoints(piece)}
@@ -533,7 +542,7 @@ export function WallLayer(props: {
 							<g
 								class="drawn-plan-opening"
 								classList={{
-									selected: props.selected === entry.key,
+									selected: props.selected?.has(entry.key) === true,
 									editable: props.on_opening_press !== undefined,
 								}}
 								onPointerDown={(e: PointerEvent) =>
@@ -564,6 +573,33 @@ export function drawingWalls(drawing: FloorplanDrawingJson): StageWall[] {
 /** The plan's elements of one kind, keyed by kind and index. */
 export function stageItems<T>(kind: string, items: T[]): StageItem<T>[] {
 	return items.map((item: T, i: number) => ({ key: `${kind}:${i}`, item }))
+}
+
+/**
+ * Map-style scale bar: the longest round length (1, 2 or 5 × 10ⁿ cm) that
+ * fits in `MAX_SCALE_BAR_PX` at the current zoom.
+ */
+function ScaleBar(props: { sheet: Sheet; zoom: StageZoom }): JSX.Element {
+	const bar = createMemo((): { cm: number; px: number } | null => {
+		const px = pxPerCm(props.zoom, props.sheet)
+		if (px <= 0) {
+			return null
+		}
+		const most = MAX_SCALE_BAR_PX / px
+		const power = 10 ** Math.floor(Math.log10(most))
+		const cm = [5, 2, 1].map((f: number) => f * power).find((len: number) => len <= most)
+		return cm === undefined ? null : { cm, px: cm * px }
+	})
+	return (
+		<Show when={bar()}>
+			{(shown: () => { cm: number; px: number }) => (
+				<div class="drawn-plan-scale" aria-hidden="true">
+					<span>{formatLength(shown().cm)}</span>
+					<div class="drawn-plan-scale-bar" style={{ width: `${shown().px}px` }} />
+				</div>
+			)}
+		</Show>
+	)
 }
 
 /** Pointer position on the sheet, for the readout below the stage. */
@@ -605,6 +641,10 @@ export function DrawnPlanStage(props: {
 	onPointerLeave?: () => void
 	/** Items of the bar below, after the zoom buttons and before the readout. */
 	bar?: JSX.Element
+	/** Pieces floating over the viewport at screen size (tool rail, selection card). */
+	overlay?: JSX.Element
+	/** Any press pans, also on the pieces of the stage (the editor's move tool). */
+	panAll?: boolean
 }): JSX.Element {
 	const clipId = `drawn-plan-sheet-${createUniqueId()}`
 	const referenceHeight = (reference: StageReference): number =>
@@ -614,6 +654,7 @@ export function DrawnPlanStage(props: {
 			class="drawn-plan-frame"
 			zoom={props.zoom}
 			keyPan
+			panAll={props.panAll}
 			fill={{
 				width: props.sheet.width * STAGE_PX_PER_CM,
 				height: props.sheet.height * STAGE_PX_PER_CM,
@@ -622,6 +663,12 @@ export function DrawnPlanStage(props: {
 			handlers={props.handlers}
 			onPointerMove={props.onPointerMove}
 			onPointerLeave={props.onPointerLeave}
+			overlay={
+				<>
+					<ScaleBar sheet={props.sheet} zoom={props.zoom} />
+					{props.overlay}
+				</>
+			}
 			bar={
 				<>
 					{props.bar}

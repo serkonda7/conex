@@ -53,3 +53,24 @@ export function locationOptions(rows: readonly LocationNode[], exclude?: number)
 	walk(null)
 	return out
 }
+
+/** A location of the list with the names of its ancestors and its site. */
+interface DeskRow {
+	id: number
+	name: string
+	type: string
+	tenant_id: number
+	site_name: string
+	path: readonly string[]
+}
+
+/** Options for desks, each labeled `Site > Ancestor > Desk` and sorted by label. */
+export function deskOptions(rows: readonly DeskRow[]): FormOption[] {
+	return rows
+		.map((row) => ({
+			value: row.id,
+			label: [row.site_name, ...row.path, row.name].join(' > '),
+			icon: locationTypeIcon(row.type),
+		}))
+		.sort((a, b) => a.label.localeCompare(b.label))
+}

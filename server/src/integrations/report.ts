@@ -18,6 +18,7 @@
  * still active is its own finding (`employee_inactive_in_external`): the
  * offboarding signal, resolved by deactivating the employee in conex.
  */
+import { Result } from 'better-result'
 import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm'
 import { normalizePhone } from 'shared/src/phone'
 import { priorityLabel } from 'shared/src/priority'
@@ -83,6 +84,7 @@ import {
 	readTenant,
 	readTenants,
 } from './snapshot'
+import { externalTenantUrl, getIntegrationRow } from './store'
 import type { ExternalDevice, ExternalEmployee } from './types'
 
 export interface LocalDeviceRow {
@@ -932,10 +934,14 @@ export async function tenantStatus(
 				).map((row) => [row.id, row.name])
 			: [],
 	)
+	const integration = await getIntegrationRow(provider)
 	const links = await Promise.all(
 		scopes.map(async (scope) => ({
 			link: linkJson(scope.link),
 			external: await readTenant(provider, scope.link.external_id),
+			url: Result.isOk(integration)
+				? externalTenantUrl(provider, integration.value, scope.link.external_id)
+				: null,
 			site:
 				scope.site_id !== null
 					? { id: scope.site_id, name: siteName.get(scope.site_id) ?? '' }

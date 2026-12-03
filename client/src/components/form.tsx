@@ -401,22 +401,25 @@ export function MultiSelectField(props: {
 	)
 }
 
-/** Tenant picker of an edit form, with a "no tenant" choice. The page
- * loads the `tenants` so the request starts with the record's. */
+/** Tenant picker of an edit form, with a "no tenant" choice unless
+ * `required`. The page loads the `tenants` so the request starts with the
+ * record's. */
 export function TenantSelectField(props: {
 	id: string
 	value: string
 	onChange: (value: string) => void
 	tenants: readonly { id: number; name: string }[] | undefined
+	required?: boolean
 }): JSX.Element {
 	return (
 		<SelectField
 			id={props.id}
 			label={tp('entity.tenant', 1)}
+			required={props.required}
 			value={props.value}
 			onChange={props.onChange}
 			options={row_options(props.tenants ?? [])}
-			emptyLabel={t('common.noTenant')}
+			emptyLabel={props.required ? t('common.selectPlaceholder') : t('common.noTenant')}
 		/>
 	)
 }

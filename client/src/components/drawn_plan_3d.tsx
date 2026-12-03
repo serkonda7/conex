@@ -4,29 +4,34 @@
  * markers and the room and desk labels as HTML on top, so they keep their
  * screen size and link like on the 2D plan. Loaded on demand with three.js.
  *
- * Drag rotates, right-drag or Shift + drag pans, Ctrl + wheel and pinch
- * zoom (a plain wheel scrolls the page, like on the 2D stage). The view
- * renders only when something changed.
+ * Drag rotates, right-drag pans, Ctrl + wheel and pinch
+ * zoom (a plain wheel scrolls the page, like on the 2D stage). On the
+ * keyboard W A S D pan, the arrow keys rotate and tilt, Q / E and + / - zoom. The
+ * cube in the corner turns with the camera; a click on a face turns the
+ * camera to that side. The view renders only when something changed.
  */
 import { IconFocus2 } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
-import { createEffect, createSignal, type JSX, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js'
 import {
 	AmbientLight,
 	Color,
 	DirectionalLight,
 	HemisphereLight,
+	Matrix4,
+	MOUSE,
 	type Object3D,
 	PerspectiveCamera,
 	Raycaster,
 	Scene,
+	Spherical,
 	Vector3,
 	WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
 import type { FloorplanDrawingJson } from '../api/floorplan_drawings'
-import { t } from '../i18n'
+import { type MessageKey, t } from '../i18n'
 import type { PlanLabel } from './drawn_plan'
 import type { Point } from './drawn_plan_geometry'
 import {
@@ -39,6 +44,7 @@ import {
 } from './drawn_plan_scene'
 import { isOutlet, type OutletPlacement, OutletPopover } from './floorplan_outlet'
 import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './plan_markers'
+import { typingIn } from './zoom_viewport'
 
 /** Vertical field of view, degrees. */
 const FOV = 45
@@ -54,6 +60,118 @@ const START_ELEVATION = 55
 
 /** The camera stays this far (degrees) above the floor. */
 const MIN_ELEVATION = 5
+
+/** A camera move: pan right, pan forward, rotate left, tilt up, zoom in; each -1..1. */
+type KeyMove = [number, number, number, number, number]
+
+/** Moves of the keys by `KeyboardEvent.code`, the same keys on any layout. */
+const KEY_MOVES: Record<string, KeyMove> = {
+	KeyW: [0, 1, 0, 0, 0],
+	KeyS: [0, -1, 0, 0, 0],
+	KeyA: [-1, 0, 0, 0, 0],
+	KeyD: [1, 0, 0, 0, 0],
+	ArrowLeft: [0, 0, 1, 0, 0],
+	ArrowRight: [0, 0, -1, 0, 0],
+	ArrowUp: [0, 0, 0, 1, 0],
+	ArrowDown: [0, 0, 0, -1, 0],
+	KeyQ: [0, 0, 0, 0, 1],
+	KeyE: [0, 0, 0, 0, -1],
+}
+
+/** Zoom keys by `KeyboardEvent.key`, as + and - sit on different keys per layout. */
+const KEY_ZOOM: Record<string, number> = { '+': 1, '=': 1, '-': -1 }
+
+/** Pan speed of the keys, camera distances per second. */
+const KEY_PAN_SPEED = 0.55
+
+/** Rotate and tilt speed of the keys, radians per second. */
+const KEY_TURN_SPEED: number = Math.PI / 3
+const KEY_TILT_SPEED: number = Math.PI / 6
+
+/** Zoom speed of the keys: the distance changes by e^speed per second. */
+const KEY_ZOOM_SPEED = 0.8
+
+/** Time constant (s) in which a key move eases toward its speed, on press and release. */
+const KEY_EASE = 0.15
+
+/** Speed (fraction of full) below which a released key move stops. */
+const KEY_REST = 0.01
+
+/** Time constant (s) in which a click on the view cube turns the camera to its side. */
+const TURN_EASE = 0.12
+
+/** Angle (radians) below which a view cube turn snaps to its end. */
+const TURN_DONE = 1e-3
+
+/** Rotation (radians) per pixel of a drag on the view cube. */
+const CUBE_DRAG_SPEED = 0.012
+
+/** Pointer travel (px) after which a press on the view cube drags instead of clicking. */
+const CUBE_DRAG_THRESHOLD = 3
+
+/** Polar angle (radians) below which the camera counts as looking from the top. */
+const FROM_TOP: number = (15 * Math.PI) / 180
+
+type Vec = [number, number, number]
+
+/** A face of the view cube: its outward normal and its text's right and down, in the world. */
+interface CubeFace {
+	label: MessageKey
+	/** Azimuth of the camera looking at this side; `null` for the top. */
+	theta: number | null
+	right: Vec
+	down: Vec
+	normal: Vec
+}
+
+/** The faces of the view cube; the floor's side never shows above the floor. Front is +z, the plan's bottom. */
+const CUBE_FACES: CubeFace[] = [
+	{
+		label: 'drawnPlan.cubeTop',
+		theta: null,
+		right: [1, 0, 0],
+		down: [0, 0, 1],
+		normal: [0, 1, 0],
+	},
+	{
+		label: 'drawnPlan.cubeFront',
+		theta: 0,
+		right: [1, 0, 0],
+		down: [0, -1, 0],
+		normal: [0, 0, 1],
+	},
+	{
+		label: 'drawnPlan.cubeRight',
+		theta: Math.PI / 2,
+		right: [0, 0, -1],
+		down: [0, -1, 0],
+		normal: [1, 0, 0],
+	},
+	{
+		label: 'drawnPlan.cubeBack',
+		theta: Math.PI,
+		right: [-1, 0, 0],
+		down: [0, -1, 0],
+		normal: [0, 0, -1],
+	},
+	{
+		label: 'drawnPlan.cubeLeft',
+		theta: -Math.PI / 2,
+		right: [0, 0, 1],
+		down: [0, -1, 0],
+		normal: [-1, 0, 0],
+	},
+]
+
+/**
+ * CSS transform of a world basis: CSS has y pointing down, so each vector
+ * flips y; then out along the normal to the cube's surface.
+ */
+function faceTransform(face: CubeFace): string {
+	const [u, v, n] = [face.right, face.down, face.normal]
+	const columns = [u, v, n].map((c: Vec) => `${c[0]},${-c[1]},${c[2]},0`).join(',')
+	return `matrix3d(${columns},0,0,0,1) translateZ(calc(var(--cube-size) / 2))`
+}
 
 /** The theme's colors under `host`, as colors three.js can read. */
 function sceneColors(host: HTMLElement): SceneColors {
@@ -112,6 +230,8 @@ interface Viewer {
 	render: () => void
 	/** Runs once the camera came to rest after rendering. */
 	on_rest: (() => void) | null
+	/** Runs before each frame with the seconds since the last; true asks for another frame. */
+	on_frame: ((seconds: number) => boolean) | null
 	dispose: () => void
 }
 
@@ -154,15 +274,26 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 	controls.dampingFactor = 0.1
 	controls.maxPolarAngle = ((90 - MIN_ELEVATION) * Math.PI) / 180
 	controls.screenSpacePanning = false
+	// OrbitControls pans on Shift + left drag; read per press, PAN + Shift rotates instead.
+	const leftRotates = (e: PointerEvent): void => {
+		controls.mouseButtons.LEFT = e.shiftKey ? MOUSE.PAN : MOUSE.ROTATE
+	}
+	renderer.domElement.addEventListener('pointerdown', leftRotates, { capture: true })
 
 	let frame = 0
+	/** Time of the last frame of a run of frames, -1 before its first. */
+	let lastFrame = -1
 	let rest: ReturnType<typeof setTimeout> | undefined
 	const before = new Vector3()
-	const draw = (): void => {
+	const draw = (now: number): void => {
 		frame = 0
 		before.copy(camera.position)
+		const seconds =
+			lastFrame < 0 ? 1 / 60 : Math.min(0.05, Math.max(0, (now - lastFrame) / 1000))
+		lastFrame = now
+		const stepping = viewer.on_frame?.(seconds) ?? false
 		// Damping keeps the camera moving after a drag: render until it stops.
-		const moving = controls.update()
+		const moving = controls.update() || stepping
 		renderer.render(scene, camera)
 		labels.render(scene, camera)
 		// Damping fades out slowly: the camera rests once it barely moves.
@@ -179,6 +310,8 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 		}
 		if (moving) {
 			render()
+		} else {
+			lastFrame = -1
 		}
 	}
 	const render = (): void => {
@@ -209,12 +342,14 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 		controls,
 		render,
 		on_rest: null,
+		on_frame: null,
 		dispose: () => {
 			cancelAnimationFrame(frame)
 			clearTimeout(rest)
 			resize.disconnect()
 			controls.dispose()
 			renderer.domElement.removeEventListener('wheel', passWheel, { capture: true })
+			renderer.domElement.removeEventListener('pointerdown', leftRotates, { capture: true })
 			renderer.dispose()
 			renderer.forceContextLoss()
 			renderer.domElement.remove()
@@ -222,6 +357,173 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 		},
 	}
 	return Result.ok(viewer)
+}
+
+/**
+ * Moves the camera by the held keys: `velocity` eases toward their moves and
+ * steps the camera each frame. Returns the frame hook and the key handlers.
+ */
+function keyNavigation(
+	viewer: Viewer,
+	shown: () => boolean,
+	on_start: () => void,
+): {
+	on_frame: (seconds: number) => boolean
+	keydown: (e: KeyboardEvent) => void
+	keyup: (e: KeyboardEvent) => void
+	stop: () => void
+} {
+	const { camera, controls } = viewer
+	/** Held keys by `KeyboardEvent.code`, with their move. */
+	const held = new Map<string, KeyMove>()
+	let velocity: KeyMove = [0, 0, 0, 0, 0]
+	const offset = new Vector3()
+	const forward = new Vector3()
+	const right = new Vector3()
+	const spherical = new Spherical()
+
+	const on_frame = (seconds: number): boolean => {
+		const target: KeyMove = [0, 0, 0, 0, 0]
+		for (const move of held.values()) {
+			for (let i = 0; i < 5; i++) {
+				target[i] += move[i]
+			}
+		}
+		// Diagonal pans go no faster than straight ones; opposite keys cancel.
+		const pan = Math.hypot(target[0], target[1])
+		if (pan > 1) {
+			target[0] /= pan
+			target[1] /= pan
+		}
+		for (let i = 2; i < 5; i++) {
+			target[i] = Math.max(-1, Math.min(1, target[i]))
+		}
+		const blend = 1 - Math.exp(-seconds / KEY_EASE)
+		velocity = velocity.map((v: number, i: number) => {
+			const next = v + (target[i] - v) * blend
+			return held.size === 0 && Math.abs(next) < KEY_REST ? 0 : next
+		}) as KeyMove
+		const [panX, panY, turn, tilt, zoom] = velocity
+		if (velocity.every((v: number) => v === 0)) {
+			return false
+		}
+
+		const distance = controls.getDistance()
+		// Pan along the floor, forward being where the camera looks.
+		forward.subVectors(controls.target, camera.position).setY(0)
+		if (forward.lengthSq() < 1e-9) {
+			forward.set(0, 0, -1)
+		}
+		forward.normalize()
+		right.set(-forward.z, 0, forward.x)
+		const step = distance * KEY_PAN_SPEED * seconds
+		const shift = right.multiplyScalar(panX * step).addScaledVector(forward, panY * step)
+		controls.target.add(shift)
+		camera.position.add(shift)
+
+		offset.subVectors(camera.position, controls.target)
+		spherical.setFromVector3(offset)
+		spherical.theta -= turn * KEY_TURN_SPEED * seconds
+		spherical.phi = Math.max(
+			Math.max(1e-3, controls.minPolarAngle),
+			Math.min(controls.maxPolarAngle, spherical.phi - tilt * KEY_TILT_SPEED * seconds),
+		)
+		spherical.radius = Math.max(
+			controls.minDistance,
+			Math.min(
+				controls.maxDistance,
+				spherical.radius * Math.exp(-zoom * KEY_ZOOM_SPEED * seconds),
+			),
+		)
+		offset.setFromSpherical(spherical)
+		camera.position.copy(controls.target).add(offset)
+		return true
+	}
+
+	const keydown = (e: KeyboardEvent): void => {
+		if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target) || !shown()) {
+			return
+		}
+		const zoom = KEY_ZOOM[e.key]
+		const move: KeyMove | undefined =
+			KEY_MOVES[e.code] ?? (zoom === undefined ? undefined : [0, 0, 0, 0, zoom])
+		if (!move) {
+			return
+		}
+		e.preventDefault()
+		if (held.size === 0) {
+			on_start()
+		}
+		held.set(e.code, move)
+		viewer.render()
+	}
+
+	const keyup = (e: KeyboardEvent): void => {
+		held.delete(e.code)
+	}
+
+	const stop = (): void => {
+		held.clear()
+		velocity = [0, 0, 0, 0, 0]
+	}
+
+	return { on_frame, keydown, keyup, stop }
+}
+
+/**
+ * Eases the camera around its target toward an azimuth and polar angle, for
+ * the view cube. Returns the frame hook, the start and the stop.
+ */
+function cameraTurn(viewer: Viewer): {
+	on_frame: (seconds: number) => boolean
+	to: (theta: number, phi: number) => void
+	stop: () => void
+} {
+	const { camera, controls } = viewer
+	const offset = new Vector3()
+	const spherical = new Spherical()
+	let goal: { theta: number; phi: number } | null = null
+
+	const on_frame = (seconds: number): boolean => {
+		if (!goal) {
+			return false
+		}
+		offset.subVectors(camera.position, controls.target)
+		spherical.setFromVector3(offset)
+		// The short way round.
+		const dTheta = Math.atan2(
+			Math.sin(goal.theta - spherical.theta),
+			Math.cos(goal.theta - spherical.theta),
+		)
+		const dPhi = goal.phi - spherical.phi
+		const done = Math.abs(dTheta) < TURN_DONE && Math.abs(dPhi) < TURN_DONE
+		const blend = done ? 1 : 1 - Math.exp(-seconds / TURN_EASE)
+		spherical.theta += dTheta * blend
+		spherical.phi += dPhi * blend
+		offset.setFromSpherical(spherical)
+		camera.position.copy(controls.target).add(offset)
+		if (done) {
+			goal = null
+		}
+		return true
+	}
+
+	const to = (theta: number, phi: number): void => {
+		goal = {
+			theta,
+			phi: Math.max(
+				Math.max(1e-3, controls.minPolarAngle),
+				Math.min(controls.maxPolarAngle, phi),
+			),
+		}
+		viewer.render()
+	}
+
+	const stop = (): void => {
+		goal = null
+	}
+
+	return { on_frame, to, stop }
 }
 
 /** Points the camera at the sheet's center from the south, the whole sheet in view. */
@@ -261,7 +563,8 @@ export default function DrawnPlan3D(props: {
 	labels: PlanLabel[]
 	/** Opacity of the reference image, 0..1; `null` hides it. */
 	reference_opacity: number | null
-	bar: JSX.Element
+	/** Extra controls in the bar. */
+	bar?: JSX.Element
 }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [outlet, setOutlet] = createSignal<OpenOutlet | null>(null)
@@ -271,6 +574,96 @@ export default function DrawnPlan3D(props: {
 	/** What hides the markers and labels behind it, and the pinned markers and labels. */
 	let occluders: Object3D[] = []
 	let pins: CSS2DObject[] = []
+	let cube: HTMLDivElement | undefined
+	let cubeTurn: ReturnType<typeof cameraTurn> | undefined
+	const cubeRotation = new Matrix4()
+	const flipY = new Matrix4().makeScale(1, -1, 1)
+
+	/** Turns the view cube like the scene: the camera's inverse rotation, in CSS's y-down axes. */
+	const orientCube = (): void => {
+		if (!viewer || !cube) {
+			return
+		}
+		cubeRotation.makeRotationFromQuaternion(viewer.camera.quaternion).transpose()
+		cubeRotation.premultiply(flipY).multiply(flipY)
+		cube.style.transform = `matrix3d(${cubeRotation.elements.join(',')})`
+	}
+
+	/** Turns the camera to `face`'s side; the sides keep the tilt, unless seen from the top. */
+	const turnTo = (face: CubeFace): void => {
+		if (!viewer || !cubeTurn) {
+			return
+		}
+		setOutlet(null)
+		const at = new Spherical().setFromVector3(
+			new Vector3().subVectors(viewer.camera.position, viewer.controls.target),
+		)
+		if (face.theta === null) {
+			// From the top, the nearest quarter turn keeps the plan upright.
+			cubeTurn.to(Math.round(at.theta / (Math.PI / 2)) * (Math.PI / 2), 0)
+			return
+		}
+		const phi = at.phi < FROM_TOP ? Math.PI / 2 - (START_ELEVATION * Math.PI) / 180 : at.phi
+		cubeTurn.to(face.theta, phi)
+	}
+
+	/** A press on the view cube: where it was, and whether it became a drag. */
+	let cubePress: { id: number; x: number; y: number; dragged: boolean } | null = null
+	const [cubeDragging, setCubeDragging] = createSignal(false)
+
+	const onCubePointerDown = (e: PointerEvent): void => {
+		if (e.pointerType === 'mouse' && e.button !== 0) {
+			return
+		}
+		cubePress = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false }
+	}
+
+	/** Dragging the cube turns the camera like a drag on the scene. */
+	const onCubePointerMove = (e: PointerEvent): void => {
+		if (!cubePress || cubePress.id !== e.pointerId || !viewer) {
+			return
+		}
+		const [dx, dy] = [e.clientX - cubePress.x, e.clientY - cubePress.y]
+		if (!cubePress.dragged) {
+			if (Math.hypot(dx, dy) < CUBE_DRAG_THRESHOLD) {
+				return
+			}
+			// Captured only once dragging, so a plain click still reaches its face.
+			cubePress.dragged = true
+			;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+			setCubeDragging(true)
+			cubeTurn?.stop()
+			setOutlet(null)
+		}
+		cubePress.x = e.clientX
+		cubePress.y = e.clientY
+		const { camera, controls } = viewer
+		const offset = new Vector3().subVectors(camera.position, controls.target)
+		const at = new Spherical().setFromVector3(offset)
+		at.theta -= dx * CUBE_DRAG_SPEED
+		at.phi = Math.max(
+			Math.max(1e-3, controls.minPolarAngle),
+			Math.min(controls.maxPolarAngle, at.phi - dy * CUBE_DRAG_SPEED),
+		)
+		camera.position.copy(controls.target).add(offset.setFromSpherical(at))
+		viewer.render()
+	}
+
+	const onCubePointerUp = (e: PointerEvent): void => {
+		if (cubePress?.id === e.pointerId && !cubePress.dragged) {
+			cubePress = null
+		}
+		setCubeDragging(false)
+	}
+
+	/** A press that dragged does not also click the face below. */
+	const onCubeClickCapture = (e: MouseEvent): void => {
+		if (cubePress?.dragged) {
+			e.preventDefault()
+			e.stopPropagation()
+		}
+		cubePress = null
+	}
 
 	/** Dims the markers and labels the walls hide from the camera. */
 	const dimHidden = (): void => {
@@ -301,10 +694,38 @@ export default function DrawnPlan3D(props: {
 		}
 		viewer = created.value
 		viewer.on_rest = dimHidden
+		const turn = cameraTurn(viewer)
+		cubeTurn = turn
 		// Moving the camera leaves an open outlet popover behind its marker: close it.
-		viewer.controls.addEventListener('start', () => setOutlet(null))
+		viewer.controls.addEventListener('start', () => {
+			turn.stop()
+			setOutlet(null)
+		})
+		const frame = host
+		const keys = keyNavigation(
+			viewer,
+			() => frame.getClientRects().length > 0,
+			() => {
+				turn.stop()
+				setOutlet(null)
+			},
+		)
+		viewer.on_frame = (seconds: number): boolean => {
+			const keyed = keys.on_frame(seconds)
+			return turn.on_frame(seconds) || keyed
+		}
+		viewer.controls.addEventListener('change', orientCube)
+		window.addEventListener('keydown', keys.keydown)
+		window.addEventListener('keyup', keys.keyup)
+		window.addEventListener('blur', keys.stop)
+		onCleanup(() => {
+			window.removeEventListener('keydown', keys.keydown)
+			window.removeEventListener('keyup', keys.keyup)
+			window.removeEventListener('blur', keys.stop)
+		})
 		setReady(true)
 		frameSheet(viewer, props.drawing)
+		orientCube()
 	})
 	onCleanup(() => viewer?.dispose())
 
@@ -433,6 +854,30 @@ export default function DrawnPlan3D(props: {
 		<div class="drawn-plan-3d-frame">
 			<Show when={error() === null} fallback={<p class="floorplan-hint">{error()}</p>}>
 				<div class="drawn-plan-3d" ref={host}>
+					<div
+						class="drawn-plan-3d-cube"
+						classList={{ 'drawn-plan-3d-cube-dragging': cubeDragging() }}
+						onPointerDown={onCubePointerDown}
+						onPointerMove={onCubePointerMove}
+						onPointerUp={onCubePointerUp}
+						onPointerCancel={onCubePointerUp}
+						on:click={{ handleEvent: onCubeClickCapture, capture: true }}
+					>
+						<div class="drawn-plan-3d-cube-body" ref={cube}>
+							<For each={CUBE_FACES}>
+								{(face: CubeFace): JSX.Element => (
+									<button
+										type="button"
+										class="drawn-plan-3d-cube-face"
+										style={{ transform: faceTransform(face) }}
+										onClick={(): void => turnTo(face)}
+									>
+										{t(face.label)}
+									</button>
+								)}
+							</For>
+						</div>
+					</div>
 					<Show when={outlet()}>
 						{(open: () => OpenOutlet): JSX.Element => (
 							<div class="drawn-plan-3d-popover">
@@ -465,9 +910,6 @@ export default function DrawnPlan3D(props: {
 					</button>
 				</Show>
 				{props.bar}
-				<Show when={error() === null}>
-					<span class="drawn-plan-3d-hint">{t('drawnPlan.hint3d')}</span>
-				</Show>
 			</div>
 		</div>
 	)

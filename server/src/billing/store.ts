@@ -9,6 +9,7 @@ import { Result } from 'better-result'
 import { and, asc, desc, eq, lt } from 'drizzle-orm'
 import type {
 	BillingCountJson,
+	BillingCutoff,
 	BillingItemJson,
 	BillingItemsQuery,
 	BillingLineMetric,
@@ -60,8 +61,8 @@ function periodJson(row: PeriodRow): BillingPeriodJson {
 	}
 }
 
-async function cutoffDay(): Promise<Result<number | null, Error>> {
-	return (await getGlobalSettings()).map((s) => s.billing_cutoff_day)
+async function billingCutoff(): Promise<Result<BillingCutoff | null, Error>> {
+	return (await getGlobalSettings()).map((s) => s.billing_cutoff)
 }
 
 async function periodRow(period: string): Promise<PeriodRow | null> {
@@ -121,7 +122,7 @@ interface PeriodData extends BillingData {
  * snapshot; any other unstored period is not found.
  */
 async function loadPeriod(period: string): Promise<Result<PeriodData, Error>> {
-	const day = await cutoffDay()
+	const day = await billingCutoff()
 	if (Result.isError(day)) {
 		return day
 	}
@@ -156,7 +157,7 @@ async function loadPeriod(period: string): Promise<Result<PeriodData, Error>> {
 
 /** Stored periods, newest first, and where the calendar stands. */
 export async function getBillingOverview(): Promise<Result<BillingOverviewJson, Error>> {
-	const day = await cutoffDay()
+	const day = await billingCutoff()
 	if (Result.isError(day)) {
 		return day
 	}
@@ -170,7 +171,7 @@ export async function getBillingOverview(): Promise<Result<BillingOverviewJson, 
 			periods: rows.map(periodJson),
 			current_period: currentPeriod(now, day.value),
 			due_period: duePeriod(now, day.value),
-			cutoff_day: day.value,
+			cutoff: day.value,
 		})
 	} catch (err) {
 		return Result.err(errOf(err))
@@ -303,7 +304,7 @@ export async function takeBillingSnapshot(
 	period: string,
 	takenBy: string | null,
 ): Promise<Result<BillingPeriodJson, Error>> {
-	const day = await cutoffDay()
+	const day = await billingCutoff()
 	if (Result.isError(day)) {
 		return day
 	}
@@ -531,7 +532,7 @@ export async function exportBillingCsv(period: string): Promise<Result<string, E
  * snapshot would bill today's inventory for an old month).
  */
 export async function autoBillingSnapshot(): Promise<void> {
-	const day = await cutoffDay()
+	const day = await billingCutoff()
 	if (Result.isError(day)) {
 		throw day.error
 	}

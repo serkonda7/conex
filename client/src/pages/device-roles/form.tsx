@@ -1,4 +1,4 @@
-import type { DeviceRoleIcon } from 'shared/src/schemas'
+import type { DeviceRoleAssignment, DeviceRoleIcon } from 'shared/src/schemas'
 import { createMemo, createSignal, type JSX } from 'solid-js'
 import {
 	create_device_role,
@@ -16,7 +16,11 @@ import {
 } from '../../components/form'
 import { treeIcons, treePaths } from '../../components/tree_name'
 import { t } from '../../i18n'
-import { deviceRoleIconOptions, deviceRoleLabel } from '../../i18n/labels'
+import {
+	deviceRoleAssignmentOptions,
+	deviceRoleIconOptions,
+	deviceRoleLabel,
+} from '../../i18n/labels'
 import { type FormValues, id_value, submit_entity_form, text, useEntityForm } from '../../lib/form'
 import { deviceRoleIcon } from '../../lib/icons'
 import { createRows } from '../../lib/resource'
@@ -29,6 +33,7 @@ function DeviceRoleForm(props: { id?: number }): JSX.Element {
 	const [parentId, setParentId] = createSignal('')
 	const [description, setDescription] = createSignal('')
 	const [icon, setIcon] = createSignal('')
+	const [assignment, setAssignment] = createSignal('')
 	const [canHostVms, setCanHostVms] = createSignal(false)
 	const form = useEntityForm({
 		id: props.id,
@@ -38,6 +43,7 @@ function DeviceRoleForm(props: { id?: number }): JSX.Element {
 			setParentId(id_value(row.parent_id))
 			setDescription(row.description ?? '')
 			setIcon(row.icon ?? '')
+			setAssignment(row.assignment ?? '')
 			setCanHostVms(row.can_host_vms === 1)
 		},
 	})
@@ -85,6 +91,7 @@ function DeviceRoleForm(props: { id?: number }): JSX.Element {
 				parent_id: parseId(parentId()),
 				description: text(description()),
 				icon: selectedIcon(),
+				assignment: (assignment() || null) as DeviceRoleAssignment | null,
 				can_host_vms: canHostVms(),
 			}),
 			create: create_device_role,
@@ -94,6 +101,7 @@ function DeviceRoleForm(props: { id?: number }): JSX.Element {
 				setName('')
 				setDescription('')
 				setIcon('')
+				setAssignment('')
 				setCanHostVms(false)
 			},
 		})
@@ -131,6 +139,14 @@ function DeviceRoleForm(props: { id?: number }): JSX.Element {
 				onChange={setIcon}
 				options={deviceRoleIconOptions()}
 				emptyLabel={t('deviceRole.noIcon')}
+			/>
+			<SelectField
+				id={`${prefix}-assignment`}
+				label={t('deviceRole.assignment')}
+				value={assignment()}
+				onChange={setAssignment}
+				options={deviceRoleAssignmentOptions()}
+				emptyLabel={t('deviceRole.noAssignment')}
 			/>
 			<CheckboxField
 				id={`${prefix}-can-host-vms`}

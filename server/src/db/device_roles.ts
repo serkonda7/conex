@@ -217,6 +217,7 @@ export async function createDeviceRole(
 		name: input.name,
 		description: input.description ?? null,
 		icon: input.icon ?? null,
+		assignment: input.assignment ?? null,
 		can_host_vms: input.can_host_vms ? 1 : 0,
 		key: null,
 	}
@@ -261,7 +262,7 @@ export async function updateDeviceRole(
 		}
 	}
 	const patch = {
-		...pickDefined(input, ['name', 'parent_id', 'description', 'icon']),
+		...pickDefined(input, ['name', 'parent_id', 'description', 'icon', 'assignment']),
 		...(input.can_host_vms !== undefined ? { can_host_vms: input.can_host_vms ? 1 : 0 } : {}),
 	}
 	if (!isPatchEmpty(patch)) {

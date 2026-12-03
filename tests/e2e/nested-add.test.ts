@@ -42,35 +42,13 @@ async function deleteDeviceRoleByName(page: Page, name: string): Promise<void> {
 	}
 }
 
-test('saving a device role opened from device add closes the popup and keeps the opener', async ({
-	page,
-}) => {
-	const roleName = `E2E Nested Role ${Date.now()}`
-	try {
-		await page.goto('/devices/add')
-		await page.locator('#device-name').fill('Nested Opener Device')
-		const popup = await openRolePopup(page)
-
-		await popup.locator('#device-role-name').fill(roleName)
-		await clickAndWaitForClose(
-			popup,
-			popup.locator('#main .form-actions button[value="create"]'),
-		)
-
-		// Still on the opener with its typed input; the popup saved and closed.
-		await expect(page).toHaveURL(/\/devices\/add$/)
-		await expect(page.locator('#device-name')).toHaveValue('Nested Opener Device')
-	} finally {
-		await deleteDeviceRoleByName(page, roleName)
-	}
-})
-
-test('a device role added from the dropdown starts with the typed name and is listed on return', async ({
+test('a device role added from the dropdown starts with the typed name, closes the popup and is listed in the opener', async ({
 	page,
 }) => {
 	const roleName = `E2E Typed Role ${Date.now()}`
 	try {
 		await page.goto('/devices/add')
+		await page.locator('#device-name').fill('Nested Opener Device')
 		await page.locator('#device-role').click()
 		await page.locator('#device-role').fill(roleName)
 		const popupPromise = page.waitForEvent('popup')
@@ -84,7 +62,9 @@ test('a device role added from the dropdown starts with the typed name and is li
 			popup.locator('#main .form-actions button[value="create"]'),
 		)
 
+		// Still on the opener with its typed input.
 		await expect(page).toHaveURL(/\/devices\/add$/)
+		await expect(page.locator('#device-name')).toHaveValue('Nested Opener Device')
 		// The opener loaded its roles before this one existed; reopening the
 		// dropdown refetches them.
 		await page.locator('#device-role').click()

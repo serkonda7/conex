@@ -750,7 +750,6 @@ await putDrawing(groundFloorPlan.id, {
 	width: planWidth,
 	height: planHeight,
 	reference: { attachment_id: groundFloorImage.id, x: 0, y: 0, width: planWidth },
-	level: null,
 	offset: { x: 0, y: 0 },
 	walls,
 	openings,

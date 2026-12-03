@@ -18,12 +18,14 @@ import {
 	requestUser,
 } from '../authz'
 import { serviceOf } from '../db/bundle_rules'
+import { listEmployeeDesks } from '../db/desks'
 import {
 	createEmployee,
 	deleteEmployee,
 	type EmployeeRow,
 	getEmployee,
 	listEmployees,
+	membershipTenantIds,
 	updateEmployee,
 } from '../db/employees'
 import { authMiddleware } from '../middleware/auth'
@@ -75,10 +77,11 @@ async function loadEmployee(c: Context, id: number): Promise<EmployeeRow | Respo
 }
 
 /**
- * Employees belong to one or more tenants (`tenant_ids`); a membership in
- * one of the requester's tenants grants access. Scoped requesters create
- * employees in their own tenants only and cannot delete employees that
- * other tenants share. Changing the tenants of an existing employee needs
+ * Employees belong to a home tenant, optionally with its whole group
+ * (`tenant_ids` lists the resulting memberships); a membership in one of
+ * the requester's tenants grants access. Scoped requesters create employees
+ * in their own tenants only and cannot delete employees that other tenants
+ * share. Changing the tenants of an existing employee needs
  * `employees.tenants` (see `checkTenantChange`).
  */
 export const employeesApp = new Hono()
@@ -104,7 +107,8 @@ export const employeesApp = new Hono()
 		vValidator('json', EmployeeCreateSchema, onValidationError),
 		async (c) => {
 			const body = c.req.valid('json')
-			if (!allInScope(body.tenant_ids, requestScope(c))) {
+			const tenantIds = await membershipTenantIds(body.tenant_id, body.whole_group)
+			if (!allInScope(tenantIds, requestScope(c))) {
 				return forbidden(c)
 			}
 			return sendCreated(c, await createEmployee(body))
@@ -112,7 +116,10 @@ export const employeesApp = new Hono()
 	)
 	.get('/:id', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
 		const current = await loadEmployee(c, c.req.valid('param').id)
-		return current instanceof Response ? current : c.json(current)
+		// Desks as {id, name} for the detail page (those in the requester's scope).
+		return current instanceof Response
+			? current
+			: c.json({ ...current, desks: await listEmployeeDesks(current.id, requestScope(c)) })
 	})
 	// Managed bundles whose rules match the employee and its primary tenant's SLA for them.
 	.get('/:id/service', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
@@ -134,9 +141,16 @@ export const employeesApp = new Hono()
 				return current
 			}
 			const denied =
-				body.tenant_ids === undefined
+				body.tenant_id === undefined && body.whole_group === undefined
 					? null
-					: checkTenantChange(c, current.tenant_ids, body.tenant_ids)
+					: checkTenantChange(
+							c,
+							current.tenant_ids,
+							await membershipTenantIds(
+								body.tenant_id ?? current.tenant_id,
+								body.whole_group ?? current.whole_group,
+							),
+						)
 			if (denied) {
 				return denied
 			}

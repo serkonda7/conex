@@ -7,8 +7,11 @@
  * past the end (like a square line cap), so walls meeting at a corner close
  * it without a notch.
  *
- * Stairs are a strip `width` wide from their foot `a` to their head `b`,
- * divided into treads, with an arrow pointing up the flight. A cable tray and
+ * Stairs are a strip `width` wide along the line from their foot `a` through
+ * their turns to their head `b`, mitered at each turn. Each turn is a
+ * landing that fills the corner; the flights between the foot, the landings
+ * and the head are divided into treads, and an arrow points up along the
+ * line. A cable tray and
  * a room divider are strips like a wall. A pillar is a rectangle or an
  * ellipse around its center, turned by its rotation. A desk stands on its back edge `a`–`b` and reaches
  * `depth` to the left of it. A desk group is three desks around a center,
@@ -16,6 +19,7 @@
  * its dividers at a right angle, and its front edge curves in.
  */
 import {
+	defaultStairRise,
 	deskGroupFrontHalf,
 	type FloorplanDesk,
 	type FloorplanDeskGroup,
@@ -24,6 +28,10 @@ import {
 	type FloorplanPillar,
 	type FloorplanStair,
 	type FloorplanWall,
+	MAX_STAIR_STEPS,
+	MAX_STAIR_WIDTH,
+	MIN_STAIR_STEPS,
+	MIN_STAIR_WIDTH,
 	type OpeningKind,
 } from 'shared/src/schemas'
 
@@ -461,12 +469,19 @@ export interface OpeningShape {
 
 /** SVG path of a line from `from` to `to` with an arrowhead `head` cm long at `to`. */
 function arrowPath(from: Point, to: Point, head: number): string {
-	const u = direction(from, to)
+	return arrowLine([from, to], head)
+}
+
+/** SVG path along `points` with an arrowhead `head` cm long at the last one. */
+function arrowLine(points: Point[], head: number): string {
+	const to = points[points.length - 1] as Point
+	const u = direction(points[points.length - 2] as Point, to)
 	const n = leftNormal(u)
 	const back = along(to, u, -head)
 	const left = along(back, n, head * 0.6)
 	const right = along(back, n, -head * 0.6)
-	return `M ${from[0]} ${from[1]} L ${to[0]} ${to[1]} M ${left[0]} ${left[1]} L ${to[0]} ${to[1]} L ${right[0]} ${right[1]}`
+	const line = points.map((p: Point, i: number) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`)
+	return `${line.join(' ')} M ${left[0]} ${left[1]} L ${to[0]} ${to[1]} L ${right[0]} ${right[1]}`
 }
 
 export function openingShape(wall: FloorplanWall, opening: OpeningPlan): OpeningShape {
@@ -520,38 +535,689 @@ export function openingShape(wall: FloorplanWall, opening: OpeningPlan): Opening
 	return { start, end, gap, ...none, leaf: [hinge, open], arc, extent: [...gap, ...swing] }
 }
 
+/** Stairs as far as their shape goes; without turns they are one straight flight. */
+export type StairPlan = Pick<FloorplanStair, 'a' | 'b' | 'width' | 'steps'> & {
+	turns?: readonly Point[]
+}
+
+type StairLine = Pick<StairPlan, 'a' | 'b' | 'turns'>
+
+/** The line of stairs: foot, turns, head. */
+export function stairPath(stair: StairLine): Point[] {
+	return [stair.a, ...(stair.turns ?? []), stair.b]
+}
+
+/** The ends and turns of stairs along `path` (foot, turns, head). */
+export function pathStair(path: Point[]): { a: Point; b: Point; turns: Point[] } {
+	return {
+		a: path[0] as Point,
+		b: path[path.length - 1] as Point,
+		turns: path.slice(1, -1),
+	}
+}
+
+/** `stair` with each point of its line moved by `move`. */
+export function movedStair<T extends StairLine>(
+	stair: T,
+	move: (p: Point) => Point,
+): T & { turns: Point[] } {
+	return { ...stair, ...pathStair(stairPath(stair).map(move)) }
+}
+
+/** `stair` the other way round: its head becomes the foot. */
+export function reversedStair<T extends StairLine>(stair: T): T & { turns: Point[] } {
+	return { ...stair, ...pathStair(stairPath(stair).reverse()) }
+}
+
+/** Length of the line of stairs, through their turns, cm. */
+export function stairLength(stair: StairLine): number {
+	const path = stairPath(stair)
+	return path
+		.slice(1)
+		.reduce((sum: number, p: Point, i: number) => sum + distance(path[i] as Point, p), 0)
+}
+
+/** Half the turn of the line at a landing counted at most, so its miter stays finite. */
+const MAX_HALF_TURN: number = (80 * Math.PI) / 180
+
+/** One flight of stairs, between the foot, the landings and the head. */
+interface StairFlight {
+	/** Where its treads start and end on the line, its direction and that length. */
+	from: Point
+	to: Point
+	u: Point
+	run: number
+	treads: number
+	/** Whether a landing lies below or above it. */
+	landing_below: boolean
+	landing_above: boolean
+}
+
+/** Outline, flights and landings of stairs. */
+interface StairLayout {
+	outline: Point[]
+	flights: StairFlight[]
+	/** One polygon per turn, up the stairs; `landings[i]` lies above `flights[i]`. */
+	landings: Point[][]
+}
+
+/** `points` without those on the point before them (around the ring). */
+function dedupeRing(points: Point[]): Point[] {
+	const out: Point[] = []
+	for (const p of points) {
+		if (out.length === 0 || !samePoint(out[out.length - 1] as Point, p)) {
+			out.push(p)
+		}
+	}
+	while (out.length > 1 && samePoint(out[0] as Point, out[out.length - 1] as Point)) {
+		out.pop()
+	}
+	return out
+}
+
+/** `total` split into whole parts in proportion to `weights` (largest remainder). */
+function apportion(total: number, weights: number[]): number[] {
+	const sum = weights.reduce((a: number, b: number) => a + b, 0)
+	const shares = weights.map((w: number) =>
+		sum > 0 ? (total * w) / sum : total / weights.length,
+	)
+	const parts = shares.map((share: number) => Math.floor(share))
+	let left = total - parts.reduce((a: number, b: number) => a + b, 0)
+	const order = shares
+		.map((share: number, i: number) => ({ i, rest: share - Math.floor(share) }))
+		.sort((x, y) => y.rest - x.rest)
+	for (const { i } of order) {
+		if (left <= 0) {
+			break
+		}
+		parts[i] = (parts[i] as number) + 1
+		left--
+	}
+	return parts
+}
+
+/**
+ * Lays out stairs: the strip along their line, mitered at each turn. A
+ * landing fills the corner of its turn, reaching back along both flights
+ * as far as the miter does (half the width at a right angle, so two turns a
+ * width apart make the half landing of U-shaped stairs). The treads are
+ * shared by the flights by their length.
+ */
+function stairLayout(stair: StairPlan): StairLayout {
+	const path = stairPath(stair)
+	const half = stair.width / 2
+	const segments = path.slice(1).map((to: Point, i: number) => {
+		const from = path[i] as Point
+		const u = direction(from, to)
+		return { from, u, n: leftNormal(u), length: distance(from, to) }
+	})
+	const last = path.length - 1
+	// Left and right corners of the strip at each point of the line, and how far each landing reaches back.
+	const lefts: Point[] = []
+	const rights: Point[] = []
+	const setback: number[] = path.map(() => 0)
+	path.forEach((p: Point, k: number) => {
+		const before = segments[Math.max(0, k - 1)] as (typeof segments)[number]
+		const after = segments[Math.min(segments.length - 1, k)] as (typeof segments)[number]
+		if (k === 0 || k === last) {
+			const n = k === 0 ? after.n : before.n
+			lefts.push(along(p, n, half))
+			rights.push(along(p, n, -half))
+			return
+		}
+		const dot = Math.max(-1, Math.min(1, before.u[0] * after.u[0] + before.u[1] * after.u[1]))
+		const halfTurn = Math.min(Math.acos(dot) / 2, MAX_HALF_TURN)
+		setback[k] = half * Math.tan(halfTurn)
+		const sum: Point = [before.n[0] + after.n[0], before.n[1] + after.n[1]]
+		const bisector = Math.hypot(sum[0], sum[1]) < 1e-9 ? before.u : direction([0, 0], sum)
+		const miter = half / Math.cos(halfTurn)
+		lefts.push(along(p, bisector, miter))
+		rights.push(along(p, bisector, -miter))
+	})
+	const outline = dedupeRing([...lefts, ...[...rights].reverse()])
+	const landings = path.slice(1, -1).map((corner: Point, i: number) => {
+		const k = i + 1
+		const before = segments[i] as (typeof segments)[number]
+		const after = segments[k] as (typeof segments)[number]
+		const back = along(corner, before.u, -(setback[k] as number))
+		const on = along(corner, after.u, setback[k] as number)
+		return dedupeRing([
+			along(back, before.n, half),
+			lefts[k] as Point,
+			along(on, after.n, half),
+			along(on, after.n, -half),
+			rights[k] as Point,
+			along(back, before.n, -half),
+		])
+	})
+	const runs = segments.map((segment, i: number) =>
+		Math.max(0, segment.length - (setback[i] as number) - (setback[i + 1] as number)),
+	)
+	const treads = apportion(Math.max(1, Math.round(stair.steps)), runs)
+	const flights = segments.map((segment, i: number): StairFlight => {
+		const from = along(segment.from, segment.u, setback[i] as number)
+		return {
+			from,
+			to: along(from, segment.u, runs[i] as number),
+			u: segment.u,
+			run: runs[i] as number,
+			treads: treads[i] as number,
+			landing_below: i > 0,
+			landing_above: i < segments.length - 1,
+		}
+	})
+	return { outline, flights, landings }
+}
+
 /** What the stage draws for stairs. */
 export interface StairShape {
 	outline: Point[]
-	/** Lines between the treads. */
+	/** Lines between the treads, and between the flights and the landings. */
 	treads: [Point, Point][]
-	/** Arrow up the flight, as an SVG path. */
+	/** Arrow up the stairs, along their line, as an SVG path. */
 	arrow: string
 }
 
-export function stairShape(stair: Pick<FloorplanStair, 'a' | 'b' | 'width' | 'steps'>): StairShape {
-	const length = distance(stair.a, stair.b)
-	const u = direction(stair.a, stair.b)
-	const n = leftNormal(u)
+export function stairShape(stair: StairPlan): StairShape {
+	const { outline, flights } = stairLayout(stair)
 	const half = stair.width / 2
-	const outline = strip(stair.a, stair.b, stair.width, 0, length)
-	const steps = Math.max(1, Math.round(stair.steps))
-	const depth = length / steps
-	const treads = Array.from({ length: steps - 1 }, (_, i): [Point, Point] => {
-		const at = along(stair.a, u, depth * (i + 1))
-		return [along(at, n, half), along(at, n, -half)]
+	const treads = flights.flatMap((flight: StairFlight): [Point, Point][] => {
+		if (flight.run <= 0 || flight.treads === 0) {
+			return []
+		}
+		const n = leftNormal(flight.u)
+		const depth = flight.run / flight.treads
+		const lines: [Point, Point][] = []
+		const first = flight.landing_below ? 0 : 1
+		const end = flight.landing_above ? flight.treads : flight.treads - 1
+		for (let j = first; j <= end; j++) {
+			const at = along(flight.from, flight.u, depth * j)
+			lines.push([along(at, n, half), along(at, n, -half)])
+		}
+		return lines
 	})
-	const arrow = arrowPath(
-		along(stair.a, u, Math.min(depth / 2, length / 4)),
-		along(stair.a, u, length - Math.min(depth / 4, length / 8)),
-		Math.min(stair.width * 0.25, length / 4, 30),
+	const path = stairPath(stair)
+	const foot = flights[0] as StairFlight
+	const head = flights[flights.length - 1] as StairFlight
+	const footLength = distance(path[0] as Point, path[1] as Point)
+	const headLength = distance(path[path.length - 2] as Point, stair.b)
+	const footDepth = foot.treads > 0 ? foot.run / foot.treads : footLength
+	const headDepth = head.treads > 0 ? head.run / head.treads : headLength
+	const arrow = arrowLine(
+		[
+			along(path[0] as Point, foot.u, Math.min(footDepth / 2, footLength / 4)),
+			...path.slice(1, -1),
+			along(stair.b, head.u, -Math.min(headDepth / 4, headLength / 8)),
+		],
+		Math.min(stair.width * 0.25, headLength / 4, 30),
 	)
 	return { outline, treads, arrow }
+}
+
+/** A tread or landing of stairs in 3D: its outline, `level` risers up. */
+export interface StairBlock {
+	points: Point[]
+	level: number
+}
+
+/**
+ * The treads and landings of stairs, each a riser above the one below,
+ * and the risers in all. Landings with no tread between them (the half
+ * landing of U-shaped stairs) share a level; a flight too short for a
+ * tread lies level with the landing below it.
+ */
+export function stairBlocks(stair: StairPlan): { blocks: StairBlock[]; risers: number } {
+	const { flights, landings } = stairLayout(stair)
+	const blocks: StairBlock[] = []
+	let level = 0
+	let onLanding = false
+	flights.forEach((flight: StairFlight, i: number) => {
+		if (flight.run > 0 && flight.treads > 0) {
+			const depth = flight.run / flight.treads
+			for (let j = 0; j < flight.treads; j++) {
+				level++
+				blocks.push({
+					points: strip(flight.from, flight.to, stair.width, depth * j, depth * (j + 1)),
+					level,
+				})
+			}
+			onLanding = false
+		} else if (flight.run > 0 && level > 0) {
+			blocks.push({
+				points: strip(flight.from, flight.to, stair.width, 0, flight.run),
+				level,
+			})
+		}
+		const landing = landings[i]
+		if (landing) {
+			if (!onLanding) {
+				level++
+				onLanding = true
+			}
+			blocks.push({ points: landing, level })
+		}
+	})
+	return { blocks, risers: Math.max(1, level) }
+}
+
+/** Length of the flights of stairs, without their landings, cm: what their treads share. */
+export function stairRun(stair: StairPlan): number {
+	return stairLayout(stair).flights.reduce((sum: number, f: StairFlight) => sum + f.run, 0)
 }
 
 /** Steps of new stairs `length` cm long at the usual tread depth. */
 export function defaultSteps(length: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, Math.round(length / TREAD_DEPTH)))
+}
+
+/**
+ * The direction of stairs' flights as a turn: `left` is counter-clockwise as
+ * seen on screen (y down), so a flight along +x turns up the screen (-y);
+ * `right` is clockwise.
+ */
+export type StairTurn = 'left' | 'right'
+
+/**
+ * The shape of stairs: one flight, an L with one turn, a U with two, or any
+ * other. A U's middle segment is at least its width: exactly the width
+ * makes one half landing, more a middle flight between two quarter landings.
+ */
+export type StairKind = 'straight' | 'L' | 'U' | 'custom'
+
+/** Tolerance of a right-angle turn, degrees. */
+const RIGHT_ANGLE_TOLERANCE = 1
+
+/** How far the middle segment of U-shaped stairs may fall short of their width, cm. */
+const MIDDLE_TOLERANCE = 1
+
+/** Shortest flight a constrained edit leaves, cm. */
+const MIN_FLIGHT = 1
+
+/** `u` turned a quarter turn to `turn`. */
+function turned(u: Point, turn: StairTurn): Point {
+	const n = leftNormal(u)
+	return turn === 'left' ? n : [0 - n[0], 0 - n[1]]
+}
+
+/** Dot product of two vectors. */
+function dotProduct(p: Point, q: Point): number {
+	return p[0] * q[0] + p[1] * q[1]
+}
+
+/** The turn of the line at its point `k` if it is a right angle (within the tolerance), else null. */
+function rightAngleTurn(path: Point[], k: number): StairTurn | null {
+	const before = direction(path[k - 1] as Point, path[k] as Point)
+	const after = direction(path[k] as Point, path[k + 1] as Point)
+	const angle = (Math.acos(Math.max(-1, Math.min(1, dotProduct(before, after)))) * 180) / Math.PI
+	if (Math.abs(angle - 90) > RIGHT_ANGLE_TOLERANCE) {
+		return null
+	}
+	return dotProduct(after, leftNormal(before)) > 0 ? 'left' : 'right'
+}
+
+/**
+ * What kind of stairs these are: straight (no turn), L (one right-angle
+ * turn), U (two right-angle turns the same way, at least a width apart) or custom.
+ * `turn` is the way of the turns for L and U, else null.
+ */
+export function stairKind(stair: StairPlan): { kind: StairKind; turn: StairTurn | null } {
+	const path = stairPath(stair)
+	const custom = { kind: 'custom' as const, turn: null }
+	if (path.length === 2) {
+		return { kind: 'straight', turn: null }
+	}
+	if (path.length === 3) {
+		const turn = rightAngleTurn(path, 1)
+		return turn ? { kind: 'L', turn } : custom
+	}
+	if (path.length === 4) {
+		const first = rightAngleTurn(path, 1)
+		const second = rightAngleTurn(path, 2)
+		const middle = distance(path[1] as Point, path[2] as Point)
+		if (first && first === second && middle >= stair.width - MIDDLE_TOLERANCE) {
+			return { kind: 'U', turn: first }
+		}
+	}
+	return custom
+}
+
+/**
+ * `stair` `width` wide. U-shaped stairs keep their first flight and the
+ * gap between the first and the last flight, so the last one moves aside;
+ * the others keep their line.
+ */
+export function stairWithWidth(
+	stair: StairPlan,
+	width: number,
+): { a: Point; b: Point; turns: Point[]; width: number } {
+	const path = stairPath(stair)
+	const { kind, turn } = stairKind(stair)
+	if (kind !== 'U' || !turn) {
+		return { ...pathStair(path), width }
+	}
+	const [a, corner, far, head] = path as [Point, Point, Point, Point]
+	const v = turned(direction(a, corner), turn)
+	const by = width - stair.width
+	return { a, b: along(head, v, by), turns: [corner, along(far, v, by)], width }
+}
+
+/** Lengths of the segments of the line of stairs, foot to head, cm. */
+export function flightLengths(stair: StairLine): number[] {
+	const path = stairPath(stair)
+	return path.slice(1).map((p: Point, i: number) => distance(path[i] as Point, p))
+}
+
+/**
+ * `stair` with segment `index` of its line `length` cm long (at least 1),
+ * every later point moved with it so the angles stay.
+ */
+export function withFlightLength(
+	stair: StairLine,
+	index: number,
+	length: number,
+): { a: Point; b: Point; turns: Point[] } {
+	const path = stairPath(stair)
+	if (index < 0 || index >= path.length - 1) {
+		return pathStair(path)
+	}
+	const from = path[index] as Point
+	const to = path[index + 1] as Point
+	const u = direction(from, to)
+	const by = Math.max(MIN_FLIGHT, length) - distance(from, to)
+	return pathStair(path.map((p: Point, k: number): Point => (k > index ? along(p, u, by) : p)))
+}
+
+/** Whether every segment of `path` is at least `MIN_FLIGHT` long and still heads the way of `reference`. */
+function flightsHold(path: Point[], reference: Point[]): boolean {
+	return path.slice(1).every((p: Point, i: number) => {
+		const from = path[i] as Point
+		const was = direction(reference[i] as Point, reference[i + 1] as Point)
+		return distance(from, p) >= MIN_FLIGHT && dotProduct(direction(from, p), was) > 0
+	})
+}
+
+/**
+ * The path `build(t)` for the largest `t` in 0..1 at which its flights
+ * hold (and that `t`); `build(0)` is the path as it was.
+ */
+function furthestHolding(
+	build: (t: number) => Point[],
+	reference: Point[],
+): { path: Point[]; t: number } {
+	if (flightsHold(build(1), reference)) {
+		return { path: build(1), t: 1 }
+	}
+	let [low, high] = [0, 1]
+	for (let i = 0; i < 30; i++) {
+		const mid = (low + high) / 2
+		if (flightsHold(build(mid), reference)) {
+			low = mid
+		} else {
+			high = mid
+		}
+	}
+	return { path: build(low), t: low }
+}
+
+/**
+ * `stair` with its foot or head moved to where `to` projects on its own
+ * flight's line: the end only slides along the flight (staying at least 1
+ * cm from the next point); the other points stay.
+ */
+export function movedStairEnd(
+	stair: StairLine,
+	end: 'foot' | 'head',
+	to: Point,
+): { a: Point; b: Point; turns: Point[] } {
+	const path = stairPath(stair)
+	const last = path.length - 1
+	if (end === 'foot') {
+		const next = path[1] as Point
+		const u = direction(stair.a, next)
+		const reach = Math.max(MIN_FLIGHT, dotProduct(u, [next[0] - to[0], next[1] - to[1]]))
+		return pathStair([along(next, u, -reach), ...path.slice(1)])
+	}
+	const prev = path[last - 1] as Point
+	const u = direction(prev, stair.b)
+	const reach = Math.max(MIN_FLIGHT, dotProduct(u, [to[0] - prev[0], to[1] - prev[1]]))
+	return pathStair([...path.slice(0, last), along(prev, u, reach)])
+}
+
+/** `path` offset to its left by `by` (negative: right), mitered at its points. */
+function offsetPath(path: Point[], by: number): Point[] {
+	const normals = path
+		.slice(1)
+		.map((p: Point, i: number) => leftNormal(direction(path[i] as Point, p)))
+	return path.map((p: Point, k: number): Point => {
+		const before = normals[Math.max(0, k - 1)] as Point
+		const after = normals[Math.min(normals.length - 1, k)] as Point
+		const denominator = 1 + dotProduct(before, after)
+		if (k === 0 || k === path.length - 1 || denominator < 1e-6) {
+			return along(p, k === 0 ? after : before, by)
+		}
+		const scale = by / denominator
+		return [p[0] + (before[0] + after[0]) * scale, p[1] + (before[1] + after[1]) * scale]
+	})
+}
+
+/**
+ * `stair` widened or narrowed by dragging its `left` or `right` side (seen
+ * walking up the stairs) to where `to` is, within the allowed widths. The
+ * opposite side stays where it is. Straight, L-shaped and custom stairs
+ * offset their line (mitered at the turns; `to` counts on the flight
+ * nearest to it). U-shaped stairs keep the outer long edge opposite the
+ * dragged one, the far edge of the landings and the gap between the first
+ * and the last flight.
+ */
+export function widenedStair(
+	stair: StairPlan,
+	side: 'left' | 'right',
+	to: Point,
+): { a: Point; b: Point; turns: Point[]; width: number } {
+	const path = stairPath(stair)
+	const width = stair.width
+	const sign = side === 'left' ? 1 : -1
+	const { kind, turn } = stairKind(stair)
+	if (kind === 'U' && turn) {
+		return widenedU(stair, path, sign, turn, to)
+	}
+	// The segment nearest to `to`, and how far `to` lies out to the dragged side of its line.
+	let best = { reach: Infinity, out: 0 }
+	path.slice(1).forEach((p: Point, i: number) => {
+		const from = path[i] as Point
+		const u = direction(from, p)
+		const ahead = Math.max(
+			0,
+			Math.min(distance(from, p), dotProduct(u, [to[0] - from[0], to[1] - from[1]])),
+		)
+		const reach = distance(to, along(from, u, ahead))
+		if (reach < best.reach) {
+			best = {
+				reach,
+				out: sign * dotProduct(leftNormal(u), [to[0] - from[0], to[1] - from[1]]),
+			}
+		}
+	})
+	const target = Math.min(MAX_STAIR_WIDTH, Math.max(MIN_STAIR_WIDTH, best.out + width / 2))
+	const { path: out, t } = furthestHolding(
+		(share: number): Point[] => offsetPath(path, (sign * share * (target - width)) / 2),
+		path,
+	)
+	return { ...pathStair(out), width: width + t * (target - width) }
+}
+
+/** `widenedStair` for U-shaped stairs; `sign` is 1 for the left side. */
+function widenedU(
+	stair: StairPlan,
+	path: Point[],
+	sign: number,
+	turn: StairTurn,
+	to: Point,
+): { a: Point; b: Point; turns: Point[]; width: number } {
+	const [a, corner, far, head] = path as [Point, Point, Point, Point]
+	const width = stair.width
+	const u = direction(a, corner)
+	const m = leftNormal(u)
+	const v = turned(u, turn)
+	// Between the first and the last flight: none for a half landing.
+	const gap = Math.max(0, distance(corner, far) - width)
+	// Across the stairs, from the foot along `m`: the first flight's line is at 0, the strip spans `low`..`high`.
+	const slide = (p: Point): number => dotProduct(m, [p[0] - a[0], p[1] - a[1]])
+	const low = turn === 'left' ? -width / 2 : -(1.5 * width + gap)
+	const high = low + 2 * width + gap
+	const toward = slide(to)
+	const raw = (sign > 0 ? toward - low - gap : high - toward - gap) / 2
+	const target = Math.min(MAX_STAIR_WIDTH, Math.max(MIN_STAIR_WIDTH, raw))
+	const landingEnd = dotProduct(u, [corner[0] - a[0], corner[1] - a[1]]) + width / 2
+	const headAt = dotProduct(u, [head[0] - a[0], head[1] - a[1]])
+	const build = (share: number): Point[] => {
+		const grown = width + share * (target - width)
+		// From the kept edge to the first flight's line: half a width, or across the last flight and the gap too.
+		const near = grown / 2
+		const across = 1.5 * grown + gap
+		const fromLow = turn === 'left' ? near : across
+		const fromHigh = turn === 'left' ? across : near
+		const centre = sign > 0 ? low + fromLow : high - fromHigh
+		const foot = along(a, m, centre)
+		const reach = landingEnd - grown / 2
+		const first = along(foot, u, reach)
+		const second = along(first, v, grown + gap)
+		return [foot, first, second, along(along(foot, u, headAt), v, grown + gap)]
+	}
+	const { path: out, t } = furthestHolding(build, [a, corner, far, head])
+	return { ...pathStair(out), width: width + t * (target - width) }
+}
+
+/**
+ * `stair` with the landing at point `index` of its line (a turn's index
+ * plus one) dragged to `to`. L-shaped stairs: it slides along the lower
+ * flight and the upper flight moves with it, so the head moves as far.
+ * U-shaped stairs: both landings slide along the flights' direction, so both
+ * flights get longer or shorter by the same, the foot and head stay. Custom
+ * stairs: the point moves freely.
+ */
+export function movedLanding(
+	stair: StairPlan,
+	index: number,
+	to: Point,
+): { a: Point; b: Point; turns: Point[] } {
+	const path = stairPath(stair)
+	const here = path[index]
+	if (!here || index < 1 || index > path.length - 2) {
+		return pathStair(path)
+	}
+	const { kind } = stairKind(stair)
+	const u = direction(path[0] as Point, path[1] as Point)
+	if (kind === 'L') {
+		const reach = Math.max(MIN_FLIGHT, dotProduct(u, [to[0] - stair.a[0], to[1] - stair.a[1]]))
+		const by = reach - distance(stair.a, here)
+		return pathStair(path.map((p: Point, k: number): Point => (k >= 1 ? along(p, u, by) : p)))
+	}
+	if (kind === 'U') {
+		const [, corner, far, head] = path as [Point, Point, Point, Point]
+		const shortest = Math.min(
+			distance(stair.a, corner),
+			dotProduct(u, [far[0] - head[0], far[1] - head[1]]),
+		)
+		const by = Math.max(
+			MIN_FLIGHT - shortest,
+			dotProduct(u, [to[0] - here[0], to[1] - here[1]]),
+		)
+		return pathStair(
+			path.map((p: Point, k: number): Point => (k === 1 || k === 2 ? along(p, u, by) : p)),
+		)
+	}
+	return pathStair(path.map((p: Point, k: number): Point => (k === index ? to : p)))
+}
+
+/**
+ * A segment of each side edge of stairs, to put handles on: `left` and
+ * `right` as seen walking up. Straight stairs: the whole sides. L-shaped and
+ * custom: the sides of the first flight, from the foot to its landing's
+ * miter. U-shaped: the outer long edges of the whole stairs (the side
+ * towards the turn is the second flight's), from its head to the landing.
+ */
+export function stairSideEdges(stair: StairPlan): {
+	left: [Point, Point]
+	right: [Point, Point]
+} {
+	const path = stairPath(stair)
+	const half = stair.width / 2
+	const { kind, turn } = stairKind(stair)
+	if (kind === 'U' && turn) {
+		const [a, corner, far, head] = path as [Point, Point, Point, Point]
+		const u = direction(a, corner)
+		const v = turned(u, turn)
+		const turnSide: [Point, Point] = [along(head, v, half), along(along(far, u, half), v, half)]
+		const otherSide: [Point, Point] = [
+			along(a, v, -half),
+			along(along(corner, u, half), v, -half),
+		]
+		return turn === 'left'
+			? { left: turnSide, right: otherSide }
+			: { left: otherSide, right: turnSide }
+	}
+	const ends = kind === 'straight' ? path : path.slice(0, 3)
+	const left = offsetPath(ends, half)
+	const right = offsetPath(ends, -half)
+	return {
+		left: [left[0] as Point, left[1] as Point],
+		right: [right[0] as Point, right[1] as Point],
+	}
+}
+
+/**
+ * `after` with the steps and the rise following its new length: when
+ * `before` still had the automatic count of steps (for its run) and the
+ * automatic rise (for its risers), `after` gets the automatic ones too.
+ * Values set by hand are kept.
+ */
+export function restepped<T extends StairPlan & { rise: number }>(before: T, after: T): T {
+	let result = after
+	const automaticSteps =
+		before.steps === defaultSteps(stairRun(before), MIN_STAIR_STEPS, MAX_STAIR_STEPS)
+	if (automaticSteps) {
+		result = {
+			...result,
+			steps: defaultSteps(stairRun(after), MIN_STAIR_STEPS, MAX_STAIR_STEPS),
+		}
+	}
+	const automaticRise =
+		Math.abs(before.rise - defaultStairRise(stairBlocks(before).risers)) < 0.01
+	if (automaticRise) {
+		result = { ...result, rise: defaultStairRise(stairBlocks(result).risers) }
+	}
+	return result
+}
+
+/** Lowest and highest 2 · riser + tread that is comfortable, cm (Schrittmaßregel, DIN 18065). */
+const COMFORT_RANGE: [number, number] = [59, 65]
+
+/**
+ * How stairs climb: their treads in all, the average depth of a tread
+ * (cm, over the flights that have treads), the height of a riser (cm) and
+ * whether 2 · riser + tread is a comfortable step (59–65 cm).
+ */
+export function stairMetrics(stair: StairPlan & { rise: number }): {
+	treads: number
+	tread: number
+	riser: number
+	comfortable: boolean
+} {
+	const flights = stairLayout(stair).flights.filter(
+		(flight: StairFlight) => flight.treads > 0 && flight.run > 0,
+	)
+	const treads = flights.reduce((sum: number, f: StairFlight) => sum + f.treads, 0)
+	const run = flights.reduce((sum: number, f: StairFlight) => sum + f.run, 0)
+	const tread = treads > 0 ? run / treads : 0
+	const riser = stair.rise / stairBlocks(stair).risers
+	const step = 2 * riser + tread
+	return {
+		treads,
+		tread,
+		riser,
+		comfortable: treads > 0 && step >= COMFORT_RANGE[0] && step <= COMFORT_RANGE[1],
+	}
 }
 
 /** `value` rounded to the nearest multiple of `step`. */
