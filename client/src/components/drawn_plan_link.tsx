@@ -37,7 +37,15 @@ export function floorplanColumn<
 	}
 }
 
-export function DrawnPlanLink(props: { owner: DrawingOwner; onError: ErrorSink }): JSX.Element {
+/**
+ * `creatable: false` (rooms, desks) offers no create button; an existing
+ * plan is still linked.
+ */
+export function DrawnPlanLink(props: {
+	owner: DrawingOwner
+	onError: ErrorSink
+	creatable?: boolean
+}): JSX.Element {
 	const [ref] = createRecord(() => props.owner, fetch_drawing_ref, props.onError)
 	const create = useAction((message: string | null) => {
 		if (message !== null) {
@@ -58,7 +66,7 @@ export function DrawnPlanLink(props: { owner: DrawingOwner; onError: ErrorSink }
 		}
 	}
 	return (
-		<Show when={!ref.loading && (ref() || can('edit'))}>
+		<Show when={!ref.loading && (ref() || (can('edit') && props.creatable !== false))}>
 			<dt>{t('entity.floorplan.one')}</dt>
 			<dd>
 				<Show

@@ -52,6 +52,7 @@ import type {
 	FloorplanReference,
 	FloorplanStackFloorJson,
 } from 'shared/src/schemas'
+import { locationHasFloorplan } from 'shared/src/schemas'
 import {
 	attachments,
 	device_roles,
@@ -184,6 +185,15 @@ export async function createDrawing(
 	const found = await checkOwner(owner)
 	if (Result.isError(found)) {
 		return found
+	}
+	if (owner.location_id !== undefined) {
+		const [loc] = await getDb()
+			.select({ type: locations.type })
+			.from(locations)
+			.where(eq(locations.id, owner.location_id))
+		if (loc && !locationHasFloorplan(loc.type)) {
+			return Result.err(new ValidationError('Rooms and desks have no own floor plan'))
+		}
 	}
 	const now = nowSeconds()
 	const id = await tryWrite(

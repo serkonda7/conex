@@ -1,3 +1,4 @@
+import { locationHasFloorplan } from 'shared/src/schemas'
 import type { LocationOutletJson } from 'shared/src/types'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
@@ -386,7 +387,11 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 						<section>
 							<h4>{tp('entity.floorplan', 2)}</h4>
 							<dl>
-								<DrawnPlanLink owner={{ location: props.id }} onError={setError} />
+								<DrawnPlanLink
+									owner={{ location: props.id }}
+									onError={setError}
+									creatable={locationHasFloorplan(location()?.type ?? 'room')}
+								/>
 								<dt>{t('floorplan.linkedFrom')}</dt>
 								<dd>
 									<Show when={(planLinks() ?? []).length > 0} fallback="—">

@@ -361,6 +361,11 @@ export const LocationTypeSchema = v.picklist(LOCATION_TYPES)
 
 export type LocationType = v.InferOutput<typeof LocationTypeSchema>
 
+/** Location kinds that get their own floor plan; rooms and desks are drawn on their floor's. */
+export function locationHasFloorplan(type: LocationType): boolean {
+	return type !== 'room' && type !== 'desk'
+}
+
 /** Lowest and highest storey of a building: basements below 0, the ground floor 0. */
 export const MIN_FLOOR_LEVEL = -20
 export const MAX_FLOOR_LEVEL = 200
