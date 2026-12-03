@@ -33,7 +33,6 @@ export function ScaleDistanceDialog(props: {
 					value={value()}
 					onInput={setValue}
 					inputmode="numeric"
-					hint={t('floorplan.scaleDistanceHint')}
 					required
 					autofocus
 				/>

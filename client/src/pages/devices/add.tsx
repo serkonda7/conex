@@ -74,7 +74,6 @@ export function BackedUpField(props: {
 		<CheckboxField
 			id={props.id}
 			label={t('device.backedUp')}
-			title={t('device.backedUpHint')}
 			checked={props.checked}
 			onChange={props.onChange}
 		/>

@@ -281,8 +281,7 @@ export const en = {
 	'globalSettings.modelsFailed': 'Could not load the models.',
 	'globalSettings.loadingModels': 'Loading models…',
 	'globalSettings.sectionAi': 'AI assistant',
-	'globalSettings.sectionAiHint':
-		'Default model per provider. Without a choice, the model from the server configuration applies.',
+	'globalSettings.sectionAiHint': 'Default model per provider. Empty: server configuration.',
 	'globalSettings.aiNotConfigured':
 		'The AI assistant is not configured on the server ([ai] in the server configuration). The models apply once it is.',
 	'globalSettings.claudeModel': 'Claude model',
@@ -438,7 +437,7 @@ export const en = {
 	'employee.loginAddress': 'login',
 	'employee.loginLocked': 'Used to sign in',
 	'employee.loginAddressHint':
-		'The employee signs in with this address, so it cannot be changed or removed. To sign in with another address, move that one to the top.',
+		'Sign-in address, cannot be changed. To sign in with another, move it to the top.',
 	'employee.addTenant': 'Add tenant',
 	'employee.reorderEntry': 'Drag to reorder',
 	'employee.removeEntry': 'Remove',
@@ -576,8 +575,7 @@ export const en = {
 	'deviceType.component.startInvalid': 'First number must be an integer from 0 to {max}.',
 	'deviceType.component.digits': 'Numbering',
 	'deviceType.component.digitsExample': '{first}, {second}, …',
-	'deviceType.component.digitsHint':
-		'Leading zeros keep the names in order when sorted alphabetically (Port 09 before Port 10).',
+	'deviceType.component.digitsHint': 'Leading zeros: Port 09 sorts before Port 10.',
 	'deviceType.component.range': '{first} – {last}',
 	'deviceType.component.interface': 'Interfaces',
 	'deviceType.component.port': 'Ports',
@@ -587,8 +585,7 @@ export const en = {
 	'deviceType.component.frontPort': 'Front ports',
 	'deviceType.component.rearPort': 'Rear ports',
 	'deviceType.component.positions': 'Positions',
-	'deviceType.component.positionsHint':
-		'1 for an outlet; more for a trunk such as MPO (one position per fiber).',
+	'deviceType.component.positionsHint': '1 for an outlet; one per fiber for a trunk (MPO).',
 	'deviceType.component.positionsCount.one': '{count} position',
 	'deviceType.component.positionsCount.other': '{count} positions',
 	'deviceType.component.rearPosition': 'From position',
@@ -619,20 +616,19 @@ export const en = {
 	'deviceType.preset.cassette': 'Cassette (N × MPO)',
 	'deviceType.preset.frontName': 'Front port name',
 	'deviceType.preset.nameHint':
-		'Front and rear ports share the name; port N in front passes through to port N at the rear. Leave it empty for bare numbers (01, 02, …).',
+		'Shared by front and rear ports. Empty: bare numbers (01, 02, …).',
 	'deviceType.preset.fibers': 'Fibers',
 	'deviceType.preset.frontType': 'Front type',
 	'deviceType.preset.rearName': 'Rear port name',
 	'deviceType.notFound': 'Device type not found.',
 	'deviceType.exportYaml.button': 'Export YAML',
 	'deviceType.exportYaml.copied': 'YAML copied',
-	'deviceType.exportYaml.hint': 'Copy this device type as an importable YAML definition',
 	'deviceType.exportYaml.failed':
 		'Could not copy the YAML. Allow clipboard access and use HTTPS or localhost, then try again.',
 	'deviceType.aiUpdate.button': 'Update with AI',
 	'deviceType.aiUpdate.title': 'Update {name} with AI',
 	'deviceType.aiUpdate.hint':
-		'Copy the prompt for your AI assistant, paste its YAML here and review the changes. Keys the AI leaves out keep their current value; ports it leaves out of a list are removed.',
+		'Copy the prompt to your AI assistant, paste its YAML here, review. Omitted keys stay; omitted ports are removed.',
 	'deviceType.aiUpdate.copyPrompt': 'Copy update prompt',
 	'deviceType.aiUpdate.yaml': 'YAML from the AI',
 	'deviceType.aiUpdate.pasteFirst': 'Paste the YAML first.',
@@ -737,7 +733,7 @@ export const en = {
 	'priority.rank': 'Rank',
 	'priority.color': 'Color',
 	'priority.colorHex': 'Hex color code',
-	'priority.rankHint': '1 is the most urgent. Lists and SLA tables are sorted by rank.',
+	'priority.rankHint': '1 = most urgent',
 	'priority.rankInvalid': 'Rank must be a whole number from 1 to 99.',
 	// managedBundle
 	'managedBundle.empty': 'No managed bundles yet. Add the first one above.',
@@ -916,7 +912,7 @@ export const en = {
 	'device.migrate.vms.other': '{count} virtual machines',
 	'device.migrate.name': 'Name {name}',
 	'device.migrate.otherTenant':
-		'The new device belongs to another tenant, so it takes over the tenant of this device.',
+		'Other tenant: the new device takes over the tenant of this device.',
 	'device.migrate.status': 'Status of this device afterwards',
 	'device.migrate.keepStatus': 'Keep status',
 	'device.migrate.submit': 'Migrate',
@@ -1023,7 +1019,7 @@ export const en = {
 	'vm.selectHost': 'Select host',
 	'vm.selectHostTitle': 'Select host device',
 	'vm.clearHost': 'Remove host',
-	'vm.hostHint': 'Without a host the virtual machine runs in the cloud and has its own tenant.',
+	'vm.hostHint': 'Empty: cloud VM with its own tenant.',
 	'vm.namePlaceholder': 'vm-web-01',
 	'vm.editTitle': 'Edit virtual machine',
 	'vm.loadingOne': 'Loading virtual machine…',
@@ -1039,8 +1035,7 @@ export const en = {
 	// user
 	'user.tenantScope': 'Tenant scope',
 	'user.tenantsHint': 'Leave empty for access to all tenants.',
-	'user.scopeFollowsEmployee':
-		"The account has access to the employee's tenants. Change them on the employee.",
+	'user.scopeFollowsEmployee': 'Tenants of the employee; change them there.',
 	'user.managerNoEmployee':
 		'Users who manage users have access to all tenants and cannot be linked to an employee.',
 	'user.empty': 'No users yet. Add the first one above.',
@@ -1056,7 +1051,7 @@ export const en = {
 	'user.employeeNoMail': 'The employee has no mail address to sign in with.',
 	'user.addMail': 'Add one →',
 	'user.selectRole': 'Select a role.',
-	'user.pickerSearchHint': 'Type to filter the options.',
+	'user.pickerSearchHint': 'Type to filter',
 	'user.roleGrants': 'Grants: {permissions}.',
 	'user.newPassword': 'New password',
 	'user.keepPassword': 'Leave empty to keep the current password',
@@ -1129,7 +1124,6 @@ export const en = {
 	'savedFilter.table': 'Table',
 	'savedFilter.parameters': 'Parameters',
 	'savedFilter.layout': 'Column layout',
-	'savedFilter.layoutHint': 'Applied together with the filter.',
 	'savedFilter.layoutMissing': '{name} (missing)',
 	'savedFilter.layoutMissingHint': 'No saved layout of this table has this name; it is ignored.',
 	'savedFilter.updated': 'Updated',
@@ -1243,7 +1237,6 @@ export const en = {
 	'floorplan.scaleSecondHint': 'Click the second point.',
 	'floorplan.scaleTitle': 'Scale',
 	'floorplan.scaleDistance': 'Distance between the points (cm)',
-	'floorplan.scaleDistanceHint': 'The real distance, e.g. the length of a wall.',
 	'zoom.in': 'Zoom in',
 	'zoom.out': 'Zoom out',
 	'zoom.reset': 'Show the whole image',
@@ -1332,7 +1325,7 @@ export const en = {
 	'drawnPlan.toolWindow': 'Window',
 	'drawnPlan.toolSlidingDoor': 'Sliding door',
 	'drawnPlan.toolStairs': 'Stairs',
-	'drawnPlan.wallHint': 'Click to start the wall. Shift: any angle.',
+	'drawnPlan.wallHint': 'Click to start the wall. Shift: free angle.',
 	'drawnPlan.wallNextHint':
 		'Click the next corner, or type a length + Enter. Double-click or Enter finishes.',
 	'drawnPlan.openingHint': 'Click a wall to place it.',
@@ -1341,7 +1334,7 @@ export const en = {
 	'drawnPlan.stairsNextHint':
 		'Click a landing or double-click the head. Length + Enter places a point. Escape cancels.',
 	'drawnPlan.moveImageHint': 'Drag to move the image.',
-	'drawnPlan.calibrateHint': 'Click two points a known distance apart. Shift: any angle.',
+	'drawnPlan.calibrateHint': 'Click two points a known distance apart. Shift: free angle.',
 	'drawnPlan.newWallThickness': 'New wall thickness (cm)',
 	'drawnPlan.snap': 'Snap',
 	'drawnPlan.snapHint': 'Walls, objects, guides · Shift: free angle · Alt: no snap',
@@ -1353,8 +1346,7 @@ export const en = {
 	'drawnPlan.stairTurn': 'Landing, drag to move, double-click to remove',
 	'drawnPlan.stairSide': 'Side of the stairs, drag to change the width',
 	'drawnPlan.stairStepsLabel': '{steps} · {riser} / {tread} cm',
-	'drawnPlan.stairStepsHint':
-		'Riser / tread. A comfortable step is 2 risers + 1 tread = 59 to 65 cm.',
+	'drawnPlan.stairStepsHint': 'Riser / tread. Comfortable: 2 risers + 1 tread = 59–65 cm',
 	'drawnPlan.stairStepCount.one': '{count} step',
 	'drawnPlan.stairStepCount.other': '{count} steps',
 	'drawnPlan.length': 'Length (cm)',
@@ -1435,23 +1427,8 @@ export const en = {
 	'drawnPlan.moveImage': 'Move',
 	'drawnPlan.calibrate': 'Set scale',
 	'drawnPlan.fitSheet': 'Fit sheet to image',
-	'drawnPlan.building': 'Building',
-	'drawnPlan.noBuilding':
-		'To stack this plan with other floors, make its location a floor or put it inside a building (another location).',
-	'drawnPlan.buildingHint':
-		"The floors of {name} share one frame: the offset places this sheet's top-left corner in it. Their locations' storeys order them; stairs arrive from the storey below.",
-	'drawnPlan.storeyValue': 'Storey {level}.',
-	'drawnPlan.noStorey': 'No storey: the plan is not stacked with the other floors.',
-	'drawnPlan.setStorey': 'Set it on the location',
-	'drawnPlan.offsetX': 'Offset X (m)',
-	'drawnPlan.offsetY': 'Offset Y (m)',
 	'drawnPlan.alignFloor': 'Align with floor',
 	'drawnPlan.alignFloorHint': 'Drag the floor beneath to line it up.',
-	'drawnPlan.pickUnderlayHint': 'Pick a floor beneath the plan to align this one with it.',
-	'drawnPlan.arrivingStairs.one':
-		'{count} flight of stairs arrives from the floor below: click its dashed outline to add it here.',
-	'drawnPlan.arrivingStairs.other':
-		'{count} flights of stairs arrive from the floor below: click a dashed outline to add it here.',
 	'drawnPlan.adoptStairs': 'Stairs from the floor below: click to add them to this floor',
 	'drawnPlan.snapUnderlay': 'Snap to floor',
 	'drawnPlan.snapUnderlayHint':
@@ -1543,11 +1520,10 @@ export const en = {
 	'integration.mailAddressRequired': 'Mail address is required.',
 	'integration.apiKey': 'API key',
 	'integration.apiKeyHint':
-		'Site Manager API key from unifi.ui.com → API. An organization key reaches every console of the organization, a personal key only your own consoles.',
+		'Site Manager API key from unifi.ui.com → API. Organization key: all consoles of the organization.',
 	'integration.apiKeyRequired': 'API key is required.',
 	'integration.erpToken': 'ERP API token',
-	'integration.erpTokenHint':
-		'API token of the ERP external API role, including the "Bearer" prefix. Used for the company list.',
+	'integration.erpTokenHint': 'API token of the ERP external API role, with "Bearer" prefix.',
 	'integration.erpTokenRequired': 'ERP API token is required.',
 	'integration.keepSecret': 'Leave empty to keep the stored value',
 	'integration.enabled': 'Enabled',
@@ -1696,14 +1672,12 @@ export const en = {
 	'm365.clientIdHint': "Of the MSP's multi-tenant app registration in Entra ID.",
 	'm365.clientIdRequired': 'Application (client) ID is required.',
 	'm365.homeTenant': 'Home tenant',
-	'm365.homeTenantHint':
-		"The MSP's own tenant (ID or domain) the app is registered in; used by Test connection.",
+	'm365.homeTenantHint': "The MSP's own tenant (ID or domain) the app is registered in.",
 	'm365.homeTenantRequired': 'Home tenant is required.',
 	'm365.clientSecret': 'Client secret',
 	'm365.clientSecretRequired': 'Client secret is required.',
 	'm365.secretExpires': 'Secret expires',
-	'm365.secretExpiresHint':
-		'Optional; conex warns 30 days ahead. An expired secret stops the sync for every customer.',
+	'm365.secretExpiresHint': 'Optional; conex warns 30 days ahead.',
 	'm365.secretExpired': 'expired',
 	'm365.secretExpiresSoon.one': 'expires in {count} day',
 	'm365.secretExpiresSoon.other': 'expires in {count} days',
@@ -1728,8 +1702,7 @@ export const en = {
 	'm365.consentLinkHint':
 		"Open it yourself or send it to the customer's global admin. Valid until {date}. The app must allow the redirect URI {uri}.",
 	'm365.manualConnect': 'Already consented: tenant ID or domain',
-	'm365.manualConnectHint':
-		'For consent given another way; conex checks that it can read the tenant.',
+	'm365.manualConnectHint': 'For consent given another way.',
 	'm365.check': 'Check and connect',
 	'm365.checking': 'Checking…',
 	'm365.connectFailed': 'Failed to connect the Entra tenant',
@@ -1788,7 +1761,7 @@ export const en = {
 	'calendarSync.testOkMailbox': 'The app can sign in and read the calendar of {mailbox}.',
 	'calendarSync.testFailed': 'Connection test failed',
 	'calendarSync.techniciansHint':
-		'Only technicians with a saved, enabled mailbox are synced. Removing a mapping deletes its synced events on the next run; disabling it pauses the sync.',
+		'Needs a saved, enabled mailbox. Remove: deletes synced events; disable: pauses.',
 	'calendarSync.viewTechnicians': 'Technicians',
 	'calendarSync.saveAndEnable': 'Save and enable',
 	'calendarSync.confirmRemoveSync':
@@ -1914,8 +1887,7 @@ export const en = {
 	'billing.cutoffLastDay': 'Last day of the month',
 	'billing.cutoffLastFriday': 'Last Friday of the month',
 	'billing.cutoffDayOption': 'Day {day} of the month',
-	'billing.cutoffDayHint':
-		'Day a billing period ends. Counts are stored at midnight after it (Europe/Berlin).',
+	'billing.cutoffDayHint': 'Last day of a billing period (Europe/Berlin).',
 	'billingMetric.objects': 'Objects',
 	'billingMetric.base': 'Base price',
 	'billingMetric.wlan': 'WLAN',
@@ -1959,7 +1931,7 @@ export const en = {
 	'managedBundle.billingSection': 'Billing',
 	'managedBundle.billingMetrics': 'Billed by',
 	'managedBundle.billingHint':
-		'Billed once per contract, whatever the rules match. What matching objects bill is set per rule.',
+		'Once per contract, regardless of matches. Matching objects: billed per rule.',
 	'managedBundle.contractMetrics': 'Per contract',
 	'managedBundle.ruleMetrics': 'Billed as',
 	'managedBundle.ruleMetricsLabel': 'Billing of rule {n}',
@@ -1987,8 +1959,7 @@ export const en = {
 	'managedBundle.ruleOr': 'or',
 	'managedBundle.addConditionHint': 'Add a condition to this box',
 	'managedBundle.addGroup': 'Alternative',
-	'managedBundle.addGroupHint':
-		'Add a box of conditions; an object matching either box falls under the bundle',
+	'managedBundle.addGroupHint': 'Add a box of conditions; either box matches',
 	'managedBundle.addRule': 'Add rule',
 	'managedBundle.ruleGroup': 'Rule {n}',
 	'managedBundle.ruleField': 'Field of condition {n}',
@@ -2008,9 +1979,7 @@ export const en = {
 	'bundleRule.op.notIn': 'is none of',
 	'bundleRule.op.is': 'is',
 	'device.backedUp': 'Backed up',
-	'device.backedUpHint': 'Managed bundle rules can pick backed-up objects.',
 	'globalSettings.sectionBilling': 'Billing',
-	'globalSettings.sectionBillingHint': 'When the monthly lot counts are stored.',
 }
 
 /** Shape every locale dictionary must match exactly. */

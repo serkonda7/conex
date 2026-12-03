@@ -199,10 +199,7 @@ function SettingsForm(props: {
 						placeholder="anthropic/claude-opus-5-5"
 					/>
 				</SettingsSection>
-				<SettingsSection
-					title={t('globalSettings.sectionBilling')}
-					description={t('globalSettings.sectionBillingHint')}
-				>
+				<SettingsSection title={t('globalSettings.sectionBilling')}>
 					<SelectField
 						id="global-settings-billing-cutoff"
 						label={t('billing.cutoffDay')}

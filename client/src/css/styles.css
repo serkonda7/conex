@@ -4231,10 +4231,6 @@ tbody tr:last-child td {
 	border-radius: 0.35rem;
 }
 
-.floorplan-draw-toggle {
-	width: 100%;
-}
-
 /* Undo and redo, left of Cancel in the page header. */
 .floorplan-history {
 	display: flex;
@@ -7236,12 +7232,21 @@ a.drawn-plan-name:hover {
 	min-height: 0;
 }
 
-/* Plan mode: sheet, reference image and building one below the other. */
+/* Plan mode: sheet and reference image one below the other. */
 .drawn-plan-plan-pane {
 	display: flex;
 	flex-direction: column;
-	gap: 0.4rem;
 	padding: 0.5rem 0.6rem;
+}
+
+.drawn-plan-plan-pane > section + section {
+	margin-top: 0.25rem;
+	padding-top: 0.6rem;
+	border-top: 1px solid var(--border);
+}
+
+.drawn-plan-plan-pane .floorplan-hint {
+	margin: 0 0 0.5rem;
 }
 
 .drawn-plan-plan-pane h5 {
@@ -7252,6 +7257,7 @@ a.drawn-plan-name:hover {
 
 .drawn-plan-plan-pane .floorplan-hint {
 	font-size: var(--font-size-sm);
+	line-height: 1.4;
 }
 
 .drawn-plan-options {
@@ -7308,6 +7314,10 @@ a.drawn-plan-name:hover {
 	margin-bottom: 0.5rem;
 }
 
+.drawn-plan-wide {
+	grid-column: 1 / -1;
+}
+
 .drawn-plan-tool.active {
 	border-color: var(--primary);
 	background-color: var(--primary);
@@ -7337,12 +7347,23 @@ a.drawn-plan-name:hover {
 	margin-bottom: 0.5rem;
 }
 
-/* The file input hides behind its label, which looks like a button. */
+/* Image picker with its upload button on the right. */
+.drawn-plan-reference {
+	display: flex;
+	gap: 0.3rem;
+	margin-bottom: 0.5rem;
+}
+
+.drawn-plan-reference .drawn-plan-control {
+	flex: 1;
+}
+
+/* The file input hides behind its label, which looks like an icon button. */
 .drawn-plan-upload {
-	align-self: end;
-	display: inline-flex;
-	justify-content: center;
-	padding: 0.35rem 0.5rem;
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	padding: 0 0.6rem;
 	border: 1px solid var(--border-strong);
 	border-radius: 0.3rem;
 	background-color: var(--bg-raised);

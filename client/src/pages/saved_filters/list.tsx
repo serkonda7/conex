@@ -118,7 +118,6 @@ function layoutField(
 				onChange={setLayout}
 				options={options()}
 				emptyLabel={t('table.noLayout')}
-				hint={t('savedFilter.layoutHint')}
 			/>
 		),
 		value: layout,

@@ -284,8 +284,7 @@ export const de: Messages = {
 	'globalSettings.modelsFailed': 'Modelle konnten nicht geladen werden.',
 	'globalSettings.loadingModels': 'Modelle werden geladen…',
 	'globalSettings.sectionAi': 'KI-Assistent',
-	'globalSettings.sectionAiHint':
-		'Standardmodell je Anbieter. Ohne Auswahl gilt das Modell aus der Serverkonfiguration.',
+	'globalSettings.sectionAiHint': 'Standardmodell je Anbieter. Leer: Serverkonfiguration.',
 	'globalSettings.aiNotConfigured':
 		'Der KI-Assistent ist auf dem Server nicht konfiguriert ([ai] in der Serverkonfiguration). Die Modelle gelten, sobald er es ist.',
 	'globalSettings.claudeModel': 'Claude-Modell',
@@ -440,7 +439,7 @@ export const de: Messages = {
 	'employee.loginAddress': 'Anmeldung',
 	'employee.loginLocked': 'Wird zur Anmeldung genutzt',
 	'employee.loginAddressHint':
-		'Der Mitarbeiter meldet sich mit dieser Adresse an, daher kann sie nicht geändert oder entfernt werden. Für eine andere Anmeldeadresse diese nach oben verschieben.',
+		'Anmeldeadresse, nicht änderbar. Für eine andere diese nach oben verschieben.',
 	'employee.addTenant': 'Firma hinzufügen',
 	'employee.reorderEntry': 'Ziehen zum Sortieren',
 	'employee.removeEntry': 'Entfernen',
@@ -580,8 +579,7 @@ export const de: Messages = {
 		'Die erste Nummer muss eine ganze Zahl von 0 bis {max} sein.',
 	'deviceType.component.digits': 'Nummerierung',
 	'deviceType.component.digitsExample': '{first}, {second}, …',
-	'deviceType.component.digitsHint':
-		'Führende Nullen halten die Namen bei alphabetischer Sortierung in Reihenfolge (Port 09 vor Port 10).',
+	'deviceType.component.digitsHint': 'Führende Nullen: Port 09 vor Port 10 sortiert.',
 	'deviceType.component.range': '{first} – {last}',
 	'deviceType.component.interface': 'Netzwerkschnittstellen',
 	'deviceType.component.port': 'USB & Seriell',
@@ -591,8 +589,7 @@ export const de: Messages = {
 	'deviceType.component.frontPort': 'Frontports',
 	'deviceType.component.rearPort': 'Rückports',
 	'deviceType.component.positions': 'Positionen',
-	'deviceType.component.positionsHint':
-		'1 für eine Dose; mehr für einen Trunk wie MPO (eine Position je Faser).',
+	'deviceType.component.positionsHint': '1 für eine Dose; eine je Faser für einen Trunk (MPO).',
 	'deviceType.component.positionsCount.one': '{count} Position',
 	'deviceType.component.positionsCount.other': '{count} Positionen',
 	'deviceType.component.rearPosition': 'Ab Position',
@@ -623,21 +620,19 @@ export const de: Messages = {
 	'deviceType.preset.patchPanel': 'Patchfeld (N Ports)',
 	'deviceType.preset.cassette': 'Kassette (N × MPO)',
 	'deviceType.preset.frontName': 'Name der Frontports',
-	'deviceType.preset.nameHint':
-		'Front- und Rückports tragen denselben Namen; Port N vorne führt auf Port N hinten. Leer lassen für reine Nummern (01, 02, …).',
+	'deviceType.preset.nameHint': 'Gilt für Front- und Rückports. Leer: reine Nummern (01, 02, …).',
 	'deviceType.preset.fibers': 'Fasern',
 	'deviceType.preset.frontType': 'Fronttyp',
 	'deviceType.preset.rearName': 'Name des Rückports',
 	'deviceType.notFound': 'Gerätetyp nicht gefunden.',
 	'deviceType.exportYaml.button': 'YAML exportieren',
 	'deviceType.exportYaml.copied': 'YAML kopiert',
-	'deviceType.exportYaml.hint': 'Diesen Gerätetyp als importierbare YAML-Definition kopieren',
 	'deviceType.exportYaml.failed':
 		'YAML konnte nicht kopiert werden. Erlauben Sie den Zugriff auf die Zwischenablage und verwenden Sie HTTPS oder localhost.',
 	'deviceType.aiUpdate.button': 'Mit KI aktualisieren',
 	'deviceType.aiUpdate.title': '{name} mit KI aktualisieren',
 	'deviceType.aiUpdate.hint':
-		'Kopieren Sie den Prompt für Ihren KI-Assistenten, fügen Sie dessen YAML hier ein und prüfen Sie die Änderungen. Schlüssel, die die KI weglässt, behalten ihren aktuellen Wert; Anschlüsse, die sie aus einer Liste weglässt, werden entfernt.',
+		'Prompt in Ihren KI-Assistenten kopieren, YAML hier einfügen, prüfen. Fehlende Schlüssel bleiben; fehlende Anschlüsse werden entfernt.',
 	'deviceType.aiUpdate.copyPrompt': 'Update-Prompt kopieren',
 	'deviceType.aiUpdate.yaml': 'YAML der KI',
 	'deviceType.aiUpdate.pasteFirst': 'Fügen Sie zuerst das YAML ein.',
@@ -926,8 +921,7 @@ export const de: Messages = {
 	'device.migrate.vms.one': '{count} virtuelle Maschine',
 	'device.migrate.vms.other': '{count} virtuelle Maschinen',
 	'device.migrate.name': 'Name {name}',
-	'device.migrate.otherTenant':
-		'Das neue Gerät gehört zu einer anderen Firma und übernimmt daher die Firma dieses Geräts.',
+	'device.migrate.otherTenant': 'Andere Firma: das neue Gerät übernimmt die Firma dieses Geräts.',
 	'device.migrate.status': 'Status dieses Geräts danach',
 	'device.migrate.keepStatus': 'Status beibehalten',
 	'device.migrate.submit': 'Migrieren',
@@ -1034,7 +1028,7 @@ export const de: Messages = {
 	'vm.selectHost': 'Host auswählen',
 	'vm.selectHostTitle': 'Host-Gerät auswählen',
 	'vm.clearHost': 'Host entfernen',
-	'vm.hostHint': 'Ohne Host läuft die virtuelle Maschine in der Cloud und hat eine eigene Firma.',
+	'vm.hostHint': 'Leer: Cloud-VM mit eigener Firma.',
 	'vm.namePlaceholder': 'vm-web-01',
 	'vm.editTitle': 'Virtuelle Maschine bearbeiten',
 	'vm.loadingOne': 'Virtuelle Maschine wird geladen…',
@@ -1050,8 +1044,7 @@ export const de: Messages = {
 	// user
 	'user.tenantScope': 'Firmenzuordnung',
 	'user.tenantsHint': 'Leer lassen für Zugriff auf alle Firmen.',
-	'user.scopeFollowsEmployee':
-		'Das Konto hat Zugriff auf die Firmen des Mitarbeiters. Diese beim Mitarbeiter ändern.',
+	'user.scopeFollowsEmployee': 'Firmen des Mitarbeiters; dort ändern.',
 	'user.managerNoEmployee':
 		'Benutzer, die Benutzer verwalten, haben Zugriff auf alle Firmen und können nicht mit einem Mitarbeiter verknüpft werden.',
 	'user.empty': 'Noch keine Benutzer vorhanden. Fügen Sie oben den ersten hinzu.',
@@ -1067,7 +1060,7 @@ export const de: Messages = {
 	'user.employeeNoMail': 'Der Mitarbeiter hat keine E-Mail-Adresse zum Anmelden.',
 	'user.addMail': 'Hinzufügen →',
 	'user.selectRole': 'Bitte eine Rolle auswählen.',
-	'user.pickerSearchHint': 'Tippen, um die Optionen zu filtern.',
+	'user.pickerSearchHint': 'Tippen zum Filtern',
 	'user.roleGrants': 'Gewährt: {permissions}.',
 	'user.newPassword': 'Neues Passwort',
 	'user.keepPassword': 'Leer lassen, um das aktuelle Passwort beizubehalten',
@@ -1140,7 +1133,6 @@ export const de: Messages = {
 	'savedFilter.table': 'Tabelle',
 	'savedFilter.parameters': 'Parameter',
 	'savedFilter.layout': 'Spaltenlayout',
-	'savedFilter.layoutHint': 'Wird zusammen mit dem Filter angewendet.',
 	'savedFilter.layoutMissing': '{name} (fehlt)',
 	'savedFilter.layoutMissingHint':
 		'Kein gespeichertes Layout dieser Tabelle hat diesen Namen; es wird ignoriert.',
@@ -1258,7 +1250,6 @@ export const de: Messages = {
 	'floorplan.scaleSecondHint': 'Den zweiten Punkt anklicken.',
 	'floorplan.scaleTitle': 'Maßstab',
 	'floorplan.scaleDistance': 'Abstand der Punkte (cm)',
-	'floorplan.scaleDistanceHint': 'Der reale Abstand, z. B. die Länge einer Wand.',
 	'zoom.in': 'Vergrößern',
 	'zoom.out': 'Verkleinern',
 	'zoom.reset': 'Ganzes Bild zeigen',
@@ -1351,7 +1342,7 @@ export const de: Messages = {
 	'drawnPlan.toolWindow': 'Fenster',
 	'drawnPlan.toolSlidingDoor': 'Schiebetür',
 	'drawnPlan.toolStairs': 'Treppe',
-	'drawnPlan.wallHint': 'Klicken, um die Wand zu beginnen. Umschalt: jeder Winkel.',
+	'drawnPlan.wallHint': 'Klicken, um die Wand zu beginnen. Umschalt: freier Winkel.',
 	'drawnPlan.wallNextHint':
 		'Nächste Ecke klicken oder Länge + Enter. Doppelklick oder Enter beendet.',
 	'drawnPlan.openingHint': 'Wand anklicken, um es einzusetzen.',
@@ -1360,7 +1351,8 @@ export const de: Messages = {
 	'drawnPlan.stairsNextHint':
 		'Podest klicken oder Austritt doppelklicken. Länge + Enter setzt einen Punkt. Escape bricht ab.',
 	'drawnPlan.moveImageHint': 'Ziehen, um das Bild zu verschieben.',
-	'drawnPlan.calibrateHint': 'Zwei Punkte mit bekanntem Abstand klicken. Umschalt: jeder Winkel.',
+	'drawnPlan.calibrateHint':
+		'Zwei Punkte mit bekanntem Abstand klicken. Umschalt: freier Winkel.',
 	'drawnPlan.newWallThickness': 'Stärke neuer Wände (cm)',
 	'drawnPlan.snap': 'Einrasten',
 	'drawnPlan.snapHint':
@@ -1373,8 +1365,7 @@ export const de: Messages = {
 	'drawnPlan.stairTurn': 'Podest, zum Verschieben ziehen, Doppelklick zum Entfernen',
 	'drawnPlan.stairSide': 'Seite der Treppe, zum Ändern der Breite ziehen',
 	'drawnPlan.stairStepsLabel': '{steps} · {riser} / {tread} cm',
-	'drawnPlan.stairStepsHint':
-		'Steigung / Auftritt. Ein bequemer Schritt ist 2 Steigungen + 1 Auftritt = 59 bis 65 cm.',
+	'drawnPlan.stairStepsHint': 'Steigung / Auftritt. Bequem: 2 Steigungen + 1 Auftritt = 59–65 cm',
 	'drawnPlan.stairStepCount.one': '{count} Stufe',
 	'drawnPlan.stairStepCount.other': '{count} Stufen',
 	'drawnPlan.length': 'Länge (cm)',
@@ -1457,23 +1448,8 @@ export const de: Messages = {
 	'drawnPlan.moveImage': 'Verschieben',
 	'drawnPlan.calibrate': 'Maßstab setzen',
 	'drawnPlan.fitSheet': 'Blatt an Bild anpassen',
-	'drawnPlan.building': 'Gebäude',
-	'drawnPlan.noBuilding':
-		'Um diesen Plan mit anderen Etagen zu stapeln, mache seinen Ort zur Etage oder ordne ihn einem Gebäude (einem anderen Ort) unter.',
-	'drawnPlan.buildingHint':
-		'Die Etagen von {name} teilen ein Bezugssystem: der Versatz legt die linke obere Ecke dieses Blatts darin fest. Die Geschosse ihrer Bereiche ordnen sie; Treppen kommen aus dem Geschoss darunter.',
-	'drawnPlan.storeyValue': 'Geschoss {level}.',
-	'drawnPlan.noStorey': 'Kein Geschoss: der Plan ist nicht mit den anderen Etagen gestapelt.',
-	'drawnPlan.setStorey': 'Am Bereich festlegen',
-	'drawnPlan.offsetX': 'Versatz X (m)',
-	'drawnPlan.offsetY': 'Versatz Y (m)',
 	'drawnPlan.alignFloor': 'An Etage ausrichten',
 	'drawnPlan.alignFloorHint': 'Die Etage darunter ziehen, bis sie passt.',
-	'drawnPlan.pickUnderlayHint': 'Wähle eine Etage unter dem Plan, um diesen daran auszurichten.',
-	'drawnPlan.arrivingStairs.one':
-		'{count} Treppenlauf kommt aus der Etage darunter: klicke auf den gestrichelten Umriss, um ihn hier hinzuzufügen.',
-	'drawnPlan.arrivingStairs.other':
-		'{count} Treppenläufe kommen aus der Etage darunter: klicke auf einen gestrichelten Umriss, um ihn hier hinzuzufügen.',
 	'drawnPlan.adoptStairs':
 		'Treppe aus der Etage darunter: klicken, um sie dieser Etage hinzuzufügen',
 	'drawnPlan.snapUnderlay': 'An Etage einrasten',
@@ -1564,10 +1540,10 @@ export const de: Messages = {
 	'integration.mailAddressRequired': 'E-Mail-Adresse ist erforderlich.',
 	'integration.apiKey': 'API-Schlüssel',
 	'integration.apiKeyHint':
-		'Site-Manager-API-Schlüssel von unifi.ui.com. Für Zugriff auf alle verwalteten Konsolen',
+		'Site-Manager-API-Schlüssel von unifi.ui.com → API. Organisationsschlüssel: alle Konsolen der Organisation.',
 	'integration.apiKeyRequired': 'API-Schlüssel ist erforderlich.',
 	'integration.erpToken': 'ERP-API-Token',
-	'integration.erpTokenHint': '„Bearer <token>“. Zum Abruf der Firmenliste',
+	'integration.erpTokenHint': 'API-Token der ERP-Rolle für die externe API, mit Präfix „Bearer“.',
 	'integration.erpTokenRequired': 'ERP-API-Token ist erforderlich.',
 	'integration.keepSecret': 'Leer lassen, um den gespeicherten Wert zu behalten',
 	'integration.enabled': 'Aktiviert',
@@ -1721,14 +1697,12 @@ export const de: Messages = {
 		'Der mehrinstanzenfähigen App-Registrierung des Dienstleisters in Entra ID.',
 	'm365.clientIdRequired': 'Anwendungs-ID ist erforderlich.',
 	'm365.homeTenant': 'Heimat-Mandant',
-	'm365.homeTenantHint':
-		'Der eigene Mandant (ID oder Domain), in dem die App registriert ist; für „Verbindung testen“.',
+	'm365.homeTenantHint': 'Der eigene Mandant (ID oder Domain), in dem die App registriert ist.',
 	'm365.homeTenantRequired': 'Heimat-Mandant ist erforderlich.',
 	'm365.clientSecret': 'Geheimer Clientschlüssel',
 	'm365.clientSecretRequired': 'Geheimer Clientschlüssel ist erforderlich.',
 	'm365.secretExpires': 'Schlüssel läuft ab',
-	'm365.secretExpiresHint':
-		'Optional; conex warnt 30 Tage vorher. Ein abgelaufener Schlüssel stoppt den Abgleich für alle Kunden.',
+	'm365.secretExpiresHint': 'Optional; conex warnt 30 Tage vorher.',
 	'm365.secretExpired': 'abgelaufen',
 	'm365.secretExpiresSoon.one': 'läuft in {count} Tag ab',
 	'm365.secretExpiresSoon.other': 'läuft in {count} Tagen ab',
@@ -1753,8 +1727,7 @@ export const de: Messages = {
 	'm365.consentLinkHint':
 		'Selbst öffnen oder an den globalen Administrator des Kunden senden. Gültig bis {date}. Die App muss die Umleitungs-URI {uri} erlauben.',
 	'm365.manualConnect': 'Zustimmung schon erteilt: Mandanten-ID oder Domain',
-	'm365.manualConnectHint':
-		'Für eine auf anderem Weg erteilte Zustimmung; conex prüft, ob es den Mandanten lesen kann.',
+	'm365.manualConnectHint': 'Für eine auf anderem Weg erteilte Zustimmung.',
 	'm365.check': 'Prüfen und verbinden',
 	'm365.checking': 'Prüfe…',
 	'm365.connectFailed': 'Entra-Mandant konnte nicht verbunden werden',
@@ -1817,7 +1790,7 @@ export const de: Messages = {
 		'Die App kann sich anmelden und den Kalender von {mailbox} lesen.',
 	'calendarSync.testFailed': 'Verbindungstest fehlgeschlagen',
 	'calendarSync.techniciansHint':
-		'Nur Techniker mit gespeichertem, aktiviertem Postfach werden synchronisiert. Entfernen löscht die synchronisierten Termine beim nächsten Lauf; Deaktivieren pausiert die Synchronisation.',
+		'Erfordert ein gespeichertes, aktiviertes Postfach. Entfernen: löscht synchronisierte Termine; Deaktivieren: pausiert.',
 	'calendarSync.viewTechnicians': 'Techniker',
 	'calendarSync.saveAndEnable': 'Speichern und aktivieren',
 	'calendarSync.confirmRemoveSync':
@@ -1944,8 +1917,7 @@ export const de: Messages = {
 	'billing.cutoffLastDay': 'Letzter Tag des Monats',
 	'billing.cutoffLastFriday': 'Letzter Freitag des Monats',
 	'billing.cutoffDayOption': '{day}. Tag des Monats',
-	'billing.cutoffDayHint':
-		'Tag, an dem ein Abrechnungszeitraum endet. Die Mengen werden um Mitternacht danach gespeichert (Europe/Berlin).',
+	'billing.cutoffDayHint': 'Letzter Tag eines Abrechnungszeitraums (Europe/Berlin).',
 	'billingMetric.objects': 'Objekte',
 	'billingMetric.base': 'Grundpreis',
 	'billingMetric.wlan': 'WLAN',
@@ -1993,7 +1965,7 @@ export const de: Messages = {
 	'managedBundle.billingSection': 'Abrechnung',
 	'managedBundle.billingMetrics': 'Abgerechnet nach',
 	'managedBundle.billingHint':
-		'Einmal je Vertrag abgerechnet, unabhängig von den Regeln. Was zutreffende Objekte abrechnen, wird je Regel festgelegt.',
+		'Einmal je Vertrag, unabhängig von Treffern. Zutreffende Objekte: je Regel abgerechnet.',
 	'managedBundle.contractMetrics': 'Je Vertrag',
 	'managedBundle.ruleMetrics': 'Abgerechnet als',
 	'managedBundle.ruleMetricsLabel': 'Abrechnung von Regel {n}',
@@ -2022,8 +1994,7 @@ export const de: Messages = {
 	'managedBundle.ruleOr': 'oder',
 	'managedBundle.addConditionHint': 'Bedingung zu diesem Kasten hinzufügen',
 	'managedBundle.addGroup': 'Alternative',
-	'managedBundle.addGroupHint':
-		'Kasten mit Bedingungen hinzufügen; ein Objekt, auf das einer der Kästen zutrifft, fällt unter das Paket',
+	'managedBundle.addGroupHint': 'Kasten mit Bedingungen hinzufügen; einer der Kästen genügt',
 	'managedBundle.addRule': 'Regel hinzufügen',
 	'managedBundle.ruleGroup': 'Regel {n}',
 	'managedBundle.ruleField': 'Feld der Bedingung {n}',
@@ -2045,8 +2016,5 @@ export const de: Messages = {
 	'bundleRule.op.notIn': 'ist keiner von',
 	'bundleRule.op.is': 'ist',
 	'device.backedUp': 'Gesichert',
-	'device.backedUpHint': 'Regeln von Managed-Paketen können gesicherte Objekte auswählen.',
 	'globalSettings.sectionBilling': 'Abrechnung',
-	'globalSettings.sectionBillingHint':
-		'Wann die monatlichen Abrechnungsmengen gespeichert werden.',
 }

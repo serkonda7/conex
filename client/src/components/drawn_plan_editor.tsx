@@ -96,6 +96,7 @@ import {
 	IconArrowBackUp,
 	IconArrowForwardUp,
 	IconArrowsHorizontal,
+	IconArrowsMaximize,
 	IconArrowsMove,
 	IconBorderOuter,
 	IconColorPicker,
@@ -105,12 +106,12 @@ import {
 	IconFlipHorizontal,
 	IconFlipVertical,
 	IconHammer,
+	IconHandMove,
 	IconKeyboard,
 	IconLayoutGrid,
 	IconMagnet,
 	IconMap,
 	IconMapPin,
-	IconPhotoUp,
 	IconPointer,
 	IconPolygon,
 	IconRotateClockwise,
@@ -122,6 +123,7 @@ import {
 	IconTopologyRing,
 	IconTopologyStar3,
 	IconTrash,
+	IconUpload,
 	IconWall,
 	IconWindow,
 	IconX,
@@ -2926,14 +2928,6 @@ export function DrawnPlanEditor(props: {
 		setSelected({ kind: 'stair', id })
 	}
 
-	function setOffsetAxis(axis: 'x' | 'y', meters: number): void {
-		const value = Math.round(meters * 100)
-		if (value !== sheetOffset()[axis]) {
-			checkpoint()
-			setSheetOffset({ ...sheetOffset(), [axis]: value })
-		}
-	}
-
 	function addTray(a: Point, b: Point): void {
 		checkpoint()
 		setTrays((all: EditTray[]) => [
@@ -4738,7 +4732,7 @@ export function DrawnPlanEditor(props: {
 			case 'demolish':
 				return { icon: IconHammer, label: 'drawnPlan.toolDemolish' }
 			case 'image':
-				return { icon: IconPhotoUp, label: 'drawnPlan.moveImage' }
+				return { icon: IconHandMove, label: 'drawnPlan.moveImage' }
 			case 'calibrate':
 				return { icon: IconRulerMeasure, label: 'drawnPlan.calibrate' }
 			case 'align':
@@ -5306,7 +5300,7 @@ export function DrawnPlanEditor(props: {
 		)
 	}
 
-	/** The sheet, the reference image and the building, in the dock's Plan mode. */
+	/** The sheet and the reference image, in the dock's Plan mode. */
 	function planPane(): JSX.Element {
 		return (
 			<>
@@ -5333,38 +5327,35 @@ export function DrawnPlanEditor(props: {
 				</section>
 				<section>
 					<h5>{t('drawnPlan.reference')}</h5>
-					<div class="drawn-plan-fields">
-						<label>
-							<span>{t('drawnPlan.referenceImage')}</span>
-							<select
-								class="drawn-plan-control"
-								value={String(reference()?.attachment.id ?? '')}
-								onChange={(e: Event & { currentTarget: HTMLSelectElement }) => {
-									const id = Number(e.currentTarget.value)
-									chooseReference(
-										(images() ?? []).find(
-											(image: AttachmentJson) => image.id === id,
-										) ?? null,
-									)
-								}}
-							>
-								<option value="">{t('drawnPlan.noReference')}</option>
-								<For each={images() ?? []}>
-									{(image: AttachmentJson) => (
-										<option value={String(image.id)}>
-											{image.description || image.filename}
-										</option>
-									)}
-								</For>
-							</select>
-						</label>
-						<label class="drawn-plan-upload">
-							<IconLabel icon={IconPhotoUp}>
-								{t('drawnPlan.uploadReference')}
-							</IconLabel>
+					<div class="drawn-plan-reference">
+						<select
+							class="drawn-plan-control"
+							aria-label={t('drawnPlan.referenceImage')}
+							value={String(reference()?.attachment.id ?? '')}
+							onChange={(e: Event & { currentTarget: HTMLSelectElement }) => {
+								const id = Number(e.currentTarget.value)
+								chooseReference(
+									(images() ?? []).find(
+										(image: AttachmentJson) => image.id === id,
+									) ?? null,
+								)
+							}}
+						>
+							<option value="">{t('drawnPlan.noReference')}</option>
+							<For each={images() ?? []}>
+								{(image: AttachmentJson) => (
+									<option value={String(image.id)}>
+										{image.description || image.filename}
+									</option>
+								)}
+							</For>
+						</select>
+						<label class="drawn-plan-upload" title={t('drawnPlan.uploadReference')}>
+							<IconUpload size={16} aria-hidden="true" />
 							<input
 								type="file"
 								class="drawn-plan-upload-input"
+								aria-label={t('drawnPlan.uploadReference')}
 								accept="image/png,image/jpeg"
 								onChange={(e: Event & { currentTarget: HTMLInputElement }) => {
 									const file = e.currentTarget.files?.[0]
@@ -5391,80 +5382,14 @@ export function DrawnPlanEditor(props: {
 							/>
 						</label>
 						<div class="drawn-plan-tools">
-							{toolButton('image', IconPhotoUp, t('drawnPlan.moveImage'))}
+							{toolButton('image', IconHandMove, t('drawnPlan.moveImage'))}
 							{toolButton('calibrate', IconRulerMeasure, t('drawnPlan.calibrate'))}
+							<button type="button" class="drawn-plan-wide" onClick={fitSheetToImage}>
+								<IconLabel icon={IconArrowsMaximize}>
+									{t('drawnPlan.fitSheet')}
+								</IconLabel>
+							</button>
 						</div>
-						<button
-							type="button"
-							class="floorplan-draw-toggle"
-							onClick={fitSheetToImage}
-						>
-							{t('drawnPlan.fitSheet')}
-						</button>
-					</Show>
-				</section>
-				<section>
-					<h5>{t('drawnPlan.building')}</h5>
-					<Show
-						when={props.drawing.building}
-						fallback={<p class="floorplan-hint">{t('drawnPlan.noBuilding')}</p>}
-					>
-						{(building: () => { name: string }) => (
-							<>
-								<p class="floorplan-hint">
-									{t('drawnPlan.buildingHint', { name: building().name })}
-								</p>
-								<p class="floorplan-hint">
-									{level() === null
-										? t('drawnPlan.noStorey')
-										: t('drawnPlan.storeyValue', { level: level() ?? 0 })}{' '}
-									<a href={`/locations/${props.drawing.location_id}/edit`}>
-										{t('drawnPlan.setStorey')}
-									</a>
-								</p>
-								<div class="drawn-plan-fields">
-									<NumberField
-										label={t('drawnPlan.offsetX')}
-										value={sheetOffset().x / 100}
-										min={-MAX_DRAWING_CM / 100}
-										max={MAX_DRAWING_CM / 100}
-										step={0.01}
-										on_commit={(value: number) => setOffsetAxis('x', value)}
-									/>
-									<NumberField
-										label={t('drawnPlan.offsetY')}
-										value={sheetOffset().y / 100}
-										min={-MAX_DRAWING_CM / 100}
-										max={MAX_DRAWING_CM / 100}
-										step={0.01}
-										on_commit={(value: number) => setOffsetAxis('y', value)}
-									/>
-								</div>
-								<Show
-									when={props.stack.underlay()}
-									fallback={
-										<Show when={props.stack.floors().length > 0}>
-											<p class="floorplan-hint">
-												{t('drawnPlan.pickUnderlayHint')}
-											</p>
-										</Show>
-									}
-								>
-									<div class="drawn-plan-tools">
-										{toolButton(
-											'align',
-											IconArrowsMove,
-											t('drawnPlan.alignFloor'),
-										)}
-									</div>
-								</Show>
-								<Show when={ghostStairs().length > 0}>
-									<p class="floorplan-hint">
-										{tp('drawnPlan.arrivingStairs', ghostStairs().length)}
-									</p>
-								</Show>
-							</>
-						)}
 					</Show>
 				</section>
 			</>
