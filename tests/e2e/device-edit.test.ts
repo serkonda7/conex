@@ -68,19 +68,13 @@ test('device edit only offers the sites, locations and racks of its tenant', asy
 	try {
 		await page.goto(`/devices/${deviceId}/edit`)
 
-		await page.locator('#device-edit-site').click()
-		await expect(page.getByRole('option', { name: ownSite })).toHaveCount(1)
-		await expect(page.getByRole('option', { name: otherSite })).toHaveCount(0)
-		await page.getByRole('option', { name: ownSite }).click()
-
-		await page.locator('#device-edit-location').click()
-		await expect(page.getByRole('option', { name: ownLocation })).toHaveCount(1)
-		await expect(page.getByRole('option', { name: otherLocation })).toHaveCount(0)
-		await page.keyboard.press('Escape')
-
-		await page.locator('#device-edit-rack').click()
-		await expect(page.getByRole('option', { name: ownRack })).toHaveCount(1)
-		await expect(page.getByRole('option', { name: otherRack })).toHaveCount(0)
+		await page.locator('#device-edit-placement').click()
+		for (const own of [ownSite, ownLocation, ownRack]) {
+			await expect(page.getByRole('option', { name: own })).toHaveCount(1)
+		}
+		for (const other of [otherSite, otherLocation, otherRack]) {
+			await expect(page.getByRole('option', { name: other })).toHaveCount(0)
+		}
 	} finally {
 		await page.request.delete(`/api/devices/${deviceId}`)
 		for (const id of [ownRackId, otherRackId]) {

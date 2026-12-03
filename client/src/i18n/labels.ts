@@ -19,9 +19,11 @@ import {
 	type ChangeObjectType,
 	CONTACT_SCOPES,
 	type ContactScope,
+	DEVICE_ROLE_ASSIGNMENTS,
 	DEVICE_ROLE_ICONS,
 	DEVICE_TYPE_EOL_FILTERS,
 	type DeviceCompareField,
+	type DeviceRoleAssignment,
 	type DeviceRoleIcon,
 	type DeviceRoleKey,
 	EMPLOYEE_SALUTATIONS,
@@ -613,6 +615,25 @@ export function deviceRoleIconOptions(): (FormOption & { value: DeviceRoleIcon }
 		value,
 		label: deviceRoleIconLabel(value),
 		icon: deviceRoleIcon(value),
+	}))
+}
+
+const DEVICE_ROLE_ASSIGNMENT_KEYS: Record<DeviceRoleAssignment, MessageKey> = {
+	personal: 'deviceRoleAssignment.personal',
+	desk: 'deviceRoleAssignment.desk',
+	rack: 'deviceRoleAssignment.rack',
+}
+
+/** Where devices of a role are assigned (`personal` / `desk` / `rack`). */
+export function deviceRoleAssignmentLabel(value: string): string {
+	return lookup(DEVICE_ROLE_ASSIGNMENT_KEYS, value)
+}
+
+/** `<select>` options for the device role assignment hint. */
+export function deviceRoleAssignmentOptions(): (FormOption & { value: DeviceRoleAssignment })[] {
+	return DEVICE_ROLE_ASSIGNMENTS.map((value) => ({
+		value,
+		label: deviceRoleAssignmentLabel(value),
 	}))
 }
 

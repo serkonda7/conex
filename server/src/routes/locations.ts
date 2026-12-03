@@ -10,6 +10,7 @@ import {
 	LocationUpdateSchema,
 } from 'shared/src/schemas'
 import { checkTenant, requestScope } from '../authz'
+import { listDeskEmployees } from '../db/desks'
 import { listLocationOutlets } from '../db/devices'
 import {
 	createLocation,
@@ -39,10 +40,21 @@ const baseLocationsApp = makeTenantApp({
 })
 
 /** Outlets in the location or its descendants, on panels the requester may see. */
-export const locationsApp = baseLocationsApp.get(
-	'/:id/outlets',
-	vValidator('param', EntityParamsSchema, onValidationError),
-	async (c) => {
+export const locationsApp = baseLocationsApp
+	// The employees at a desk (empty for other location types).
+	.get(
+		'/:id/employees',
+		vValidator('param', EntityParamsSchema, onValidationError),
+		async (c) => {
+			const id = c.req.valid('param').id
+			const location = await getLocation(id)
+			if (Result.isError(location)) {
+				return sendResult(c, location)
+			}
+			return checkTenant(c, location.value.tenant_id) ?? c.json(await listDeskEmployees(id))
+		},
+	)
+	.get('/:id/outlets', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
 		const id = c.req.valid('param').id
 		const location = await getLocation(id)
 		if (Result.isError(location)) {
@@ -52,5 +64,4 @@ export const locationsApp = baseLocationsApp.get(
 			checkTenant(c, location.value.tenant_id) ??
 			c.json(await listLocationOutlets(id, requestScope(c)))
 		)
-	},
-)
+	})

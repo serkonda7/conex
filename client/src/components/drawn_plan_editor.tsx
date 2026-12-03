@@ -209,6 +209,7 @@ import {
 	fetch_drawing_locations,
 	put_drawing,
 } from '../api/floorplan_drawings'
+import { fetch_location_employees } from '../api/tenancy'
 import { locale, type MessageKey, t, tp } from '../i18n'
 import { locationTypeLabel, pillarShapeOptions } from '../i18n/labels'
 import { createRows, createRowsFor, useAction } from '../lib/resource'
@@ -1293,6 +1294,26 @@ function LocationField(props: {
 				</For>
 			</select>
 		</label>
+	)
+}
+
+/** The employees sitting at the linked desk location, read-only (they are assigned on the employee). */
+function DeskEmployees(props: { location: number | undefined }): JSX.Element {
+	const [employees] = createRowsFor(() => props.location, fetch_location_employees)
+	return (
+		<Show when={(employees() ?? []).length > 0}>
+			<p class="field-hint">
+				{t('location.employees')}:{' '}
+				<For each={employees()}>
+					{(employee: { id: number; name: string }, index: () => number) => (
+						<>
+							{index() > 0 ? ', ' : ''}
+							<a href={`/employees/${employee.id}`}>{employee.name}</a>
+						</>
+					)}
+				</For>
+			</p>
+		</Show>
 	)
 }
 
@@ -5739,6 +5760,7 @@ export function DrawnPlanEditor(props: {
 									patchDesk(desk().id, { location_id })
 								}}
 							/>
+							<DeskEmployees location={desk().location_id} />
 							<button
 								type="button"
 								onClick={() => {
@@ -5772,17 +5794,22 @@ export function DrawnPlanEditor(props: {
 							/>
 							<For each={DESK_GROUP_DESKS}>
 								{(index: number) => (
-									<LocationField
-										label={t('drawnPlan.deskNumber', {
-											number: index + 1,
-										})}
-										value={group().location_ids[index] ?? undefined}
-										locations={linkLocations() ?? []}
-										known={knownLocations()}
-										on_commit={(id: number | undefined) =>
-											linkGroupDesk(group(), index, id)
-										}
-									/>
+									<>
+										<LocationField
+											label={t('drawnPlan.deskNumber', {
+												number: index + 1,
+											})}
+											value={group().location_ids[index] ?? undefined}
+											locations={linkLocations() ?? []}
+											known={knownLocations()}
+											on_commit={(id: number | undefined) =>
+												linkGroupDesk(group(), index, id)
+											}
+										/>
+										<DeskEmployees
+											location={group().location_ids[index] ?? undefined}
+										/>
+									</>
 								)}
 							</For>
 						</div>

@@ -3,6 +3,7 @@ import { and, asc, eq, getTableColumns, inArray, notInArray, type SQL, sql } fro
 import type { EmployeeCreate, EmployeeListQuery, EmployeeUpdate } from 'shared/src/schemas'
 import {
 	device_employees,
+	employee_desks,
 	employee_tenants,
 	employees,
 	role_permissions,
@@ -12,6 +13,7 @@ import {
 } from '../schema'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
+import { checkEmployeeDesks, employeeDeskIds, writeEmployeeDesks } from './desks'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
 import { deleteExternalLinks } from './external_links'
 import {
@@ -39,6 +41,8 @@ import { nextLogin } from './users'
  */
 export type EmployeeRow = typeof employees.$inferSelect & {
 	tenant_ids: number[]
+	/** Desks the employee sits at (locations of type `desk`), ascending. */
+	desk_ids: number[]
 	login: string | null
 }
 
@@ -59,8 +63,14 @@ const employeeLogin: SQL<string | null> = sql<string | null>`(
 /** Columns of an `EmployeeRow`. */
 const employeeColumns: ReturnType<typeof getTableColumns<typeof employees>> & {
 	tenant_ids: SQL<number[]>
+	desk_ids: SQL<number[]>
 	login: SQL<string | null>
-} = { ...getTableColumns(employees), tenant_ids: employeeTenantIds, login: employeeLogin }
+} = {
+	...getTableColumns(employees),
+	tenant_ids: employeeTenantIds,
+	desk_ids: employeeDeskIds,
+	login: employeeLogin,
+}
 
 /**
  * Employees with a membership matching all `conditions` (on
@@ -216,6 +226,10 @@ export async function createEmployee(input: EmployeeCreate): Promise<Result<Empl
 	if (Result.isError(tenant)) {
 		return tenant
 	}
+	const desks = await checkEmployeeDesks(input.desk_ids, input.tenant_ids)
+	if (Result.isError(desks)) {
+		return desks
+	}
 	// `name` is generated from first + last name.
 	const row: Omit<typeof employees.$inferInsert, 'id'> = {
 		first_name: input.first_name ?? null,
@@ -234,6 +248,7 @@ export async function createEmployee(input: EmployeeCreate): Promise<Result<Empl
 				await getDb().insert(employees).values(row).returning({ id: employees.id }),
 			)
 			await writeMemberships(created, input.tenant_ids)
+			await writeEmployeeDesks(getDb(), created, input.desk_ids)
 			return created
 		}),
 	)
@@ -279,6 +294,12 @@ export async function updateEmployee(
 			)
 		}
 	}
+	// Desks must stay in tenants of the employee; replacing them frees removed tenants.
+	const deskIds = input.desk_ids ?? current.value.desk_ids
+	const desks = await checkEmployeeDesks(deskIds, tenantIds ?? current.value.tenant_ids)
+	if (Result.isError(desks)) {
+		return desks
+	}
 	if (input.active === false && current.value.active === 1 && (await isLastManager(id))) {
 		return Result.err(
 			new ConflictError(
@@ -303,15 +324,25 @@ export async function updateEmployee(
 		tenantIds !== undefined &&
 		JSON.stringify(tenantIds) !== JSON.stringify(current.value.tenant_ids)
 	const nextAccount = login.value
-	if (!isPatchEmpty(patch) || membershipsChanged) {
+	const nextDesks = input.desk_ids
+	if (!isPatchEmpty(patch) || membershipsChanged || nextDesks !== undefined) {
 		const written = await tryWrite(
 			() =>
 				withTransaction(async () => {
 					if (!isPatchEmpty(patch)) {
 						await getDb().update(employees).set(patch).where(eq(employees.id, id))
 					}
+					if (nextDesks !== undefined) {
+						// Before the memberships: a removed tenant frees its desks.
+						await getDb()
+							.delete(employee_desks)
+							.where(eq(employee_desks.employee_id, id))
+					}
 					if (membershipsChanged) {
 						await writeMemberships(id, tenantIds)
+					}
+					if (nextDesks !== undefined) {
+						await writeEmployeeDesks(getDb(), id, nextDesks)
 					}
 					if (nextAccount) {
 						await getDb()
@@ -382,6 +413,7 @@ export async function deleteEmployee(id: number): Promise<Result<EmployeeRow, Er
 		withTransaction(async () => {
 			const db = getDb()
 			await deleteExternalLinks('employee', id)
+			await db.delete(employee_desks).where(eq(employee_desks.employee_id, id))
 			await db.delete(employees).where(eq(employees.id, id))
 		}),
 	)

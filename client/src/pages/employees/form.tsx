@@ -2,13 +2,14 @@ import { IconStarFilled } from '@tabler/icons-solidjs'
 import { emailDomain, primaryPhone, withEmailDomain } from 'shared/src/schemas'
 import type { ContactScope, EmployeeCreate, EmployeeEmail, EmployeePhone } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
+import { fetch_all_pages } from '../../api/client'
 import {
 	create_employee,
 	type EmployeeRow,
 	fetch_employee,
 	update_employee,
 } from '../../api/employees'
-import { fetch_tenants } from '../../api/tenancy'
+import { fetch_locations, fetch_tenants } from '../../api/tenancy'
 import {
 	ContactListField,
 	EmailInput,
@@ -45,12 +46,13 @@ import { createRows } from '../../lib/resource'
 import { parseId, useFormReturnRoute } from '../../lib/router'
 import { can, sessionTenantIds } from '../../lib/session'
 import { newObjectTenantId } from '../../lib/tenant_context'
+import { deskOptions } from '../locations/options'
 
 const blankEmail = (): EmployeeEmail => ({ address: '', scope: 'work' })
 const blankPhone = (): PhoneRow<EmployeePhone> => ({ number: '', type: 'phone', scope: 'work' })
 
 /** Saved employee fields; the memberships go separately. */
-type EmployeeBody = Omit<EmployeeCreate, 'tenant_ids'>
+type EmployeeBody = Omit<EmployeeCreate, 'tenant_ids' | 'desk_ids'>
 
 /** Employee create (`id` omitted) or edit form. */
 function EmployeeForm(props: { id?: number }): JSX.Element {
@@ -62,6 +64,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 	const [editTenants, setEditTenants] = createSignal<string[]>([])
 	// Memberships outside a scoped user's tenants: kept as they are.
 	const [hiddenTenants, setHiddenTenants] = createSignal<number[]>([])
+	const [deskValues, setDeskValues] = createSignal<string[]>([])
 	const [title, setTitle] = createSignal('')
 	const [emails, setEmails] = createSignal<EmployeeEmail[]>([blankEmail()])
 	const [phones, setPhones] = createSignal<PhoneRow<EmployeePhone>[]>([blankPhone()])
@@ -79,6 +82,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 			const visible = (id: number): boolean => scope === null || scope.includes(id)
 			setEditTenants(row.tenant_ids.filter(visible).map(String))
 			setHiddenTenants(row.tenant_ids.filter((id) => !visible(id)))
+			setDeskValues(row.desk_ids.map(String))
 			setTitle(row.title ?? '')
 			setEmails(row.emails.length > 0 ? row.emails : [blankEmail()])
 			setPhones(row.phones.length > 0 ? row.phones.map(phoneRow) : [blankPhone()])
@@ -88,6 +92,31 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 		},
 	})
 	const [tenants] = createRows(fetch_tenants, form.setError)
+	const [deskRows] = createRows(
+		() => fetch_all_pages((page) => fetch_locations({ type: ['desk'], ...page })),
+		form.setError,
+	)
+	/** Tenants whose desks can be picked: the ones the employee ends up in. */
+	const deskTenants = (): number[] =>
+		editsTenants()
+			? savedTenantIds()
+			: form.editing
+				? (form.record()?.tenant_ids ?? [])
+				: [newObjectTenantId() ?? 0]
+	const deskChoices = (): NonNullable<ReturnType<typeof deskRows>> =>
+		(deskRows() ?? []).filter((row) => deskTenants().includes(row.tenant_id))
+	/** Desks to save: the picked ones, plus assigned ones the user cannot see (kept as they are). */
+	const savedDeskIds = (): number[] => {
+		const known = new Set((deskRows() ?? []).map((row) => row.id))
+		const offered = new Set(deskChoices().map((row) => row.id))
+		const hidden = (form.record()?.desk_ids ?? []).filter((id) => !known.has(id))
+		return [
+			...deskValues()
+				.map(Number)
+				.filter((id) => offered.has(id)),
+			...hidden,
+		]
+	}
 	/** Chosen tenants, in order, without blanks and repeats. */
 	const editTenantIds = (): number[] => [
 		...new Set(
@@ -167,11 +196,14 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 			name: lastName(),
 			nameError: t('employee.lastNameRequired'),
 			body: (values: FormValues) => body(values, tenantId),
-			create: (input: EmployeeBody) => create_employee({ ...input, tenant_ids: [tenantId] }),
+			create: (input: EmployeeBody) =>
+				create_employee({ ...input, tenant_ids: [tenantId], desk_ids: savedDeskIds() }),
 			update: (id: number, patch: Cleared<EmployeeBody>) =>
 				update_employee(id, {
 					...patch,
 					...(editsTenants() ? { tenant_ids: savedTenantIds() } : {}),
+					// Not before the desks are known: the list replaces them.
+					...(deskRows.loading ? {} : { desk_ids: savedDeskIds() }),
 				}),
 			navigateTo: backTo(),
 			reset: () => {
@@ -179,6 +211,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 				setLastName('')
 				setSalutation('')
 				setTitle('')
+				setDeskValues([])
 				setEmails([blankEmail()])
 				setPhones([blankPhone()])
 			},
@@ -252,6 +285,14 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 					)}
 				/>
 			</Show>
+			<MultiSelectField
+				id={`${prefix}-desks`}
+				label={t('employee.desks')}
+				values={deskValues()}
+				onChange={setDeskValues}
+				options={deskOptions(deskChoices())}
+				disabled={deskRows.loading}
+			/>
 			<TextField
 				id={`${prefix}-title`}
 				label={t('employee.title')}

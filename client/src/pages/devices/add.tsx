@@ -3,12 +3,12 @@ import { Result } from 'better-result'
 import { elevationSpans, nextFreePosition } from 'shared/src/rack_spans'
 import { DEVICE_STATUSES } from 'shared/src/schemas'
 import type { DeviceFace, DeviceStatus } from 'shared/src/types'
-import { createEffect, createSignal, type JSX, on, Show } from 'solid-js'
+import { createEffect, createSignal, type JSX, on, Show, untrack } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import { create_device, type DeviceRow, fetch_device } from '../../api/devices'
-import { fetch_elevation, fetch_rack, fetch_racks } from '../../api/racks'
+import { fetch_elevation, fetch_rack } from '../../api/racks'
 import { fetch_shelf } from '../../api/shelves'
-import { fetch_locations, fetch_sites } from '../../api/tenancy'
+import { fetch_sites } from '../../api/tenancy'
 import {
 	CheckboxField,
 	DescriptionField,
@@ -17,7 +17,6 @@ import {
 	FormSection,
 	Hint,
 	NameField,
-	row_options,
 	SelectField,
 	TextField,
 } from '../../components/form'
@@ -35,11 +34,11 @@ import {
 } from '../../lib/form'
 import { createRecord, createRows, createRowsFor, createSnapshot } from '../../lib/resource'
 import { parseId, queryFace, queryParam } from '../../lib/router'
-import { newObjectTenantId, useNewObjectSites } from '../../lib/tenant_context'
+import { newObjectTenantId } from '../../lib/tenant_context'
 import { useDeviceTypeOptions } from '../device_types/options'
 import { deviceRoleOptions } from '../device-roles/options'
-import { locationOptions } from '../locations/options'
-import { DeviceEmployeesField } from './employee_assignment'
+import { DeviceAssignmentFields } from './employee_assignment'
+import { PlacementField, placementIds, placementRackId, placementValue } from './placement'
 import { RackMountField } from './rack_mount'
 
 /** Status choice (active / inactive / decommissioned) of the device and virtual machine forms. */
@@ -100,12 +99,17 @@ export function DeviceAddPage(): JSX.Element {
 	const [status, setStatus] = createSignal<DeviceStatus>('active')
 	const [backedUp, setBackedUp] = createSignal(false)
 	const [employeeIds, setEmployeeIds] = createSignal<string[]>([])
-	const [siteId, setSiteId] = createSignal(queryParam('site'))
-	const [locationId, setLocationId] = createSignal(queryParam('location'))
-	// Rack-install deep link (`/devices/add?rack=<id>&position_u=<u>&face=front`)
-	// from the rack elevation pre-fills the mount so the U picker flows
-	// straight into instantiation.
-	const [rackId, setRackId] = createSignal(queryParam('rack'))
+	// Deep links (`?site=`, `?location=`, `?rack=<id>&position_u=<u>&face=front`,
+	// the last from the rack elevation) pre-fill the placement, the most
+	// specific one winning, so the U picker flows straight into instantiation.
+	const [placement, setPlacement] = createSignal(
+		placementValue({
+			site_id: parseId(queryParam('site')),
+			location_id: parseId(queryParam('location')),
+			rack_id: parseId(queryParam('rack')),
+		}),
+	)
+	const rackId = (): string => String(placementRackId(placement()) ?? '')
 	const [face, setFace] = createSignal(queryFace())
 	const [positionU, setPositionU] = createSignal(queryParam('position_u'))
 	// Shelf deep link (`/devices/add?rack=<id>&shelf=<id>`) places the device
@@ -119,20 +123,8 @@ export function DeviceAddPage(): JSX.Element {
 		reload: reloadTypes,
 	} = useDeviceTypeOptions({}, form.setError)
 	const [roles, { refetch: refetchRoles }] = createRows(fetch_device_roles, form.setError)
-	const [sites] = createRows(fetch_sites, form.setError)
-	const [racks] = createRowsFor(
-		() => ({ tenant: newObjectTenantId() ?? undefined }),
-		fetch_racks,
-		form.setError,
-	)
 	// A deep-linked or cloned rack may be outside the first page of options.
 	const [selectedRack] = createRecord(() => parseId(rackId()), fetch_rack, form.setError)
-	// Locations belong to a site, so the options follow the site picker.
-	const [locations] = createRowsFor(
-		() => parseId(siteId()),
-		(key: number) => fetch_locations({ site: [key] }),
-		form.setError,
-	)
 	// 0U types can be assigned to a rack but take no U: no face or position.
 	const zeroHeight = (): boolean => {
 		const id = parseId(typeId())
@@ -160,18 +152,43 @@ export function DeviceAddPage(): JSX.Element {
 		}
 	}
 
-	// The tenant comes from the global tenant selection, which also limits the sites,
-	// racks and employees.
-	const siteOptions = useNewObjectSites(sites, siteId, handleSiteChange)
+	// The tenant comes from the global tenant selection, which also limits the
+	// placement choices and employees.
 	createEffect(() => {
 		const rack = selectedRack()
 		const tenant = newObjectTenantId()
 		if (rack && rack.id === parseId(rackId()) && tenant !== null && rack.tenant_id !== tenant) {
 			setShelfId(null)
-			handleRackChange('')
+			handlePlacementChange('')
 		}
 	})
-	createEffect(on(newObjectTenantId, () => setEmployeeIds([]), { defer: true }))
+	// Another tenant: its own sites, so the placement starts over (the
+	// single-site default below fills it again).
+	createEffect(
+		on(
+			newObjectTenantId,
+			() => {
+				setEmployeeIds([])
+				setShelfId(null)
+				handlePlacementChange('')
+			},
+			{ defer: true },
+		),
+	)
+	// A tenant with a single site starts placed in it, unless a deep link or a
+	// clone placed the device. Tracks only the sites, so clearing it sticks.
+	const [tenantSites] = createRowsFor(
+		() => ({ tenant: newObjectTenantId() ?? undefined }),
+		fetch_sites,
+		form.setError,
+	)
+	createEffect(
+		on(tenantSites, (rows) => {
+			if (rows?.length === 1 && untrack(placement) === '') {
+				setPlacement(`site:${rows[0].id}`)
+			}
+		}),
+	)
 
 	const [source] = createSnapshot(() => parseId(queryParam('clone')), fetch_device, form.setError)
 	createEffect(() => {
@@ -186,21 +203,14 @@ export function DeviceAddPage(): JSX.Element {
 		setRoleId(id_value(row.device_role_id))
 		setDescription(row.description ?? '')
 		setBackedUp(row.backed_up === 1)
-		setSiteId(id_value(row.site_id))
-		setLocationId(id_value(row.location_id))
-		setRackId(id_value(row.rack_id))
+		setPlacement(placementValue(row))
 		setShelfId(row.shelf_id)
 		setFace(row.face ?? '')
 	}
 
-	function handleSiteChange(value: string): void {
-		setSiteId(value)
-		setLocationId('')
-	}
-
-	function handleRackChange(value: string): void {
-		setRackId(value)
-		if (value === '') {
+	function handlePlacementChange(value: string): void {
+		setPlacement(value)
+		if (placementRackId(value) === null) {
 			setFace('')
 			setPositionU('')
 		}
@@ -233,9 +243,7 @@ export function DeviceAddPage(): JSX.Element {
 					serial: text(serial()),
 					device_id: text(deviceId()),
 					backed_up: backedUp(),
-					site_id: parseId(siteId()),
-					location_id: parseId(locationId()),
-					rack_id: parseId(rackId()),
+					...placementIds(placement()),
 					face: onShelf ? null : ((face() || null) as DeviceFace | null),
 					position_u: onShelf ? null : parsePosition(positionU()),
 					shelf_id: shelfId(),
@@ -357,46 +365,38 @@ export function DeviceAddPage(): JSX.Element {
 				<BackedUpField id="device-backed-up" checked={backedUp()} onChange={setBackedUp} />
 			</FormSection>
 			<FormSection title={t('device.locationSection')}>
-				<SelectField
-					id="device-site"
-					label={tp('entity.site', 1)}
-					value={siteId()}
-					onChange={handleSiteChange}
-					options={row_options(siteOptions())}
+				<PlacementField
+					id="device-placement"
+					value={placement()}
+					onChange={handlePlacementChange}
+					tenantId={newObjectTenantId()}
 					emptyLabel={t('common.selectPlaceholder')}
-				/>
-				<SelectField
-					id="device-location"
-					label={tp('entity.location', 1)}
-					value={locationId()}
-					disabled={siteId() === ''}
-					onChange={setLocationId}
-					options={locationOptions(locations() ?? [])}
-					emptyLabel={t('common.selectPlaceholder')}
-				/>
-				<RackMountField
-					idPrefix="device"
-					rackId={rackId()}
-					face={face()}
-					positionU={positionU()}
-					onRackChange={handleRackChange}
-					onFaceChange={setFace}
-					onPositionInput={setPositionU}
-					racks={row_options(racks() ?? [])}
-					rackEmptyLabel={t('common.selectPlaceholder')}
-					faceEmptyLabel={t('shelf.face')}
-					rackDisabled={shelfId() !== null}
-					mountDisabled={rackId() === '' || shelfId() !== null || zeroHeight()}
+					disabled={shelfId() !== null}
 					hint={
 						<Show when={shelfId() !== null}>
 							<Hint>{t('device.onShelfHint', { name: shelfName() })}</Hint>
 						</Show>
 					}
 				/>
+				<Show when={rackId() !== ''}>
+					<RackMountField
+						idPrefix="device"
+						face={face()}
+						positionU={positionU()}
+						onFaceChange={setFace}
+						onPositionInput={setPositionU}
+						faceEmptyLabel={t('shelf.face')}
+						mountDisabled={shelfId() !== null || zeroHeight()}
+					/>
+				</Show>
 			</FormSection>
 			<FormSection title={t('device.assignmentSection')}>
-				<DeviceEmployeesField
+				<DeviceAssignmentFields
 					id="device-employees"
+					assignment={
+						roles()?.find((role) => role.id === parseId(roleId()))?.assignment ?? null
+					}
+					placement={placement()}
 					tenantId={newObjectTenantId()}
 					values={employeeIds()}
 					onChange={setEmployeeIds}

@@ -8,6 +8,7 @@ import { fetch_device_types } from '../../api/templates'
 import {
 	delete_location,
 	fetch_location,
+	fetch_location_employees,
 	fetch_location_outlets,
 	fetch_locations,
 	fetch_site,
@@ -38,6 +39,7 @@ import { useNameOf } from '../../lib/lookup'
 import { createDerived, createRecord, createRows, createRowsFor } from '../../lib/resource'
 import type { Crumb } from '../../lib/router'
 import { siteTrail } from '../../lib/trails'
+import { EmployeeLinks } from '../devices/employee_assignment'
 import { DeviceStatusBadge } from '../devices/status'
 import { rackHeightColumn } from '../racks/columns'
 
@@ -173,6 +175,12 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 		deviceItems()?.filter(
 			(row: DeviceListItem): row is DeviceListDevice => row.kind === 'device',
 		)
+	// Employees sitting at the location when it is a desk.
+	const [employees] = createRowsFor(
+		() => (location()?.type === 'desk' ? id() : null),
+		fetch_location_employees,
+		setError,
+	)
 	// Outlets of this location and its descendants, wherever their panel sits.
 	const [outlets] = createRowsFor(id, fetch_location_outlets, setError)
 	const [roles] = createRows(fetch_device_roles, setError)
@@ -359,6 +367,12 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 								<dd>
 									<RecordLink id={tenantId()} record={tenant} base="/tenants" />
 								</dd>
+								<Show when={location()?.type === 'desk'}>
+									<dt>{t('location.employees')}</dt>
+									<dd>
+										<EmployeeLinks employees={employees() ?? []} />
+									</dd>
+								</Show>
 							</dl>
 						</section>
 						<section>

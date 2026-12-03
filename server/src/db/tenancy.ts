@@ -61,6 +61,7 @@ import { removeAttachmentFiles } from '../storage'
 import { type AttachmentRow, deleteOwnerAttachments } from './attachments'
 import { logCreate, logDelete, logDeletes, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
+import { hasDeskEmployees } from './desks'
 import { ConflictError, DuplicateError, NotFoundError, ValidationError } from './errors'
 import { deleteExternalLinks } from './external_links'
 import {
@@ -675,6 +676,15 @@ export async function updateSite(id: number, input: SiteUpdate): Promise<Result<
 	if (Result.isError(valid)) {
 		return valid
 	}
+	if (
+		input.tenant_id !== undefined &&
+		input.tenant_id !== current.value.tenant_id &&
+		(await siteHasDeskEmployees(id))
+	) {
+		return Result.err(
+			new ConflictError('Site still has desks with employees; unassign them first'),
+		)
+	}
 	const patch = pickDefined(input, [
 		'name',
 		'tenant_id',
@@ -706,6 +716,15 @@ export async function updateSite(id: number, input: SiteUpdate): Promise<Result<
 		}
 	}
 	return await logUpdate('site', current.value, await getSite(id))
+}
+
+/** Whether any employee sits at a desk of the site. */
+async function siteHasDeskEmployees(siteId: number): Promise<boolean> {
+	const rows = await getDb()
+		.select({ id: locations.id })
+		.from(locations)
+		.where(eq(locations.site_id, siteId))
+	return rows.length > 0 && (await hasDeskEmployees(rows.map((row) => row.id)))
 }
 
 function ids(rows: readonly { id: number }[]): number[] {
@@ -1210,6 +1229,16 @@ export async function updateLocation(
 	)
 	if (Result.isError(storey)) {
 		return storey
+	}
+	if (
+		input.type !== undefined &&
+		input.type !== 'desk' &&
+		node.type === 'desk' &&
+		(await hasDeskEmployees([id]))
+	) {
+		return Result.err(
+			new ConflictError('Location still has employees assigned; unassign them first'),
+		)
 	}
 	const patch = pickDefined(input, ['name', 'type', 'parent_id', 'level', 'description'])
 	if (!isPatchEmpty(patch)) {

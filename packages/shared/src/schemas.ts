@@ -412,12 +412,20 @@ const EmployeeTenantIdsSchema = v.pipe(
 	v.check((ids) => new Set(ids).size === ids.length, 'Tenants must be unique'),
 )
 
+/** Desks (locations of type `desk`) of an employee, without duplicates. */
+const EmployeeDeskIdsSchema = v.pipe(
+	v.array(IdSchema),
+	v.maxLength(100),
+	v.check((ids) => new Set(ids).size === ids.length, 'Desks must be unique'),
+)
+
 /** Employees always belong to at least one tenant (contact persons of customers). */
 export const EmployeeCreateSchema = v.strictObject({
 	first_name: v.optional(NameSchema, undefined),
 	last_name: NameSchema,
 	salutation: v.optional(v.nullable(EmployeeSalutationSchema), undefined),
 	tenant_ids: EmployeeTenantIdsSchema,
+	desk_ids: v.optional(EmployeeDeskIdsSchema, []),
 	title: v.optional(ContactFieldSchema, undefined),
 	emails: v.optional(EmployeeEmailsSchema, []),
 	phones: v.optional(EmployeePhonesSchema, []),
@@ -431,6 +439,8 @@ export const EmployeeUpdateSchema = v.strictObject({
 	last_name: v.optional(NameSchema, undefined),
 	salutation: v.optional(v.nullable(EmployeeSalutationSchema), undefined),
 	tenant_ids: v.optional(EmployeeTenantIdsSchema, undefined),
+	/** Replaces the desks; omitted keeps them. */
+	desk_ids: v.optional(EmployeeDeskIdsSchema, undefined),
 	title: v.optional(v.nullable(ContactFieldSchema), undefined),
 	emails: v.optional(EmployeeEmailsSchema, undefined),
 	phones: v.optional(EmployeePhonesSchema, undefined),
@@ -1114,11 +1124,21 @@ export type DeviceRoleIcon = (typeof DEVICE_ROLE_ICONS)[number]
 
 export const DeviceRoleIconSchema = v.picklist(DEVICE_ROLE_ICONS)
 
+/**
+ * Where devices of a role are usually assigned: to employees (`personal`),
+ * to a desk (`desk`) or to a rack (`rack`). A UI hint only, never enforced.
+ */
+export const DEVICE_ROLE_ASSIGNMENTS = ['personal', 'desk', 'rack'] as const
+export type DeviceRoleAssignment = (typeof DEVICE_ROLE_ASSIGNMENTS)[number]
+
+export const DeviceRoleAssignmentSchema = v.picklist(DEVICE_ROLE_ASSIGNMENTS)
+
 export const DeviceRoleCreateSchema = v.strictObject({
 	name: NameSchema,
 	parent_id: NullableIdSchema,
 	description: DescriptionSchema,
 	icon: v.optional(v.nullable(DeviceRoleIconSchema), undefined),
+	assignment: v.optional(v.nullable(DeviceRoleAssignmentSchema), undefined),
 	can_host_vms: v.optional(v.boolean(), false),
 })
 
@@ -1127,6 +1147,7 @@ export const DeviceRoleUpdateSchema = v.strictObject({
 	parent_id: NullableIdSchema,
 	description: NullableDescriptionSchema,
 	icon: v.optional(v.nullable(DeviceRoleIconSchema), undefined),
+	assignment: v.optional(v.nullable(DeviceRoleAssignmentSchema), undefined),
 	can_host_vms: v.optional(v.boolean(), undefined),
 })
 
@@ -1645,6 +1666,9 @@ export const DeviceCreateSchema = v.strictObject({
 	device_role_id: IdSchema,
 	name: NameSchema,
 	status: v.optional(DeviceStatusSchema, 'active'),
+	// Placement: send the most specific of rack_id, location_id, site_id. The
+	// server derives the rest (rack => location + site, location => site) and
+	// overwrites a conflicting site_id/location_id (see `resolvePlacement`).
 	site_id: NullableIdSchema,
 	location_id: NullableIdSchema,
 	rack_id: NullableIdSchema,
@@ -1915,6 +1939,8 @@ export const DeviceListQuerySchema = v.object({
 	/** Devices whose type comes from this manufacturer (hides VMs). */
 	manufacturer: OptionalIdEntry,
 	employee: OptionalIdListEntry,
+	/** Devices at a desk of one of these employees (hides VMs). */
+	desk_employee: OptionalIdListEntry,
 	tenant: OptionalIdEntry,
 	tenant_group: OptionalIdEntry,
 	/** Devices and VMs in one of these statuses (`?status=inactive,decommissioned`). */

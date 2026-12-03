@@ -25,6 +25,9 @@ import {
 
 export type { EmployeeRow }
 
+/** An employee with the desks it sits at (`{id, name}`, in the requester's scope). */
+export type EmployeeDetail = EmployeeRow & { desks: { id: number; name: string }[] }
+
 export type EmployeeSort = EmployeeListQuery['sort']
 
 export async function fetch_employees(
@@ -45,9 +48,9 @@ export async function fetch_employees(
 	)
 }
 
-export async function fetch_employee(id: number): Promise<Result<EmployeeRow, Error>> {
+export async function fetch_employee(id: number): Promise<Result<EmployeeDetail, Error>> {
 	const res = await client.employees[':id'].$get(by_id(id))
-	return to_result<EmployeeRow>(res, failed.load('noun.employee'))
+	return to_result<EmployeeDetail>(res, failed.load('noun.employee'))
 }
 
 /** Managed bundles whose rules match an employee and its primary tenant's SLA for them. */

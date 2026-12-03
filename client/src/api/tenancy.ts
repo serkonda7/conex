@@ -259,6 +259,14 @@ export async function fetch_location_outlets(
 	return to_result<LocationOutletJson[]>(res, failed.list('noun.outlet'))
 }
 
+/** Employees sitting at a desk (empty for other location types). */
+export async function fetch_location_employees(
+	id: number,
+): Promise<Result<{ id: number; name: string }[], Error>> {
+	const res = await client.locations[':id'].employees.$get(by_id(id))
+	return to_result<{ id: number; name: string }[]>(res, failed.list('noun.employee'))
+}
+
 /** `opts.confirm` also deletes the location's floor-plan data (see `DeleteImpactError`). */
 export async function delete_location(
 	id: number,

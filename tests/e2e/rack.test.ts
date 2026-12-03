@@ -21,6 +21,5 @@ test('adding a device from the rack elevation prefills rack context', async ({ p
 	await freeSlot.getByRole('button', { name: '+ Gerät', exact: true }).click()
 
 	await expect(page).toHaveURL(/\/devices\/add\?/)
-	await expect(page.locator('#device-rack')).toHaveValue('E2E Visual Rack')
-	await expect(page.locator('#device-site')).toHaveValue('E2E Site')
+	await expect(page.locator('#device-placement')).toHaveValue(/E2E Visual Rack$/)
 })

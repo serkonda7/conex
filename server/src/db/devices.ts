@@ -42,6 +42,7 @@ import {
 	device_type_interfaces,
 	device_types,
 	devices,
+	employee_desks,
 	employees,
 	floorplan_drawing_placements,
 	floorplan_drawings,
@@ -61,6 +62,7 @@ import { expandStub, expandStubs } from '../services/templates'
 import { cableEnds, deviceHasCables } from './cables'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { type DbHandle, getDb, withTransaction } from './connection'
+import { type DeskEmployeeRef, type DeskRef, deskEmployeesOf, deskIdOf, deskRefOf } from './desks'
 import { checkDeviceRoleExists, deviceRoleSubtrees } from './device_roles'
 import { checkEmployeeAssignments } from './employees'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
@@ -258,32 +260,31 @@ async function normalizeShelf<T extends ShelfPlacementInput>(
 	return Result.ok({ ...input, rack_id: shelf.rack_id, position_u: null, face: null })
 }
 
-/** Location must exist; when a site is also given it must belong to that site. */
-async function checkLocation(
-	locationId: number | null | undefined,
-	siteId: number | null | undefined,
-): Promise<Result<undefined, Error>> {
-	if (locationId === null || locationId === undefined) {
-		return Result.ok(undefined)
+/**
+ * Resolves the placement of a device into the columns it stores. Site and
+ * location are derived, never trusted from the client: a rack (or a shelf,
+ * which pins its rack) gives site and location, a location gives its site,
+ * a site alone stays as is. Nothing given places the device nowhere.
+ */
+export async function resolvePlacement(input: {
+	rack_id: number | null
+	location_id: number | null
+	site_id: number | null
+}): Promise<Result<{ site_id: number | null; location_id: number | null }, Error>> {
+	if (input.rack_id !== null) {
+		const rack = await findOne(racks, eq(racks.id, input.rack_id))
+		return rack
+			? Result.ok({ site_id: rack.site_id, location_id: rack.location_id })
+			: Result.err(new NotFoundError('Rack not found'))
 	}
-	const location = await findOne(locations, eq(locations.id, locationId))
-	if (!location) {
-		return Result.err(new NotFoundError('Location not found'))
+	if (input.location_id !== null) {
+		const location = await findOne(locations, eq(locations.id, input.location_id))
+		return location
+			? Result.ok({ site_id: location.site_id, location_id: location.id })
+			: Result.err(new NotFoundError('Location not found'))
 	}
-	if (siteId !== null && siteId !== undefined && location.site_id !== siteId) {
-		return Result.err(new NotFoundError('Location not found in this site'))
-	}
-	return Result.ok(undefined)
-}
-
-/** The rack site and location are authoritative for a rack-mounted device. */
-async function rackScope(
-	rackId: number,
-): Promise<Result<{ site_id: number; location_id: number | null }, Error>> {
-	const rack = await findOne(racks, eq(racks.id, rackId))
-	return rack
-		? Result.ok({ site_id: rack.site_id, location_id: rack.location_id })
-		: Result.err(new NotFoundError('Rack not found'))
+	const site = await checkExists(sites, input.site_id, 'Site not found')
+	return Result.isError(site) ? site : Result.ok({ site_id: input.site_id, location_id: null })
 }
 
 const ASSET_TAG_IN_USE = 'Asset tag is already in use'
@@ -328,6 +329,8 @@ export interface DeviceListParams extends ListParams, TenantFilterParams {
 	device_type?: number
 	manufacturer?: number
 	employee?: number[]
+	/** Devices at a desk of one of these employees (hides VMs). */
+	desk_employee?: number[]
 	/** Rows in one of these statuses. */
 	status?: readonly DeviceStatus[]
 	/** Legacy alias of `status`: `true` lists `active` rows, `false` the others. */
@@ -498,6 +501,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		params.placed !== undefined ||
 		params.compatible_with !== undefined ||
 		params.mountable === true ||
+		params.desk_employee !== undefined ||
 		params.past_eol !== undefined
 	const compatible =
 		params.compatible_with === undefined
@@ -551,6 +555,9 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 						: undefined,
 					params.employee
 						? sql`exists (select 1 from ${device_employees} as "de" where "de"."device_id" = ${devices}."id" and ${inArray(sql`"de"."employee_id"`, params.employee)})`
+						: undefined,
+					params.desk_employee
+						? sql`exists (select 1 from ${employee_desks} as "ed" where "ed"."location_id" = ${deskIdOf(sql`${devices}."location_id"`)} and ${inArray(sql`"ed"."employee_id"`, params.desk_employee)})`
 						: undefined,
 					...tenantConditions(devices.tenant_id, params),
 					statusCondition(devices.status, params.status, params.active),
@@ -961,6 +968,10 @@ export type DeviceDetail = DeviceRow &
 		/** Null when the shelf is unnamed or out of scope (then `shelf_position_u` is null too). */
 		shelf_name: string | null
 		shelf_position_u: number | null
+		/** Desk of the device (see `deskIdOf`), null without one or out of scope. */
+		desk: DeskRef | null
+		/** Employees at that desk, by name. */
+		desk_employees: DeskEmployeeRef[]
 	}
 
 /**
@@ -996,6 +1007,10 @@ export async function getDeviceDetail(
 			).as('shelf_position_u'),
 			tenant_name: sql<string | null>`${tenants.name}`.as('tenant_name'),
 			employees: deviceEmployeeRefs.as('employees'),
+			desk: deskRefOf(sql`${devices}."location_id"`, scope).as('desk'),
+			desk_employees: deskEmployeesOf(sql`${devices}."location_id"`, scope).as(
+				'desk_employees',
+			),
 		})
 		.from(devices)
 		.innerJoin(device_roles, eq(device_roles.id, devices.device_role_id))
@@ -1089,19 +1104,16 @@ export async function createDevice(rawInput: DeviceCreate): Promise<Result<Devic
 		face: input.face ?? null,
 		is_full_depth: template.value.is_full_depth,
 	}
-	let deviceLocationId = input.location_id ?? null
-	let deviceSiteId = input.site_id ?? null
-	if (mount.rack_id !== null) {
-		const scope = await rackScope(mount.rack_id)
-		if (Result.isError(scope)) {
-			return scope
-		}
-		deviceSiteId = scope.value.site_id
-		deviceLocationId = scope.value.location_id
+	const placement = await resolvePlacement({
+		rack_id: mount.rack_id,
+		location_id: input.location_id ?? null,
+		site_id: input.site_id ?? null,
+	})
+	if (Result.isError(placement)) {
+		return placement
 	}
+	const { site_id: deviceSiteId, location_id: deviceLocationId } = placement.value
 	for (const guard of [
-		await checkExists(sites, deviceSiteId, 'Site not found'),
-		await checkLocation(deviceLocationId, deviceSiteId),
 		await checkTenantExists(input.tenant_id),
 		await checkEmployeeAssignments(input.employee_ids, input.tenant_id),
 		await checkDeviceRoleExists(input.device_role_id),
@@ -1197,20 +1209,23 @@ export async function updateDevice(
 	}
 	const effectiveRackId = input.rack_id !== undefined ? input.rack_id : node.rack_id
 	const mountChanged = input.rack_id !== undefined || input.position_u !== undefined
-	const relocated = mountChanged && effectiveRackId !== null
-	let deviceLocationId = input.location_id !== undefined ? input.location_id : node.location_id
-	let deviceSiteId = input.site_id !== undefined ? input.site_id : node.site_id
-	if (relocated) {
-		const scope = await rackScope(effectiveRackId)
-		if (Result.isError(scope)) {
-			return scope
-		}
-		deviceSiteId = scope.value.site_id
-		deviceLocationId = scope.value.location_id
+	// Another site without a location of its own drops the old location.
+	const placement = await resolvePlacement({
+		rack_id: effectiveRackId,
+		location_id:
+			input.location_id !== undefined
+				? input.location_id
+				: input.site_id !== undefined && input.site_id !== node.site_id
+					? null
+					: node.location_id,
+		site_id: input.site_id !== undefined ? input.site_id : node.site_id,
+	})
+	if (Result.isError(placement)) {
+		return placement
 	}
+	const deviceSiteId = placement.value.site_id
+	const deviceLocationId = placement.value.location_id
 	for (const guard of [
-		await checkExists(sites, input.site_id, 'Site not found'),
-		await checkLocation(deviceLocationId, deviceSiteId),
 		await checkTenantExists(input.tenant_id),
 		await checkEmployeeAssignments(
 			input.employee_ids ?? node.employee_ids,
@@ -1239,7 +1254,6 @@ export async function updateDevice(
 		'device_role_id',
 		'name',
 		'status',
-		'site_id',
 		'rack_id',
 		'face',
 		'position_u',
@@ -1253,10 +1267,10 @@ export async function updateDevice(
 	if (input.backed_up !== undefined) {
 		patch.backed_up = input.backed_up ? 1 : 0
 	}
-	if (input.site_id !== undefined || relocated) {
+	if (deviceSiteId !== node.site_id) {
 		patch.site_id = deviceSiteId
 	}
-	if (input.location_id !== undefined || relocated) {
+	if (deviceLocationId !== node.location_id) {
 		patch.location_id = deviceLocationId
 	}
 	const employeeIds = input.employee_ids
@@ -1332,7 +1346,11 @@ export async function moveDevice(id: number, input: DeviceMove): Promise<Result<
 		patch.shelf_id = null
 	}
 	if (mount.rack_id !== null) {
-		const scope = await rackScope(mount.rack_id)
+		const scope = await resolvePlacement({
+			rack_id: mount.rack_id,
+			location_id: null,
+			site_id: null,
+		})
 		if (Result.isError(scope)) {
 			return scope
 		}

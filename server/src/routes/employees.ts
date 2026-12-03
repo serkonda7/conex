@@ -18,6 +18,7 @@ import {
 	requestUser,
 } from '../authz'
 import { serviceOf } from '../db/bundle_rules'
+import { listEmployeeDesks } from '../db/desks'
 import {
 	createEmployee,
 	deleteEmployee,
@@ -112,7 +113,10 @@ export const employeesApp = new Hono()
 	)
 	.get('/:id', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
 		const current = await loadEmployee(c, c.req.valid('param').id)
-		return current instanceof Response ? current : c.json(current)
+		// Desks as {id, name} for the detail page (those in the requester's scope).
+		return current instanceof Response
+			? current
+			: c.json({ ...current, desks: await listEmployeeDesks(current.id, requestScope(c)) })
 	})
 	// Managed bundles whose rules match the employee and its primary tenant's SLA for them.
 	.get('/:id/service', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {

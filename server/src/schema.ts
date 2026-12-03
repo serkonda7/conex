@@ -24,6 +24,7 @@ import {
 	type BillingLineMetricConfig,
 	type BillingMetricConfig,
 	type BundleRules,
+	DEVICE_ROLE_ASSIGNMENTS,
 	DEVICE_ROLE_ICONS,
 	DEVICE_STATUSES,
 	EMPLOYEE_SALUTATIONS,
@@ -304,6 +305,8 @@ export const locations = pgTable(
 		index('locations_site_id_idx').on(table.site_id),
 		index('locations_parent_id_idx').on(table.parent_id),
 		index('locations_tenant_id_idx').on(table.tenant_id),
+		// Target of the composite FK of `employee_desks`.
+		unique('locations_id_tenant_id_unique').on(table.id, table.tenant_id),
 	],
 )
 
@@ -536,6 +539,8 @@ export const device_roles = pgTable(
 		// Built-in roles (`DEVICE_ROLE_KEYS`) carry their key; they are seeded
 		// by migration and can be neither renamed nor deleted.
 		key: text('key').unique(),
+		// UI hint where devices of this role are assigned (never enforced).
+		assignment: text('assignment', { enum: DEVICE_ROLE_ASSIGNMENTS }),
 	},
 	(table) => [index('device_roles_parent_id_idx').on(table.parent_id)],
 )
@@ -742,6 +747,39 @@ export const device_employees = pgTable(
 			.onUpdate('cascade'),
 		foreignKey({
 			name: 'device_employees_employee_tenant_fk',
+			columns: [table.employee_id, table.tenant_id],
+			foreignColumns: [employee_tenants.employee_id, employee_tenants.tenant_id],
+		}),
+	],
+)
+
+// Employees sit at desks (locations of type `desk`, service layer). Many to
+// many: shared desks have several employees, an employee several desks. A
+// desk's devices are used by its employees. Like `device_employees` the rows
+// carry the tenant, so an employee only sits at desks of a tenant they belong
+// to: a tenant change of the location or a removed membership that would break
+// this is refused (service layer checks first, the FK is the backstop). The
+// employee's delete removes the rows in the service; deleting the location
+// drops its assignments, and a changed tenant of the location is carried along.
+export const employee_desks = pgTable(
+	'employee_desks',
+	{
+		employee_id: integer('employee_id').notNull(),
+		location_id: integer('location_id').notNull(),
+		tenant_id: integer('tenant_id').notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.employee_id, table.location_id] }),
+		index('employee_desks_location_id_idx').on(table.location_id),
+		foreignKey({
+			name: 'employee_desks_location_tenant_fk',
+			columns: [table.location_id, table.tenant_id],
+			foreignColumns: [locations.id, locations.tenant_id],
+		})
+			.onDelete('cascade')
+			.onUpdate('cascade'),
+		foreignKey({
+			name: 'employee_desks_employee_tenant_fk',
 			columns: [table.employee_id, table.tenant_id],
 			foreignColumns: [employee_tenants.employee_id, employee_tenants.tenant_id],
 		}),

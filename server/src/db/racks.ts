@@ -360,6 +360,11 @@ export async function updateRack(id: number, input: RackUpdate): Promise<Result<
 				withTransaction(async () => {
 					await getDb().update(racks).set(patch).where(eq(racks.id, id))
 					if (patch.location_id !== undefined && patch.location_id !== node.location_id) {
+						// Devices (shelf devices too) take the location of their rack.
+						await getDb()
+							.update(devices)
+							.set({ location_id: patch.location_id })
+							.where(eq(devices.rack_id, id))
 						await prunePlacements()
 					}
 				}),
