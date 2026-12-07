@@ -561,7 +561,7 @@ export async function getTenantPage(id: number): Promise<Result<TenantPage, Erro
 						getDb()
 							.select({ id: employees.id })
 							.from(employees)
-							.where(eq(employees.active, 1)),
+							.where(eq(employees.active, true)),
 					),
 				),
 				site_groups: countWhere(site_groups.tenant_id, tenants.id),

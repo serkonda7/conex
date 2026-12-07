@@ -129,7 +129,7 @@ export function buildPreview(
 			name: port.name,
 			side: port.side,
 			kind: port.kind,
-			connected: port.connected !== 0,
+			connected: port.connected,
 			located: port.location_id !== null || placed.has(port.id),
 			linked: port.template_name !== null,
 			suggestion: suggestions.get(port.id) ?? null,
@@ -191,7 +191,7 @@ export function planSync(
 		if (assignment?.action === 'keep') {
 			kept.push(port)
 		} else if (assignment?.action === 'remove') {
-			if (port.connected !== 0) {
+			if (port.connected) {
 				return Result.err(
 					new Error(`Interface ${port.name} is connected; keep or remap it`),
 				)

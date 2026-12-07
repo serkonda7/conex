@@ -60,7 +60,7 @@ function trigramIndex(name: string, column: ExtraConfigColumn): IndexBuilder {
 // devices, cables) are added in P1-P5.
 //
 // Ids are Postgres identity integers (human readable in URLs and UIs).
-// Flags (`connected`, ...) are 0/1 integers.
+// Flags (`connected`, ...) are Postgres booleans.
 // Session ids and auth-state values stay opaque random strings: they are
 // credentials, not entity references.
 // Roles bundle permissions (`packages/shared/src/schemas.ts` `PERMISSIONS`); every
@@ -321,8 +321,8 @@ export const locations = pgTable(
 // Employees: contact persons of tenants (NetBox-style contacts). Each has a
 // home tenant (`tenant_id`); `whole_group` extends it to every tenant of the
 // home tenant's group. The resulting memberships are kept in
-// `employee_tenants` by the service layer. `active` is 0/1 like the other flags; inactive employees stay listed but
-// are never reported as missing in an external system. `name` is generated
+// `employee_tenants` by the service layer. Inactive (`active` false) employees stay
+// listed but are never reported as missing in an external system. `name` is generated
 // from first + last name, so lists, search and the changelog treat employees
 // like every other named row.
 export const employees = pgTable(
@@ -347,7 +347,7 @@ export const employees = pgTable(
 		// Mail addresses (first = primary) and phone numbers, in display order.
 		emails: jsonb('emails').$type<EmployeeEmail[]>().notNull().default(sql`'[]'::jsonb`),
 		phones: jsonb('phones').$type<EmployeePhone[]>().notNull().default(sql`'[]'::jsonb`),
-		active: integer('active').notNull().default(1),
+		active: boolean('active').notNull().default(true),
 		description: text('description'),
 		comments: text('comments'),
 	},
@@ -551,9 +551,9 @@ export const device_roles = pgTable(
 		name: text('name').notNull().unique(),
 		description: text('description'),
 		icon: text('icon', { enum: DEVICE_ROLE_ICONS }),
-		// 0/1: devices of this role may host virtual machines. The built-in
+		// Devices of this role may host virtual machines. The built-in
 		// `pc` and `server` roles start with it set (migration).
-		can_host_vms: integer('can_host_vms').notNull().default(0),
+		can_host_vms: boolean('can_host_vms').notNull().default(false),
 		// Built-in roles (`DEVICE_ROLE_KEYS`) carry their key; they are seeded
 		// by migration and can be neither renamed nor deleted.
 		key: text('key').unique(),
@@ -624,8 +624,8 @@ export const service_level_targets = pgTable(
 		response_minutes: integer('response_minutes').notNull(),
 		// NULL = best effort (no committed resolution time).
 		resolution_minutes: integer('resolution_minutes'),
-		// 0/1: the clock also runs outside the service hours (24/7).
-		around_the_clock: integer('around_the_clock').notNull().default(0),
+		// The clock also runs outside the service hours (24/7).
+		around_the_clock: boolean('around_the_clock').notNull().default(false),
 	},
 	(table) => [
 		primaryKey({ columns: [table.service_level_id, table.priority_id] }),
@@ -714,8 +714,8 @@ export const devices = pgTable(
 		asset_tag: text('asset_tag').unique(),
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
-		// 0/1: marked as backed up (bundle rule condition `backed_up`).
-		backed_up: integer('backed_up').notNull().default(0),
+		// Marked as backed up (bundle rule condition `backed_up`).
+		backed_up: boolean('backed_up').notNull().default(false),
 		// Assigned contacts live in `device_employees`.
 		description: text('description'),
 	},
@@ -825,8 +825,8 @@ export const virtual_machines = pgTable(
 		name: text('name').notNull(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		employee_id: integer('employee_id'),
-		// 0/1: marked as backed up (bundle rule condition `backed_up`).
-		backed_up: integer('backed_up').notNull().default(0),
+		// Marked as backed up (bundle rule condition `backed_up`).
+		backed_up: boolean('backed_up').notNull().default(false),
 		description: text('description'),
 	},
 	(table) => [
@@ -885,7 +885,7 @@ export const shelves = pgTable(
 		mount_height: integer('mount_height').notNull().default(1),
 		// When set, the mount span stays usable for device mounts; only the
 		// reserved span blocks.
-		mount_usable: integer('mount_usable').notNull().default(0),
+		mount_usable: boolean('mount_usable').notNull().default(false),
 		// Extra U reserved above the mount (always blocks device mounts).
 		reserved_height: integer('reserved_height').notNull().default(0),
 		// NetBox `is_full_depth`: false = half-depth.
@@ -926,8 +926,8 @@ export const interfaces = pgTable(
 		// for, so renaming a port on a device does not detach it from its type.
 		template_name: text('template_name'),
 		kind: text('kind').notNull().default('ethernet'),
-		connected: integer('connected').notNull().default(0),
-		enabled: integer('enabled').notNull().default(1),
+		connected: boolean('connected').notNull().default(false),
+		enabled: boolean('enabled').notNull().default(true),
 		// Patch-panel pass-through side (`PORT_SIDES`); null is a normal port.
 		side: text('side', { enum: PORT_SIDES }),
 		// Positions (slots) of a rear port; above 1 only on rear ports.
@@ -947,7 +947,7 @@ export const interfaces = pgTable(
 		}),
 		// Patch-panel ports: false = only part of the panel, not wired up
 		// (yet). Informational; cables may still be connected.
-		patched: integer('patched').notNull().default(1),
+		patched: boolean('patched').notNull().default(true),
 		// Outlets only: the jack the port sits in with others of its panel
 		// (same device, service layer). The jack's ports share `location_id`.
 		jack_id: integer('jack_id').references(() => panel_jacks.id),
@@ -1241,7 +1241,7 @@ export const integrations = pgTable('integrations', {
 	// `v1.<iv>.<ciphertext+tag>` (base64) of the JSON secrets object
 	// (fields per provider: `INTEGRATION_SECRET_FIELDS`).
 	secrets: text('secrets').notNull(),
-	enabled: integer('enabled').notNull().default(1),
+	enabled: boolean('enabled').notNull().default(true),
 	created_by: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
 	created_at: bigint('created_at', { mode: 'number' }).notNull(),
 	updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
@@ -1432,7 +1432,7 @@ export const calendar_sync_config = pgTable('calendar_sync_config', {
 	client_id: text('client_id').notNull(),
 	// `v1.<iv>.<ciphertext+tag>` (base64) of `{ client_secret }`.
 	secret: text('secret').notNull(),
-	enabled: integer('enabled').notNull().default(0),
+	enabled: boolean('enabled').notNull().default(false),
 	interval_minutes: integer('interval_minutes').notNull().default(5),
 	last_error: text('last_error'),
 	created_at: bigint('created_at', { mode: 'number' }).notNull(),
@@ -1443,7 +1443,7 @@ export const calendar_sync_mappings = pgTable('calendar_sync_mappings', {
 	id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
 	tanss_employee_id: integer('tanss_employee_id').notNull().unique(),
 	mailbox_upn: text('mailbox_upn').notNull(),
-	enabled: integer('enabled').notNull().default(1),
+	enabled: boolean('enabled').notNull().default(true),
 	created_by: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
 	created_at: bigint('created_at', { mode: 'number' }).notNull(),
 })
@@ -1544,8 +1544,8 @@ export const billing_counts = pgTable(
 		// Objects counted, or GB for `storage`.
 		quantity: integer('quantity').notNull(),
 		lots: integer('lots').notNull(),
-		// 0/1: `storage` value carried over from an earlier period.
-		carried: integer('carried').notNull().default(0),
+		// `storage` value carried over from an earlier period.
+		carried: boolean('carried').notNull().default(false),
 	},
 	(table) => [
 		primaryKey({

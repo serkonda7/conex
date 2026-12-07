@@ -484,7 +484,7 @@ await db.insert(shelves).values({
 	face: 'front',
 	position_u: 12,
 	mount_height: 1,
-	mount_usable: 0,
+	mount_usable: false,
 	reserved_height: 3,
 	is_full_depth: true,
 	description: 'Fachboden für Modem und Cloud Key.',

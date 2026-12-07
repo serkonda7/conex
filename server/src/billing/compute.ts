@@ -356,7 +356,7 @@ async function compute(period: string): Promise<BillingData> {
 			.where(
 				and(
 					inArray(devices.id, portDeviceIds),
-					eq(interfaces.enabled, 1),
+					eq(interfaces.enabled, true),
 					isNull(interfaces.side),
 					notInArray(interfaces.kind, NON_NETWORK_PORT_KINDS),
 				),
@@ -365,7 +365,7 @@ async function compute(period: string): Promise<BillingData> {
 		for (const entry of portDevices.values()) {
 			const ids = new Set(entry.ids)
 			for (const p of ports) {
-				if (!ids.has(p.device_id) || (entry.metric === 'ports' && p.connected !== 1)) {
+				if (!ids.has(p.device_id) || (entry.metric === 'ports' && !p.connected)) {
 					continue
 				}
 				items.push({

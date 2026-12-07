@@ -181,7 +181,7 @@ export interface LocalEmployeeRow {
 	title: string | null
 	emails: EmployeeEmail[]
 	phones: EmployeePhone[]
-	active: number
+	active: boolean
 	/** Membership order: first = primary tenant. */
 	tenant_ids: number[]
 }
@@ -821,7 +821,7 @@ async function employeeFindings(
 				}),
 			)
 		}
-		if (employee.active === 1 && !external.active) {
+		if (employee.active && !external.active) {
 			findings.push(
 				finding('employee_inactive_in_external', {
 					...withExternal,
@@ -830,12 +830,12 @@ async function employeeFindings(
 					remote: 'inactive',
 				}),
 			)
-		} else if ((employee.active === 1) !== external.active) {
+		} else if (employee.active !== external.active) {
 			findings.push(
 				finding('employee_mismatch', {
 					...withExternal,
 					field: 'status',
-					local: employee.active === 1 ? 'active' : 'inactive',
+					local: employee.active ? 'active' : 'inactive',
 					remote: external.active ? 'active' : 'inactive',
 				}),
 			)
@@ -898,7 +898,7 @@ async function employeeFindings(
 			)
 		}
 		for (const employee of tenantLocals) {
-			if (employee.active === 1 && !unmatched.has(employee.id)) {
+			if (employee.active && !unmatched.has(employee.id)) {
 				unmatched.set(employee.id, { tenantId, company })
 			}
 		}

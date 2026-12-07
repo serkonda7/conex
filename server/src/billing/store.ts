@@ -89,8 +89,8 @@ async function previousRow(period: string): Promise<PeriodRow | null> {
 	return row ?? null
 }
 
-function countRow({ period: _p, carried, ...r }: typeof billing_counts.$inferSelect): CountRow {
-	return { ...r, metric: r.metric as BillingLineMetric, carried: carried === 1 }
+function countRow({ period: _p, ...r }: typeof billing_counts.$inferSelect): CountRow {
+	return { ...r, metric: r.metric as BillingLineMetric }
 }
 
 async function storedCounts(period: string): Promise<CountRow[]> {
@@ -434,7 +434,7 @@ export async function takeBillingSnapshot(
 			await db.delete(billing_periods).where(eq(billing_periods.period, period))
 			await db.insert(billing_periods).values(row)
 			await insertChunks(
-				data.value.counts.map((c) => ({ ...c, period, carried: c.carried ? 1 : 0 })),
+				data.value.counts.map((c) => ({ ...c, period })),
 				(chunk) => db.insert(billing_counts).values(chunk),
 			)
 			await insertChunks(
@@ -610,7 +610,7 @@ export async function setBillingStorage(
 					.set({
 						quantity: updated.quantity,
 						lots: updated.lots,
-						carried: updated.carried ? 1 : 0,
+						carried: updated.carried,
 					})
 					.where(
 						and(

@@ -286,7 +286,7 @@ if (e2eSite && e2eRackType) {
 		face: 'front',
 		position_u: 2,
 		mount_height: 1,
-		mount_usable: 0,
+		mount_usable: false,
 		reserved_height: 2,
 		is_full_depth: false,
 		description: 'Half-depth shelf for screenshot coverage.',
@@ -316,7 +316,7 @@ const visualEmployee: Omit<typeof employees.$inferInsert, 'tenant_id'> = {
 		{ number: '+49 170 1234567', type: 'mobile', scope: 'work' },
 		{ number: '+49 30 7654321', type: 'phone', scope: 'private' },
 	],
-	active: 1,
+	active: true,
 	description: 'Contact person for screenshot coverage.',
 	comments: null,
 }

@@ -20,7 +20,6 @@ import {
 	checkExists,
 	checkNoDependents,
 	countWhere,
-	findById,
 	insertedId,
 	isPatchEmpty,
 	isTaken,
@@ -30,9 +29,13 @@ import {
 	searchCondition,
 	subquery,
 	tryWrite,
+	wireFlag,
 } from './list'
 
-export type DeviceRoleRow = typeof device_roles.$inferSelect
+/** `can_host_vms` is 0/1 on the wire. */
+export type DeviceRoleRow = Omit<typeof device_roles.$inferSelect, 'can_host_vms'> & {
+	can_host_vms: number
+}
 /**
  * `device_type_count`: device types with the role as their default role.
  * `child_count` and `ancestor_ids` (root first) refer to the filtered tree,
@@ -61,6 +64,15 @@ export type DeviceRoleListRow = DeviceRoleRow & {
 
 const NAME_IN_USE = 'Device role name is already in use'
 
+/** Columns of a `DeviceRoleRow`. */
+const deviceRoleColumns: Omit<
+	ReturnType<typeof getTableColumns<typeof device_roles>>,
+	'can_host_vms'
+> & { can_host_vms: SQL<number> } = {
+	...getTableColumns(device_roles),
+	can_host_vms: wireFlag(device_roles.can_host_vms),
+}
+
 export interface DeviceRoleListParams extends ListParams {
 	parent?: number
 	can_host_vms?: boolean
@@ -75,10 +87,10 @@ export async function listDeviceRoles(
 		searchCondition(params.search, [device_roles.name, device_roles.description]),
 		params.parent ? eq(device_roles.parent_id, params.parent) : undefined,
 		params.can_host_vms !== undefined
-			? eq(device_roles.can_host_vms, params.can_host_vms ? 1 : 0)
+			? eq(device_roles.can_host_vms, params.can_host_vms)
 			: undefined,
 	)
-	const matching = await getDb().select().from(device_roles).where(where)
+	const matching = await getDb().select(deviceRoleColumns).from(device_roles).where(where)
 	const ordered = sortHierarchically(matching, params.sort, params.order)
 	const linked = withTreeLinks(ordered)
 	const offset = offsetOf(params)
@@ -112,8 +124,13 @@ export async function listDeviceRoles(
 	)
 }
 
-function getDeviceRole(id: number): Promise<Result<DeviceRoleRow, Error>> {
-	return findById(device_roles, id, 'Device role not found')
+async function getDeviceRole(id: number): Promise<Result<DeviceRoleRow, Error>> {
+	const [row] = await getDb()
+		.select(deviceRoleColumns)
+		.from(device_roles)
+		.where(eq(device_roles.id, id))
+		.limit(1)
+	return row ? Result.ok(row) : Result.err(new NotFoundError('Device role not found'))
 }
 
 /**
@@ -140,7 +157,7 @@ export async function getDeviceRoleDetail(id: number): Promise<Result<DeviceRole
 		)
 	const [row] = await getDb()
 		.select({
-			...getTableColumns(device_roles),
+			...deviceRoleColumns,
 			child_count: countWhere(device_roles.parent_id, sql`${id}`),
 			device_type_count: countIn(device_types.default_device_role_id),
 			device_count: countIn(devices.device_role_id),
@@ -212,13 +229,13 @@ export async function createDeviceRole(
 			return parent
 		}
 	}
-	const row: Omit<DeviceRoleRow, 'id'> = {
+	const row: Omit<typeof device_roles.$inferSelect, 'id'> = {
 		parent_id: parentId,
 		name: input.name,
 		description: input.description ?? null,
 		icon: input.icon ?? null,
 		assignment: input.assignment ?? null,
-		can_host_vms: input.can_host_vms ? 1 : 0,
+		can_host_vms: input.can_host_vms,
 		key: null,
 	}
 	const id = await tryWrite(
@@ -261,10 +278,14 @@ export async function updateDeviceRole(
 			return parent
 		}
 	}
-	const patch = {
-		...pickDefined(input, ['name', 'parent_id', 'description', 'icon', 'assignment']),
-		...(input.can_host_vms !== undefined ? { can_host_vms: input.can_host_vms ? 1 : 0 } : {}),
-	}
+	const patch = pickDefined(input, [
+		'name',
+		'parent_id',
+		'description',
+		'icon',
+		'assignment',
+		'can_host_vms',
+	])
 	if (!isPatchEmpty(patch)) {
 		const written = await tryWrite(
 			() => getDb().update(device_roles).set(patch).where(eq(device_roles.id, id)),

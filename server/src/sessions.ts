@@ -139,7 +139,7 @@ export async function authenticate(sid: string, sub: string): Promise<CurrentUse
 		.where(
 			and(
 				eq(users.username, normalize_username(sub)),
-				or(isNull(users.employee_id), eq(employees.active, 1)),
+				or(isNull(users.employee_id), eq(employees.active, true)),
 			),
 		)
 	const row = rows[0]

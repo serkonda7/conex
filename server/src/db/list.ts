@@ -64,6 +64,14 @@ export type ExtraRow<X extends ExtraColumns> = {
 }
 
 /**
+ * A boolean column read as the 0/1 number the API sends for it. Alias it
+ * (`.as(name)`) inside subqueries and unions.
+ */
+export function wireFlag(column: PgColumn): SQL<number> {
+	return sql<number>`${column}::int`.mapWith(Number)
+}
+
+/**
  * A to-one `LEFT JOIN` (on a unique column of the joined table), e.g. to sort
  * by a related row's name. Postgres drops the ones a statement does not use.
  */

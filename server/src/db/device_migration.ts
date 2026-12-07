@@ -22,7 +22,11 @@ import { prunePlacements } from './floorplan_markers'
 import { findOne, isPatchEmpty, tryWrite } from './list'
 import { rackHeightOf, rackSpansOf } from './racks'
 import { getDeviceType } from './templates'
-import { retenantHostedVms, type VirtualMachineRow } from './virtual_machines'
+import {
+	retenantHostedVms,
+	type VirtualMachineRow,
+	virtualMachineColumns,
+} from './virtual_machines'
 
 type DeviceColumns = typeof devices.$inferSelect
 
@@ -71,10 +75,10 @@ async function planCables(
 		if (!to) {
 			return Result.err(new NotFoundError('Port not found on the new device'))
 		}
-		if (to.patched === 0) {
+		if (!to.patched) {
 			return Result.err(new ConflictError(`Interface ${to.name} is not patched`))
 		}
-		if (to.connected !== 0) {
+		if (to.connected) {
 			return Result.err(new ConflictError(`Interface ${to.name} is already connected`))
 		}
 		mapping.set(from.id, to)
@@ -181,14 +185,14 @@ async function planVms(
 	target: DeviceRow,
 ): Promise<Result<VirtualMachineRow[], Error>> {
 	const hosted = await getDb()
-		.select()
+		.select(virtualMachineColumns)
 		.from(virtual_machines)
 		.where(eq(virtual_machines.host_device_id, source.id))
 	if (hosted.length === 0) {
 		return Result.ok([])
 	}
 	const role = await findOne(device_roles, eq(device_roles.id, target.device_role_id))
-	if (role?.can_host_vms !== 1) {
+	if (!role?.can_host_vms) {
 		return Result.err(new ValidationError("The new device's role cannot host virtual machines"))
 	}
 	const [clash] = await getDb()
@@ -245,7 +249,7 @@ async function writeCables(moves: CableMove[], pairs: DeviceMigrate['ports']): P
 	}
 	await db
 		.update(interfaces)
-		.set({ connected: 0 })
+		.set({ connected: false })
 		.where(
 			inArray(
 				interfaces.id,
@@ -254,7 +258,7 @@ async function writeCables(moves: CableMove[], pairs: DeviceMigrate['ports']): P
 		)
 	await db
 		.update(interfaces)
-		.set({ connected: 1 })
+		.set({ connected: true })
 		.where(
 			inArray(
 				interfaces.id,

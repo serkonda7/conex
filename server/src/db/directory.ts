@@ -74,7 +74,7 @@ export async function listDirectoryContacts(
 			),
 		)
 		.innerJoin(tenants, eq(tenants.id, employee_tenants.tenant_id))
-		.where(eq(employees.active, 1))
+		.where(eq(employees.active, true))
 		.orderBy(asc(employees.name), asc(employees.id))
 	return rows.map(({ emails, phones, tenant_phones, ...row }) => {
 		const business = numbers(phones, tenant_phones, 'phone', 'work')

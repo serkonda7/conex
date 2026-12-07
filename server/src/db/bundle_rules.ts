@@ -144,7 +144,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				...d,
 				kind: 'device',
 				role_ids: roleIds(d.device_role_id),
-				backed_up: d.backed_up === 1,
+				backed_up: d.backed_up,
 				m365_linked: null,
 				host_device_id: null,
 			}),
@@ -156,7 +156,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				role_ids: roleIds(v.device_role_id),
 				device_type_id: null,
 				manufacturer_id: null,
-				backed_up: v.backed_up === 1,
+				backed_up: v.backed_up,
 				m365_linked: null,
 			}),
 		),
@@ -175,7 +175,7 @@ async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> 
 	const actives = filter.statuses
 		? (['active', 'inactive'] as const)
 				.filter((s) => filter.statuses?.includes(s))
-				.map((s) => (s === 'active' ? 1 : 0))
+				.map((s) => s === 'active')
 		: undefined
 	const [rows, memberships, links] = await Promise.all([
 		db
@@ -215,7 +215,7 @@ async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> 
 			kind: 'employee',
 			id: e.id,
 			name: e.name,
-			status: e.active === 1 ? 'active' : 'inactive',
+			status: e.active ? 'active' : 'inactive',
 			tenant_id: primaryTenant.get(e.id) ?? null,
 			device_role_id: null,
 			role_ids: [],

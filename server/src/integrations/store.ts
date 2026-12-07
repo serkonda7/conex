@@ -82,7 +82,7 @@ async function toJson(row: IntegrationRow, last?: SyncRunJson | null): Promise<I
 		secrets_set,
 		capabilities: providerDefinition(provider).capabilities,
 		device_role_ids: await deviceRoleIds(row.id),
-		enabled: row.enabled === 1,
+		enabled: row.enabled,
 		created_at: row.created_at,
 		updated_at: row.updated_at,
 		last_login_ok_at: row.last_login_ok_at,
@@ -348,7 +348,7 @@ export async function updateIntegration(
 			.set({
 				...config,
 				secrets: encryptSecrets(secrets),
-				...(patch.enabled !== undefined ? { enabled: patch.enabled ? 1 : 0 } : {}),
+				...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
 				updated_at: now,
 				...(credentialsChanged ? { last_login_ok_at: now, last_error: null } : {}),
 			})

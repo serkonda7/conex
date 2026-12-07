@@ -325,7 +325,7 @@ export async function startSync(
 	if (Result.isError(row)) {
 		return row
 	}
-	if (row.value.enabled !== 1) {
+	if (!row.value.enabled) {
 		return Result.err(new ConflictError('Integration is disabled'))
 	}
 	const tenant = await checkTenantExists(tenantId)
@@ -411,7 +411,7 @@ export async function runDueSyncs(): Promise<void> {
 	const enabled = await getDb()
 		.select({ provider: integrations.provider })
 		.from(integrations)
-		.where(eq(integrations.enabled, 1))
+		.where(eq(integrations.enabled, true))
 	if (enabled.length === 0) {
 		return
 	}

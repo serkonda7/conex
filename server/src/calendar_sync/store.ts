@@ -117,7 +117,7 @@ export async function getCalendarSyncConfig(): Promise<CalendarSyncConfigJson> {
 		ms_tenant_id: row?.ms_tenant_id ?? '',
 		client_id: row?.client_id ?? '',
 		has_secret: Result.isOk(secret) && secret.value !== '',
-		enabled: row?.enabled === 1,
+		enabled: row?.enabled ?? false,
 		interval_minutes: row?.interval_minutes ?? 5,
 		last_error: Result.isError(secret)
 			? secret.error.message
@@ -228,7 +228,7 @@ export async function saveCalendarSyncConfig(
 		ms_tenant_id: input.ms_tenant_id,
 		client_id: input.client_id,
 		secret: encryptJson({ client_secret: creds.value.client_secret }),
-		enabled: input.enabled ? 1 : 0,
+		enabled: input.enabled,
 		interval_minutes: input.interval_minutes,
 		updated_at: now,
 		...(credentialsChanged ? { last_error: null } : {}),
@@ -282,7 +282,7 @@ export function mappingJson(row: MappingRow): CalendarMappingJson {
 	return {
 		tanss_employee_id: row.tanss_employee_id,
 		mailbox_upn: row.mailbox_upn,
-		enabled: row.enabled === 1,
+		enabled: row.enabled,
 		created_at: row.created_at,
 	}
 }
@@ -306,13 +306,13 @@ export async function saveMapping(
 				.values({
 					tanss_employee_id: tanssEmployeeId,
 					mailbox_upn: input.mailbox_upn,
-					enabled: input.enabled ? 1 : 0,
+					enabled: input.enabled,
 					created_by: userId,
 					created_at: nowSeconds(),
 				})
 				.onConflictDoUpdate({
 					target: calendar_sync_mappings.tanss_employee_id,
-					set: { mailbox_upn: input.mailbox_upn, enabled: input.enabled ? 1 : 0 },
+					set: { mailbox_upn: input.mailbox_upn, enabled: input.enabled },
 				})
 				.returning(),
 		'This technician is already mapped',

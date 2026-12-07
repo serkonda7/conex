@@ -43,7 +43,7 @@ export async function canSignIn(user: User): Promise<boolean> {
 		return true
 	}
 	const employee = await findOne(employees, eq(employees.id, user.employee_id))
-	return employee?.active === 1
+	return employee?.active ?? false
 }
 
 /** The account's own `user_tenants`, by tenant id. */
@@ -149,7 +149,7 @@ const USER_JSON_COLUMNS: {
 	tenant_ids: userTenantIds,
 	employee_id: users.employee_id,
 	employee_name: sql<string | null>`${employees.name}`,
-	active: sql<boolean>`coalesce(${employees.active}, 1) = 1`,
+	active: sql<boolean>`coalesce(${employees.active}, true)`,
 }
 
 /**

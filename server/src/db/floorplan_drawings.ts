@@ -611,8 +611,8 @@ export async function listDrawingCandidates(
 							free,
 							or(sql`not ${panelLinkedSql}`, onThisPlan),
 							or(
-								sql`(${interfaces.jack_id} is null and ${interfaces.patched} = 1)`,
-								sql`exists (select 1 from ${interfaces} jp where jp.jack_id = ${interfaces.jack_id} and jp.patched = 1)`,
+								sql`(${interfaces.jack_id} is null and ${interfaces.patched})`,
+								sql`exists (select 1 from ${interfaces} jp where jp.jack_id = ${interfaces.jack_id} and jp.patched)`,
 								onThisPlan,
 							),
 							scopeCondition(portDevice.tenant_id, scopeTenantIds),

@@ -391,7 +391,7 @@ export async function employeeBoard(provider: ProviderId, tenantId: number): Pro
 				name: e.name,
 				detail: primaryEmail(e.emails),
 				serial: null,
-				active: e.active === 1,
+				active: e.active,
 				link_id: link?.id ?? ignored?.id ?? null,
 				external_id: link?.external_id ?? null,
 				external_name: link ? (externalName.get(link.external_id) ?? null) : null,

@@ -192,10 +192,10 @@ export async function connectCable(input: CableCreate): Promise<Result<CableRow,
 		.where(cableTouches(endIds))
 	const cabled = new Set(touching.flatMap((cable) => [cable.a, cable.b]))
 	for (const iface of [aIface, bIface]) {
-		if (iface.patched === 0) {
+		if (!iface.patched) {
 			return Result.err(new ConflictError(`Interface ${iface.name} is not patched`))
 		}
-		if (iface.connected !== 0 || cabled.has(iface.id)) {
+		if (iface.connected || cabled.has(iface.id)) {
 			return Result.err(new ConflictError(`Interface ${iface.name} is already connected`))
 		}
 	}
@@ -216,7 +216,7 @@ export async function connectCable(input: CableCreate): Promise<Result<CableRow,
 				)
 				await db
 					.update(interfaces)
-					.set({ connected: 1 })
+					.set({ connected: true })
 					.where(inArray(interfaces.id, [row.a_interface_id, row.b_interface_id]))
 				return cableId
 			}),
@@ -269,7 +269,7 @@ export async function deleteCable(id: number): Promise<Result<CableRow, Error>> 
 			await db.delete(cables).where(eq(cables.id, id))
 			await db
 				.update(interfaces)
-				.set({ connected: 0 })
+				.set({ connected: false })
 				.where(inArray(interfaces.id, [cable.a_interface_id, cable.b_interface_id]))
 		}),
 	)

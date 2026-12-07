@@ -218,7 +218,6 @@ async function shelfMountsOf(rackId: number): Promise<Omit<ElevationShelfRef, 'd
 	return rows.map((row) => ({
 		...row,
 		face: faceOf(row.face),
-		mount_usable: row.mount_usable !== 0,
 	}))
 }
 

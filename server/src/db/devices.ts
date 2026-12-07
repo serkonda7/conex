@@ -88,6 +88,7 @@ import {
 	searchCondition,
 	tenantConditions,
 	tryWrite,
+	wireFlag,
 } from './list'
 import { getRack, rackHeightOf, rackSpansOf } from './racks'
 import { getDeviceType, stubsOf } from './templates'
@@ -100,8 +101,14 @@ import {
 /** The columns of a `devices` row. */
 type DeviceColumns = typeof devices.$inferSelect
 
-/** A device with the ids of its assigned employees (ascending). */
-export type DeviceRow = DeviceColumns & { employee_ids: number[] }
+/**
+ * A device with the ids of its assigned employees (ascending). `backed_up` is
+ * 0/1 on the wire.
+ */
+export type DeviceRow = Omit<DeviceColumns, 'backed_up'> & {
+	backed_up: number
+	employee_ids: number[]
+}
 
 /** An assigned employee as shown in lists: id and display name. */
 export interface EmployeeRef {
@@ -130,20 +137,18 @@ const deviceEmployeeRefs: SQL<EmployeeRef[]> = sql<EmployeeRef[]>`coalesce((
 ), '[]'::jsonb)`
 
 /** Columns of a `DeviceRow`. */
-const deviceColumns: ReturnType<typeof getTableColumns<typeof devices>> & {
+const deviceColumns: Omit<ReturnType<typeof getTableColumns<typeof devices>>, 'backed_up'> & {
+	backed_up: SQL<number>
 	employee_ids: SQL<number[]>
-} = { ...getTableColumns(devices), employee_ids: deviceEmployeeIds }
+} = {
+	...getTableColumns(devices),
+	backed_up: wireFlag(devices.backed_up),
+	employee_ids: deviceEmployeeIds,
+}
 export type InterfaceRow = typeof interfaces.$inferSelect
 
-/**
- * Wire shape of an interface: `connected` (P5 flips it), `enabled` and
- * `patched` read as booleans.
- */
-export interface InterfaceJson extends Omit<InterfaceRow, 'connected' | 'enabled' | 'patched'> {
-	connected: boolean
-	enabled: boolean
-	patched: boolean
-}
+/** Wire shape of an interface: the row as stored (`connected` is flipped by cables). */
+export type InterfaceJson = InterfaceRow
 
 /**
  * A port of a device's port list, with the PoE type of its device-type stub
@@ -152,15 +157,6 @@ export interface InterfaceJson extends Omit<InterfaceRow, 'connected' | 'enabled
 export interface DevicePortJson extends InterfaceJson {
 	poe_type: PoeType | null
 	face: PanelFace
-}
-
-export function toInterfaceJson(row: InterfaceRow): InterfaceJson {
-	return {
-		...row,
-		connected: row.connected !== 0,
-		enabled: row.enabled !== 0,
-		patched: row.patched !== 0,
-	}
 }
 
 // ---------------------------------------------------------------------------
@@ -472,7 +468,7 @@ async function compatiblePortCondition(interfaceId: number): Promise<SQL | undef
 					and(
 						inArray(interfaces.kind, kinds),
 						ne(interfaces.id, local.id),
-						eq(interfaces.patched, 1),
+						eq(interfaces.patched, true),
 						group === null ? undefined : sql`${peerGroup} IS DISTINCT FROM ${group}`,
 					),
 				),
@@ -626,7 +622,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			status: devices.status,
 			device_role_id: devices.device_role_id,
 			tenant_id: devices.tenant_id,
-			backed_up: devices.backed_up,
+			backed_up: wireFlag(devices.backed_up).as('backed_up'),
 			employee_id: nullInt('employee_id'),
 			employees: deviceEmployeeRefs.as('employees'),
 			description: devices.description,
@@ -702,7 +698,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			status: virtual_machines.status,
 			device_role_id: virtual_machines.device_role_id,
 			tenant_id: virtual_machines.tenant_id,
-			backed_up: virtual_machines.backed_up,
+			backed_up: wireFlag(virtual_machines.backed_up).as('backed_up'),
 			employee_id: virtual_machines.employee_id,
 			employees: sql<EmployeeRef[]>`coalesce((
 				select jsonb_build_array(jsonb_build_object('id', "e"."id", 'name', "e"."name"))
@@ -829,7 +825,8 @@ async function outOfSyncDevices(
 }
 
 /** A raw union row: the columns of both kinds, the other kind's ones null. */
-type DeviceListRow = Omit<DeviceColumns, 'device_type_id'> & {
+type DeviceListRow = Omit<DeviceColumns, 'device_type_id' | 'backed_up'> & {
+	backed_up: number
 	kind: DeviceListKind
 	employee_id: number | null
 	employees: EmployeeRef[]
@@ -1007,7 +1004,7 @@ export async function getDeviceDetail(
 			device_role_name: device_roles.name,
 			device_role_key: device_roles.key,
 			device_role_icon: device_roles.icon,
-			device_role_can_host_vms: device_roles.can_host_vms,
+			device_role_can_host_vms: wireFlag(device_roles.can_host_vms),
 			device_type_model: device_types.model,
 			device_type_eol_date: device_types.eol_date,
 			site_name: scopedName(sites.name, scopeCondition(sites.tenant_id, scope), 'site_name'),
@@ -1075,7 +1072,7 @@ export async function insertPorts(
 	}
 	const rows = await db
 		.insert(interfaces)
-		.values(ports.map((port) => ({ device_id: deviceId, connected: 0, ...port })))
+		.values(ports.map((port) => ({ device_id: deviceId, connected: false, ...port })))
 		.returning({ id: interfaces.id, side: interfaces.side, name: interfaces.name })
 	// Side and name are unique per device (`interfaces_device_name_idx`), so
 	// they tell which returned id belongs to which port.
@@ -1161,7 +1158,7 @@ export async function createDevice(rawInput: DeviceCreate): Promise<Result<Devic
 		asset_tag: input.asset_tag ?? null,
 		device_id: input.device_id ?? null,
 		tenant_id: input.tenant_id ?? null,
-		backed_up: input.backed_up ? 1 : 0,
+		backed_up: input.backed_up ?? false,
 		description: input.description ?? null,
 	}
 	// Expansion lists rear ports before the front ports that map onto them:
@@ -1278,10 +1275,8 @@ export async function updateDevice(
 		'device_id',
 		'tenant_id',
 		'description',
+		'backed_up',
 	])
-	if (input.backed_up !== undefined) {
-		patch.backed_up = input.backed_up ? 1 : 0
-	}
 	if (deviceSiteId !== node.site_id) {
 		patch.site_id = deviceSiteId
 	}
@@ -1568,7 +1563,7 @@ function devicePortJson(
 ): DevicePortJson {
 	const template = templates.get(templateKey(row.side, row.template_name ?? row.name))
 	return {
-		...toInterfaceJson(row),
+		...row,
 		poe_type: template?.poe_type ?? null,
 		face: portFace({ kind: row.kind, side: row.side, face: template?.face }),
 	}
@@ -1678,9 +1673,7 @@ export async function listAllInterfaces(
 	const where = and(
 		searchCondition(params.search, [interfaces.name, interfaces.kind, devices.name]),
 		params.device !== undefined ? eq(interfaces.device_id, params.device) : undefined,
-		params.connected !== undefined
-			? eq(interfaces.connected, params.connected ? 1 : 0)
-			: undefined,
+		params.connected !== undefined ? eq(interfaces.connected, params.connected) : undefined,
 		scopeCondition(devices.tenant_id, params.scopeTenantIds),
 	)
 	const rows = await db
@@ -1699,7 +1692,7 @@ export async function listAllInterfaces(
 			.where(where)
 	)[0]
 	return pageOf(
-		rows.map((r) => ({ ...toInterfaceJson(r.iface), device_name: r.device_name })),
+		rows.map((r) => ({ ...r.iface, device_name: r.device_name })),
 		totalRow?.n ?? 0,
 		params,
 	)
@@ -1716,7 +1709,7 @@ export async function getInterface(
 	if (!row) {
 		return Result.err(new NotFoundError('Interface not found on this device'))
 	}
-	return Result.ok(toInterfaceJson(row))
+	return Result.ok(row)
 }
 
 /** Port names are unique per device and side (normal, front, rear). */
@@ -1860,15 +1853,15 @@ export async function addInterface(
 		name: input.name,
 		template_name: null,
 		kind: input.kind ?? 'ethernet',
-		connected: 0,
-		enabled: input.enabled === false ? 0 : 1,
+		connected: false,
+		enabled: input.enabled ?? true,
 		side,
 		positions: input.positions ?? 1,
 		rear_port_id: input.rear_port_id ?? null,
 		rear_port_position: input.rear_port_id === undefined ? null : rearPosition,
 		location_id: null,
 		jack_id: null,
-		patched: 1,
+		patched: true,
 	}
 	const id = await tryWrite(
 		async () =>
@@ -1941,6 +1934,8 @@ export async function updateInterface(
 		'rear_port_id',
 		'rear_port_position',
 		'location_id',
+		'enabled',
+		'patched',
 	])
 	if (input.name !== undefined && input.name !== iface.name) {
 		const link = await templateLinkAfterRename(deviceId, iface, input.name)
@@ -1948,12 +1943,6 @@ export async function updateInterface(
 			return link
 		}
 		patch.template_name = link.value
-	}
-	if (input.enabled !== undefined) {
-		patch.enabled = input.enabled ? 1 : 0
-	}
-	if (input.patched !== undefined) {
-		patch.patched = input.patched ? 1 : 0
 	}
 	if (!isPatchEmpty(patch)) {
 		const written = await tryWrite(
@@ -2064,10 +2053,10 @@ async function relocateJackSiblings(port: InterfaceJson, locationId: number | nu
 		)
 	await logUpdates(
 		'interface',
-		siblings.map((sibling): [InterfaceJson, InterfaceJson] => {
-			const before = toInterfaceJson(sibling)
-			return [before, { ...before, location_id: locationId }]
-		}),
+		siblings.map((sibling): [InterfaceJson, InterfaceJson] => [
+			sibling,
+			{ ...sibling, location_id: locationId },
+		]),
 	)
 }
 
@@ -2111,9 +2100,7 @@ export async function listOutletPage(params: OutletListParams): Promise<Page<Out
 		params.location
 			? sql`${interfaces.location_id} in ${locationSubtree(params.location)}`
 			: undefined,
-		params.connected === undefined
-			? undefined
-			: eq(interfaces.connected, params.connected ? 1 : 0),
+		params.connected === undefined ? undefined : eq(interfaces.connected, params.connected),
 		...tenantConditions(devices.tenant_id, params),
 	)
 	const orderColumn = {
@@ -2174,7 +2161,7 @@ export async function listOutletPage(params: OutletListParams): Promise<Page<Out
 			...row
 		}): OutletJson => ({
 			...row,
-			connected: row.connected !== 0,
+			connected: row.connected,
 			peer:
 				peer_device_id === null || !inScope(peer_device_tenant_id, params.scopeTenantIds)
 					? null

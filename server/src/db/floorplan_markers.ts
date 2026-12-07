@@ -36,7 +36,7 @@ import { buildChildrenMap } from '../services/hierarchy'
 import { cableEnds } from './cables'
 import { logUpdates } from './changelog'
 import { getDb } from './connection'
-import { type InterfaceJson, toInterfaceJson } from './devices'
+import type { InterfaceJson } from './devices'
 import { DeleteImpactError, ValidationError } from './errors'
 import { inScope, inTenants, scopeCondition } from './list'
 
@@ -111,7 +111,7 @@ export async function outletPorts(
 		id: row.id,
 		name: row.name,
 		kind: row.kind,
-		connected: row.connected === 1,
+		connected: row.connected,
 	})
 	const byJack = Map.groupBy(rows, (row) => row.jack_id)
 	const byId = Map.groupBy(rows, (row) => row.id)
@@ -462,8 +462,7 @@ export async function inferOutletLocations(drawingIds: number[]): Promise<void> 
 			.update(interfaces)
 			.set({ location_id: locationId })
 			.where(eq(interfaces.id, port.id))
-		const before = toInterfaceJson(port)
-		changed.push([before, { ...before, location_id: locationId }])
+		changed.push([port, { ...port, location_id: locationId }])
 	}
 	await logUpdates('interface', changed)
 }

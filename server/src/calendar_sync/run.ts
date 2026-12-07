@@ -75,7 +75,7 @@ export async function tanssSession(): Promise<
 	if (Result.isError(row)) {
 		return Result.err(new NotFoundError('The TANSS integration is not configured'))
 	}
-	if (row.value.enabled !== 1) {
+	if (!row.value.enabled) {
 		return Result.err(new ConflictError('The TANSS integration is disabled'))
 	}
 	const creds = credentialsOf(row.value, 'tanss').andThen(({ config, secrets }) =>
@@ -288,7 +288,7 @@ async function execute(): Promise<Result<Tally, Error>> {
 		(await listMappings()).map((m) => [m.tanss_employee_id, m]),
 	)
 	const active = new Set(
-		[...mappings.values()].filter((m) => m.enabled === 1).map((m) => m.tanss_employee_id),
+		[...mappings.values()].filter((m) => m.enabled).map((m) => m.tanss_employee_id),
 	)
 
 	let desired: CalendarItem[] = []
@@ -324,7 +324,7 @@ async function execute(): Promise<Result<Tally, Error>> {
 		const mapping = mappings.get(row.tanss_employee_id)
 		const inWindow = row.start_at >= window.from && row.start_at < window.to
 		// Disabled mappings are paused; aged-out items stay as they are.
-		const drop = mapping === undefined || (mapping.enabled === 1 && inWindow)
+		const drop = mapping === undefined || (mapping.enabled && inWindow)
 		if (drop && (await remove(graph, row, tally))) {
 			gone.push(row.item_key)
 			tally.counts.deleted++
@@ -376,7 +376,7 @@ export async function startCalendarSync(): Promise<Result<CalendarSyncRunJson, E
 	if (!config) {
 		return Result.err(new NotFoundError('Calendar sync is not configured'))
 	}
-	if (config.enabled !== 1) {
+	if (!config.enabled) {
 		return Result.err(new ConflictError('Calendar sync is disabled'))
 	}
 	const run = await begin()
@@ -406,7 +406,7 @@ export async function runCalendarSyncIfEnabled(): Promise<void> {
 		return
 	}
 	const config = await getConfigRow()
-	if (config?.enabled !== 1) {
+	if (!config?.enabled) {
 		return
 	}
 	const last = await lastRun()

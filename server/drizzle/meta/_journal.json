@@ -218,6 +218,13 @@
       "when": 1796636579076,
       "tag": "0030_schema_indexes_saved_items",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796637249697,
+      "tag": "0031_boolean_flags",
+      "breakpoints": true
     }
   ]
 }

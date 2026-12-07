@@ -44,6 +44,7 @@ import {
 	type TenantFilterParams,
 	tenantConditions,
 	tryWrite,
+	wireFlag,
 } from './list'
 import { countGlobalManagers } from './roles'
 import { nextLogin } from './users'
@@ -52,7 +53,9 @@ import { nextLogin } from './users'
  * Employee with its tenants in membership order (first = home tenant) and the
  * username of its account (`login`, its primary mail address), if any.
  */
-export type EmployeeRow = typeof employees.$inferSelect & {
+export type EmployeeRow = Omit<typeof employees.$inferSelect, 'active'> & {
+	/** 0/1 on the wire. */
+	active: number
 	tenant_ids: number[]
 	/** Desks the employee sits at (locations of type `desk`), ascending. */
 	desk_ids: number[]
@@ -74,12 +77,14 @@ const employeeLogin: SQL<string | null> = sql<string | null>`(
 )`
 
 /** Columns of an `EmployeeRow`. */
-const employeeColumns: ReturnType<typeof getTableColumns<typeof employees>> & {
+const employeeColumns: Omit<ReturnType<typeof getTableColumns<typeof employees>>, 'active'> & {
+	active: SQL<number>
 	tenant_ids: SQL<number[]>
 	desk_ids: SQL<number[]>
 	login: SQL<string | null>
 } = {
 	...getTableColumns(employees),
+	active: wireFlag(employees.active),
 	tenant_ids: employeeTenantIds,
 	desk_ids: employeeDeskIds,
 	login: employeeLogin,
@@ -165,7 +170,7 @@ export async function listEmployees(params: EmployeeListParams): Promise<Page<Em
 			sql`jsonb_path_query_array(${employees.emails}, '$[*].address')::text`,
 			sql`jsonb_path_query_array(${employees.phones}, '$[*].number')::text`,
 		]),
-		params.active !== undefined ? eq(employees.active, params.active ? 1 : 0) : undefined,
+		params.active !== undefined ? eq(employees.active, params.active) : undefined,
 		memberCondition(tenantConditions(employee_tenants.tenant_id, params)),
 	)
 	const orderColumn = {
@@ -177,7 +182,7 @@ export async function listEmployees(params: EmployeeListParams): Promise<Page<Em
 		// Primary (first) address.
 		email: sql`${employees.emails}->0->>'address'`,
 		// Active first.
-		status: sql`-${employees.active}`,
+		status: sql`not ${employees.active}`,
 		description: employees.description,
 	}[params.sort]
 	const db = getDb()
@@ -383,7 +388,7 @@ export async function createEmployee(input: EmployeeCreate): Promise<Result<Empl
 		title: input.title ?? null,
 		emails: input.emails,
 		phones: input.phones,
-		active: input.active ? 1 : 0,
+		active: input.active,
 		description: input.description ?? null,
 		comments: input.comments ?? null,
 	}
@@ -460,21 +465,19 @@ export async function updateEmployee(
 			),
 		)
 	}
-	const patch = {
-		...pickDefined(input, [
-			'first_name',
-			'last_name',
-			'salutation',
-			'tenant_id',
-			'whole_group',
-			'title',
-			'emails',
-			'phones',
-			'description',
-			'comments',
-		]),
-		...(input.active !== undefined ? { active: input.active ? 1 : 0 } : {}),
-	}
+	const patch = pickDefined(input, [
+		'first_name',
+		'last_name',
+		'salutation',
+		'tenant_id',
+		'whole_group',
+		'title',
+		'emails',
+		'phones',
+		'description',
+		'comments',
+		'active',
+	])
 	const membershipsChanged =
 		tenantIds !== undefined &&
 		JSON.stringify(tenantIds) !== JSON.stringify(current.value.tenant_ids)

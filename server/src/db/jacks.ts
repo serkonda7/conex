@@ -10,7 +10,7 @@ import type { PanelJackCreate, PanelJackJson, PanelJackUpdate } from 'shared/src
 import { devices, floorplan_drawing_placements, interfaces, panel_jacks } from '../schema'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
-import { getDevice, type InterfaceJson, toInterfaceJson } from './devices'
+import { getDevice, type InterfaceJson } from './devices'
 import { ConflictError, NotFoundError } from './errors'
 import { inferOutletLocations } from './floorplan_markers'
 import { exists, insertedId, subquery, tryWrite } from './list'
@@ -140,10 +140,10 @@ async function fillJack(
 			'interface',
 			ports
 				.filter((port) => port.location_id !== locationId)
-				.map((port): [InterfaceJson, InterfaceJson] => {
-					const before = toInterfaceJson(port)
-					return [before, { ...before, location_id: locationId }]
-				}),
+				.map((port): [InterfaceJson, InterfaceJson] => [
+					port,
+					{ ...port, location_id: locationId },
+				]),
 		)
 		return
 	}
