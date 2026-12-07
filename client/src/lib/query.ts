@@ -257,10 +257,21 @@ function reach_of(resource: string): ReadonlySet<string> | typeof ALL {
 	return reach
 }
 
+/** POST endpoints that only compute a preview and change no server state. */
+const READ_POSTS =
+	/^(?:[a-z][a-z\d+.-]*:\/\/[^/]+)?\/api\/(?:managed-bundles\/preview|device-types\/[^/?#]+\/update-preview)(?:[?#]|$)/i
+
+function url_of(input: RequestInfo | URL): string {
+	return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+}
+
 /** The resource of an API URL (`/api/devices/3` → `devices`); `ALL` for others. */
 function resource_of(input: RequestInfo | URL): string {
-	const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-	return /^(?:[a-z][a-z\d+.-]*:\/\/[^/]+)?\/api\/([^/?#]+)/i.exec(url)?.[1] ?? ALL
+	return /^(?:[a-z][a-z\d+.-]*:\/\/[^/]+)?\/api\/([^/?#]+)/i.exec(url_of(input))?.[1] ?? ALL
+}
+
+function is_read_request(method: string, input: RequestInfo | URL): boolean {
+	return method === 'GET' || (method === 'POST' && READ_POSTS.test(url_of(input)))
 }
 
 /** Long enough for the caller to finish after its response (e.g. close a deleted object's tabs). */
@@ -376,15 +387,16 @@ export function invalidate_queries(resource?: string): void {
 	pending = setTimeout(() => setSettledWrites(writes), REFRESH_DELAY_MS)
 }
 
-/** `fetch` for API calls: a GET tags the running fetch, a successful other request outdates the cache. */
+/** `fetch` for API calls: reads tag the running fetch, successful writes outdate the cache. */
 export async function api_fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
 	const method = init?.method?.toUpperCase() ?? 'GET'
 	const resource = resource_of(input)
-	if (method === 'GET') {
+	const read = is_read_request(method, input)
+	if (read) {
 		record_read(resource)
 	}
 	const res = await fetch(input, init)
-	if (res.ok && method !== 'GET') {
+	if (res.ok && !read) {
 		invalidate_queries(resource)
 	}
 	return res

@@ -36,19 +36,19 @@ interface ListPosition {
  */
 const positions = new Map<string, ListPosition>()
 
-export interface PagedList<Row> {
-	page: QueryResource<Page<Row> | null>
+export interface PagedList<Row, P extends Page<Row> = Page<Row>> {
+	page: QueryResource<P | null>
 	rows: Accessor<Row[]>
 	pagination: Accessor<DataTablePagination>
 	onPaginationChange: (next: { page: number; pageSize: number }) => void
 }
 
-export function usePagedList<Query extends object, Row>(opts: {
+export function usePagedList<Query extends object, P extends Page<unknown>>(opts: {
 	/** Everything but the page; a new value goes back to page 1. */
 	query: Accessor<Query>
-	fetch: (query: Query & { page: number; limit: number }) => Promise<Result<Page<Row>, Error>>
+	fetch: (query: Query & { page: number; limit: number }) => Promise<Result<P, Error>>
 	setError: (message: string | null) => void
-}): PagedList<Row> {
+}): PagedList<P['items'][number], P> {
 	const entry = historyEntryKey(useRoutePath())
 	const query = createMemo(opts.query, undefined, {
 		equals: (a: Query, b: Query): boolean => JSON.stringify(a) === JSON.stringify(b),

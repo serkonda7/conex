@@ -149,26 +149,17 @@ export function SavedListPage<E extends SavedListEntryBase, P, X = undefined>(
 	const [search, setSearch] = createSignal('')
 	const [table, setTable] = createSignal<string[]>([])
 	const [editing, setEditing] = createSignal<E | null>(null)
-	const [tables, setTables] = createSignal<string[]>([])
 	const { openMenu, closeMenu, toggleMenu } = useRowMenu()
 
+	// The response also names every table with saved entries, for the table filter.
 	const entries = usePagedList({
 		query: () => ({ search: search(), table: table().length > 0 ? table() : undefined }),
-		// The response also names every table with saved entries, for the table filter.
-		fetch: async (
-			query: SavedFilterListQuery,
-		): Promise<Result<SavedListPageJson<E>, Error>> => {
-			const res = await props.fetch(query)
-			if (Result.isOk(res)) {
-				setTables(res.value.tables)
-			}
-			return res
-		},
+		fetch: props.fetch,
 		setError,
 	})
 
 	const tableOptions = (): ComboboxOption[] =>
-		tables()
+		(entries.page()?.tables ?? [])
 			.map((key: string): ComboboxOption => ({ value: key, label: tableLabel(key) }))
 			.sort((a: ComboboxOption, b: ComboboxOption): number => a.label.localeCompare(b.label))
 
