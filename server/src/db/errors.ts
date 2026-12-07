@@ -105,3 +105,14 @@ export class ExternalServiceError extends Error {
 		this.name = 'ExternalServiceError'
 	}
 }
+
+/**
+ * Wrapped in a `Result.err` when the client aborted the request (e.g. closed
+ * an AI dialog). Mapped to 400 without logging; nobody reads the answer.
+ */
+export class AbortedError extends Error {
+	constructor(message: string) {
+		super(message)
+		this.name = 'AbortedError'
+	}
+}

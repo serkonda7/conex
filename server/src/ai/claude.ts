@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { Result } from 'better-result'
 import type { AppConfig } from '../config'
-import { ExternalServiceError, ValidationError } from '../db/errors'
+import { AbortedError, ExternalServiceError, ValidationError } from '../db/errors'
 import type { AiModel, AiProvider, AiReply, AiRequest, AiSource } from './provider'
 
 type ClaudeConfig = NonNullable<AppConfig['ai']>['claude']
@@ -201,7 +201,7 @@ function createClient(cfg: ClaudeConfig): Result<Anthropic, Error> {
 
 function claudeError(err: unknown): Error {
 	if (err instanceof Anthropic.APIUserAbortError) {
-		return new Error('Claude request aborted')
+		return new AbortedError('Claude request aborted')
 	}
 	if (err instanceof Anthropic.APIConnectionError) {
 		return new ExternalServiceError('Claude API is unreachable')

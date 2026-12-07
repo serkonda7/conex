@@ -30,7 +30,7 @@ import {
 	updateDeviceType,
 	updateStub,
 } from '../db/templates'
-import { ai_rate_limit } from '../middleware/ai_rate_limit'
+import { ai_update_guard } from '../middleware/ai_rate_limit'
 import { authMiddleware } from '../middleware/auth'
 import {
 	requireGlobalPermissionMiddleware,
@@ -131,9 +131,7 @@ export const deviceTypesApp = new Hono()
 	// The same review, with YAML from the configured AI; it writes nothing.
 	.post(
 		'/:id/ai-update/generate',
-		requireGlobalPermissionMiddleware('edit'),
-		requirePermissionMiddleware('ai.use'),
-		ai_rate_limit,
+		ai_update_guard,
 		vValidator('param', EntityParamsSchema, onValidationError),
 		async (c) => {
 			allowSlowResponse(c)

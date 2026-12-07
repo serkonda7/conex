@@ -333,6 +333,16 @@ function selectionColumn<Row extends { id: number }>(
 				type="checkbox"
 				aria-label={t('bulkAi.selectNamed', { name: rowName(row) })}
 				checked={selection.has(row.id)}
+				// Tab from the quick search goes to the row's link, so Enter opens it.
+				onFocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) => {
+					const from = e.relatedTarget
+					if (from instanceof HTMLInputElement && from.type !== 'checkbox') {
+						e.currentTarget
+							.closest('tr')
+							?.querySelector<HTMLElement>('a[href]')
+							?.focus()
+					}
+				}}
 				onChange={(e: Event & { currentTarget: HTMLInputElement }) =>
 					selection.toggle(row.id, rowName(row), e.currentTarget.checked)
 				}

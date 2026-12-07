@@ -15,11 +15,8 @@ import {
 	listManufacturers,
 	updateManufacturer,
 } from '../db/templates'
-import { ai_rate_limit } from '../middleware/ai_rate_limit'
-import {
-	requireGlobalPermissionMiddleware,
-	requirePermissionMiddleware,
-} from '../middleware/permissions'
+import { ai_update_guard } from '../middleware/ai_rate_limit'
+import { requireGlobalPermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
 import { sendResult } from '../util/result_response'
 import { allowSlowResponse } from '../util/slow_response'
@@ -44,9 +41,7 @@ export const manufacturersApp = makeCatalogApp({
 	// AI update: generate a proposal (writes nothing), then apply the reviewed fields.
 	.post(
 		'/:id/ai-update/generate',
-		requireGlobalPermissionMiddleware('edit'),
-		requirePermissionMiddleware('ai.use'),
-		ai_rate_limit,
+		ai_update_guard,
 		vValidator('param', EntityParamsSchema, onValidationError),
 		async (c) => {
 			allowSlowResponse(c)

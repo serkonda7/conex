@@ -3,6 +3,7 @@ import type { Context } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { DeleteImpactErrorJson } from 'shared/src/schemas'
 import {
+	AbortedError,
 	ConflictError,
 	DeleteImpactError,
 	DuplicateError,
@@ -53,6 +54,9 @@ export function sendResult<T>(
 	}
 	if (err instanceof ServiceUnavailableError) {
 		return jsonError(c, err.message, 503)
+	}
+	if (err instanceof AbortedError) {
+		return jsonError(c, err.message, 400)
 	}
 	console.error(err)
 	return jsonError(c, 'Internal server error', 500)

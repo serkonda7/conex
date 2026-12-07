@@ -1,7 +1,7 @@
 import { Result } from 'better-result'
 import * as v from 'valibot'
 import type { AppConfig } from '../config'
-import { ExternalServiceError } from '../db/errors'
+import { AbortedError, ExternalServiceError } from '../db/errors'
 import { getTrimmedEnv } from '../util/server_root'
 import { renderTranscript } from './prompt'
 import type { AiModel, AiProvider, AiReply, AiRequest } from './provider'
@@ -62,7 +62,7 @@ export function createOpencodeProvider(cfg: OpencodeConfig): Result<AiProvider, 
 					return Result.err(new ExternalServiceError('opencode did not answer in time'))
 				}
 				if (signal?.aborted) {
-					return Result.err(new Error('opencode request aborted'))
+					return Result.err(new AbortedError('opencode request aborted'))
 				}
 				return Result.err(
 					new ExternalServiceError(`opencode is unreachable: ${(err as Error).message}`),

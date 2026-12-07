@@ -170,8 +170,10 @@ function BulkRun<R>(props: {
 	})
 	const nextWaiting = (): BulkItem | undefined =>
 		props.items.find((item) => stateOf(item.id).status === 'waiting')
-	// Results are only kept here, so closing asks while some are unapplied.
-	const unapplied = (): boolean => props.items.some((item) => stateOf(item.id).status === 'ready')
+	// Results are only kept here, so closing asks while some are unapplied or
+	// a (billed) request is running.
+	const unapplied = (): boolean =>
+		running() || props.items.some((item) => stateOf(item.id).status === 'ready')
 
 	function close(): void {
 		const done = props.items.filter((item) =>
@@ -317,7 +319,10 @@ function BulkRun<R>(props: {
 						}
 						on_applied={() => {
 							setState(entry.id, { status: 'applied' })
-							setReviewing(null)
+							// A late apply must not close another entry's review.
+							if (reviewing()?.id === entry.id) {
+								setReviewing(null)
+							}
 						}}
 						on_close={() => setReviewing(null)}
 					/>

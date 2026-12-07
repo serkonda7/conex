@@ -325,7 +325,7 @@ export function AiUpdateDialog(props: {
 						id="ai-update-yaml"
 						class="ai-update-yaml"
 						rows={10}
-						readOnly={generating()}
+						readOnly={generating() || busy.pending()}
 						value={yaml()}
 						onInput={(e: InputEvent & { currentTarget: HTMLTextAreaElement }) => {
 							setYaml(e.currentTarget.value)

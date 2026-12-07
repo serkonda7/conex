@@ -2,11 +2,11 @@ import { Result } from 'better-result'
 import {
 	formatValibotIssues,
 	MANUFACTURER_AI_FIELDS,
-	ManufacturerAiAnswerSchema,
 	type ManufacturerAiChange,
 	type ManufacturerAiField,
 	type ManufacturerAiSkipped,
 	type ManufacturerAiUpdateJson,
+	ManufacturerUpdateSchema,
 } from 'shared/src/schemas'
 import * as v from 'valibot'
 import { ValidationError } from '../db/errors'
@@ -78,7 +78,7 @@ function parseAnswer(block: string): Result<ParsedAnswer, Error> {
 	const skipped: ManufacturerAiSkipped[] = []
 	for (const field of MANUFACTURER_AI_FIELDS) {
 		const parsed = v.safeParse(
-			ManufacturerAiAnswerSchema.entries[field],
+			ManufacturerUpdateSchema.entries[field],
 			(answer as Record<string, unknown>)[field],
 		)
 		if (parsed.success) {
@@ -132,7 +132,6 @@ export async function generateManufacturerUpdate(
 	})
 	return Result.ok({
 		changes,
-		proposed,
 		skipped,
 		revision: manufacturerRevision(current.value),
 		sources: reply.value.sources,

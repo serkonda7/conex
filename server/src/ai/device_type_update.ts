@@ -68,6 +68,17 @@ export async function generateDeviceTypeUpdate(
 	if (Result.isError(reply)) {
 		return reply
 	}
+	// The preview diffs against the type as it is now; an edit made while the
+	// model ran would show up as an AI change and get reverted on apply.
+	const after = await exportDeviceTypeYaml(id)
+	if (Result.isError(after)) {
+		return after
+	}
+	if (after.value.yaml !== current.value.yaml) {
+		return Result.err(
+			new ConflictError('The device type changed while generating; generate again'),
+		)
+	}
 	const { block: yaml, sources, model } = reply.value
 	const preview = await previewDeviceTypeUpdate(id, yaml)
 	if (Result.isOk(preview)) {

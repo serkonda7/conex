@@ -822,17 +822,6 @@ export const MANUFACTURER_AI_FIELDS = ['description', 'website', 'support_url'] 
 
 export type ManufacturerAiField = (typeof MANUFACTURER_AI_FIELDS)[number]
 
-/**
- * The model's answer to a manufacturer update: per field a new value, or null
- * (or no key) for unknown or no change. Other keys are dropped. The server
- * checks the fields one by one, so one bad value does not cost the others.
- */
-export const ManufacturerAiAnswerSchema = v.object({
-	description: ManufacturerUpdateSchema.entries.description,
-	website: ManufacturerUpdateSchema.entries.website,
-	support_url: ManufacturerUpdateSchema.entries.support_url,
-})
-
 /** `POST /manufacturers/:id/ai-update/apply`: the ticked fields of a reviewed proposal. */
 export const ManufacturerAiApplySchema = v.strictObject({
 	revision: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
@@ -3806,8 +3795,6 @@ export interface ManufacturerAiSkipped {
  */
 export interface ManufacturerAiUpdateJson {
 	changes: ManufacturerAiChange[]
-	/** The AI's answer per field; null: unknown, no change or skipped. */
-	proposed: Record<ManufacturerAiField, string | null>
 	skipped: ManufacturerAiSkipped[]
 	revision: string
 	/** Web pages the AI used; empty without web research. */
