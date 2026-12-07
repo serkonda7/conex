@@ -58,7 +58,8 @@ Rules:
 - Patch panel, cassette: rear-ports {name, type, positions} (1 = plain outlet, N = MPO trunk). front-ports {name, type, rear_port, rear_port_position} (default 1). One front port per rear position. Types: ${SELECTABLE_PASS_THROUGH_PORT_TYPES.join(', ')}. ${LEGACY_PASS_THROUGH_TYPES.join(', ')} only if needed.
 - power-ports type: ${POWER_INPUT_TYPES.join(', ')}. maximum_draw: int watts >= 1, only if documented. power-outlets type: ${POWER_OUTLET_TYPES.join(', ')}.
 ${roleRule(roles)}
-- part_number, spec_url (manufacturer datasheet URL, <= 200 chars): primary sources only, else omit.
+- part_number: manufacturer order code / SKU as on manufacturer site, store or datasheet. Set even if equal or close to model ("UK-Ultra"). Primary sources only, else omit.
+- spec_url: manufacturer datasheet or spec page URL, <= 200 chars. Primary sources only, else omit.
 - eol_date: YYYY-MM-DD, end of support of this exact model. Only from official manufacturer notice naming model with day or month (month: first day, say so). Else omit. No memory, estimates, third parties, sibling models, end-of-sale dates.
 - description: one line, <= ${DEVICE_TYPE_DESCRIPTION_MAX_LENGTH} chars. No port descriptions; essential info into port name.
 - comments: default omit. Only caveats affecting planning or operation (license needed, special power, known limits). Never mounting, accessories, scope of delivery, IP rating, dimensions, plain specs, repeat of description. No links.`
@@ -99,7 +100,7 @@ ${currentYaml.trim()}
 
 - manufacturer, model: keep unchanged.
 - Keep correct values, also hand-edited port names. No reword, no reorder without reason. Rename ports breaking naming rules.
-- Check every field, add missing data. Sources: web search only. Prefer manufacturer datasheets, PSREF, manuals. Manufacturer beats other sites. Other sites never overwrite correct value.
+- Check every field, add missing data. Keys absent from YAML too: look up part_number, spec_url, eol_date, ports. Sources: web search only. Prefer manufacturer datasheets, PSREF, manuals. Manufacturer beats other sites. Other sites never overwrite correct value.
 - Return full definition, every port: unlisted port = removed. Omitted key = kept, so omit unverified. Except description, comments: omitted = cleared, so repeat to keep if rules allow. null only to clear wrong value.
 
 ${outputRules(roles, 'description, comments, summary')}
