@@ -147,7 +147,8 @@ function normalizeUnifiModel(raw: string | null): string | null {
 /**
  * Field-by-field comparison. A value missing on either side is shown but not
  * counted as a mismatch (`equal: true`), except a value missing in conex for a
- * field in `pull` or for the part number compared to UniFi's model.
+ * field in `pull` or for the part number compared to UniFi's model (which
+ * also matches the device type's model name).
  */
 function compareFields(
 	provider: ProviderId,
@@ -157,11 +158,17 @@ function compareFields(
 ): FieldComparison[] {
 	return DEVICE_COMPARE_FIELDS.map((field) => {
 		const unifiModel = provider === 'unifi' && field === 'model'
-		const l = unifiModel ? local.part_number : localValue(local, field)
 		const r = remoteValue(remote, field)
 		const normalize = unifiModel ? normalizeUnifiModel : NORMALIZERS[field]
-		const nl = normalize(l)
 		const nr = normalize(r)
+		let l = unifiModel ? local.part_number : localValue(local, field)
+		// UniFi Site Manager is inconsistent: its model field holds the article
+		// number for some devices and the model name for others, so fall back to
+		// the device type's model name when the article number doesn't match.
+		if (unifiModel && nr !== null && normalize(l) !== nr && normalize(local.model) === nr) {
+			l = local.model
+		}
+		const nl = normalize(l)
 		const missing = nr === null || (nl === null && !unifiModel && !pull.includes(field))
 		return {
 			field: unifiModel ? 'part_number' : field,
