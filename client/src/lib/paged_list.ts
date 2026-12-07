@@ -70,15 +70,12 @@ export function usePagedList<Query extends object, Row>(opts: {
 	}
 
 	const source = createMemo(() => ({ ...query(), page: pageNumber(), limit: pageSize() }))
-	const [page] = createRecord(
-		source,
-		(q: Query & { page: number; limit: number }) => {
-			opts.setError(null)
-			return opts.fetch(q)
-		},
-		opts.setError,
-		{ keepPrevious: true },
-	)
+	// `fetch` goes in unwrapped: its identity keys the cache, so a revisited list
+	// shows its rows at once.
+	const [page] = createRecord(source, opts.fetch, opts.setError, {
+		keepPrevious: true,
+		onFetch: () => opts.setError(null),
+	})
 
 	// Deleting the last row of the last page, or rows gone since the list was
 	// left, can leave the current page past the end.

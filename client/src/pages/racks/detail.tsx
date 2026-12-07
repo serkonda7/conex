@@ -38,6 +38,18 @@ import { siteTrail } from '../../lib/trails'
 import { RackDeviceDialog } from './device_dialog'
 import { RackElevation, type RackFace } from './elevation'
 
+// Module-level loaders: their identity keys the query cache.
+const fetch_rack_devices = (rack: number): ReturnType<typeof fetch_devices> =>
+	fetch_devices({ rack: [rack] })
+const fetch_racks_when_open = (_: true): ReturnType<typeof fetch_racks> => fetch_racks()
+const load_rack_trail = ({
+	site,
+	location,
+}: {
+	site: Parameters<typeof siteTrail>[0]
+	location: number | null
+}): Promise<Crumb[]> => siteTrail(site, location)
+
 /**
  * /racks/:id — rack detail: header with name/description, two-column
  * layout (details left, elevation right) with a utilization strip and the
@@ -65,21 +77,21 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 	const images = createOwnerImages({ rack_id: props.id }, setError)
 	const trail = createDerived(
 		() => ({ site: site(), location: locationId() ?? null }),
-		({ site: siteRow, location: locationKey }): Promise<Crumb[]> =>
-			siteTrail(siteRow, locationKey),
+		load_rack_trail,
 	)
 	const [elevation] = createRecord(id, fetch_elevation, setError)
-	const [rackDevices] = createRowsFor(
-		id,
-		(key: number) => fetch_devices({ rack: [key] }),
-		setError,
-	)
+	const [rackDevices] = createRowsFor(id, fetch_rack_devices, setError)
 	const unrackedDevices = (): DeviceRow[] =>
 		(rackDevices() ?? []).filter((d) => d.position_u === null && d.shelf_id === null)
 	const [deviceTypes] = createRows(fetch_device_types, setError)
 	const [manufacturers] = createRows(fetch_manufacturers, setError)
 	const manufacturerName = useNameOf(manufacturers)
-	const [racks] = createRows(fetch_racks, setError)
+	// Rack names only show in the device selector.
+	const [racks] = createRowsFor(
+		() => (selectingDevice() ? true : null),
+		fetch_racks_when_open,
+		setError,
+	)
 	const rackName = useNameOf(racks)
 	/** Where a candidate device is already racked, shown in the device selector. */
 	function placementNote(device: DeviceRow): string | undefined {
@@ -96,8 +108,11 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 		return t('device.rackedIn', { place })
 	}
 
+	const deviceTypesById = createMemo(
+		() => new Map<number, DeviceTypeRow>((deviceTypes() ?? []).map((type) => [type.id, type])),
+	)
 	function deviceTypeOf(typeId: number): DeviceTypeRow | undefined {
-		return deviceTypes()?.find((type) => type.id === typeId)
+		return deviceTypesById().get(typeId)
 	}
 
 	function manufacturerNameOf(deviceTypeId: number): string {

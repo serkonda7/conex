@@ -1,10 +1,13 @@
 import { Result, type Result as ResultType } from 'better-result'
 import type { InputEventAndTarget } from 'shared/src/types'
 import type { JSX } from 'solid-js'
-import { createResource, createSignal, For, Show } from 'solid-js'
+import { createResource, createSignal, For, onCleanup, Show } from 'solid-js'
 import { t } from '../i18n'
 import { Empty, Loading } from './feedback'
 import { Modal } from './modal'
+
+/** Typing pause before the search asks the server. */
+const SEARCH_DEBOUNCE_MS = 200
 
 export interface ObjectSearchProps<T extends { id: number }> {
 	placeholder?: string
@@ -20,7 +23,16 @@ export interface ObjectSearchProps<T extends { id: number }> {
 /** Search input with a result list; the body of `ObjectSelector`. */
 export function ObjectSearch<T extends { id: number }>(props: ObjectSearchProps<T>): JSX.Element {
 	const [search, setSearch] = createSignal('')
-	const [objects] = createResource(search, async (value: string) => {
+	// What the results are for; trails `search` while typing.
+	const [query, setQuery] = createSignal('')
+	let timer: ReturnType<typeof setTimeout> | undefined
+	onCleanup(() => clearTimeout(timer))
+	function type(value: string): void {
+		setSearch(value)
+		clearTimeout(timer)
+		timer = setTimeout(() => setQuery(value), SEARCH_DEBOUNCE_MS)
+	}
+	const [objects] = createResource(query, async (value: string) => {
 		const result = await props.load(value)
 		return Result.isError(result) ? [] : result.value
 	})
@@ -34,7 +46,7 @@ export function ObjectSearch<T extends { id: number }>(props: ObjectSearchProps<
 				placeholder={props.placeholder ?? t('common.search')}
 				aria-label={t('common.searchObjects')}
 				value={search()}
-				onInput={(e: InputEventAndTarget) => setSearch(e.currentTarget.value)}
+				onInput={(e: InputEventAndTarget) => type(e.currentTarget.value)}
 			/>
 			<div class="object-selector-results">
 				<Show when={!objects.loading} fallback={<Loading message={t('common.loading')} />}>

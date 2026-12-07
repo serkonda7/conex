@@ -81,6 +81,7 @@ function observe<S, D, T>(opts: {
 	view: (data: D) => T
 	fallback?: T
 	onError?: ErrorSink
+	onFetch?: () => void
 	keepPrevious?: boolean
 }): [QueryResource<T>, QueryReturn<D>[1]] {
 	const options = (
@@ -92,8 +93,10 @@ function observe<S, D, T>(opts: {
 		placeholderData: typeof keepPreviousData | undefined
 	} => ({
 		queryKey: key ?? opts.idle,
-		queryFn: (context: { queryKey: Key<S> }): Promise<D> =>
-			track_fetch(context.queryKey, () => opts.load((key as Key<S>)[1] as S)),
+		queryFn: (context: { queryKey: Key<S> }): Promise<D> => {
+			opts.onFetch?.()
+			return track_fetch(context.queryKey, () => opts.load((key as Key<S>)[1] as S))
+		},
 		enabled: key !== null,
 		placeholderData: opts.keepPrevious === true ? keepPreviousData : undefined,
 	})
@@ -165,6 +168,8 @@ function observe<S, D, T>(opts: {
 				const key = untrack(opts.key)
 				if (key !== null) {
 					queryClient.setQueryData(key, value)
+					// The observer notifies a tick later; show the value at once.
+					setResult(() => observer.getCurrentResult())
 				}
 			},
 		},
@@ -245,13 +250,14 @@ export function createRowsFor<S, T>(
  * One record for the id (or other key) in `source`; a failed fetch reports
  * to `onError` and yields `null`. A missing key (e.g. a nullable foreign
  * key) loads nothing. `keepPrevious` shows the old value until a new key's
- * answer arrives, flagged as `loading`.
+ * answer arrives, flagged as `loading`. `onFetch` runs as a request starts;
+ * pass it instead of wrapping `load`, which would change the cache key.
  */
 export function createRecord<S, T>(
 	source: () => S | null | undefined | false,
 	load: (value: S) => Promise<Result<T, Error>>,
 	onError?: ErrorSink,
-	opts?: { keepPrevious?: boolean },
+	opts?: { keepPrevious?: boolean; onFetch?: () => void },
 ): QueryReturn<T | null> {
 	return observe<S, T | null, T | null>({
 		key: keyOf(load, source),
@@ -261,6 +267,7 @@ export function createRecord<S, T>(
 		fallback: null,
 		onError,
 		keepPrevious: opts?.keepPrevious,
+		onFetch: opts?.onFetch,
 	})
 }
 

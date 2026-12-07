@@ -1,3 +1,4 @@
+import type { Result } from 'better-result'
 import { emailDomain, primaryPhone, withEmailDomain } from 'shared/src/schemas'
 import type { ContactScope, EmployeeCreate, EmployeeEmail, EmployeePhone } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
@@ -9,7 +10,12 @@ import {
 	fetch_employee_titles,
 	update_employee,
 } from '../../api/employees'
-import { fetch_locations, fetch_tenant_groups, fetch_tenants } from '../../api/tenancy'
+import {
+	fetch_locations,
+	fetch_tenant_groups,
+	fetch_tenants,
+	type LocationListRow,
+} from '../../api/tenancy'
 import {
 	ContactListField,
 	EmailInput,
@@ -53,6 +59,10 @@ import { deskOptions } from '../locations/options'
 const blankEmail = (): EmployeeEmail => ({ address: '', scope: 'work' })
 const blankPhone = (): PhoneRow<EmployeePhone> => ({ number: '', type: 'phone', scope: 'work' })
 
+/** Every desk; module-level, as its identity keys the query cache. */
+const fetch_desks = (): Promise<Result<LocationListRow[], Error>> =>
+	fetch_all_pages((page) => fetch_locations({ type: ['desk'], ...page }))
+
 /** Saved employee fields; the memberships go separately. */
 type EmployeeBody = Omit<EmployeeCreate, 'tenant_id' | 'whole_group' | 'desk_ids'>
 
@@ -91,10 +101,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 	})
 	const [tenants] = createRows(fetch_tenants, form.setError)
 	const [titles] = createRows(fetch_employee_titles, form.setError)
-	const [deskRows] = createRows(
-		() => fetch_all_pages((page) => fetch_locations({ type: ['desk'], ...page })),
-		form.setError,
-	)
+	const [deskRows] = createRows(fetch_desks, form.setError)
 	/** Tenants whose desks can be picked: the ones the employee ends up in. */
 	const deskTenants = (): number[] => {
 		const home = tenant()

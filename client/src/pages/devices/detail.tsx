@@ -67,6 +67,37 @@ const isOtherPort = (iface: InterfaceJson): boolean =>
 	!iface.side && OTHER_PORT_KINDS.has(iface.kind)
 const isPanelPort = (iface: InterfaceJson): boolean => iface.side !== null
 
+// Module-level loaders: their identity keys the query cache.
+const fetch_hosted_vms = (host: number): ReturnType<typeof fetch_device_list> =>
+	fetch_device_list({ host, kind: 'vm' })
+const fetch_device_trace = (id: number): ReturnType<typeof fetch_trace> => fetch_trace(id, 4)
+const fetch_panel_locations = ({
+	site,
+	tenant,
+}: {
+	site: number
+	tenant?: number
+}): ReturnType<typeof fetch_locations> => fetch_locations({ site: [site], tenant })
+
+/** A related row of the device, as its breadcrumbs name it. */
+type TrailRow = { id: number; name: string } | null
+
+/** Breadcrumbs of a device: its site and location, then its rack. */
+async function load_device_trail({
+	site,
+	location,
+	rack,
+}: {
+	site: TrailRow
+	location: number | null
+	rack: TrailRow
+}): Promise<Crumb[]> {
+	return [
+		...(await siteTrail(site, location)),
+		...(rack ? [{ label: rack.name, href: `/racks/${rack.id}` }] : []),
+	]
+}
+
 /**
  * /devices/:id — detail with network and other interfaces, plus the per-port
  * cable connect/disconnect and edit dialogs, and the virtual machines the
@@ -84,12 +115,8 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 
 	const [device] = createRecord(id, fetch_device, setError)
 	const [ifaces] = createRowsFor(id, fetch_interfaces, setError)
-	const [vms] = createRowsFor(
-		id,
-		(key: number) => fetch_device_list({ host: key, kind: 'vm' }),
-		setError,
-	)
-	const [trace] = createRecord(id, (key: number) => fetch_trace(key, 4), setError)
+	const [vms] = createRowsFor(id, fetch_hosted_vms, setError)
+	const [trace] = createRecord(id, fetch_device_trace, setError)
 	const [outlets] = createRowsFor(id, fetch_outlets, setError)
 	// Starts with the device; a device write (role, tenant) outdates it in the cache.
 	const [service] = createRecord(id, fetch_device_service, setError)
@@ -110,8 +137,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 			const tenant = tenantId()
 			return tenant === null || tenant === undefined ? { site } : { site, tenant }
 		},
-		({ site, tenant }: { site: number; tenant?: number }) =>
-			fetch_locations({ site: [site], tenant }),
+		fetch_panel_locations,
 		setError,
 	)
 	const outletLocationOptions = createMemo(() => locationOptions(siteLocations() ?? []))
@@ -120,24 +146,18 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 			new Map(outletLocationOptions().map((option) => [Number(option.value), option.label])),
 	)
 	/** A related row the device names (null when unset or out of scope). */
-	const named = (key: number | null, name: string | null): { id: number; name: string } | null =>
+	const named = (key: number | null, name: string | null): TrailRow =>
 		key !== null && name !== null ? { id: key, name } : null
-	const trail = createDerived(
-		() => {
-			const row = device()
-			return row
-				? {
-						site: named(row.site_id, row.site_name),
-						location: row.location_id,
-						rack: named(row.rack_id, row.rack_name),
-					}
-				: null
-		},
-		async ({ site, location, rack }): Promise<Crumb[]> => [
-			...(await siteTrail(site, location)),
-			...(rack ? [{ label: rack.name, href: `/racks/${rack.id}` }] : []),
-		],
-	)
+	const trail = createDerived(() => {
+		const row = device()
+		return row
+			? {
+					site: named(row.site_id, row.site_name),
+					location: row.location_id,
+					rack: named(row.rack_id, row.rack_name),
+				}
+			: null
+	}, load_device_trail)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.device',

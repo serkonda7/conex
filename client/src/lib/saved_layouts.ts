@@ -11,9 +11,6 @@ export function use_saved_layouts(table: string): {
 	onSavedLayoutsChange: (next: SavedLayoutJson[]) => void
 	error: Accessor<string | null>
 } {
-	const list = use_saved_list({
-		fetch: () => fetch_saved_layouts(table),
-		put: (next: SavedLayoutJson[]) => put_saved_layouts(table, next),
-	})
+	const list = use_saved_list(table, fetch_saved_layouts, put_saved_layouts)
 	return { savedLayouts: list.items, onSavedLayoutsChange: list.onChange, error: list.error }
 }
