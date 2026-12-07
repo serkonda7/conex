@@ -1939,6 +1939,10 @@ tbody tr:last-child td {
 	padding-top: 0;
 }
 
+.form-actions [role="status"] {
+	align-self: center;
+}
+
 /* Primary submit joined with its outlined sibling ("Create & Add Another"),
  * NetBox style. */
 .form-actions .btn-group {

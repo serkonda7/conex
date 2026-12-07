@@ -6,7 +6,7 @@ import type {
 	DeviceTypeUpdatePreview,
 	PoeType,
 } from 'shared/src/types'
-import { createSignal, For, type JSX, Show } from 'solid-js'
+import { createEffect, createSignal, For, type JSX, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import {
 	apply_device_type_update,
@@ -173,6 +173,15 @@ export function AiUpdateDialog(props: {
 		)
 	}
 
+	// Copy once on open as soon as the prompt's inputs load, unless the YAML is already given.
+	let autoCopy = !props.initial_yaml?.trim()
+	createEffect(() => {
+		if (autoCopy && current() && !roles.loading) {
+			autoCopy = false
+			void copyPrompt()
+		}
+	})
+
 	async function review(): Promise<void> {
 		if (!yaml().trim()) {
 			setError(t('deviceType.aiUpdate.pasteFirst'))
@@ -215,7 +224,6 @@ export function AiUpdateDialog(props: {
 			on_close={props.on_close}
 		>
 			<form class="form-stacked" onSubmit={handleSubmit}>
-				<Hint>{t('deviceType.aiUpdate.hint')}</Hint>
 				<div class="form-actions">
 					<button
 						type="button"
@@ -225,12 +233,12 @@ export function AiUpdateDialog(props: {
 						<IconCopy size={16} aria-hidden="true" />{' '}
 						{t('deviceType.aiUpdate.copyPrompt')}
 					</button>
+					<Show when={copied()}>
+						<span class="text-success" role="status">
+							{t('import.promptCopied')}
+						</span>
+					</Show>
 				</div>
-				<Show when={copied()}>
-					<p class="text-success" role="status">
-						{t('import.promptCopied')}
-					</p>
-				</Show>
 				<Field label={t('deviceType.aiUpdate.yaml')} for="ai-update-yaml">
 					<textarea
 						id="ai-update-yaml"

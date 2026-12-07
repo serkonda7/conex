@@ -633,8 +633,6 @@ export const de: Messages = {
 		'YAML konnte nicht kopiert werden. Erlauben Sie den Zugriff auf die Zwischenablage und verwenden Sie HTTPS oder localhost.',
 	'deviceType.aiUpdate.button': 'Mit KI aktualisieren',
 	'deviceType.aiUpdate.title': '{name} mit KI aktualisieren',
-	'deviceType.aiUpdate.hint':
-		'Prompt in Ihren KI-Assistenten kopieren, YAML hier einfügen, prüfen. Fehlende Schlüssel bleiben; fehlende Anschlüsse werden entfernt.',
 	'deviceType.aiUpdate.copyPrompt': 'Update-Prompt kopieren',
 	'deviceType.aiUpdate.yaml': 'YAML der KI',
 	'deviceType.aiUpdate.pasteFirst': 'Fügen Sie zuerst das YAML ein.',

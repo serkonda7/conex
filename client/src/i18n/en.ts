@@ -630,8 +630,6 @@ export const en = {
 		'Could not copy the YAML. Allow clipboard access and use HTTPS or localhost, then try again.',
 	'deviceType.aiUpdate.button': 'Update with AI',
 	'deviceType.aiUpdate.title': 'Update {name} with AI',
-	'deviceType.aiUpdate.hint':
-		'Copy the prompt to your AI assistant, paste its YAML here, review. Omitted keys stay; omitted ports are removed.',
 	'deviceType.aiUpdate.copyPrompt': 'Copy update prompt',
 	'deviceType.aiUpdate.yaml': 'YAML from the AI',
 	'deviceType.aiUpdate.pasteFirst': 'Paste the YAML first.',
