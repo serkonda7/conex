@@ -40,6 +40,7 @@ import { can, canGlobal } from '../../lib/session'
 import { siteTrail } from '../../lib/trails'
 import { componentClassOf } from '../device_types/components'
 import { EolPill } from '../device_types/eol_pill'
+import { useDevicePages } from '../integrations/cards'
 import { locationOptions } from '../locations/options'
 import { ManagedServicePill } from '../managed-bundles/service_pill'
 import { ConnectPortDialog } from './connect_port_dialog'
@@ -112,6 +113,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const [movingTenant, setMovingTenant] = createSignal(false)
 	const [migrating, setMigrating] = createSignal(false)
 	const id = (): number => props.id
+	const externalPages = useDevicePages(id)
 
 	const [device] = createRecord(id, fetch_device, setError)
 	const [ifaces] = createRowsFor(id, fetch_interfaces, setError)
@@ -384,7 +386,10 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							: []),
 					]}
 				/>
-				<DetailSubtitle description={device()?.description} />
+				<DetailSubtitle
+					description={device()?.description}
+					externalPages={externalPages()}
+				/>
 				<ManagedServicePill service={service} />
 
 				<section class="spec-sheet" aria-label={t('device.details')}>

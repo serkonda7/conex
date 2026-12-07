@@ -84,7 +84,7 @@ import {
 	readTenant,
 	readTenants,
 } from './snapshot'
-import { externalTenantUrl, getIntegrationRow } from './store'
+import { externalRecordUrl, externalTenantUrl, getIntegrationRow } from './store'
 import type { ExternalDevice, ExternalEmployee } from './types'
 
 export interface LocalDeviceRow {
@@ -1034,6 +1034,7 @@ export async function deviceStatus(
 	return {
 		link: link ? linkJson(link) : null,
 		external,
+		url: link ? await recordUrl(provider, 'device', link.external_id) : null,
 		fields:
 			local && external
 				? compareFields(
@@ -1046,6 +1047,16 @@ export async function deviceStatus(
 		external_tenants,
 		candidates,
 	}
+}
+
+/** Web UI page of a linked device or employee; null without a configured base URL. */
+async function recordUrl(
+	provider: ProviderId,
+	entity: 'device' | 'employee',
+	externalId: string,
+): Promise<string | null> {
+	const row = await getIntegrationRow(provider)
+	return Result.isOk(row) ? externalRecordUrl(provider, row.value, entity, externalId) : null
 }
 
 /** Employee detail card: link, field comparison and link candidates. */
@@ -1073,6 +1084,7 @@ export async function employeeStatus(
 	return {
 		link: link ? linkJson(link) : null,
 		external,
+		url: link ? await recordUrl(provider, 'employee', link.external_id) : null,
 		fields: local && external ? compareEmployeeFields(local, external) : [],
 		external_tenants,
 		candidates,

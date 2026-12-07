@@ -2,11 +2,14 @@
 import { Result } from 'better-result'
 import type { FindingKind, TenantIntegrationStatus } from 'shared/src/schemas'
 import {
+	fetch_device_integration,
+	fetch_employee_integration,
 	fetch_integrations,
 	fetch_tenant_integration,
 	type IntegrationJson,
 	type IntegrationProvider,
 } from '../../api/integrations'
+import type { ExternalPage } from '../../components/external_system_link'
 import { createDerived, createRowsFor, type QueryResource } from '../../lib/resource'
 import { can } from '../../lib/session'
 
@@ -43,11 +46,7 @@ export function useTenantIntegrations(tenantId: () => number): QueryResource<Ten
 	)
 }
 
-/** Page of a linked external tenant in a provider's web UI. */
-export interface ExternalPage {
-	provider: IntegrationProvider
-	url: string
-}
+export type { ExternalPage }
 
 /**
  * Pages of the site in the web UIs of integrations that link sites (UniFi
@@ -82,6 +81,46 @@ export function useSitePages(
 				)
 			).flat(),
 	)
+}
+
+/** Pages of a linked device or employee in the web UIs of integrations that sync them. */
+function useRecordPages(
+	entity: 'devices' | 'employees',
+	id: () => number,
+	fetchUrl: (provider: IntegrationProvider, id: number) => Promise<string | null>,
+): QueryResource<ExternalPage[]> {
+	const integrations = useIntegrations()
+	return createDerived(
+		() => {
+			const list = integrations().filter((i) => i.capabilities[entity])
+			return list.length === 0 ? null : { id: id(), providers: list.map((i) => i.provider) }
+		},
+		async (q): Promise<ExternalPage[]> =>
+			(
+				await Promise.all(
+					q.providers.map(async (provider): Promise<ExternalPage[]> => {
+						const url = await fetchUrl(provider, q.id)
+						return url === null ? [] : [{ provider, url }]
+					}),
+				)
+			).flat(),
+	)
+}
+
+/** Pages of the device in the integrations' web UIs. */
+export function useDevicePages(deviceId: () => number): QueryResource<ExternalPage[]> {
+	return useRecordPages('devices', deviceId, async (provider, id) => {
+		const res = await fetch_device_integration(provider, id)
+		return Result.isError(res) ? null : res.value.url
+	})
+}
+
+/** Pages of the employee in the integrations' web UIs. */
+export function useEmployeePages(employeeId: () => number): QueryResource<ExternalPage[]> {
+	return useRecordPages('employees', employeeId, async (provider, id) => {
+		const res = await fetch_employee_integration(provider, id)
+		return Result.isError(res) ? null : res.value.url
+	})
 }
 
 /** Consistency report page of the provider. */

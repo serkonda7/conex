@@ -35,6 +35,23 @@ export const tanssDefinition: ProviderDefinition<'tanss'> = {
 	tenantUrl(baseUrl: string, externalTenantId: string): string {
 		return `${baseUrl}/index.php?section=internFirma&initFirma=1&neueFirma=${encodeURIComponent(externalTenantId)}`
 	},
+	// PCs and peripheries have their own id spaces and pages.
+	deviceUrl(baseUrl: string, externalId: string): string | null {
+		const [kind, id] = externalId.split(':', 2)
+		if (id === undefined) {
+			return null
+		}
+		const page =
+			kind === 'pc'
+				? 'section=garantie&sub=view'
+				: kind === 'periphery'
+					? 'section=geraete&sub=show'
+					: null
+		return page === null ? null : `${baseUrl}/index.php?${page}&id=${encodeURIComponent(id)}`
+	},
+	employeeUrl(baseUrl: string, externalId: string): string {
+		return `${baseUrl}/index.php?section=stammdaten&sub=mitarbeiter_show&maID=${encodeURIComponent(externalId)}`
+	},
 	build(
 		config: IntegrationConfig,
 		secrets: IntegrationSecrets<'tanss'>,

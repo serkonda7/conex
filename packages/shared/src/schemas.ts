@@ -4553,6 +4553,8 @@ export interface TenantIntegrationStatus {
 export interface DeviceIntegrationStatus {
 	link: ExternalLinkJson | null
 	external: ExternalDeviceJson | null
+	/** Page of the linked device in the provider's web UI; null without link or deep link. */
+	url: string | null
 	fields: FieldComparison[]
 	/** External tenants linked to the device's tenant (to its site for `link_level: 'site'`). */
 	external_tenants: ExternalTenantJson[]
@@ -4564,6 +4566,8 @@ export interface DeviceIntegrationStatus {
 export interface EmployeeIntegrationStatus {
 	link: ExternalLinkJson | null
 	external: ExternalEmployeeJson | null
+	/** Page of the linked employee in the provider's web UI; null without link or deep link. */
+	url: string | null
 	fields: FieldComparison[]
 	/** External tenants linked to the employee's tenant. */
 	external_tenants: ExternalTenantJson[]

@@ -1,15 +1,22 @@
 import type { IntegrationProvider } from 'shared/src/schemas'
-import { type JSX, Show } from 'solid-js'
+import { For, type JSX, Show } from 'solid-js'
 import octojaIcon from '../assets/providers/octoja.png?url&no-inline'
 import tanssIcon from '../assets/providers/tanss.png?url&no-inline'
 import unifiIcon from '../assets/providers/unifi.png?url&no-inline'
 import { t } from '../i18n'
+import { providerLabel } from '../i18n/labels'
 
 /** Favicons of the providers' web UIs, bundled to avoid requests to their hosts. */
 const PROVIDER_ICONS: Partial<Record<IntegrationProvider, string>> = {
 	octoja: octojaIcon,
 	tanss: tanssIcon,
 	unifi: unifiIcon,
+}
+
+/** Page of a linked external record in a provider's web UI. */
+export interface ExternalPage {
+	provider: IntegrationProvider
+	url: string
 }
 
 /** Bundled favicon of the provider; null when there is none. */
@@ -36,5 +43,22 @@ export function ExternalSystemLink(props: {
 			</Show>
 			{props.label}
 		</a>
+	)
+}
+
+/** One link per external page, each in its own span (subheading parts). */
+export function ExternalPageLinks(props: { pages: ExternalPage[] }): JSX.Element {
+	return (
+		<For each={props.pages}>
+			{(page: ExternalPage): JSX.Element => (
+				<span>
+					<ExternalSystemLink
+						href={page.url}
+						label={providerLabel(page.provider)}
+						iconUrl={providerIcon(page.provider)}
+					/>
+				</span>
+			)}
+		</For>
 	)
 }

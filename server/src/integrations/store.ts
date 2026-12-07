@@ -144,6 +144,19 @@ export function externalTenantUrl(
 	return base !== null && tenantUrl ? tenantUrl(base, externalTenantId, tenant) : null
 }
 
+/** Page of a linked external device or employee in the provider's web UI; null when unsupported. */
+export function externalRecordUrl(
+	provider: ProviderId,
+	row: IntegrationRow,
+	entity: 'device' | 'employee',
+	externalId: string,
+): string | null {
+	const base = webBaseUrl(row)
+	const definition = providerDefinition(provider)
+	const recordUrl = entity === 'device' ? definition.deviceUrl : definition.employeeUrl
+	return base !== null && recordUrl ? recordUrl(base, externalId) : null
+}
+
 /** Start time of the last successful run; reused as the incremental cursor. */
 export async function lastSuccessfulSyncStartedAt(provider: ProviderId): Promise<number | null> {
 	const row = (

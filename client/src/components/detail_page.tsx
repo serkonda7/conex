@@ -15,6 +15,7 @@ import type { QueryResource } from '../lib/resource'
 import { type Crumb, forgetDeleted, navigate, usePageMeta } from '../lib/router'
 import { can } from '../lib/session'
 import { DataTable, type DataTableColumn } from './data_table'
+import { type ExternalPage, ExternalPageLinks } from './external_system_link'
 import { Empty, Loading } from './feedback'
 import { IconLabel } from './icon_label'
 import { RowMenu, type RowMenuAction, useRowMenu } from './list_page'
@@ -115,8 +116,22 @@ export function DetailHeader(props: {
 }
 
 /** Muted one-liner under the header: the description, or a placeholder. */
-export function DetailSubtitle(props: { description: string | null | undefined }): JSX.Element {
-	return <p class="page-subtitle">{props.description || t('common.noDescription')}</p>
+export function DetailSubtitle(props: {
+	description: string | null | undefined
+	/** Pages of the object in external systems, linked before the description. */
+	externalPages?: ExternalPage[] | null
+}): JSX.Element {
+	return (
+		<Show
+			when={props.externalPages?.length}
+			fallback={<p class="page-subtitle">{props.description || t('common.noDescription')}</p>}
+		>
+			<div class="detail-subheading">
+				<ExternalPageLinks pages={props.externalPages ?? []} />
+				<span class="page-subtitle">{props.description || t('common.noDescription')}</span>
+			</div>
+		</Show>
+	)
 }
 
 /** Card wrapping the definition grid of scalar fields. */

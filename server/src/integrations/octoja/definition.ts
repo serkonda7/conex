@@ -22,6 +22,10 @@ export const octojaDefinition: ProviderDefinition<'octoja'> = {
 	tenantUrl(baseUrl: string, externalTenantId: string): string {
 		return `${baseUrl}/customers/${encodeURIComponent(externalTenantId)}`
 	},
+	deviceUrl(baseUrl: string, externalId: string): string | null {
+		const id = externalId.startsWith('asset:') ? externalId.slice('asset:'.length) : null
+		return id === null ? null : `${baseUrl}/devices/${encodeURIComponent(id)}/system`
+	},
 	build(
 		config: IntegrationConfig,
 		secrets: IntegrationSecrets<'octoja'>,

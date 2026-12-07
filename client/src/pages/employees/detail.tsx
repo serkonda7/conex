@@ -26,6 +26,7 @@ import { employeeSalutationLabel } from '../../i18n/labels'
 import { createRecord, createRows, createRowsFor } from '../../lib/resource'
 import { can, sessionTenantIds } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
+import { useEmployeePages } from '../integrations/cards'
 import { ManagedServicePill } from '../managed-bundles/service_pill'
 import { EmployeeStatus } from './list'
 
@@ -37,6 +38,7 @@ import { EmployeeStatus } from './list'
 export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const id = (): number => props.id
+	const externalPages = useEmployeePages(id)
 	const [employee] = createRecord(id, fetch_employee, setError)
 	/** Tenant the page is shown under: the first one in the user's scope (primary for global users). */
 	const tenantId = (): number | undefined => {
@@ -98,7 +100,10 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 					editHref={`/employees/${props.id}/edit`}
 					onDelete={handleDelete}
 				/>
-				<DetailSubtitle description={employee()?.description} />
+				<DetailSubtitle
+					description={employee()?.description}
+					externalPages={externalPages()}
+				/>
 				<ManagedServicePill service={service} />
 
 				<DetailCard label={t('employee.details')}>

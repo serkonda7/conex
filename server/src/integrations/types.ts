@@ -98,6 +98,10 @@ export interface ProviderDefinition<P extends ProviderId = ProviderId> {
 	 * not at hand). Absent: no deep link.
 	 */
 	tenantUrl?(baseUrl: string, externalTenantId: string, tenant: ExternalTenantJson | null): string
+	/** Page of a linked external device in the provider's web UI; absent or null: no deep link. */
+	deviceUrl?(baseUrl: string, externalId: string): string | null
+	/** Page of a linked external employee in the provider's web UI; absent or null: no deep link. */
+	employeeUrl?(baseUrl: string, externalId: string): string | null
 	/** Provider instance; fails when required configuration is missing. */
 	build(
 		config: IntegrationConfig,
