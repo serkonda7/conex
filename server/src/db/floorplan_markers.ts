@@ -113,10 +113,13 @@ export async function outletPorts(
 		kind: row.kind,
 		connected: row.connected === 1,
 	})
-	return (key: OutletKey): FloorplanOutletPortJson[] =>
-		key.jack_id !== null
-			? rows.filter((row) => row.jack_id === key.jack_id).map(toPort)
-			: rows.filter((row) => row.id === key.interface_id).map(toPort)
+	const byJack = Map.groupBy(rows, (row) => row.jack_id)
+	const byId = Map.groupBy(rows, (row) => row.id)
+	return (key: OutletKey): FloorplanOutletPortJson[] => {
+		const matches =
+			key.jack_id !== null ? byJack.get(key.jack_id) : byId.get(key.interface_id ?? 0)
+		return matches?.map(toPort) ?? []
+	}
 }
 
 /** Outlet details of a placement or candidate row, or `null` when it is no outlet. */

@@ -1,5 +1,5 @@
 import { Result } from 'better-result'
-import { and, eq, isNull, type SQL } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import type { VirtualMachineCreate, VirtualMachineUpdate } from 'shared/src/schemas'
 import { device_roles, devices, virtual_machines } from '../schema'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
@@ -13,9 +13,7 @@ import {
 	exists,
 	findById,
 	findOne,
-	insertedId,
 	isPatchEmpty,
-	isTaken,
 	pickDefined,
 	tryWrite,
 } from './list'
@@ -55,39 +53,12 @@ async function hostTenant(hostId: number, newHost: boolean): Promise<Result<numb
 	return Result.ok(host.tenant_id)
 }
 
-/** Rows a VM name collides with: same host, or same tenant among hostless VMs. */
-function nameScope(name: string, hostId: number | null, tenantId: number | null): SQL | undefined {
-	if (hostId !== null) {
-		return and(eq(virtual_machines.host_device_id, hostId), eq(virtual_machines.name, name))
-	}
-	return and(
-		isNull(virtual_machines.host_device_id),
-		tenantId === null
-			? isNull(virtual_machines.tenant_id)
-			: eq(virtual_machines.tenant_id, tenantId),
-		eq(virtual_machines.name, name),
-	)
-}
-
-async function checkNameFree(
-	name: string,
-	hostId: number | null,
-	tenantId: number | null,
-	excludeId?: number,
-): Promise<Result<undefined, Error>> {
-	if (await isTaken(virtual_machines, nameScope(name, hostId, tenantId), excludeId)) {
-		return Result.err(
-			new ConflictError(hostId === null ? NAME_IN_USE_HOSTLESS : NAME_IN_USE_ON_HOST),
-		)
-	}
-	return Result.ok(undefined)
-}
-
 /** Maps a VM unique violation to the colliding name scope (host vs hostless). */
 function duplicateNameError(err: unknown): Error {
-	const message = errOf(err).message
+	// The driver error (the `cause`) names the index; drizzle's message does not.
+	const violation = String(errOf(err).cause)
 	return new ConflictError(
-		message.includes('virtual_machines_host_name_idx')
+		violation.includes('virtual_machines_host_name_idx')
 			? NAME_IN_USE_ON_HOST
 			: NAME_IN_USE_HOSTLESS,
 	)
@@ -117,12 +88,11 @@ export async function createVirtualMachine(
 		}
 		tenantId = tenant.value
 	}
-	for (const guard of [
-		await checkTenantExists(tenantId),
-		await checkEmployeeAssignment(input.employee_id, tenantId),
-		await checkDeviceRoleExists(input.device_role_id),
-		await checkNameFree(input.name, hostId, tenantId),
-	]) {
+	for (const guard of await Promise.all([
+		checkTenantExists(tenantId),
+		checkEmployeeAssignment(input.employee_id, tenantId),
+		checkDeviceRoleExists(input.device_role_id),
+	])) {
 		if (Result.isError(guard)) {
 			return guard
 		}
@@ -137,20 +107,18 @@ export async function createVirtualMachine(
 		backed_up: input.backed_up ? 1 : 0,
 		description: input.description ?? null,
 	}
-	const id = await tryWrite(
-		async () =>
-			insertedId(
-				await getDb()
-					.insert(virtual_machines)
-					.values(values)
-					.returning({ id: virtual_machines.id }),
-			),
+	const written = await tryWrite(
+		() => getDb().insert(virtual_machines).values(values).returning(),
 		duplicateNameError,
 	)
-	if (Result.isError(id)) {
-		return id
+	if (Result.isError(written)) {
+		return written
 	}
-	return await logCreate('virtual_machine', await getVirtualMachine(id.value))
+	const [row] = written.value
+	return await logCreate(
+		'virtual_machine',
+		row ? Result.ok(row) : Result.err(new NotFoundError('Virtual machine not found')),
+	)
 }
 
 export async function updateVirtualMachine(
@@ -182,13 +150,11 @@ export async function updateVirtualMachine(
 			: tenantChanged
 				? null
 				: node.employee_id
-	const name = input.name ?? node.name
-	for (const guard of [
-		await checkTenantExists(tenantChanged ? tenantId : undefined),
-		await checkEmployeeAssignment(employeeId, tenantId),
-		await checkNameFree(name, hostId, tenantId, id),
-		await checkDeviceRoleExists(input.device_role_id),
-	]) {
+	for (const guard of await Promise.all([
+		checkTenantExists(tenantChanged ? tenantId : undefined),
+		checkEmployeeAssignment(employeeId, tenantId),
+		checkDeviceRoleExists(input.device_role_id),
+	])) {
 		if (Result.isError(guard)) {
 			return guard
 		}
@@ -209,16 +175,24 @@ export async function updateVirtualMachine(
 	if (employeeId !== node.employee_id) {
 		patch.employee_id = employeeId
 	}
+	let updated: Result<VirtualMachineRow, Error> = current
 	if (!isPatchEmpty(patch)) {
 		const written = await tryWrite(
-			() => getDb().update(virtual_machines).set(patch).where(eq(virtual_machines.id, id)),
+			() =>
+				getDb()
+					.update(virtual_machines)
+					.set(patch)
+					.where(eq(virtual_machines.id, id))
+					.returning(),
 			duplicateNameError,
 		)
 		if (Result.isError(written)) {
 			return written
 		}
+		const [row] = written.value
+		updated = row ? Result.ok(row) : Result.err(new NotFoundError('Virtual machine not found'))
 	}
-	return await logUpdate('virtual_machine', node, await getVirtualMachine(id))
+	return await logUpdate('virtual_machine', node, updated)
 }
 
 export async function deleteVirtualMachine(id: number): Promise<Result<VirtualMachineRow, Error>> {

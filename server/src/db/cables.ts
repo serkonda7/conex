@@ -21,7 +21,6 @@ import type { ListParams, Page } from './list'
 import {
 	exists,
 	findById,
-	findOne,
 	insertedId,
 	inTenants,
 	isPatchEmpty,
@@ -164,37 +163,39 @@ export async function connectCable(input: CableCreate): Promise<Result<CableRow,
 	if (input.a_interface_id === input.b_interface_id) {
 		return Result.err(new ConflictError('Cannot connect an interface to itself'))
 	}
-	const ends: (typeof interfaces.$inferSelect)[] = []
-	for (const [field, id] of [
-		['a_interface_id', input.a_interface_id],
-		['b_interface_id', input.b_interface_id],
-	] as const) {
-		const iface = await findOne(interfaces, eq(interfaces.id, id))
-		if (!iface) {
-			return Result.err(new NotFoundError(`Interface ${field} not found`))
-		}
-		ends.push(iface)
+	const endIds = [input.a_interface_id, input.b_interface_id]
+	const found = await getDb()
+		.select({ ...getTableColumns(interfaces), tenant_id: devices.tenant_id })
+		.from(interfaces)
+		.innerJoin(devices, eq(devices.id, interfaces.device_id))
+		.where(inArray(interfaces.id, endIds))
+	const aIface = found.find((iface) => iface.id === input.a_interface_id)
+	if (!aIface) {
+		return Result.err(new NotFoundError('Interface a_interface_id not found'))
 	}
-	const [aGroup, bGroup] = ends.map(passThroughGroup)
-	if (aGroup !== null && aGroup === bGroup) {
+	const bIface = found.find((iface) => iface.id === input.b_interface_id)
+	if (!bIface) {
+		return Result.err(new NotFoundError('Interface b_interface_id not found'))
+	}
+	const aGroup = passThroughGroup(aIface)
+	if (aGroup !== null && aGroup === passThroughGroup(bIface)) {
 		return Result.err(
 			new ConflictError('Cannot connect two ports of the same pass-through on a patch panel'),
 		)
 	}
-	const tenants = await getDb()
-		.select({ id: devices.id, tenant_id: devices.tenant_id })
-		.from(devices)
-		.where(inArray(devices.id, [ends[0].device_id, ends[1].device_id]))
-	const tenantOf = (deviceId: number): number | null | undefined =>
-		tenants.find((d) => d.id === deviceId)?.tenant_id
-	if (tenantOf(ends[0].device_id) !== tenantOf(ends[1].device_id)) {
+	if (aIface.tenant_id !== bIface.tenant_id) {
 		return Result.err(new ConflictError('Cannot connect devices of different tenants'))
 	}
-	for (const iface of ends) {
+	const touching = await getDb()
+		.select({ a: cables.a_interface_id, b: cables.b_interface_id })
+		.from(cables)
+		.where(cableTouches(endIds))
+	const cabled = new Set(touching.flatMap((cable) => [cable.a, cable.b]))
+	for (const iface of [aIface, bIface]) {
 		if (iface.patched === 0) {
 			return Result.err(new ConflictError(`Interface ${iface.name} is not patched`))
 		}
-		if (iface.connected !== 0 || (await exists(cables, cableTouches([iface.id])))) {
+		if (iface.connected !== 0 || cabled.has(iface.id)) {
 			return Result.err(new ConflictError(`Interface ${iface.name} is already connected`))
 		}
 	}
@@ -236,16 +237,19 @@ export async function updateCable(
 		return current
 	}
 	const patch = pickDefined(input, ['status', 'kind', 'label', 'description'])
+	let updated: Result<CableRow, Error> = current
 	if (!isPatchEmpty(patch)) {
 		const written = await tryWrite(
-			() => getDb().update(cables).set(patch).where(eq(cables.id, id)),
+			() => getDb().update(cables).set(patch).where(eq(cables.id, id)).returning(),
 			'A record with these values already exists',
 		)
 		if (Result.isError(written)) {
 			return written
 		}
+		const [row] = written.value
+		updated = row ? Result.ok(row) : Result.err(new NotFoundError('Cable not found'))
 	}
-	return await logUpdate('cable', current.value, await getCable(id))
+	return await logUpdate('cable', current.value, updated)
 }
 
 /**
