@@ -1589,6 +1589,11 @@ tbody tr:last-child td {
 	flex-shrink: 0;
 }
 
+/* Filters tab: keep the form as narrow as the edit pages' `.form-page`. */
+.app-content form.filter-table-form {
+	max-width: 48rem;
+}
+
 /* Auth keeps the classic vertical stacking. */
 .app-content .app-auth form {
 	flex-direction: column;
