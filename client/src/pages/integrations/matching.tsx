@@ -30,6 +30,7 @@ import {
 } from '../../api/integrations'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
+import { useSort } from '../../components/list_page'
 import { t, tp } from '../../i18n'
 import { compareFieldLabel, providerLabel } from '../../i18n/labels'
 import { createRecord, createRows, useAction } from '../../lib/resource'
@@ -132,6 +133,11 @@ function serverValue(local: LinkBoardLocal | undefined): string {
 function stateOf(value: string): CellState {
 	return value === IGNORE ? 'ignored' : value === '' ? 'open' : 'linked'
 }
+
+const collator = new Intl.Collator(undefined, { numeric: true })
+
+/** Sort column: the conex object, or an integration by its linked object. */
+type SortKey = 'name' | IntegrationProvider
 
 function matchesSearch(needle: string, ...values: (string | null | undefined)[]): boolean {
 	return needle === '' || values.some((v) => (v ?? '').toLowerCase().includes(needle))
@@ -487,6 +493,60 @@ export function MatchingPage(): JSX.Element {
 			filter() === 'all' ? true : (filter() === 'done') === rowDone(row.id),
 		),
 	)
+	const { sort, order, handleSort } = useSort<SortKey>('matching', 'name')
+	/** Remembered integration column that is gone falls back to the name. */
+	const sortColumn = (): Column | undefined => columns().find((c) => c.provider === sort())
+	/**
+	 * Rows in the chosen order. Integration columns group the rows: linked
+	 * (by external name), suggested (by suggested name), then unmatched,
+	 * ignored and not on this board (by object name); the direction flips the
+	 * names, not the groups.
+	 * Saved state decides, not drafts, so a row does not jump away while it is
+	 * being edited.
+	 */
+	const sortedRows = createMemo((): MatchRow[] => {
+		const column = sortColumn()
+		const dir = order() === 'asc' ? 1 : -1
+		const byName = (a: MatchRow, b: MatchRow): number => collator.compare(a.name, b.name)
+		if (!column) {
+			return [...visibleRows()].sort((a, b) => dir * byName(a, b))
+		}
+		const key = (row: MatchRow): { rank: number; name: string } => {
+			const local = column.local.get(row.id)
+			if (!local) {
+				return { rank: 4, name: '' }
+			}
+			const v = serverValue(local)
+			const state = stateOf(v)
+			if (state === 'linked') {
+				return { rank: 0, name: column.external.get(v)?.name ?? v }
+			}
+			const suggested = local?.suggestion && column.external.get(local.suggestion.external_id)
+			if (state === 'open' && suggested) {
+				return { rank: 1, name: suggested.name }
+			}
+			return { rank: state === 'open' ? 2 : 3, name: '' }
+		}
+		return [...visibleRows()].sort((a, b) => {
+			const ka = key(a)
+			const kb = key(b)
+			return ka.rank - kb.rank || dir * collator.compare(ka.name, kb.name) || byName(a, b)
+		})
+	})
+	function ariaSort(key: SortKey): 'ascending' | 'descending' | 'none' {
+		const active = key === 'name' ? sortColumn() === undefined : sort() === key
+		return active ? (order() === 'asc' ? 'ascending' : 'descending') : 'none'
+	}
+	function sortButton(key: SortKey, label: JSX.Element): JSX.Element {
+		return (
+			<button type="button" class="data-table-sort" onClick={(): void => handleSort(key)}>
+				{label}
+				<span class="data-table-sort-indicator" aria-hidden="true">
+					{ariaSort(key) === 'none' ? '' : order() === 'asc' ? '▲' : '▼'}
+				</span>
+			</button>
+		)
+	}
 	const doneCount = createMemo(() => rows().filter((row) => rowDone(row.id)).length)
 
 	// Declared after `visibleRows`: memos evaluate at once, and with cached
@@ -713,13 +773,13 @@ export function MatchingPage(): JSX.Element {
 		const progress = (): { done: number; total: number } => columnProgress(column)
 		const label = providerLabel(column.provider)
 		return (
-			<th class="matching-col" scope="col">
+			<th class="matching-col" scope="col" aria-sort={ariaSort(column.provider)}>
 				<div class="matching-col-head">
 					<span
 						class="matching-col-title"
 						title={column.scoped ? t('matching.scopedColumn') : undefined}
 					>
-						{label}
+						{sortButton(column.provider, label)}
 					</span>
 					<Show
 						when={column.usable}
@@ -888,8 +948,8 @@ export function MatchingPage(): JSX.Element {
 			<table class="matching-table">
 				<thead>
 					<tr>
-						<th class="matching-object" scope="col">
-							{kindNoun(kind(), 1)}
+						<th class="matching-object" scope="col" aria-sort={ariaSort('name')}>
+							{sortButton('name', kindNoun(kind(), 1))}
 						</th>
 						<For each={columns()}>
 							{(column: Column): JSX.Element => columnHead(column)}
@@ -898,7 +958,7 @@ export function MatchingPage(): JSX.Element {
 				</thead>
 				<tbody>
 					<For
-						each={visibleRows()}
+						each={sortedRows()}
 						fallback={
 							<tr>
 								<td class="text-muted" colspan={columns().length + 1}>
