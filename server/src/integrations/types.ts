@@ -55,6 +55,8 @@ export interface IntegrationProvider {
 		changes: DeviceUpdate,
 		externalTenantId: string,
 	): Promise<Result<ExternalDeviceJson, Error>>
+	/** Creates an employee and returns it as fetched by a sync; absent when unsupported. */
+	createEmployee?(input: EmployeeInput): Promise<Result<ExternalEmployeeJson, Error>>
 	/** Overwrites fields of an employee; absent when unsupported. */
 	updateEmployee?(externalId: string, changes: EmployeeUpdate): Promise<Result<void, Error>>
 }
@@ -130,6 +132,17 @@ export interface DeviceInput {
 	model: string | null
 	/** Device role is the built-in `server` role. */
 	server: boolean
+	active: boolean
+}
+
+export interface EmployeeInput {
+	externalTenantId: string
+	first_name: string | null
+	last_name: string
+	/** Primary conex entry of each kind. */
+	email: string | null
+	phone: string | null
+	mobile: string | null
 	active: boolean
 }
 

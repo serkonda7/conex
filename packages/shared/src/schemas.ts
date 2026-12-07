@@ -4134,6 +4134,15 @@ export const ExternalEmployeeUpdateSchema = v.strictObject({
 	field: v.picklist(EMPLOYEE_PUSH_FIELDS),
 })
 
+/**
+ * Creates a conex employee in the external system, under the company linked
+ * to its tenant (resolves its `employee_missing_in_external` finding), and
+ * links the two.
+ */
+export const ExternalEmployeeCreateSchema = v.strictObject({
+	employee_id: IdSchema,
+})
+
 /** Deactivates an external employee, whether or not they are linked to conex. */
 export const ExternalEmployeeDeactivateSchema = v.strictObject({
 	external_id: ExternalIdSchema,
@@ -4256,6 +4265,8 @@ export interface IntegrationCapabilities {
 	device_pull: readonly ExternalPullField[]
 	/** Creates conex devices in the external system. */
 	create_device: boolean
+	/** Creates conex employees in the external system. */
+	create_employee: boolean
 	/** External tenants carry a customer number that is compared with the conex one. */
 	customer_numbers: boolean
 	/**

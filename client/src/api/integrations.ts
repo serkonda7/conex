@@ -339,6 +339,18 @@ export async function create_external_device(
 	return to_result<ExternalLinkJson>(res, t('integration.createExternalFailed'))
 }
 
+/** Creates a conex employee in the external system and links the two. */
+export async function create_external_employee(
+	provider: IntegrationProvider,
+	employee_id: number,
+): Promise<Result<ExternalLinkJson, Error>> {
+	const res = await client.integrations[':provider'].employees.create.$post({
+		param: { provider },
+		json: { employee_id },
+	})
+	return to_result<ExternalLinkJson>(res, t('integration.createExternalEmployeeFailed'))
+}
+
 /** Overwrites one field of the linked external device with the conex value. */
 export async function update_external_device(
 	provider: IntegrationProvider,

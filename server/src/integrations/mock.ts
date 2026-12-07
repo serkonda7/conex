@@ -27,6 +27,7 @@ import type { IntegrationSecrets } from './secrets'
 import type {
 	DeviceInput,
 	DeviceUpdate,
+	EmployeeInput,
 	EmployeeUpdate,
 	ExternalDirectory,
 	ExternalTag,
@@ -114,6 +115,7 @@ interface MockState {
 	snapshot: Snapshot
 	nextTicketId: number
 	nextDevice: number
+	nextEmployee: number
 }
 
 /** Loaded snapshots, kept for the process lifetime so UI writes stay visible. */
@@ -187,7 +189,12 @@ function loadSnapshot(provider: ProviderId): Result<MockState, Error> {
 			maxTicketId = Math.max(maxTicketId, ticket.id)
 		}
 	}
-	const state: MockState = { snapshot, nextTicketId: maxTicketId + 1, nextDevice: 1 }
+	const state: MockState = {
+		snapshot,
+		nextTicketId: maxTicketId + 1,
+		nextDevice: 1,
+		nextEmployee: 1,
+	}
 	states.set(provider, state)
 	return Result.ok(state)
 }
@@ -306,6 +313,29 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 				.join(' ')
 			return Result.ok(undefined)
 		}
+	}
+	if (capabilities.create_employee) {
+		instance.createEmployee = async (
+			input: EmployeeInput,
+		): Promise<Result<ExternalEmployeeJson, Error>> =>
+			loadSnapshot(provider).map((state) => {
+				const employee: ExternalEmployeeJson = {
+					external_id: `mock-${state.nextEmployee++}`,
+					external_tenant_id: input.externalTenantId,
+					external_tenant_ids: [input.externalTenantId],
+					name: [input.first_name, input.last_name].filter((p) => p !== null).join(' '),
+					first_name: input.first_name,
+					last_name: input.last_name,
+					salutation: null,
+					title: null,
+					email: input.email,
+					phone: input.phone,
+					mobile: input.mobile,
+					active: input.active,
+				}
+				state.snapshot.directory.employees.push(employee)
+				return employee
+			})
 	}
 	if (capabilities.create_device) {
 		instance.createDevice = async (

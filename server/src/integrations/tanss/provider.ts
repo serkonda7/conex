@@ -3,6 +3,7 @@ import { trimmedText } from '../external_call'
 import type {
 	DeviceInput,
 	DeviceUpdate,
+	EmployeeInput,
 	EmployeeUpdate,
 	ExternalDevice,
 	ExternalDirectory,
@@ -393,6 +394,43 @@ export class TanssProvider implements IntegrationProvider {
 				String(row.companyId ?? current.value.companyId),
 				manufacturers.value,
 			),
+		)
+	}
+
+	/**
+	 * Creates an employee (contact person) of the company (user API);
+	 * salutation and title stay unset (TANSS keeps them as ids).
+	 */
+	async createEmployee(input: EmployeeInput): Promise<Result<ExternalEmployee, Error>> {
+		const company = tanssId(input.externalTenantId, 'company')
+		if (Result.isError(company)) {
+			return company
+		}
+		const created = await this.session.createEmployee({
+			companyAssignments: [
+				{ companyId: company.value, standard: true, accessToAllBranches: true },
+			],
+			name: [input.first_name, input.last_name].filter((p) => p !== null).join(' '),
+			lastName: input.last_name,
+			active: input.active,
+			...(input.first_name !== null ? { firstName: input.first_name } : {}),
+			...(input.email !== null ? { emailAddress: input.email } : {}),
+			...(input.phone !== null ? { telephoneNumber: input.phone } : {}),
+			...(input.mobile !== null ? { mobilePhone: input.mobile } : {}),
+		})
+		return created.map((id) =>
+			toEmployee({
+				id,
+				firstName: input.first_name,
+				lastName: input.last_name,
+				salutation: null,
+				title: null,
+				email: input.email,
+				phone: input.phone,
+				mobile: input.mobile,
+				active: input.active,
+				companyIds: [company.value],
+			}),
 		)
 	}
 

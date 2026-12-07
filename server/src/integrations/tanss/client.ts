@@ -22,6 +22,7 @@ import {
 	type CustomersCombine,
 	createErpClient,
 	createTanssClient,
+	type EmployeeCreate,
 	TanssApiError as FacadeError,
 	getApiV1EmployeesId,
 	getApiV1EmployeesTechnicians,
@@ -94,6 +95,8 @@ export interface TanssCustomers {
 }
 
 export type TanssEmployeeUpdate = PutApiErpV1EmployeesIdData['body']
+
+export type TanssEmployeeCreate = EmployeeCreate
 
 export type TanssPc = TnsPersonalComputerWithDetails
 
@@ -181,6 +184,11 @@ const CompanyAddressResponseSchema = v.object({
 			}),
 		),
 	),
+})
+
+/** Created employee (user API); only the id is read. */
+const EmployeeCreatedResponseSchema = v.object({
+	content: v.looseObject({ id: v.pipe(v.number(), v.integer()) }),
 })
 
 const EmployeeResponseSchema = v.object({
@@ -773,6 +781,24 @@ export class TanssSession {
 			data: await this.erp.employees.update(employeeId, changes),
 		}))
 		return res.map(() => undefined)
+	}
+
+	/** Creates an employee (contact person) and returns its TANSS id. */
+	async createEmployee(employee: TanssEmployeeCreate): Promise<Result<number, Error>> {
+		// The facade throws on errors; `call` turns that into a Result (401 included).
+		const res = await this.userCall('employee create', async () => ({
+			data: await this.tanss.employees.create(employee),
+		}))
+		if (Result.isError(res)) {
+			return res
+		}
+		const parsed = v.safeParse(EmployeeCreatedResponseSchema, res.value)
+		if (!parsed.success) {
+			return Result.err(
+				new TanssApiError('TANSS employee create returned no employee id', null),
+			)
+		}
+		return Result.ok(parsed.output.content.id)
 	}
 
 	/** Creates a PC/server and returns it as stored by TANSS. */

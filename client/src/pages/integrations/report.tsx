@@ -14,6 +14,7 @@ import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { update_device } from '../../api/devices'
 import {
 	create_external_device,
+	create_external_employee,
 	deactivate_external_employee,
 	type ExternalTenantListItem,
 	fetch_integration_report,
@@ -457,6 +458,21 @@ export function IntegrationReportPage(): JSX.Element {
 			case 'employee_missing_in_external':
 				return (
 					<Show when={can('integrations.write')}>
+						<Show when={capabilities.create_employee}>
+							<button
+								type="button"
+								class="btn-small"
+								onClick={() =>
+									void run(() =>
+										create_external_employee(provider, f.employee_id ?? 0),
+									)
+								}
+							>
+								{t('integration.createExternal', {
+									provider: providerLabel(provider),
+								})}
+							</button>
+						</Show>
 						{ignoreButton(() => ignore_local(provider, 'employee', f.employee_id ?? 0))}
 					</Show>
 				)

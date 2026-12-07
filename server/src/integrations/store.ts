@@ -486,6 +486,7 @@ export async function enabledProvider(
 /** Optional provider methods that write to or read from an external system. */
 type OptionalMethod =
 	| 'createDevice'
+	| 'createEmployee'
 	| 'updateDevice'
 	| 'updateEmployee'
 	| 'createTicket'

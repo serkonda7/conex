@@ -8,6 +8,7 @@ import {
 	ExternalDeviceCreateSchema,
 	ExternalDeviceImportSchema,
 	ExternalDeviceUpdateSchema,
+	ExternalEmployeeCreateSchema,
 	ExternalEmployeeDeactivateSchema,
 	ExternalEmployeeImportSchema,
 	ExternalEmployeeUpdateSchema,
@@ -54,6 +55,7 @@ import { exists } from '../db/list'
 import { deviceTenant, employeeTenants } from '../db/owners'
 import { deviceBoard, employeeBoard, tenantBoard } from '../integrations/board'
 import { createExternalDevice } from '../integrations/create_device'
+import { createExternalEmployee } from '../integrations/create_employee'
 import { setDeviceRoleIds } from '../integrations/device_scope'
 import { importExternalDevice } from '../integrations/import_device'
 import { importExternalEmployees } from '../integrations/import_employees'
@@ -964,6 +966,39 @@ export const integrationsApp = new Hono()
 			return sendResult(
 				c,
 				await updateExternalEmployee(provider, input.employee_id, input.field),
+			)
+		},
+	)
+	.post(
+		'/:provider/employees/create',
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('json', ExternalEmployeeCreateSchema, onValidationError),
+		requirePermissionMiddleware('integrations.write'),
+		async (c) => {
+			const { provider } = c.req.valid('param')
+			const input = c.req.valid('json')
+			const tenant = await loadEmployeeTenant(c, input.employee_id)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			const company = await loadTenantCompany(
+				c,
+				provider,
+				'employee',
+				input.employee_id,
+				tenant,
+			)
+			if (company instanceof Response) {
+				return company
+			}
+			return sendCreated(
+				c,
+				await createExternalEmployee(
+					provider,
+					input.employee_id,
+					company,
+					requestUser(c).id,
+				),
 			)
 		},
 	)

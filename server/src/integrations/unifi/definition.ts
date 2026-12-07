@@ -19,6 +19,7 @@ export const unifiDefinition: ProviderDefinition<'unifi'> = {
 		device_push: ['name'],
 		device_pull: ['serial'],
 		create_device: false,
+		create_employee: false,
 		customer_numbers: false,
 		link_level: 'site',
 	},

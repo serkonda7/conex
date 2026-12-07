@@ -146,6 +146,10 @@ Aktive TANSS-Mitarbeiter ohne Gegenstück können in conex übernommen oder dire
 TANSS inaktiv gesetzt werden. Auch bei einer möglichen Zuordnung ist das Inaktivsetzen
 möglich. Es betrifft alle zugeordneten Firmen; der Zuordnungsvorschlag bleibt erhalten.
 
+Aktive conex-Mitarbeiter ohne Gegenstück können in TANSS angelegt werden, bei der Firma
+ihres Mandanten, und werden sofort verknüpft. Übernommen werden Name, primäre
+E-Mail-Adresse, Telefon- und Mobilnummer; Anrede und Funktion nicht.
+
 ### Prioritäten
 
 | Befund                   | Bedeutung                                                                                                                                                                                 |
