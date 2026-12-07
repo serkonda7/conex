@@ -12,13 +12,15 @@ import {
 	DeviceTypeYamlSchema,
 	DISPLAY_PORT_KINDS,
 	type ExpandedInterface,
+	expandNameTemplate,
+	expandStub,
+	expandStubs,
+	formatValibotIssues,
 	GENERAL_PORT_KINDS,
 	NETBOX_INTERFACE_TYPES,
 } from 'shared/src/schemas'
 import * as v from 'valibot'
 import { device_roles, devices, manufacturers } from '../schema'
-import { expandNameTemplate, expandStub, expandStubs } from '../services/templates'
-import { formatValibotIssues } from '../util/valibot'
 import { getDb, withTransaction } from './connection'
 import { createImportedStubs, matchKey } from './csv_transfer'
 import { ConflictError, ValidationError } from './errors'
@@ -79,7 +81,7 @@ function portsOf(stubs: Awaited<ReturnType<typeof stubsOf>>): Result<TypePort[],
 	}
 	const stubByPort = new Map(
 		stubs.flatMap((stub) => {
-			const names = expandStub(stub)
+			const names = expandStub(stub.prefix, stub.count, stub.digits, stub.start)
 			return Result.isOk(names)
 				? names.value.map((name) => [keyOf({ side: stub.side, name }), stub] as const)
 				: []

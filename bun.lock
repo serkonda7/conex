@@ -16,7 +16,7 @@
       "name": "client",
       "version": "0.0.0-dev",
       "dependencies": {
-        "@serkonda7/solid-components": "~0.10.3",
+        "@serkonda7/solid-components": "~0.10.4",
         "@tabler/icons-solidjs": "~3.52.0",
         "@tanstack/solid-query": "~5.108.4",
         "better-result": "catalog:",
@@ -36,13 +36,6 @@
         "vite-plugin-solid": "~2.11.17",
       },
     },
-    "packages/device-schema": {
-      "name": "@serkonda7/conex-device-schema",
-      "version": "0.5.0",
-      "dependencies": {
-        "valibot": "catalog:",
-      },
-    },
     "packages/plugins/agfeo-ldap": {
       "name": "agfeo-ldap",
       "version": "0.0.0-dev",
@@ -55,7 +48,7 @@
       "name": "shared",
       "version": "0.0.0-dev",
       "dependencies": {
-        "@serkonda7/conex-device-schema": "workspace:*",
+        "better-result": "catalog:",
         "valibot": "catalog:",
       },
     },
@@ -70,7 +63,6 @@
         "@microsoft/msgraph-sdk-core": "1.0.0-preview.17",
         "@microsoft/msgraph-sdk-organization": "1.0.0-preview.95",
         "@microsoft/msgraph-sdk-users": "1.0.0-preview.95",
-        "@serkonda7/conex-device-schema": "workspace:*",
         "@serkonda7/unifi-api": "~0.1.1",
         "better-result": "catalog:",
         "drizzle-orm": "catalog:",
@@ -316,9 +308,7 @@
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.0.1", "", {}, "sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw=="],
 
-    "@serkonda7/conex-device-schema": ["@serkonda7/conex-device-schema@workspace:packages/device-schema"],
-
-    "@serkonda7/solid-components": ["@serkonda7/solid-components@0.10.3", "", { "dependencies": { "@tanstack/solid-table": "~9.3.1" }, "peerDependencies": { "solid-js": "^1.9.0", "vite": "^8.0.0" }, "optionalPeers": ["vite"] }, "sha512-wdAjmy+GsCvFpQ5JsxNUbPRPOBcxtpFAwCMVWPwyztUAVFltCUTgTXOp3OiYdfQlU32edAddtuGAjMsyoEmbtg=="],
+    "@serkonda7/solid-components": ["@serkonda7/solid-components@0.10.4", "", { "dependencies": { "@tanstack/solid-table": "~9.3.1" }, "peerDependencies": { "solid-js": "^1.9.0", "vite": "^8.0.0" }, "optionalPeers": ["vite"] }, "sha512-X7F0Dd08Bqgme8uXmaPKtsU90QOOkuhVoxaLaxuVY6J7mJP56ZQrpuvHutg6Ocr5Ff75jzEoT+TtU3uvZXUnNA=="],
 
     "@serkonda7/unifi-api": ["@serkonda7/unifi-api@0.1.1", "", {}, "sha512-GjskQhWvzPQVfeN3QBLZeKNcZOVW5m/JJ023Fs+Hliv60hh7E68gKIAw+gb01zFka1b/vmwqtOZYRbWylBV/5g=="],
 

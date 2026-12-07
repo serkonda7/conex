@@ -1,3 +1,4 @@
+import { Result } from 'better-result'
 import * as v from 'valibot'
 import {
 	DISPLAY_PORT_KINDS,
@@ -8,14 +9,12 @@ import {
 	POWER_OUTLET_KINDS,
 } from './constants'
 import {
-	DeviceTypeYamlSchema,
 	formatValibotIssues,
 	type ImportedStub,
 	ImportedStubSchema,
 	StubPowerEntries,
 } from './schema'
 import {
-	type Checked,
 	collapseRuns,
 	expandNameTemplate,
 	expandStubs,
@@ -40,21 +39,21 @@ export interface PlannedStub extends ImportedStub {
 type Mapping = Record<string, unknown>
 
 /** Mappings of one YAML component list; any other entry is an error. */
-function componentsOf(key: string, list: unknown): Checked<Mapping[]> {
+function componentsOf(key: string, list: unknown): Result<Mapping[], Error> {
 	if (list === undefined) {
-		return { ok: true, value: [] }
+		return Result.ok([])
 	}
 	if (!Array.isArray(list)) {
-		return { ok: false, error: `${key} must be a list` }
+		return Result.err(new Error(`${key} must be a list`))
 	}
 	const mappings: Mapping[] = []
 	for (const entry of list) {
 		if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-			return { ok: false, error: `${key}: entries must be mappings` }
+			return Result.err(new Error(`${key}: entries must be mappings`))
 		}
 		mappings.push(entry as Mapping)
 	}
-	return { ok: true, value: mappings }
+	return Result.ok(mappings)
 }
 
 /** Trimmed `name` of a YAML port entry, or an empty string when missing. */
@@ -74,26 +73,26 @@ class Plan {
 	readonly #inputs: StubInput[] = []
 
 	/** Answers the plan index of the added stub, or the failure message. */
-	add(list: string, input: Omit<PlannedStub, 'list'>): Checked<number> {
+	add(list: string, input: Omit<PlannedStub, 'list'>): Result<number, Error> {
 		const { rear_index, ...fields } = input
 		const label = `${list} "${input.prefix}"`
 		const parsed = v.safeParse(ImportedStubSchema, fields)
 		if (!parsed.success) {
-			return { ok: false, error: `${label}: ${formatValibotIssues(parsed.issues)}` }
+			return Result.err(new Error(`${label}: ${formatValibotIssues(parsed.issues)}`))
 		}
 		const index = this.stubs.length
 		const stub: StubInput = { ...parsed.output, id: index, rear_stub_id: rear_index ?? null }
 		const failure = stubPowerError(stub)
 		if (failure !== null) {
-			return { ok: false, error: `${label}: ${failure}` }
+			return Result.err(new Error(`${label}: ${failure}`))
 		}
 		this.#inputs.push(stub)
 		const expanded = expandStubs(this.#inputs)
-		if (!expanded.ok) {
-			return { ok: false, error: `${label}: ${expanded.error}` }
+		if (Result.isError(expanded)) {
+			return Result.err(new Error(`${label}: ${expanded.error.message}`))
 		}
 		this.stubs.push({ ...parsed.output, list, rear_index })
-		return { ok: true, value: index }
+		return Result.ok(index)
 	}
 }
 
@@ -133,8 +132,8 @@ function segmentsOf<T>(items: T[], sameSegment: (prev: T, next: T) => boolean): 
 function planPassThroughPorts(plan: Plan, item: Mapping): string | null {
 	const rearByName = new Map<string, PlannedRear>()
 	const rears = componentsOf('rear-ports', item['rear-ports'])
-	if (!rears.ok) {
-		return rears.error
+	if (Result.isError(rears)) {
+		return rears.error.message
 	}
 	const rearPorts: {
 		name: string
@@ -155,8 +154,8 @@ function planPassThroughPorts(plan: Plan, item: Mapping): string | null {
 			return `rear-ports "${name}": type must be one of ${Object.keys(PASS_THROUGH_PORT_TYPES).join(', ')}`
 		}
 		const names = expandNameTemplate(name)
-		if (!names.ok) {
-			return `rear-ports "${name}": ${names.error}`
+		if (Result.isError(names)) {
+			return `rear-ports "${name}": ${names.error.message}`
 		}
 		rearPorts.push(...names.value.map((prefix) => ({ name: prefix, kind, positions })))
 	}
@@ -177,8 +176,8 @@ function planPassThroughPorts(plan: Plan, item: Mapping): string | null {
 				side: 'rear',
 				positions: first.positions,
 			})
-			if (!stub.ok) {
-				return stub.error
+			if (Result.isError(stub)) {
+				return stub.error.message
 			}
 			for (let i = 0; i < run.count; i += 1) {
 				const port = segment[offset + i]
@@ -198,8 +197,8 @@ function planPassThroughPorts(plan: Plan, item: Mapping): string | null {
 	// rear_port_position}`); the first mapping of a front port wins.
 	const mappingByFront = new Map<string, Mapping>()
 	const mappings = componentsOf('port-mappings', item['port-mappings'])
-	if (!mappings.ok) {
-		return mappings.error
+	if (Result.isError(mappings)) {
+		return mappings.error.message
 	}
 	for (const mapping of mappings.value) {
 		const front = typeof mapping.front_port === 'string' ? mapping.front_port.trim() : ''
@@ -208,8 +207,8 @@ function planPassThroughPorts(plan: Plan, item: Mapping): string | null {
 		}
 	}
 	const fronts = componentsOf('front-ports', item['front-ports'])
-	if (!fronts.ok) {
-		return fronts.error
+	if (Result.isError(fronts)) {
+		return fronts.error.message
 	}
 	const frontPorts: {
 		name: string
@@ -223,8 +222,8 @@ function planPassThroughPorts(plan: Plan, item: Mapping): string | null {
 			return 'front-ports: entry without a name'
 		}
 		const names = expandNameTemplate(name)
-		if (!names.ok) {
-			return `front-ports "${name}": ${names.error}`
+		if (Result.isError(names)) {
+			return `front-ports "${name}": ${names.error.message}`
 		}
 		// A front port takes one rear slot, so a name template cannot expand.
 		if (names.value.length !== 1) {
@@ -274,8 +273,8 @@ function planPassThroughPorts(plan: Plan, item: Mapping): string | null {
 				rear_index: first.rear,
 				rear_position: first.slot + 1,
 			})
-			if (!stub.ok) {
-				return stub.error
+			if (Result.isError(stub)) {
+				return stub.error.message
 			}
 			offset += run.count
 		}
@@ -317,8 +316,8 @@ function planComponents(plan: Plan, item: Mapping): string | null {
 	>()
 	for (const [key, defaultKind, allowed] of componentLists) {
 		const components = componentsOf(key, item[key])
-		if (!components.ok) {
-			return components.error
+		if (Result.isError(components)) {
+			return components.error.message
 		}
 		for (const port of components.value) {
 			const name = nameOf(port)
@@ -348,8 +347,8 @@ function planComponents(plan: Plan, item: Mapping): string | null {
 				return `${key} "${name}": type is required`
 			}
 			const names = expandNameTemplate(name)
-			if (!names.ok) {
-				return `${key} "${name}": ${names.error}`
+			if (Result.isError(names)) {
+				return `${key} "${name}": ${names.error.message}`
 			}
 			const power = v.safeParse(ImportedPowerSchema, {
 				maximum_draw: key === 'power-ports' ? port.maximum_draw : undefined,
@@ -382,8 +381,8 @@ function planComponents(plan: Plan, item: Mapping): string | null {
 				kind: group.kind,
 				...group.power,
 			})
-			if (!stub.ok) {
-				return stub.error
+			if (Result.isError(stub)) {
+				return stub.error.message
 			}
 		}
 	}
@@ -394,21 +393,8 @@ function planComponents(plan: Plan, item: Mapping): string | null {
  * The stubs a parsed YAML definition turns into, or why it can't be imported:
  * every port rule that needs no other data than the definition.
  */
-export function planDeviceTypePorts(item: Record<string, unknown>): Checked<PlannedStub[]> {
+export function planDeviceTypePorts(item: Record<string, unknown>): Result<PlannedStub[], Error> {
 	const plan = new Plan()
 	const failure = planPassThroughPorts(plan, item) ?? planComponents(plan, item)
-	return failure === null ? { ok: true, value: plan.stubs } : { ok: false, error: failure }
-}
-
-/**
- * Why conex would refuse a definition, or null. Whether its manufacturer and
- * role exist, and whether the model is taken, depends on the conex instance.
- */
-export function validateDeviceType(definition: unknown): string | null {
-	const parsed = v.safeParse(DeviceTypeYamlSchema, definition)
-	if (!parsed.success) {
-		return formatValibotIssues(parsed.issues)
-	}
-	const ports = planDeviceTypePorts(parsed.output)
-	return ports.ok ? null : ports.error
+	return failure === null ? Result.ok(plan.stubs) : Result.err(new Error(failure))
 }

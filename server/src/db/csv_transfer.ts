@@ -1,4 +1,3 @@
-import { planDeviceTypePorts } from '@serkonda7/conex-device-schema'
 import { Result } from 'better-result'
 import { eq } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
@@ -6,9 +5,11 @@ import {
 	CableImportRowSchema,
 	DeviceImportRowSchema,
 	DeviceTypeYamlSchema,
+	formatValibotIssues,
 	type ImportResponse,
 	type ImportRowResult,
 	type PortSide,
+	planDeviceTypePorts,
 } from 'shared/src/schemas'
 import * as v from 'valibot'
 import {
@@ -22,7 +23,6 @@ import {
 	sites,
 } from '../schema'
 import { parseCsv, rowsToObjects, toCsv } from '../util/csv'
-import { formatValibotIssues } from '../util/valibot'
 import { cableInTenants, connectCable } from './cables'
 import { getDb, withTransaction } from './connection'
 import { createDevice } from './devices'
@@ -272,8 +272,8 @@ export async function createImportedStubs(
 	item: Record<string, unknown>,
 ): Promise<string | null> {
 	const plan = planDeviceTypePorts(item)
-	if (!plan.ok) {
-		return plan.error
+	if (Result.isError(plan)) {
+		return plan.error.message
 	}
 	const ids: number[] = []
 	for (const { list, rear_index, ...stub } of plan.value) {

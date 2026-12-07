@@ -142,7 +142,7 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 			{
 				key: 'network-devices',
 				count: counts.network_devices,
-				noun: 'tenant.networkDevices',
+				noun: 'tenant.networkComponents',
 				icon: IconNetwork,
 				href: devicesHref(counts.device_roles.network),
 			},

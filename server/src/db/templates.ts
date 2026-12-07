@@ -24,8 +24,10 @@ import type {
 	ManufacturerListQuery,
 	ManufacturerUpdate,
 	StubCreate,
+	StubInput,
 	StubUpdate,
 } from 'shared/src/schemas'
+import { expandStubs, stubPowerError, stubPrefix } from 'shared/src/schemas'
 import {
 	device_roles,
 	device_type_interfaces,
@@ -36,7 +38,6 @@ import {
 	racks,
 } from '../schema'
 import { checkBounds, checkOverlap, faceOf } from '../services/occupancy'
-import { expandStubs, type StubInput, stubPowerError, stubPrefix } from '../services/templates'
 import { ruleDependent } from './bundle_rules'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'

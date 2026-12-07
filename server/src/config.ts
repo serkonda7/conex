@@ -1,9 +1,13 @@
 import fs from 'node:fs'
 import { Result } from 'better-result'
-import { AI_PROVIDERS, INTEGRATION_MODES, OPENCODE_MODEL_PATTERN } from 'shared/src/schemas'
+import {
+	AI_PROVIDERS,
+	formatValibotIssues,
+	INTEGRATION_MODES,
+	OPENCODE_MODEL_PATTERN,
+} from 'shared/src/schemas'
 import * as v from 'valibot'
 import { getTrimmedEnv } from './util/server_root'
-import { formatValibotIssues } from './util/valibot'
 
 /**
  * Schema definition of config file structure and fields.

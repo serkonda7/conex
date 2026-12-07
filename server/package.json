@@ -16,7 +16,6 @@
     "@microsoft/msgraph-sdk-core": "1.0.0-preview.17",
     "@microsoft/msgraph-sdk-organization": "1.0.0-preview.95",
     "@microsoft/msgraph-sdk-users": "1.0.0-preview.95",
-    "@serkonda7/conex-device-schema": "workspace:*",
     "@serkonda7/unifi-api": "~0.1.1",
     "better-result": "catalog:",
     "drizzle-orm": "catalog:",

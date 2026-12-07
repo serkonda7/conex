@@ -13,6 +13,7 @@ import {
 	type ExternalDeviceJson,
 	type ExternalEmployeeJson,
 	type ExternalTenantJson,
+	formatValibotIssues,
 	type IntegrationCapabilities,
 	IntegrationProviderSchema,
 	type IntegrationProvider as ProviderId,
@@ -21,7 +22,6 @@ import * as v from 'valibot'
 import { getConfig, isMockMode } from '../config'
 import { get_server_root, resolveInDataDir } from '../util/server_root'
 import { nowSeconds } from '../util/time'
-import { formatValibotIssues } from '../util/valibot'
 import { providerDefinition } from './registry'
 import type { IntegrationSecrets } from './secrets'
 import type {

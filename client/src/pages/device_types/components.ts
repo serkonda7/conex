@@ -4,6 +4,7 @@
  * Stored kinds stay free-form (imported NetBox interface types), so anything
  * that matches no other class counts as an interface.
  */
+import { Result } from 'better-result'
 import {
 	DISPLAY_PORT_KINDS,
 	expandStub,
@@ -141,8 +142,11 @@ export function stubRange(stub: {
 	start?: number
 }): string {
 	const names = expandStub(stub.prefix, stub.count, stub.digits, stub.start)
-	if (!names.ok || names.value.length === 1) {
-		return names.ok ? (names.value[0] ?? stub.prefix) : stub.prefix
+	if (Result.isError(names)) {
+		return stub.prefix
+	}
+	if (names.value.length === 1) {
+		return names.value[0] ?? stub.prefix
 	}
 	return t('deviceType.component.range', {
 		first: names.value[0] ?? '',

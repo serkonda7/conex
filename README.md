@@ -16,7 +16,7 @@ bun install
 
 # Create postgres DB
 docker run -d --name conex-dev-db -p 5432:5432 \
-  -e POSTGRES_USER=conex -e POSTGRES_PASSWORD=conex -e POSTGRES_DB=conex postgres:17
+  -e POSTGRES_USER=conex -e POSTGRES_PASSWORD=conex -e POSTGRES_DB=conex postgres:18
 export CONEX_DATABASE_URL=postgres://conex:conex@localhost:5432/conex
 ```
 

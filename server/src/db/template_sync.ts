@@ -1,10 +1,14 @@
 import { Result } from 'better-result'
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import { portKindsCompatible } from 'shared/src/ports'
-import type { ExpandedInterface, TemplateSyncApply, TemplateSyncPreview } from 'shared/src/schemas'
+import {
+	type ExpandedInterface,
+	expandStubs,
+	type TemplateSyncApply,
+	type TemplateSyncPreview,
+} from 'shared/src/schemas'
 import { cables, device_roles, devices, floorplan_drawing_placements, interfaces } from '../schema'
 import { buildPreview, planSync, type SyncPlan } from '../services/template_sync'
-import { expandStubs } from '../services/templates'
 import { createChanges, deleteChanges, logChanges, logUpdate, updateChanges } from './changelog'
 import { getDb, withTransaction } from './connection'
 import {

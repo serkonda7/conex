@@ -1939,6 +1939,10 @@ tbody tr:last-child td {
 	padding-top: 0;
 }
 
+.form-actions [role="status"] {
+	align-self: center;
+}
+
 /* Primary submit joined with its outlined sibling ("Create & Add Another"),
  * NetBox style. */
 .form-actions .btn-group {
@@ -3436,9 +3440,11 @@ tbody tr:last-child td {
 	margin: 0.6rem 0;
 }
 
-/* Icon square left; label over the value right of it. */
+/* Icon square left; label over the value right of it. Capped so a few
+   tiles don't stretch across the page. */
 .detail-stat {
 	flex: 1 1 10rem;
+	max-width: 18rem;
 	display: grid;
 	grid-template-columns: auto 1fr auto;
 	grid-template-rows: auto auto;
@@ -5200,10 +5206,6 @@ a.rack-shelf-plate:hover {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-weight: 600;
-}
-
-.matching-table tr.inactive .matching-object a {
-	color: var(--text-muted);
 }
 
 .matching-object .link-board-detail {

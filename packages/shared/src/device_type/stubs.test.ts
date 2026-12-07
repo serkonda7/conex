@@ -1,12 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { Result } from 'better-result'
-import {
-	collapseRuns,
-	expandNameTemplate,
-	expandStub,
-	expandStubs,
-	stubPowerError,
-} from './templates'
+import { collapseRuns, expandNameTemplate, expandStub, expandStubs, stubPowerError } from './stubs'
 
 function names(template: string): string[] {
 	const expanded = expandNameTemplate(template)
@@ -49,7 +43,7 @@ describe('collapseRuns', () => {
 			{ prefix: 'mgmt', count: 1, digits: 1, start: 1 },
 		])
 		const rebuilt = runs.flatMap((run) => {
-			const expanded = expandStub(run)
+			const expanded = expandStub(run.prefix, run.count, run.digits, run.start)
 			return Result.isOk(expanded) ? expanded.value : []
 		})
 		expect(rebuilt).toEqual(list)

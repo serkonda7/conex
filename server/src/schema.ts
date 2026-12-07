@@ -503,7 +503,7 @@ export const device_type_interfaces = pgTable(
 		// Positions of each expanded rear port (> 1 only on rear stubs).
 		positions: integer('positions').notNull().default(1),
 		// Front stubs: the rear stub they map onto and the first slot they
-		// take (see `services/templates.ts`). Rear stub delete is blocked
+		// take (see `packages/shared/src/device_type/stubs.ts`). Rear stub delete is blocked
 		// while front stubs reference it (service layer).
 		rear_stub_id: integer('rear_stub_id').references(
 			(): AnyPgColumn => device_type_interfaces.id,
