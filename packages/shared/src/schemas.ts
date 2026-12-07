@@ -7,6 +7,8 @@
  * P0 placeholder: only auth + shared list contracts exist. Domain schemas
  * (tenants, sites, racks, devices, cables) are added in P1-P5.
  */
+
+import * as v from 'valibot'
 import {
 	CalendarDateSchema,
 	DeviceHeightSchema,
@@ -25,10 +27,9 @@ import {
 	StubStartSchema,
 	trimStubPrefix,
 	WebsiteSchema,
-} from '@serkonda7/conex-device-schema'
-import * as v from 'valibot'
+} from './device_type'
 
-export * from '@serkonda7/conex-device-schema'
+export * from './device_type'
 
 // Username identity for local auth. Stored lowercase (see
 // `normalizeLogin` in `shared/src/login.ts`); 1-254 chars of letters, digits, dot,

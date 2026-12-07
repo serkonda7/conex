@@ -85,7 +85,7 @@ export const NETBOX_INTERFACE_TYPES = {
 export type NetboxInterfaceType = keyof typeof NETBOX_INTERFACE_TYPES
 
 /** Common and legacy port kinds; stored kinds stay free-form (including NetBox types). */
-export const PORT_KINDS = [
+const PORT_KINDS = [
 	'ethernet',
 	'port',
 	...GENERAL_PORT_KINDS,

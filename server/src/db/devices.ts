@@ -34,6 +34,7 @@ import type {
 	PoeType,
 	PortSide,
 } from 'shared/src/schemas'
+import { expandStub, expandStubs } from 'shared/src/schemas'
 import {
 	device_employees,
 	device_roles,
@@ -56,7 +57,6 @@ import {
 } from '../schema'
 import { checkBounds, checkOverlap, type Face, faceOf } from '../services/occupancy'
 import { isOutOfSync } from '../services/template_sync'
-import { expandStub, expandStubs } from '../services/templates'
 import { cableEnds, deviceHasCables } from './cables'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { type DbHandle, getDb, withTransaction } from './connection'
@@ -1529,7 +1529,7 @@ const templateKey = (side: string | null, name: string): string => `${side ?? ''
 async function poeTypesOf(deviceTypeId: number): Promise<Map<string, PoeType | null>> {
 	const byKey = new Map<string, PoeType | null>()
 	for (const stub of await stubsOf(deviceTypeId)) {
-		const names = expandStub(stub)
+		const names = expandStub(stub.prefix, stub.count, stub.digits, stub.start)
 		for (const name of Result.isOk(names) ? names.value : []) {
 			byKey.set(templateKey(stub.side, name), stub.side === null ? stub.poe_type : null)
 		}

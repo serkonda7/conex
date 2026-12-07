@@ -1,12 +1,11 @@
+import { Result } from 'better-result'
 import { OTHER_PORT_KINDS, POWER_INPUT_KINDS, type PortSide } from './constants'
 
 /**
  * Pure stub-expansion helpers for device templates. They operate on in-memory
  * rows so the `{prefix, count, digits} -> prefix1..prefix{count}` math works without a
- * database. Failures are plain values: this package depends on valibot alone.
+ * database.
  */
-
-export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /** One expanded interface name from a stub row. */
 export interface ExpandedInterface {
@@ -38,12 +37,8 @@ export interface StubInput {
 	poe_type?: string | null
 }
 
-function invalid(error: string): Checked<never> {
-	return { ok: false, error }
-}
-
-function valid<T>(value: T): Checked<T> {
-	return { ok: true, value }
+function invalid(message: string): Result<never, Error> {
+	return Result.err(new Error(message))
 }
 
 /**
@@ -98,7 +93,7 @@ export function expandStub(
 	count: number,
 	digits = 1,
 	start = 1,
-): Checked<string[]> {
+): Result<string[], Error> {
 	const head = stubPrefix(prefix, count)
 	if (!Number.isInteger(count) || count < 1) {
 		return invalid('Stub count must be an integer of at least 1')
@@ -114,19 +109,19 @@ export function expandStub(
 		return invalid(`Stub start must be an integer from 0 to ${MAX_STUB_START}`)
 	}
 	if (count === 1) {
-		return valid([head])
+		return Result.ok([head])
 	}
 	const names: string[] = []
 	for (let i = start; i < start + count; i += 1) {
 		names.push(`${head}${String(i).padStart(digits, '0')}`)
 	}
-	return valid(names)
+	return Result.ok(names)
 }
 
 /** Upper bound on the names one NetBox name template may expand to. */
 const MAX_TEMPLATE_NAMES = 1000
 
-function templateChoices(body: string): Checked<string[]> {
+function templateChoices(body: string): Result<string[], Error> {
 	const choices: string[] = []
 	for (const part of body.split(',')) {
 		const item = part.trim()
@@ -159,7 +154,7 @@ function templateChoices(body: string): Checked<string[]> {
 			return invalid(`Name template expands to more than ${MAX_TEMPLATE_NAMES} names`)
 		}
 	}
-	return valid(choices)
+	return Result.ok(choices)
 }
 
 /**
@@ -168,13 +163,13 @@ function templateChoices(body: string): Checked<string[]> {
  * work the same way, and several bracket groups combine. A name without
  * brackets is returned unchanged.
  */
-export function expandNameTemplate(name: string): Checked<string[]> {
+export function expandNameTemplate(name: string): Result<string[], Error> {
 	const parts = name.split(/(\[[^[\]]*\])/)
 	let names = ['']
 	for (const part of parts) {
 		if (part.startsWith('[') && part.endsWith(']') && part.length > 2) {
 			const choices = templateChoices(part.slice(1, -1))
-			if (!choices.ok) {
+			if (Result.isError(choices)) {
 				return choices
 			}
 			if (names.length * choices.value.length > MAX_TEMPLATE_NAMES) {
@@ -187,7 +182,7 @@ export function expandNameTemplate(name: string): Checked<string[]> {
 			names = names.map((prefix) => `${prefix}${part}`)
 		}
 	}
-	return valid(names)
+	return Result.ok(names)
 }
 
 /** One stub row that `expandStub` turns back into `count` names. */
@@ -245,7 +240,7 @@ export function collapseRuns(names: string[]): StubRun[] {
  * `slot ÷ P`, position `slot mod P + 1`. A front stub that does not fit
  * its rear stub, or two front stubs sharing a slot, are rejected.
  */
-export function expandStubs(stubs: StubInput[]): Checked<ExpandedInterface[]> {
+export function expandStubs(stubs: StubInput[]): Result<ExpandedInterface[], Error> {
 	const out: ExpandedInterface[] = []
 	const seen = new Set<string>()
 	/** Rear stub id -> index of its first expanded rear port in `out`. */
@@ -267,7 +262,7 @@ export function expandStubs(stubs: StubInput[]): Checked<ExpandedInterface[]> {
 	const expanded: [StubInput, string[]][] = []
 	for (const stub of stubs) {
 		const names = expandStub(stub.prefix, stub.count, stub.digits, stub.start)
-		if (!names.ok) {
+		if (Result.isError(names)) {
 			return names
 		}
 		for (const name of names.value) {
@@ -322,5 +317,5 @@ export function expandStubs(stubs: StubInput[]): Checked<ExpandedInterface[]> {
 			}
 		}
 	}
-	return valid(out)
+	return Result.ok(out)
 }
