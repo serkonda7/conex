@@ -10,7 +10,6 @@ import {
 	delete_device,
 	fetch_device,
 	fetch_device_list,
-	fetch_device_service,
 	fetch_interfaces,
 	fetch_jacks,
 	type InterfaceJson,
@@ -42,7 +41,6 @@ import { componentClassOf } from '../device_types/components'
 import { EolPill } from '../device_types/eol_pill'
 import { useDevicePages } from '../integrations/cards'
 import { locationOptions } from '../locations/options'
-import { ManagedServicePill } from '../managed-bundles/service_pill'
 import { ConnectPortDialog } from './connect_port_dialog'
 import { EditPortDialog } from './edit_port_dialog'
 import { EmployeeLinks } from './employee_assignment'
@@ -120,8 +118,6 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const [vms] = createRowsFor(id, fetch_hosted_vms, setError)
 	const [trace] = createRecord(id, fetch_device_trace, setError)
 	const [outlets] = createRowsFor(id, fetch_outlets, setError)
-	// Starts with the device; a device write (role, tenant) outdates it in the cache.
-	const [service] = createRecord(id, fetch_device_service, setError)
 	const typeId = (): number | undefined => device()?.device_type_id
 	const roleId = (): number | undefined => device()?.device_role_id
 	const siteId = (): number | null | undefined => device()?.site_id
@@ -390,7 +386,6 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					description={device()?.description}
 					externalPages={externalPages()}
 				/>
-				<ManagedServicePill service={service} />
 
 				<section class="spec-sheet" aria-label={t('device.details')}>
 					<section>

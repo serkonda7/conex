@@ -914,7 +914,6 @@ export const en = {
 	'device.assignedEmployee': 'Assigned employee',
 	'device.assignedEmployees': 'Assigned employees',
 	'device.viaDesk': 'Via desk',
-	'device.bundleNotContracted': 'Not contracted by the tenant',
 	'device.noEmployee': 'No assignment',
 	'device.serialPlaceholder': 'Serial number (optional)',
 	'device.deviceId': 'Device ID',

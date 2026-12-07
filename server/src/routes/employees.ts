@@ -1,5 +1,4 @@
 import { vValidator } from '@hono/valibot-validator'
-import { Result } from 'better-result'
 import { type Context, Hono } from 'hono'
 import {
 	DeleteQuerySchema,
@@ -17,7 +16,6 @@ import {
 	requestScope,
 	requestUser,
 } from '../authz'
-import { serviceOf } from '../db/bundle_rules'
 import { listEmployeeDesks } from '../db/desks'
 import {
 	createEmployee,
@@ -125,12 +123,6 @@ export const employeesApp = new Hono()
 			: c.json({ ...current, desks: await listEmployeeDesks(current.id, requestScope(c)) })
 	})
 	// Managed bundles whose rules match the employee and its primary tenant's SLA for them.
-	.get('/:id/service', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
-		const current = await loadEmployee(c, c.req.valid('param').id)
-		return current instanceof Response
-			? current
-			: sendResult(c, Result.ok(await serviceOf({ employee: current.id })))
-	})
 	.patch(
 		'/:id',
 		requirePermissionMiddleware('edit'),

@@ -923,7 +923,6 @@ export const de: Messages = {
 	'device.assignedEmployee': 'Mitarbeiter',
 	'device.assignedEmployees': 'Mitarbeiter',
 	'device.viaDesk': 'Über Arbeitsplatz',
-	'device.bundleNotContracted': 'SLA nicht festgelegt',
 	'device.noEmployee': 'Keine Zuweisung',
 	'device.serialPlaceholder': 'Seriennummer (optional)',
 	'device.deviceId': 'Geräte-ID',

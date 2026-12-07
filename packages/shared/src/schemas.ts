@@ -1635,20 +1635,6 @@ export interface BundleMatchJson {
 
 export type ManagedBundleListQuery = v.InferOutput<typeof ManagedBundleListQuerySchema>
 
-/**
- * `GET /devices/:id/service`: the bundles whose rules match a device (or
- * VM, or employee via `GET /employees/:id/service`), each with the SLA its
- * tenant contracted for it (null without contract; an employee's tenant is
- * its primary one).
- */
-export interface DeviceServiceJson {
-	bundles: {
-		id: number
-		name: string
-		service_level: { id: number; name: string } | null
-	}[]
-}
-
 // ---------------------------------------------------------------------------
 // P4: devices / interfaces
 // ---------------------------------------------------------------------------

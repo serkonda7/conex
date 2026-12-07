@@ -1,6 +1,6 @@
 import { vValidator } from '@hono/valibot-validator'
 import { Result } from 'better-result'
-import { type Context, Hono } from 'hono'
+import { Hono } from 'hono'
 import {
 	CsvImportBodySchema,
 	DeviceCreateSchema,
@@ -26,21 +26,17 @@ import {
 	checkTenant,
 	checkUpdateTenant,
 	listTenantScope,
-	loadScoped,
 	requestScope,
 	resolveCreateTenant,
 	sendTenantRow,
 } from '../authz'
-import { serviceOf } from '../db/bundle_rules'
 import { connectCable } from '../db/cables'
 import { exportDevicesCsv, importDevicesCsv } from '../db/csv_transfer'
 import { migrateDevice } from '../db/device_migration'
 import {
 	addInterface,
 	createDevice,
-	type DeviceRow,
 	deleteDevice,
-	getDevice,
 	getDeviceDetail,
 	getInterface,
 	listDevices,
@@ -59,11 +55,6 @@ import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
 import { sendCsv } from '../util/http'
 import { sendCreated, sendResult } from '../util/result_response'
-
-/** Loads a device the requester may access: the row, or the 404/403 response. */
-async function loadDevice(c: Context, id: number): Promise<DeviceRow | Response> {
-	return loadScoped(c, await getDevice(id), (device) => checkTenant(c, device.tenant_id))
-}
 
 /**
  * Devices are tenant-bearing; interfaces inherit their device's tenant.
@@ -166,14 +157,6 @@ export const devicesApp = new Hono()
 			return checkTenant(c, await deviceTenant(id)) ?? sendResult(c, await deleteDevice(id))
 		},
 	)
-	// Managed bundles whose rules match, with the tenant's SLA for each.
-	.get('/:id/service', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
-		const device = await loadDevice(c, c.req.valid('param').id)
-		if (device instanceof Response) {
-			return device
-		}
-		return sendResult(c, Result.ok(await serviceOf({ device: device.id })))
-	})
 	// Explicit remount: re-validates U exactly like creation.
 	.post(
 		'/:id/move',

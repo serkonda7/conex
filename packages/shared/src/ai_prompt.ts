@@ -59,7 +59,7 @@ Rules:
 - power-ports type: ${POWER_INPUT_TYPES.join(', ')}. maximum_draw: int watts >= 1, only if documented. power-outlets type: ${POWER_OUTLET_TYPES.join(', ')}.
 ${roleRule(roles)}
 - part_number: manufacturer order code / SKU as on manufacturer site, store or datasheet. Set even if equal or close to model ("UK-Ultra"). Primary sources only, else omit.
-- spec_url: manufacturer datasheet or spec page URL, <= 200 chars. Primary sources only, else omit.
+- spec_url: manufacturer datasheet or spec page URL of this exact model, <= 200 chars. Primary sources only. Only a URL you opened and that shows the model: no 404, no redirect to home/search/other model, no guessed or rebuilt paths. Else omit.
 - eol_date: YYYY-MM-DD, end of support of this exact model. Only from official manufacturer notice naming model with day or month (month: first day, say so). Else omit. No memory, estimates, third parties, sibling models, end-of-sale dates.
 - description: one line, <= ${DEVICE_TYPE_DESCRIPTION_MAX_LENGTH} chars. No port descriptions; essential info into port name.
 - comments: default omit. Only caveats affecting planning or operation (license needed, special power, known limits). Never mounting, accessories, scope of delivery, IP rating, dimensions, plain specs, repeat of description. No links.`
@@ -88,7 +88,7 @@ ${CLOSING}`
 }
 
 const WEB_SOURCES =
-	'Check every field, add missing data. Keys absent from YAML too: look up part_number, spec_url, eol_date, ports. Sources: web search only. Prefer manufacturer datasheets, PSREF, manuals. Manufacturer beats other sites. Other sites never overwrite correct value.'
+	'Check every field, add missing data. Open existing spec_url: dead, redirected or wrong model = invalid; replace with working URL, else null. Keys absent from YAML too: look up part_number, spec_url, eol_date, ports. Sources: web search only. Prefer manufacturer datasheets, PSREF, manuals. Manufacturer beats other sites. Other sites never overwrite correct value.'
 
 const NO_WEB_SOURCES =
 	'Check every field. No web access: add or change only what is certain. Never add part_number, spec_url or eol_date from memory.'

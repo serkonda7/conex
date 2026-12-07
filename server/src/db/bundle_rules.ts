@@ -1,7 +1,7 @@
 /**
  * Managed-bundle rules against the inventory: which devices, VMs and
- * employees fall under which bundle (billing, the rule preview, a device's
- * service) and the delete guards of the catalog rows the rules reference.
+ * employees fall under which bundle (billing, the rule preview) and the
+ * delete guards of the catalog rows the rules reference.
  */
 import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { type BundleRuleSubject, matchesBundleRules } from 'shared/src/bundle_rules'
@@ -11,7 +11,6 @@ import {
 	type BundlePreview,
 	type BundleRuleIdField,
 	type BundleRules,
-	type DeviceServiceJson,
 	type DeviceStatus,
 } from 'shared/src/schemas'
 import {
@@ -23,9 +22,7 @@ import {
 	external_links,
 	managed_bundles,
 	manufacturers,
-	service_levels,
 	sites,
-	tenant_bundles,
 	tenants,
 	virtual_machines,
 } from '../schema'
@@ -53,13 +50,10 @@ export interface RuleObject extends BundleRuleSubject {
 
 /**
  * Which objects to load: a status filter (employees: `active` /
- * `inactive`) and/or one device, VM or employee.
+ * `inactive`).
  */
 interface ObjectFilter {
 	statuses?: readonly DeviceStatus[]
-	device?: number
-	vm?: number
-	employee?: number
 }
 
 /** Each role's id followed by its ancestors' (cycle-safe). */
@@ -88,55 +82,35 @@ async function roleLineages(): Promise<Map<number, number[]>> {
 export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleObject[]> {
 	const db = getDb()
 	const lineages = await roleLineages()
-	const single =
-		filter.device !== undefined || filter.vm !== undefined || filter.employee !== undefined
-	const load = (kind: 'device' | 'vm' | 'employee'): boolean =>
-		!single || filter[kind] !== undefined
-	const deviceRows = !load('device')
-		? []
-		: await db
-				.select({
-					id: devices.id,
-					name: devices.name,
-					status: devices.status,
-					tenant_id: devices.tenant_id,
-					device_role_id: devices.device_role_id,
-					device_type_id: devices.device_type_id,
-					manufacturer_id: device_types.manufacturer_id,
-					site_id: devices.site_id,
-					backed_up: devices.backed_up,
-				})
-				.from(devices)
-				.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
-				.where(
-					and(
-						filter.statuses ? inArray(devices.status, [...filter.statuses]) : undefined,
-						filter.device === undefined ? undefined : eq(devices.id, filter.device),
-					),
-				)
-	const vmRows = !load('vm')
-		? []
-		: await db
-				.select({
-					id: virtual_machines.id,
-					name: virtual_machines.name,
-					status: virtual_machines.status,
-					tenant_id: virtual_machines.tenant_id,
-					device_role_id: virtual_machines.device_role_id,
-					host_device_id: virtual_machines.host_device_id,
-					site_id: devices.site_id,
-					backed_up: virtual_machines.backed_up,
-				})
-				.from(virtual_machines)
-				.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))
-				.where(
-					and(
-						filter.statuses
-							? inArray(virtual_machines.status, [...filter.statuses])
-							: undefined,
-						filter.vm === undefined ? undefined : eq(virtual_machines.id, filter.vm),
-					),
-				)
+	const deviceRows = await db
+		.select({
+			id: devices.id,
+			name: devices.name,
+			status: devices.status,
+			tenant_id: devices.tenant_id,
+			device_role_id: devices.device_role_id,
+			device_type_id: devices.device_type_id,
+			manufacturer_id: device_types.manufacturer_id,
+			site_id: devices.site_id,
+			backed_up: devices.backed_up,
+		})
+		.from(devices)
+		.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
+		.where(filter.statuses ? inArray(devices.status, [...filter.statuses]) : undefined)
+	const vmRows = await db
+		.select({
+			id: virtual_machines.id,
+			name: virtual_machines.name,
+			status: virtual_machines.status,
+			tenant_id: virtual_machines.tenant_id,
+			device_role_id: virtual_machines.device_role_id,
+			host_device_id: virtual_machines.host_device_id,
+			site_id: devices.site_id,
+			backed_up: virtual_machines.backed_up,
+		})
+		.from(virtual_machines)
+		.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))
+		.where(filter.statuses ? inArray(virtual_machines.status, [...filter.statuses]) : undefined)
 	const roleIds = (roleId: number): number[] => lineages.get(roleId) ?? [roleId]
 	return [
 		...deviceRows.map(
@@ -160,18 +134,16 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				m365_linked: null,
 			}),
 		),
-		...(load('employee') ? await loadEmployeeObjects(filter) : []),
+		...(await loadEmployeeObjects(filter)),
 	]
 }
 
 /**
- * Employees as rule subjects: every one, or the one with id
- * `filter.employee`; with `filter.statuses`, only those in `active` /
+ * Employees as rule subjects: every one; with `filter.statuses`, only those in `active` /
  * `inactive` (so billing and the preview skip inactive employees).
  */
 async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> {
 	const db = getDb()
-	const only = filter.employee
 	const actives = filter.statuses
 		? (['active', 'inactive'] as const)
 				.filter((s) => filter.statuses?.includes(s))
@@ -181,19 +153,13 @@ async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> 
 		db
 			.select({ id: employees.id, name: employees.name, active: employees.active })
 			.from(employees)
-			.where(
-				and(
-					only === undefined ? undefined : eq(employees.id, only),
-					actives === undefined ? undefined : inArray(employees.active, actives),
-				),
-			),
+			.where(actives === undefined ? undefined : inArray(employees.active, actives)),
 		db
 			.select({
 				employee_id: employee_tenants.employee_id,
 				tenant_id: employee_tenants.tenant_id,
 			})
 			.from(employee_tenants)
-			.where(only === undefined ? undefined : eq(employee_tenants.employee_id, only))
 			// Descending, so the primary (lowest position) membership is set last.
 			.orderBy(desc(employee_tenants.position), desc(employee_tenants.tenant_id)),
 		db
@@ -204,7 +170,6 @@ async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> 
 					eq(external_links.provider, 'm365'),
 					eq(external_links.entity_type, 'employee'),
 					eq(external_links.state, 'linked'),
-					only === undefined ? undefined : eq(external_links.entity_id, only),
 				),
 			),
 	])
@@ -345,47 +310,6 @@ async function describe(objects: RuleObject[]): Promise<BundleMatchJson[]> {
 		tenant_id: o.tenant_id,
 		tenant_name: o.tenant_id === null ? null : (tenantNames.get(o.tenant_id) ?? null),
 	}))
-}
-
-/**
- * Managed service of a device, VM or employee: every bundle whose rules
- * match it, with the SLA its tenant (an employee's primary one) contracted
- * for that bundle (null without tenant or contract). Empty when the object
- * does not exist.
- */
-export async function serviceOf(
-	target: { device: number } | { vm: number } | { employee: number },
-): Promise<DeviceServiceJson> {
-	const [object] = await loadRuleObjects(target)
-	if (!object) {
-		return { bundles: [] }
-	}
-	const bundles = (await loadBundleRules()).filter((b) =>
-		matchesBundleRules(b.device_rules, object),
-	)
-	const contracts =
-		object.tenant_id === null || bundles.length === 0
-			? []
-			: await getDb()
-					.select({
-						bundle_id: tenant_bundles.managed_bundle_id,
-						id: service_levels.id,
-						name: service_levels.name,
-					})
-					.from(tenant_bundles)
-					.innerJoin(
-						service_levels,
-						eq(service_levels.id, tenant_bundles.service_level_id),
-					)
-					.where(eq(tenant_bundles.tenant_id, object.tenant_id))
-	const levelOf = new Map(contracts.map((c) => [c.bundle_id, { id: c.id, name: c.name }]))
-	return {
-		bundles: bundles.map((b) => ({
-			id: b.id,
-			name: b.name,
-			service_level: levelOf.get(b.id) ?? null,
-		})),
-	}
 }
 
 /** A bundle whose rules reference `id` in `field` (for `checkNoDependents`). */

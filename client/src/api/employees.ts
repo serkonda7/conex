@@ -5,13 +5,7 @@
  */
 import type { Result } from 'better-result'
 import type { EmployeeRow } from 'server/src/db/employees'
-import type {
-	DeviceServiceJson,
-	EmployeeCreate,
-	EmployeeListQuery,
-	EmployeeUpdate,
-	Page,
-} from 'shared/src/types'
+import type { EmployeeCreate, EmployeeListQuery, EmployeeUpdate, Page } from 'shared/src/types'
 import {
 	by_id,
 	client,
@@ -51,14 +45,6 @@ export async function fetch_employees(
 export async function fetch_employee(id: number): Promise<Result<EmployeeDetail, Error>> {
 	const res = await client.employees[':id'].$get(by_id(id))
 	return to_result<EmployeeDetail>(res, failed.load('noun.employee'))
-}
-
-/** Managed bundles whose rules match an employee and its primary tenant's SLA for them. */
-export async function fetch_employee_service(
-	id: number,
-): Promise<Result<DeviceServiceJson, Error>> {
-	const res = await client.employees[':id'].service.$get(by_id(id))
-	return to_result<DeviceServiceJson>(res, failed.load('noun.serviceLevel'))
 }
 
 /** Complete contact options, including tenants with more than one page of employees. */
