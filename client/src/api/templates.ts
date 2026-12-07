@@ -3,7 +3,7 @@
  * the hono RPC client. Errors surface as `Result.err` with the server's
  * `{ error }` message.
  */
-import type { Result } from 'better-result'
+import { Result } from 'better-result'
 import type { RackTypeListRow, RackTypeRow } from 'server/src/db/rack_types'
 import type {
 	DeviceTypeListRow,
@@ -13,6 +13,7 @@ import type {
 	StubRow,
 } from 'server/src/db/templates'
 import type {
+	DeviceTypeAiUpdateJson,
 	DeviceTypeListQuery,
 	DeviceTypeUpdate,
 	DeviceTypeUpdateApply,
@@ -159,6 +160,22 @@ export async function preview_device_type_update(
 		json: { yaml },
 	})
 	return to_result<DeviceTypeUpdatePreview>(res, t('deviceType.aiUpdate.previewFailed'))
+}
+
+/** YAML from the server's AI with its preview; writes nothing, may take minutes. */
+export async function generate_device_type_update(
+	id: number,
+	signal: AbortSignal,
+): Promise<Result<DeviceTypeAiUpdateJson, Error>> {
+	const fallback = t('deviceType.aiUpdate.generateFailed')
+	const sent = await Result.tryPromise({
+		try: () =>
+			client['device-types'][':id']['ai-update'].generate.$post(by_id(id), {
+				init: { signal },
+			}),
+		catch: () => new Error(fallback),
+	})
+	return Result.isError(sent) ? sent : to_result<DeviceTypeAiUpdateJson>(sent.value, fallback)
 }
 
 export async function apply_device_type_update(

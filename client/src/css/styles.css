@@ -206,13 +206,15 @@ button:hover {
 	background-color: var(--bg-hover);
 }
 
-button[type="submit"] {
+button[type="submit"],
+button.btn-primary {
 	background-color: var(--primary);
 	border-color: var(--primary);
 	color: var(--primary-contrast);
 }
 
-button[type="submit"]:hover {
+button[type="submit"]:hover,
+button.btn-primary:hover {
 	background-color: var(--primary-hover);
 	border-color: var(--primary-hover);
 }

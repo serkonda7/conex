@@ -30,7 +30,8 @@ const ErrorResponseSchema = v.object({ _tag: v.string(), message: v.optional(v.s
 /**
  * An `opencode serve` instance through its stateless text generation
  * endpoint (`POST /api/experimental/generate/text`): one model call with
- * opencode's own provider credentials, no session, no agent tools. The
+ * opencode's own provider credentials, no session, no agent tools (so no web
+ * research). The
  * endpoint takes a single prompt, so system prompt and history are rendered
  * into it. Password: `password` from the config, else
  * `OPENCODE_SERVER_PASSWORD`.
@@ -42,6 +43,7 @@ export function createOpencodeProvider(cfg: OpencodeConfig): Result<AiProvider, 
 	return Result.ok({
 		id: 'opencode',
 		model: cfg.model ?? null,
+		web: false,
 		async generate(req: AiRequest, signal?: AbortSignal): Promise<Result<AiReply, Error>> {
 			const timeout = AbortSignal.timeout(cfg.timeoutSeconds * 1000)
 			let res: Response
@@ -82,6 +84,7 @@ export function createOpencodeProvider(cfg: OpencodeConfig): Result<AiProvider, 
 				model: cfg.model ?? 'opencode default',
 				// The endpoint does not report a stop reason.
 				truncated: false,
+				sources: [],
 			})
 		},
 	})

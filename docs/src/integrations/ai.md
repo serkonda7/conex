@@ -6,7 +6,21 @@ die ihre eigenen Anbieter und Zugangsdaten mitbringt.
 
 Der Assistent ist vorbereitet, aber noch nicht an die Inventardaten angebunden: Er
 beantwortet allgemeine Fragen und verweist für konkrete Objekte auf die passende Seite.
-Eine Oberfläche im Client folgt.
+Eine Chat-Oberfläche im Client folgt.
+
+## Gerätetypen aktualisieren
+
+Auf der Seite eines Gerätetyps erzeugt **Mit KI aktualisieren → Generieren** eine neue
+Definition. conex schickt dazu den Gerätetyp als YAML und die Namen der Geräterollen an den
+Anbieter. Gespeichert wird nichts: Erst die geprüfte Vorschau lässt sich übernehmen. Dafür
+braucht es `ai.use` und das Bearbeitungsrecht eines globalen Kontos.
+
+Mit **Claude** recherchiert das Modell dabei im Web (Anthropics Websuche und Webabruf) und
+nennt die verwendeten Seiten. Die Websuche muss für die Organisation in der Claude Console
+erlaubt sein und wird zusätzlich zu den Tokens abgerechnet. **opencode** kann nicht
+recherchieren; dort sind die Werte selbst zu prüfen.
+
+Ohne Assistent (oder zusätzlich) lässt sich der Prompt kopieren und das YAML einfügen.
 
 ## Berechtigung
 
@@ -73,7 +87,8 @@ OPENCODE_SERVER_PASSWORD=… opencode serve --hostname 127.0.0.1 --port 4096
 
 ## Datenschutz und Integrationsmodus
 
-Anfragen an den Assistenten verlassen den Server und können Kundendaten enthalten. Deshalb
+Anfragen an den Assistenten verlassen den Server und können Kundendaten enthalten (bei der
+Webrecherche auch als Suchanfragen). Deshalb
 gilt der [Integrationsmodus](mode.md) auch hier: Im Modus `offline` wird kein Anbieter
 kontaktiert, im Modus `mock` antwortet ein eingebauter Platzhalter. conex speichert weder
 Fragen noch Antworten.
@@ -84,6 +99,7 @@ Fragen noch Antworten.
 | ------------------------------------------- | --------------------------------------------------------------------- |
 | `GET /ai/status`                            | Ob der Assistent verfügbar ist, mit Anbieter und Modell               |
 | `POST /ai/chat`                             | Nächste Antwort; der Client sendet jedes Mal den gesamten Verlauf mit |
+| `POST /device-types/:id/ai-update/generate` | YAML mit Vorschau und Quellen für einen Gerätetyp; schreibt nichts    |
 | `GET /global-settings/ai-models?provider=…` | Modelle eines Anbieters (`claude`, `opencode`); nur `settings.manage` |
 
 `POST /ai/chat` erwartet `{ "messages": [{ "role": "user", "text": "…" }] }`; der Verlauf

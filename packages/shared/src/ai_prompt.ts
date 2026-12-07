@@ -9,7 +9,7 @@ import {
 	POWER_INPUT_KINDS,
 	POWER_OUTLET_KINDS,
 	SELECTABLE_PASS_THROUGH_PORT_TYPES,
-} from 'shared/src/schemas'
+} from './schemas'
 
 export interface PromptRole {
 	name: string
@@ -87,11 +87,30 @@ ${vendorNeutral}${outputRules(roles, 'model, description, comments, summary')}
 ${CLOSING}`
 }
 
+const WEB_SOURCES =
+	'Check every field, add missing data. Keys absent from YAML too: look up part_number, spec_url, eol_date, ports. Sources: web search only. Prefer manufacturer datasheets, PSREF, manuals. Manufacturer beats other sites. Other sites never overwrite correct value.'
+
+const NO_WEB_SOURCES =
+	'Check every field. No web access: add or change only what is certain. Never add part_number, spec_url or eol_date from memory.'
+
+export interface UpdatePromptOptions {
+	/** False when the model cannot search the web. */
+	research?: boolean
+	/** False drops the request for a summary after the YAML block. */
+	summary?: boolean
+}
+
 /**
  * Prompt to refresh an existing type, e.g. after prompt or field changes.
  * The identity stays fixed so the update can't drift.
  */
-export function buildAiUpdatePrompt(currentYaml: string, roles: readonly PromptRole[]): string {
+export function buildAiUpdatePrompt(
+	currentYaml: string,
+	roles: readonly PromptRole[],
+	{ research = true, summary = true }: UpdatePromptOptions = {},
+): string {
+	const freeText = summary ? 'description, comments, summary' : 'description, comments'
+	const closing = summary ? `\n\n${CLOSING} Also: changes + why.` : ''
 	return `Update conex device-type YAML to rules below.
 
 \`\`\`yaml
@@ -100,10 +119,8 @@ ${currentYaml.trim()}
 
 - manufacturer, model: keep unchanged.
 - Keep correct values, also hand-edited port names. No reword, no reorder without reason. Rename ports breaking naming rules.
-- Check every field, add missing data. Keys absent from YAML too: look up part_number, spec_url, eol_date, ports. Sources: web search only. Prefer manufacturer datasheets, PSREF, manuals. Manufacturer beats other sites. Other sites never overwrite correct value.
+- ${research ? WEB_SOURCES : NO_WEB_SOURCES}
 - Return full definition, every port: unlisted port = removed. Omitted key = kept, so omit unverified. Except description, comments: omitted = cleared, so repeat to keep if rules allow. null only to clear wrong value.
 
-${outputRules(roles, 'description, comments, summary')}
-
-${CLOSING} Also: changes + why.`
+${outputRules(roles, freeText)}${closing}`
 }

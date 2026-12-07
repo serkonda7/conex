@@ -11,6 +11,7 @@ import {
 	StubUpdateSchema,
 	YamlImportBodySchema,
 } from 'shared/src/schemas'
+import { generateDeviceTypeUpdate } from '../ai/device_type_update'
 import { exportDeviceTypesCsv, importDeviceTypesYaml } from '../db/csv_transfer'
 import {
 	applyDeviceTypeUpdate,
@@ -29,6 +30,7 @@ import {
 	updateDeviceType,
 	updateStub,
 } from '../db/templates'
+import { ai_rate_limit } from '../middleware/ai_rate_limit'
 import { authMiddleware } from '../middleware/auth'
 import {
 	requireGlobalPermissionMiddleware,
@@ -37,6 +39,7 @@ import {
 import { onValidationError } from '../middleware/validation'
 import { sendCsv } from '../util/http'
 import { sendCreated, sendResult } from '../util/result_response'
+import { allowSlowResponse } from '../util/slow_response'
 import { listQueryParams } from './crud'
 
 export const deviceTypesApp = new Hono()
@@ -122,6 +125,22 @@ export const deviceTypesApp = new Hono()
 			return sendResult(
 				c,
 				await applyDeviceTypeUpdate(c.req.valid('param').id, c.req.valid('json')),
+			)
+		},
+	)
+	// The same review, with YAML from the configured AI; it writes nothing.
+	.post(
+		'/:id/ai-update/generate',
+		requireGlobalPermissionMiddleware('edit'),
+		requirePermissionMiddleware('ai.use'),
+		ai_rate_limit,
+		vValidator('param', EntityParamsSchema, onValidationError),
+		async (c) => {
+			allowSlowResponse(c)
+			// Aborted with the request, so a closed dialog stops the (billed) generation.
+			return sendResult(
+				c,
+				await generateDeviceTypeUpdate(c.req.valid('param').id, c.req.raw.signal),
 			)
 		},
 	)

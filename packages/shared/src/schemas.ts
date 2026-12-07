@@ -3748,6 +3748,19 @@ export interface DeviceTypeUpdatePreview {
 	device_count: number
 }
 
+/**
+ * `POST /device-types/:id/ai-update/generate`: the AI's YAML with its preview.
+ * Nothing is written; applying goes through `POST /device-types/:id/update`.
+ */
+export interface DeviceTypeAiUpdateJson {
+	yaml: string
+	preview: DeviceTypeUpdatePreview
+	/** Web pages the AI used; empty without web research. */
+	sources: AiSourceJson[]
+	/** Model that answered. */
+	model: string
+}
+
 // ---------------------------------------------------------------------------
 // Integrations (TANSS, Octoja, UniFi, Microsoft 365). External systems are
 // read-only sources: conex links its tenants/devices/employees to external
@@ -4874,6 +4887,14 @@ export interface AiStatusJson {
 	/** Configured provider; `mock` while `[integrations] mode = "mock"`. */
 	provider: AiProvider | 'mock' | null
 	model: string | null
+	/** The provider can research on the web (opencode cannot). */
+	web: boolean
+}
+
+/** A web page a researched AI reply rests on. */
+export interface AiSourceJson {
+	url: string
+	title: string | null
 }
 
 /** `POST /ai/chat` reply. */

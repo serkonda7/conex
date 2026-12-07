@@ -259,7 +259,7 @@ function reach_of(resource: string): ReadonlySet<string> | typeof ALL {
 
 /** POST endpoints that only compute a preview and change no server state. */
 const READ_POSTS =
-	/^(?:[a-z][a-z\d+.-]*:\/\/[^/]+)?\/api\/(?:managed-bundles\/preview|device-types\/[^/?#]+\/update-preview)(?:[?#]|$)/i
+	/^(?:[a-z][a-z\d+.-]*:\/\/[^/]+)?\/api\/(?:managed-bundles\/preview|device-types\/[^/?#]+\/(?:update-preview|ai-update\/generate))(?:[?#]|$)/i
 
 function url_of(input: RequestInfo | URL): string {
 	return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url

@@ -1,26 +1,16 @@
 import { vValidator } from '@hono/valibot-validator'
 import { Result } from 'better-result'
-import { type Context, Hono } from 'hono'
+import { Hono } from 'hono'
 import { type AiChatReplyJson, AiChatSchema, type AiStatusJson } from 'shared/src/schemas'
 import { ASSISTANT_SYSTEM_PROMPT } from '../ai/prompt'
 import { getAiProvider } from '../ai/provider'
 import { getConfig } from '../config'
+import { ai_rate_limit } from '../middleware/ai_rate_limit'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
-import { user_rate_limit } from '../middleware/rate_limit'
 import { onValidationError } from '../middleware/validation'
 import { sendResult } from '../util/result_response'
-
-const DEFAULT_LIMITS = { maxRequests: 30, windowSeconds: 300 }
-
-/**
- * Lifts Bun's idle timeout (10 s) for this request: a model reply can take
- * minutes before the first byte is sent. No-op outside `Bun.serve`.
- */
-function allowSlowResponse(c: Context): void {
-	const server = c.env as { timeout?: (req: Request, seconds: number) => void } | undefined
-	server?.timeout?.(c.req.raw, 0)
-}
+import { allowSlowResponse } from '../util/slow_response'
 
 /**
  * In-app AI assistant (`ai.use`). Stateless: the client sends the whole
@@ -32,13 +22,23 @@ export const aiApp = new Hono()
 	.get('/status', async (c) => {
 		const provider = await getAiProvider()
 		const status: AiStatusJson = Result.isOk(provider)
-			? { enabled: true, provider: provider.value.id, model: provider.value.model }
-			: { enabled: false, provider: getConfig().ai?.provider ?? null, model: null }
+			? {
+					enabled: true,
+					provider: provider.value.id,
+					model: provider.value.model,
+					web: provider.value.web,
+				}
+			: {
+					enabled: false,
+					provider: getConfig().ai?.provider ?? null,
+					model: null,
+					web: false,
+				}
 		return c.json(status)
 	})
 	.post(
 		'/chat',
-		user_rate_limit(() => getConfig().ai?.rateLimit ?? DEFAULT_LIMITS),
+		ai_rate_limit,
 		vValidator('json', AiChatSchema, onValidationError),
 		async (c) => {
 			const provider = await getAiProvider()

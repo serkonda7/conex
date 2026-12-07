@@ -3,18 +3,25 @@ import type { AiModel, AiProvider, AiReply, AiRequest } from './provider'
 
 /**
  * Canned replies for `[integrations] mode = "mock"` (development, e2e):
- * echoes the last user message, contacts nobody and costs nothing.
+ * contacts nobody and costs nothing. A last user message with a fenced YAML
+ * block gets that block back unchanged (a structured task that "changes
+ * nothing"), any other one is echoed.
  */
 export const mockProvider: AiProvider = {
 	id: 'mock',
 	model: 'mock',
+	web: false,
 	generate(req: AiRequest): Promise<Result<AiReply, Error>> {
 		const last = req.messages.at(-1)?.text ?? ''
+		const yaml = /^```yaml\n[\s\S]*?\n```$/m.exec(last)?.[0]
 		return Promise.resolve(
 			Result.ok({
-				text: `Mock reply (integrations are mocked). You wrote:\n\n> ${last.slice(0, 500).replaceAll('\n', '\n> ')}`,
+				text:
+					yaml ??
+					`Mock reply (integrations are mocked). You wrote:\n\n> ${last.slice(0, 500).replaceAll('\n', '\n> ')}`,
 				model: 'mock',
 				truncated: false,
+				sources: [],
 			}),
 		)
 	},

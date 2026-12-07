@@ -1,5 +1,10 @@
 import { Result } from 'better-result'
-import type { AiChatMessage, AiModelJson, AiProvider as AiProviderId } from 'shared/src/schemas'
+import type {
+	AiChatMessage,
+	AiModelJson,
+	AiProvider as AiProviderId,
+	AiSourceJson,
+} from 'shared/src/schemas'
 import { type AppConfig, getConfig } from '../config'
 import { ServiceUnavailableError } from '../db/errors'
 import { getGlobalSettings } from '../db/global_settings'
@@ -11,6 +16,8 @@ import { createOpencodeProvider, listOpencodeModels } from './opencode'
 export interface AiRequest {
 	system: string
 	messages: readonly AiChatMessage[]
+	/** Let the model research on the web; ignored unless the provider supports it. */
+	web?: boolean
 }
 
 export interface AiReply {
@@ -19,7 +26,12 @@ export interface AiReply {
 	model: string
 	/** Cut off at the output token limit. */
 	truncated: boolean
+	/** Web pages the reply rests on; empty without web research. */
+	sources: AiSource[]
 }
+
+/** One web page of a researched reply (`AiSourceJson`). */
+export type AiSource = AiSourceJson
 
 /**
  * A backend that turns a conversation into the next assistant message.
@@ -30,6 +42,8 @@ export interface AiProvider {
 	readonly id: AiProviderId | 'mock'
 	/** Configured model; null when the provider picks its own default. */
 	readonly model: string | null
+	/** Whether `AiRequest.web` makes the model research on the web. */
+	readonly web: boolean
 	generate(req: AiRequest, signal?: AbortSignal): Promise<Result<AiReply, Error>>
 }
 

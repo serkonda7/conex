@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { Result } from 'better-result'
 import type { AppConfig } from '../config'
 import { ExternalServiceError, ValidationError } from '../db/errors'
-import type { AiModel, AiProvider, AiReply, AiRequest } from './provider'
+import type { AiModel, AiProvider, AiReply, AiRequest, AiSource } from './provider'
 
 type ClaudeConfig = NonNullable<AppConfig['ai']>['claude']
 
@@ -14,6 +14,87 @@ const FALLBACK_MODELS = new Set([
 	'claude-opus-5',
 	'claude-sonnet-5-5',
 ])
+
+// Searches and page fetches the model may make per request.
+const WEB_MAX_USES = 5
+// Bounds what one fetched page (a long datasheet or manual) adds to the context.
+const WEB_FETCH_MAX_TOKENS = 50_000
+// Paused research turns that get resumed before giving up.
+const MAX_CONTINUATIONS = 4
+const MAX_SOURCES = 10
+
+// Models before Claude 4.6 only take the web tools without dynamic filtering.
+const BASIC_WEB_TOOL_MODELS = /^claude-(3-|(opus|sonnet|haiku)-4(-[0-5])?(-\d{8})?$)/
+
+/** Anthropic's server-side search and fetch; both run within the API call. */
+function webTools(model: string): Anthropic.Beta.BetaToolUnion[] {
+	const search = { name: 'web_search', max_uses: WEB_MAX_USES } as const
+	const fetch = {
+		name: 'web_fetch',
+		max_uses: WEB_MAX_USES,
+		max_content_tokens: WEB_FETCH_MAX_TOKENS,
+		citations: { enabled: true },
+	} as const
+	return BASIC_WEB_TOOL_MODELS.test(model)
+		? [
+				{ ...search, type: 'web_search_20250305' },
+				{ ...fetch, type: 'web_fetch_20250910' },
+			]
+		: [
+				{ ...search, type: 'web_search_20260318' },
+				{ ...fetch, type: 'web_fetch_20260318' },
+			]
+}
+
+/** Text of a reply; text on either side of a tool call stays on separate lines. */
+function textOf(blocks: readonly Anthropic.Beta.BetaContentBlock[]): string {
+	let text = ''
+	let afterTool = false
+	for (const block of blocks) {
+		if (block.type === 'text') {
+			// Citations split one sentence into several blocks, so no separator there.
+			text += afterTool && text ? `\n\n${block.text}` : block.text
+			afterTool = false
+		} else if (block.type === 'server_tool_use') {
+			afterTool = true
+		}
+	}
+	return text
+}
+
+/**
+ * Pages the reply cites or fetched; when it names none (a bare code block
+ * carries no citations), the search results it had.
+ */
+function sourcesOf(blocks: readonly Anthropic.Beta.BetaContentBlock[]): AiSource[] {
+	const used: AiSource[] = []
+	const found: AiSource[] = []
+	for (const block of blocks) {
+		if (block.type === 'text') {
+			for (const citation of block.citations ?? []) {
+				if (citation.type === 'web_search_result_location') {
+					used.push({ url: citation.url, title: citation.title })
+				}
+			}
+		} else if (
+			block.type === 'web_fetch_tool_result' &&
+			block.content.type === 'web_fetch_result'
+		) {
+			used.push({ url: block.content.url, title: block.content.content.title })
+		} else if (block.type === 'web_search_tool_result' && Array.isArray(block.content)) {
+			// A failed search answers with an error object instead of a list.
+			found.push(...block.content.map(({ url, title }) => ({ url, title })))
+		}
+	}
+	const unique = new Map<string, AiSource>()
+	for (const source of used.length > 0 ? used : found) {
+		// Shown as links, so nothing but web addresses.
+		if (/^https?:\/\//i.test(source.url) && !unique.has(source.url)) {
+			unique.set(source.url, source)
+		}
+	}
+	return [...unique.values()].slice(0, MAX_SOURCES)
+}
 
 /**
  * Claude through the Messages API. Credentials: `apiKey` from the config,
@@ -32,37 +113,57 @@ export function createClaudeProvider(cfg: ClaudeConfig): Result<AiProvider, Erro
 	return Result.ok({
 		id: 'claude',
 		model: cfg.model,
+		web: true,
 		async generate(req: AiRequest, signal?: AbortSignal): Promise<Result<AiReply, Error>> {
+			const messages: Anthropic.Beta.BetaMessageParam[] = req.messages.map((m) => ({
+				role: m.role,
+				content: m.text,
+			}))
+			const blocks: Anthropic.Beta.BetaContentBlock[] = []
+			let container: string | undefined
 			try {
-				const message = await client.beta.messages
-					.stream(
-						{
-							model: cfg.model,
-							max_tokens: cfg.maxTokens,
-							system: req.system,
-							messages: req.messages.map((m) => ({ role: m.role, content: m.text })),
-							...(cfg.effort && { output_config: { effort: cfg.effort } }),
-							// A declined request is retried on a fallback model in the same call.
-							...(fallback && {
-								betas: ['server-side-fallback-2026-07-01'],
-								fallbacks: 'default' as const,
-							}),
-						},
-						{ signal },
-					)
-					.finalMessage()
+				for (let turn = 0; turn <= MAX_CONTINUATIONS; turn++) {
+					const message = await client.beta.messages
+						.stream(
+							{
+								model: cfg.model,
+								max_tokens: cfg.maxTokens,
+								system: req.system,
+								messages,
+								...(req.web && { tools: webTools(cfg.model) }),
+								...(container && { container }),
+								...(cfg.effort && { output_config: { effort: cfg.effort } }),
+								// A declined request is retried on a fallback model in the same call.
+								...(fallback && {
+									betas: ['server-side-fallback-2026-07-01'],
+									fallbacks: 'default' as const,
+								}),
+							},
+							{ signal },
+						)
+						.finalMessage()
 
-				if (message.stop_reason === 'refusal') {
-					return Result.err(new ValidationError('The AI declined this request'))
+					if (message.stop_reason === 'refusal') {
+						return Result.err(new ValidationError('The AI declined this request'))
+					}
+					blocks.push(...message.content)
+					// A long tool run pauses the turn; sending it back resumes it.
+					if (message.stop_reason === 'pause_turn') {
+						messages.push({ role: 'assistant', content: message.content })
+						// Dynamic filtering runs code; the resumed turn needs its container.
+						container = message.container?.id ?? container
+						continue
+					}
+					return Result.ok({
+						text: textOf(blocks),
+						model: message.model,
+						truncated: message.stop_reason === 'max_tokens',
+						sources: sourcesOf(blocks),
+					})
 				}
-				const text = message.content
-					.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-					.join('')
-				return Result.ok({
-					text,
-					model: message.model,
-					truncated: message.stop_reason === 'max_tokens',
-				})
+				return Result.err(
+					new ExternalServiceError('Claude did not finish its web research, try again'),
+				)
 			} catch (err) {
 				return Result.err(claudeError(err))
 			}
