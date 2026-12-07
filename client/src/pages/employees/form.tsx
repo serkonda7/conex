@@ -6,6 +6,7 @@ import {
 	create_employee,
 	type EmployeeRow,
 	fetch_employee,
+	fetch_employee_titles,
 	update_employee,
 } from '../../api/employees'
 import { fetch_locations, fetch_tenant_groups, fetch_tenants } from '../../api/tenancy'
@@ -30,6 +31,7 @@ import {
 	MultiSelectField,
 	row_options,
 	SelectField,
+	SuggestTextField,
 	TextField,
 	ToggleField,
 } from '../../components/form'
@@ -88,6 +90,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 		},
 	})
 	const [tenants] = createRows(fetch_tenants, form.setError)
+	const [titles] = createRows(fetch_employee_titles, form.setError)
 	const [deskRows] = createRows(
 		() => fetch_all_pages((page) => fetch_locations({ type: ['desk'], ...page })),
 		form.setError,
@@ -302,13 +305,13 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 				options={deskOptions(deskChoices())}
 				disabled={deskRows.loading}
 			/>
-			<TextField
+			<SuggestTextField
 				id={`${prefix}-title`}
 				label={t('employee.title')}
 				placeholder={t('employee.titlePlaceholder')}
-				maxLength={200}
 				value={title()}
 				onInput={setTitle}
+				suggestions={titles() ?? []}
 			/>
 			<ContactListField
 				id={`${prefix}-email`}

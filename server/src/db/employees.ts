@@ -178,6 +178,29 @@ export async function listEmployees(params: EmployeeListParams): Promise<Page<Em
 	return pageOf(items, await db.$count(employees, where), params)
 }
 
+/**
+ * Distinct titles of the employees in `scopeTenantIds` (`undefined` = all),
+ * most used first, as suggestions for the title field.
+ */
+export async function listEmployeeTitles(
+	scopeTenantIds: readonly number[] | undefined,
+): Promise<string[]> {
+	const title = sql<string>`trim(${employees.title})`
+	const rows = await getDb()
+		.select({ title })
+		.from(employees)
+		.where(
+			and(
+				sql`nullif(${title}, '') is not null`,
+				memberCondition(tenantConditions(employee_tenants.tenant_id, { scopeTenantIds })),
+			),
+		)
+		.groupBy(title)
+		.orderBy(sql`count(*) desc`, asc(title))
+		.limit(500)
+	return rows.map((row) => row.title)
+}
+
 export async function getEmployee(id: number): Promise<Result<EmployeeRow, Error>> {
 	const [row] = await getDb()
 		.select(employeeColumns)

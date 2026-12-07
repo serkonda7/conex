@@ -25,6 +25,7 @@ import {
 	type EmployeeRow,
 	getEmployee,
 	listEmployees,
+	listEmployeeTitles,
 	membershipTenantIds,
 	updateEmployee,
 } from '../db/employees'
@@ -101,6 +102,8 @@ export const employeesApp = new Hono()
 			}),
 		)
 	})
+	// Title suggestions from every employee the requester can see.
+	.get('/titles', async (c) => c.json(await listEmployeeTitles(requestScope(c))))
 	.post(
 		'/',
 		requirePermissionMiddleware('edit'),
