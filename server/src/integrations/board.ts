@@ -30,7 +30,7 @@ import {
 	normalizeName,
 } from './match'
 import { lastSyncedAt, linkedExternalTenants, localDevices, localEmployees } from './report'
-import { readDevices, readEmployees, readTenants } from './snapshot'
+import { readDevices, readDevicesByIds, readEmployees, readTenants } from './snapshot'
 import type { ExternalDevice } from './types'
 
 function joinDetail(...parts: (string | null)[]): string | null {
@@ -276,12 +276,8 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 	const foreignExternal = locals
 		.map((d) => linkByDevice.get(d.id)?.external_id)
 		.filter((id): id is string => id !== undefined && !externalById.has(id))
-	if (foreignExternal.length > 0) {
-		for (const e of await readDevices(provider)) {
-			if (foreignExternal.includes(e.external_id)) {
-				externalById.set(e.external_id, e)
-			}
-		}
+	for (const e of await readDevicesByIds(provider, foreignExternal)) {
+		externalById.set(e.external_id, e)
 	}
 
 	// Inactive devices are ignored by default: never suggested or auto-linked.

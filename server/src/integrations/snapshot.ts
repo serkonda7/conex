@@ -240,6 +240,22 @@ export async function readDevices(
 	)
 }
 
+/** Devices with the given external ids, whichever external tenant they belong to. */
+export async function readDevicesByIds(
+	provider: ProviderId,
+	externalIds: string[],
+): Promise<ExternalDevice[]> {
+	const out: ExternalDevice[] = []
+	for (const ids of chunks(externalIds)) {
+		out.push(
+			...(await readData<ExternalDevice>(
+				objectsOf(provider, 'device', inArray(external_objects.external_id, ids)),
+			)),
+		)
+	}
+	return out
+}
+
 /** True once an employee snapshot was stored for the provider. */
 export async function hasEmployees(provider: ProviderId): Promise<boolean> {
 	const rows = await getDb()
