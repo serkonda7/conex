@@ -7,7 +7,6 @@ import type {
 	ElevationUnit,
 } from 'shared/src/types'
 import { type Accessor, createSignal, For, type JSX, Show } from 'solid-js'
-import { Faceplate, type FaceplateViewPort } from '../../components/faceplate'
 import { t } from '../../i18n'
 import { deviceStatusLabel, faceLabel } from '../../i18n/labels'
 
@@ -458,11 +457,6 @@ interface ElevationProps {
 	/** Read-only session: no add / select / remove actions. */
 	readonly?: boolean
 	/**
-	 * Images mode: devices show their symbolic faceplate with these ports
-	 * (by device id) instead of name and model.
-	 */
-	faceplates?: ReadonlyMap<number, readonly FaceplateViewPort[]>
-	/**
 	 * Drag and drop: moves a device so its bottom U is `position_u` on the
 	 * mount face `face`. Without it devices are not draggable.
 	 */
@@ -695,7 +689,6 @@ function ShelfBlock(props: RowProps<'shelf'> & { topU: number }): JSX.Element {
 /** A device spanning its U height, linking to its detail page. */
 function DeviceBlock(props: RowProps<'device'> & { topU: number }): JSX.Element {
 	const device = (): ElevationDeviceRef => props.segment.device
-	const status = (): string => device().status ?? 'active'
 	const shelfUnit = (): string => u_label(props.segment.shelf?.position_u)
 	const movable = (): boolean =>
 		props.elevation.readonly !== true && props.elevation.on_move_device !== undefined
@@ -746,36 +739,13 @@ function DeviceBlock(props: RowProps<'device'> & { topU: number }): JSX.Element 
 				onDragStart={startDrag}
 				onDragEnd={() => props.drag.end()}
 			>
-				<Show
-					when={props.elevation.faceplates}
-					fallback={<DeviceLabel {...props} title={title()} shelfUnit={shelfUnit()} />}
-				>
-					{(
-						faceplates: () => ReadonlyMap<number, readonly FaceplateViewPort[]>,
-					): JSX.Element => (
-						<a href={`/devices/${device().id}`} class="rack-dev-image" title={title()}>
-							<Faceplate
-								ports={faceplates().get(device().id) ?? []}
-								face={props.segment.rear ? 'rear' : 'front'}
-								u_height={device().u_height}
-								label={device().name}
-								hideLabel
-							/>
-							<span class="rack-dev-image-name">{device().name}</span>
-							<Show when={status() !== 'active'}>
-								<span class={`badge badge-${device().status}`}>
-									{deviceStatusLabel(status())}
-								</span>
-							</Show>
-						</a>
-					)}
-				</Show>
+				<DeviceLabel {...props} title={title()} shelfUnit={shelfUnit()} />
 			</li>
 		</>
 	)
 }
 
-/** Name, model and markers of a device block in labels mode. */
+/** Name, model and markers of a device block. */
 function DeviceLabel(
 	props: RowProps<'device'> & { title: string; shelfUnit: string },
 ): JSX.Element {
@@ -960,7 +930,6 @@ function ElevationFace(props: {
 			<h4 class="rack-face-title">{faceLabel(props.face)}</h4>
 			<ol
 				class="rack-elev"
-				classList={{ 'rack-elev-images': props.elevation.faceplates !== undefined }}
 				style={{ 'grid-template-rows': `repeat(${units().length}, var(--rack-row-h))` }}
 				onDragOver={onDragOver}
 				onDragLeave={onDragLeave}

@@ -38,7 +38,6 @@ Rules:
 - display-ports type required: hdmi, displayport, vga, dvi.
 - Patch panel, cassette: rear-ports {name, type, positions} (1 = plain outlet, N = MPO trunk). front-ports {name, type, rear_port, rear_port_position} (default 1). One front port per rear position. NetBox port-mappings: convert to these keys. Types: ${SELECTABLE_PASS_THROUGH_PORT_TYPES.join(', ')}. 110-punch, st, fc, mtrj only if needed.
 - power-ports type: NetBox slug (iec-60320-c14, iec-60320-c20, ita-ef, dc-terminal, usb-c) or dc-barrel. maximum_draw: int watts >= 1, only if documented. power-outlets type: iec-60320-c13, iec-60320-c19, ita-f, dc-terminal, usb-a.
-- face: front|rear, only if port off default side. Default rear: power-ports, power-outlets, rear-ports. Rest front.
 ${roleRules(roles)}
 - part_number (<= 100 chars), spec_url (manufacturer datasheet URL, <= 200 chars): primary sources only, else omit.
 - eol_date: YYYY-MM-DD, end of support of this exact model. Only from official manufacturer notice naming model with day or month (month: first day, say so). Cite source. Else omit. No memory, estimates, third parties, sibling models, end-of-sale dates.
