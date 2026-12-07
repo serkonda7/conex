@@ -60,6 +60,22 @@ function onLinkClick(e: MouseEvent): void {
 	}
 }
 
+/** App icon and name, linking home; on the collapsed sidebar rail only the icon shows. */
+function Brand(): JSX.Element {
+	return (
+		<a href={homePath()} class="app-topbar-brand">
+			<img
+				src={`${import.meta.env.BASE_URL}conex-icon.svg`}
+				alt=""
+				class="app-brand-icon"
+				width="22"
+				height="22"
+			/>
+			<span class="app-brand-name">{APP_TITLE}</span>
+		</a>
+	)
+}
+
 /** Signed-in layout; `user` drives the permission-dependent parts. */
 function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Element {
 	const navigationId = createUniqueId()
@@ -119,9 +135,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 					when={mobile()}
 					fallback={
 						<SidebarCorner>
-							<a href={homePath()} class="app-topbar-brand">
-								{APP_TITLE}
-							</a>
+							<Brand />
 						</SidebarCorner>
 					}
 				>
@@ -144,9 +158,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 				</div>
 				<Show when={mobile()}>
 					<div class="app-topbar-actions">
-						<a href={homePath()} class="app-topbar-brand">
-							{APP_TITLE}
-						</a>
+						<Brand />
 					</div>
 				</Show>
 				<div class="app-topbar-user">

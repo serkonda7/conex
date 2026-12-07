@@ -324,12 +324,25 @@ tbody tr:last-child td {
 	height: var(--topbar-height);
 }
 
+/* Logo lockup: wordmark with the mark at its height, tightly set. */
 .app-topbar-brand {
-	font-size: var(--font-size-lg);
-	font-weight: 700;
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-width: 0;
+	font-size: 1.375rem;
+	font-weight: 600;
+	letter-spacing: -0.02em;
+	line-height: 1;
 	color: var(--text);
 	text-decoration: none;
 	flex-shrink: 0;
+}
+
+.app-brand-icon {
+	flex-shrink: 0;
+	width: 22px;
+	height: 22px;
 }
 
 .app-topbar-brand:hover {
@@ -857,9 +870,22 @@ tbody tr:last-child td {
 }
 
 .app-sidebar-corner .app-topbar-brand {
+	flex-shrink: 1;
+}
+
+.app-sidebar-corner .app-brand-name {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* Collapsed rail: icon only, the name stays for screen readers. */
+.app-sidebar-corner.collapsed .app-brand-name {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
 }
 
 /* Round sidebar toggle (`NavSidebarToggle`) centered on the sidebar's edge
@@ -1530,6 +1556,19 @@ tbody tr:last-child td {
 
 .app-auth form {
 	max-width: none;
+}
+
+/* Login/setup title: icon and name as one lockup. */
+.app-auth-title {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.app-auth-icon {
+	flex-shrink: 0;
+	width: 32px;
+	height: 32px;
 }
 
 .app-content form {

@@ -193,12 +193,12 @@ export function Sidebar(props: SidebarProps): JSX.Element {
 /**
  * Top-left corner cell of the top bar, as wide as the sidebar below it: the
  * brand (`children`) and the round collapse toggle on its right edge, in line
- * with the sidebar's edge; collapsed, only the toggle.
+ * with the sidebar's edge; collapsed, the brand's name is hidden (CSS).
  */
 export function SidebarCorner(props: { children: JSX.Element }): JSX.Element {
 	return (
 		<div classList={{ 'app-sidebar-corner': true, collapsed: collapsed() }}>
-			<Show when={!collapsed()}>{props.children}</Show>
+			{props.children}
 			<NavSidebarToggle
 				class="app-sidebar-toggle"
 				collapsed={collapsed()}

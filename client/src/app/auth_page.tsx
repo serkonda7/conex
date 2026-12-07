@@ -39,13 +39,22 @@ function AuthInput(props: {
 	)
 }
 
-/** Centered page with the app title above the form. */
+/** Centered page with the app icon and title above the form. */
 function AuthShell(props: { children: JSX.Element }): JSX.Element {
 	return (
 		<main class="app-content app-content--centered">
 			<div class="app-auth">
 				<div class="app-header">
-					<h1>{APP_TITLE}</h1>
+					<h1 class="app-auth-title">
+						<img
+							src={`${import.meta.env.BASE_URL}conex-icon.svg`}
+							alt=""
+							class="app-auth-icon"
+							width="32"
+							height="32"
+						/>
+						{APP_TITLE}
+					</h1>
 				</div>
 				{props.children}
 			</div>
