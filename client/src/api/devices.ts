@@ -178,9 +178,15 @@ export async function fetch_interfaces(deviceId: number): Promise<Result<DeviceP
 	return to_result<DevicePortJson[]>(res, failed.list('noun.interface'))
 }
 
-/** How a device's ports differ from its device type. */
-export async function fetch_template_sync(id: number): Promise<Result<TemplateSyncPreview, Error>> {
-	const res = await client.devices[':id']['template-sync'].$get(by_id(id))
+/** How a device's ports differ from its device type, or from `typeId` when switching to it. */
+export async function fetch_template_sync(
+	id: number,
+	typeId?: number,
+): Promise<Result<TemplateSyncPreview, Error>> {
+	const res = await client.devices[':id']['template-sync'].$get({
+		...by_id(id),
+		query: to_query({ device_type_id: typeId }),
+	})
 	return to_result<TemplateSyncPreview>(res, failed.load('noun.device'))
 }
 

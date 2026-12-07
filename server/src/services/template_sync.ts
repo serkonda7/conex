@@ -103,7 +103,7 @@ export function buildPreview(
 	expected: ExpandedInterface[],
 	ports: Port[],
 	placed: Set<number>,
-): Omit<TemplateSyncPreview, 'role'> {
+): Omit<TemplateSyncPreview, 'role' | 'placement_conflict'> {
 	const { slots, orphans } = matchPorts(expected, ports)
 	const added = expected.filter((_, i) => !slots[i])
 	const suggestions = suggestTargets(orphans, added)

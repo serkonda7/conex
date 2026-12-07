@@ -49,6 +49,11 @@ function defaultChoice(orphan: Orphan): string {
 	return orphan.connected || orphan.located ? KEEP : REMOVE
 }
 
+/** The preview of a device against its type, or the type switched to. */
+function fetchSync(key: { id: number; type?: number }): ReturnType<typeof fetch_template_sync> {
+	return fetch_template_sync(key.id, key.type)
+}
+
 function changeText(change: TemplateSyncChange): string {
 	const value = (raw: string | null): string =>
 		raw === null ? '—' : change.field === 'kind' ? portKindLabel(raw) : raw
@@ -63,9 +68,12 @@ function changeText(change: TemplateSyncChange): string {
  * Previews how a device's ports and role would change to match its device type and
  * lets the user decide what happens to ports the type no longer has:
  * remapped ports keep their cables. The server re-validates on apply.
+ * With `device_type`, the same review switches the device to that type.
  */
 export function TemplateSyncDialog(props: {
 	device: { id: number; name: string }
+	/** Switches the device to this type instead of syncing with its own. */
+	device_type?: { id: number; model: string }
 	/** Another device still differs, so "Update & Next" can move on to it. */
 	has_next: boolean
 	/** `next`: the user asked to continue with the next device. */
@@ -73,7 +81,11 @@ export function TemplateSyncDialog(props: {
 	on_close: () => void
 }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const [preview] = createRecord(() => props.device.id, fetch_template_sync, setError)
+	const [preview] = createRecord(
+		() => ({ id: props.device.id, type: props.device_type?.id }),
+		fetchSync,
+		setError,
+	)
 	const [choices, setChoices] = createSignal<Record<number, string>>({})
 	const [syncRole, setSyncRole] = createSignal(true)
 	const save = useAction(setError)
@@ -121,9 +133,11 @@ export function TemplateSyncDialog(props: {
 	const created = createMemo(() =>
 		(preview()?.added ?? []).filter((port) => !taken().has(`${port.side}:${port.name}`)),
 	)
+	/** Nothing to apply; a type switch always changes the type. */
 	const upToDate = (): boolean => {
 		const p = preview()
 		return (
+			props.device_type === undefined &&
 			p !== null &&
 			p !== undefined &&
 			p.updated.length === 0 &&
@@ -151,6 +165,7 @@ export function TemplateSyncDialog(props: {
 		const role = preview()?.role
 		const input = {
 			assignments: assignments(),
+			...(props.device_type ? { device_type_id: props.device_type.id } : {}),
 			...(role && syncRole() ? { device_role_id: role.to.id } : {}),
 		}
 		if (await save.run(() => apply_template_sync(props.device.id, input))) {
@@ -160,7 +175,14 @@ export function TemplateSyncDialog(props: {
 
 	return (
 		<Modal
-			title={t('device.templateSync.title', { name: props.device.name })}
+			title={
+				props.device_type
+					? t('device.changeType.title', {
+							name: props.device.name,
+							model: props.device_type.model,
+						})
+					: t('device.templateSync.title', { name: props.device.name })
+			}
 			class="template-sync-dialog"
 			on_close={props.on_close}
 		>
@@ -170,6 +192,12 @@ export function TemplateSyncDialog(props: {
 			>
 				{(p: () => TemplateSyncPreview): JSX.Element => (
 					<form class="form-stacked" onSubmit={handleApply}>
+						<Show when={props.device_type}>
+							<p class="form-warning" role="status">
+								{t('device.changeType.warning')}
+							</p>
+						</Show>
+						<InlineError message={p().placement_conflict} />
 						<Show when={upToDate()}>
 							<p>{t('device.templateSync.upToDate')}</p>
 						</Show>
@@ -263,18 +291,29 @@ export function TemplateSyncDialog(props: {
 						</Show>
 						<div class="form-actions template-sync-actions">
 							<div class="btn-group">
-								<button type="submit" disabled={upToDate() || save.pending()}>
-									{t('device.templateSync.apply')}
-								</button>
 								<button
 									type="submit"
-									class="btn-outline"
-									name="action"
-									value={NEXT}
-									disabled={!props.has_next || upToDate() || save.pending()}
+									disabled={
+										upToDate() ||
+										p().placement_conflict !== null ||
+										save.pending()
+									}
 								>
-									{t('device.templateSync.applyNext')}
+									{props.device_type
+										? t('device.changeType.apply')
+										: t('device.templateSync.apply')}
 								</button>
+								<Show when={!props.device_type}>
+									<button
+										type="submit"
+										class="btn-outline"
+										name="action"
+										value={NEXT}
+										disabled={!props.has_next || upToDate() || save.pending()}
+									>
+										{t('device.templateSync.applyNext')}
+									</button>
+								</Show>
 							</div>
 							<button
 								type="button"

@@ -1046,10 +1046,15 @@ export interface TemplateSyncChange {
 
 /**
  * `GET /devices/:id/template-sync`: how a device's ports differ from its
- * device type. Ports match on side and name; `orphaned` ports have no
+ * device type, or from the type in `device_type_id` when switching to it.
+ * Ports match on side and name; `orphaned` ports have no
  * counterpart in the type and `added` ports none on the device, so an
  * orphaned port can be remapped onto an added port of its side.
  */
+export const TemplateSyncQuerySchema = v.object({
+	device_type_id: OptionalIdEntry,
+})
+
 export interface TemplateSyncPreview {
 	unchanged: number
 	updated: {
@@ -1077,6 +1082,11 @@ export interface TemplateSyncPreview {
 	 * when they match or the type has no default role.
 	 */
 	role: { from: { id: number; name: string }; to: { id: number; name: string } } | null
+	/**
+	 * Why the device's rack mount cannot take the other device type (height,
+	 * depth); null when it fits or the type stays.
+	 */
+	placement_conflict: string | null
 }
 
 /**
@@ -1085,8 +1095,11 @@ export interface TemplateSyncPreview {
  * port that template port under its own name; `keep` leaves the port as it
  * is; `remove` deletes it (refused while it is cabled). `device_role_id`
  * takes on the type's default role, which must still be that role.
+ * `device_type_id` switches the device to that type (previewed with the same
+ * `device_type_id`).
  */
 export const TemplateSyncApplySchema = v.strictObject({
+	device_type_id: v.optional(IdSchema),
 	device_role_id: v.optional(IdSchema),
 	assignments: v.pipe(
 		v.array(
@@ -1713,8 +1726,8 @@ export const DeviceCreateSchema = v.strictObject({
 })
 
 export const DeviceUpdateSchema = v.strictObject({
-	// device_type_id is immutable after create: swapping the template would
-	// silently invalidate the expanded interface set and the U footprint.
+	// device_type_id changes only via template sync (`TemplateSyncApplySchema`),
+	// which remaps the ports and checks the U footprint.
 	device_role_id: v.optional(IdSchema, undefined),
 	name: v.optional(NameSchema, undefined),
 	status: v.optional(DeviceStatusSchema, undefined),

@@ -18,6 +18,7 @@ import {
 	PanelJackCreateSchema,
 	PanelJackUpdateSchema,
 	TemplateSyncApplySchema,
+	TemplateSyncQuerySchema,
 	TraceQuerySchema,
 } from 'shared/src/schemas'
 import {
@@ -220,14 +221,18 @@ export const devicesApp = new Hono()
 			)
 		},
 	)
-	// Ports against the device type: preview, then apply with the remapping.
+	// Ports against the device type (or the one switched to): preview, then
+	// apply with the remapping.
 	.get(
 		'/:id/template-sync',
 		vValidator('param', EntityParamsSchema, onValidationError),
+		vValidator('query', TemplateSyncQuerySchema, onValidationError),
 		async (c) => {
 			const id = c.req.valid('param').id
+			const typeId = c.req.valid('query').device_type_id
 			return (
-				checkTenant(c, await deviceTenant(id)) ?? sendResult(c, await getTemplateSync(id))
+				checkTenant(c, await deviceTenant(id)) ??
+				sendResult(c, await getTemplateSync(id, typeId))
 			)
 		},
 	)

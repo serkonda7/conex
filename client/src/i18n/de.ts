@@ -961,6 +961,10 @@ export const de: Messages = {
 	'device.templateSync.unchanged': '{count} Ports bleiben unverändert.',
 	'device.templateSync.apply': 'Aktualisieren',
 	'device.templateSync.applyNext': 'Aktualisieren & Weiter',
+	'device.changeType.title': 'Typ von {name} auf {model} ändern',
+	'device.changeType.warning':
+		'Wird sofort übernommen; die Ports werden an den neuen Typ angepasst.',
+	'device.changeType.apply': 'Typ ändern',
 	'device.noFace': 'Keine Seite',
 	'device.placement': 'Platzierung',
 	'device.noPlacement': 'Nirgends',

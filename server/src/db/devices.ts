@@ -223,6 +223,20 @@ async function checkPlacement(
 	return checkOverlap(candidate, await rackSpansOf(mount.rack_id), label, excludeDeviceId)
 }
 
+/** Whether the device's current rack mount takes the U height and depth of `type`. */
+export async function checkMountFits(
+	device: DeviceRow,
+	type: { u_height: number; is_full_depth: boolean },
+): Promise<Result<undefined, Error>> {
+	const mount: MountInput = {
+		rack_id: device.rack_id,
+		position_u: device.position_u,
+		face: faceOf(device.face),
+		is_full_depth: type.is_full_depth,
+	}
+	return checkPlacement(device.name, mount, type, device.id)
+}
+
 interface ShelfPlacementInput {
 	rack_id?: number | null
 	position_u?: number | null

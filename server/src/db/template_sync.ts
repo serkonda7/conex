@@ -8,6 +8,7 @@ import { expandStubs } from '../services/templates'
 import { createChanges, deleteChanges, logChanges, logUpdate, updateChanges } from './changelog'
 import { getDb, withTransaction } from './connection'
 import {
+	checkMountFits,
 	type DeviceRow,
 	getDevice,
 	type InterfaceJson,
@@ -19,7 +20,7 @@ import {
 import { ConflictError } from './errors'
 import { removeEmptyJacks } from './jacks'
 import { tryWrite } from './list'
-import { getDeviceType, stubsOf } from './templates'
+import { type DeviceTypeRow, getDeviceType, stubsOf } from './templates'
 
 /** Above any real position, so parked front ports never meet a real slot. */
 const PARKED_POSITION = 1_000_000
@@ -32,20 +33,24 @@ interface SyncState {
 	expected: ExpandedInterface[]
 	ports: InterfaceRow[]
 	device: DeviceRow
+	/** The type synced against; differs from the device's when switching. */
+	type: DeviceTypeRow
 	/** The type's default role; null when it sets none. */
 	default_role_id: number | null
 }
 
-async function loadState(deviceId: number): Promise<Result<SyncState, Error>> {
+/** `typeId`: the type to switch to; omitted syncs with the device's own. */
+async function loadState(deviceId: number, typeId?: number): Promise<Result<SyncState, Error>> {
 	const device = await getDevice(deviceId)
 	if (Result.isError(device)) {
 		return device
 	}
-	const type = await getDeviceType(device.value.device_type_id)
+	const targetId = typeId ?? device.value.device_type_id
+	const type = await getDeviceType(targetId)
 	if (Result.isError(type)) {
 		return type
 	}
-	const expected = expandStubs(await stubsOf(device.value.device_type_id))
+	const expected = expandStubs(await stubsOf(targetId))
 	if (Result.isError(expected)) {
 		return Result.err(new ConflictError(expected.error.message))
 	}
@@ -58,8 +63,17 @@ async function loadState(deviceId: number): Promise<Result<SyncState, Error>> {
 		expected: expected.value,
 		ports,
 		device: device.value,
+		type: type.value,
 		default_role_id: type.value.default_device_role_id,
 	})
+}
+
+/** Whether the sync moves the device to another type. */
+const switchesType = (state: SyncState): boolean => state.type.id !== state.device.device_type_id
+
+/** The rack mount must take the new type's height and depth. */
+async function checkSwitchFits(state: SyncState): Promise<Result<undefined, Error>> {
+	return switchesType(state) ? checkMountFits(state.device, state.type) : Result.ok(undefined)
 }
 
 /** Whether syncing would change the device's role. */
@@ -83,11 +97,13 @@ async function rolePreview(state: SyncState): Promise<TemplateSyncPreview['role'
 
 export async function getTemplateSync(
 	deviceId: number,
+	typeId?: number,
 ): Promise<Result<TemplateSyncPreview, Error>> {
-	const state = await loadState(deviceId)
+	const state = await loadState(deviceId, typeId)
 	if (Result.isError(state)) {
 		return state
 	}
+	const fits = await checkSwitchFits(state.value)
 	const ids = state.value.ports.map((port) => port.id)
 	const placements = await getDb()
 		.select({ id: floorplan_drawing_placements.interface_id })
@@ -97,6 +113,7 @@ export async function getTemplateSync(
 	return Result.ok({
 		...buildPreview(state.value.expected, state.value.ports, placed),
 		role: await rolePreview(state.value),
+		placement_conflict: Result.isError(fits) ? fits.error.message : null,
 	})
 }
 
@@ -286,7 +303,7 @@ async function writePlan(deviceId: number, state: SyncState, plan: SyncPlan): Pr
 
 /**
  * Brings a device's ports (and, when asked, its role) in line with its
- * device type: matched ports take
+ * device type, or switches it to `input.device_type_id`: matched ports take
  * the type's fields (a linked port keeps its name), orphaned ports follow
  * their assignment, ports the device lacks are created. Remapped ports keep their id, so cables,
  * floor plan placements, `enabled` and `patched` stay with them.
@@ -295,10 +312,15 @@ export async function applyTemplateSync(
 	deviceId: number,
 	input: TemplateSyncApply,
 ): Promise<Result<InterfaceJson[], Error>> {
-	const state = await loadState(deviceId)
+	const state = await loadState(deviceId, input.device_type_id)
 	if (Result.isError(state)) {
 		return state
 	}
+	const fits = await checkSwitchFits(state.value)
+	if (Result.isError(fits)) {
+		return fits
+	}
+	const switching = switchesType(state.value)
 	const plan = planSync(state.value.expected, state.value.ports, input.assignments)
 	if (Result.isError(plan)) {
 		return Result.err(new ConflictError(plan.error.message))
@@ -318,10 +340,13 @@ export async function applyTemplateSync(
 		() =>
 			withTransaction(async () => {
 				await writePlan(deviceId, state.value, plan.value)
-				if (roleId !== undefined) {
+				if (roleId !== undefined || switching) {
 					await getDb()
 						.update(devices)
-						.set({ device_role_id: roleId })
+						.set({
+							...(roleId !== undefined ? { device_role_id: roleId } : {}),
+							...(switching ? { device_type_id: state.value.type.id } : {}),
+						})
 						.where(eq(devices.id, deviceId))
 				}
 			}),
@@ -330,7 +355,7 @@ export async function applyTemplateSync(
 	if (Result.isError(written)) {
 		return written
 	}
-	if (roleId !== undefined) {
+	if (roleId !== undefined || switching) {
 		await logUpdate('device', state.value.device, await getDevice(deviceId))
 	}
 	return listInterfaces(deviceId)
