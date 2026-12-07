@@ -8,6 +8,7 @@ import {
 	fetch_device_types,
 	fetch_manufacturers,
 } from '../../api/templates'
+import { BulkAiActions, BulkAiDialog, createBulkAi } from '../../components/bulk_ai'
 import type { DataTableColumn } from '../../components/data_table'
 import {
 	EntityListPage,
@@ -24,6 +25,7 @@ import { createRows } from '../../lib/resource'
 import { formatDate, isPastEol } from '../../lib/time'
 import { deviceRoleOptions } from '../device-roles/options'
 import { useDeviceRoleLink } from '../device-roles/role_link'
+import { deviceTypeBulkAi } from './bulk_ai'
 import {
 	deviceTypeDevicesColumn,
 	deviceTypeHeightColumn,
@@ -41,6 +43,7 @@ import { SpecLink } from './spec_link'
  * from the manufacturer page; manufacturer and role offer only values some
  * type has), and icon actions with delete in a row menu. "+ Add"
  * opens the /device-types/import page, the only way to create device types.
+ * Checked rows can be updated with the AI in one run.
  */
 export function DeviceTypesPage(): JSX.Element {
 	const [filterManufacturer, setFilterManufacturer] = useQueryFilterList('manufacturer')
@@ -61,6 +64,7 @@ export function DeviceTypesPage(): JSX.Element {
 		fetch: fetch_device_types,
 		remove: delete_device_type,
 	})
+	const bulk = createBulkAi(list.setError)
 	const [manufacturers] = createRows(fetch_manufacturers, list.setError)
 	const [roles] = createRows(fetch_device_roles, list.setError)
 	const manufacturerName = useNameOf(manufacturers)
@@ -153,46 +157,51 @@ export function DeviceTypesPage(): JSX.Element {
 	]
 
 	return (
-		<EntityListPage
-			list={list}
-			title={tp('entity.deviceType', 2)}
-			addHref="/device-types/import"
-			filters={[
-				{
-					key: 'manufacturer',
-					label: tp('entity.manufacturer', 1),
-					options: manufacturerOptions(),
-					value: filterManufacturer,
-					onChange: setFilterManufacturer,
-				},
-				{
-					key: 'role',
-					label: t('deviceType.defaultRole'),
-					options: roleOptions(),
-					value: filterRole,
-					onChange: setFilterRole,
-				},
-				{
-					key: 'full_depth',
-					label: t('common.fullDepth'),
-					options: yesNoOptions(),
-					value: filterFullDepth,
-					onChange: setFilterFullDepth,
-				},
-				{
-					key: 'eol',
-					label: t('deviceType.eolDate'),
-					options: deviceTypeEolOptions(),
-					value: filterEol,
-					onChange: setFilterEol,
-				},
-			]}
-			columns={columns}
-			columnsKey="device-types"
-			defaultColumns={['manufacturer', 'model', 'description', 'devices']}
-			rowName={(dt: DeviceTypeListRow): string => dt.model}
-			editHref={(dt: DeviceTypeListRow): string => `/device-types/${dt.id}/edit`}
-			emptyText={t('deviceType.empty')}
-		/>
+		<>
+			<EntityListPage
+				list={list}
+				selection={bulk.selection}
+				headerActions={<BulkAiActions bulk={bulk} />}
+				title={tp('entity.deviceType', 2)}
+				addHref="/device-types/import"
+				filters={[
+					{
+						key: 'manufacturer',
+						label: tp('entity.manufacturer', 1),
+						options: manufacturerOptions(),
+						value: filterManufacturer,
+						onChange: setFilterManufacturer,
+					},
+					{
+						key: 'role',
+						label: t('deviceType.defaultRole'),
+						options: roleOptions(),
+						value: filterRole,
+						onChange: setFilterRole,
+					},
+					{
+						key: 'full_depth',
+						label: t('common.fullDepth'),
+						options: yesNoOptions(),
+						value: filterFullDepth,
+						onChange: setFilterFullDepth,
+					},
+					{
+						key: 'eol',
+						label: t('deviceType.eolDate'),
+						options: deviceTypeEolOptions(),
+						value: filterEol,
+						onChange: setFilterEol,
+					},
+				]}
+				columns={columns}
+				columnsKey="device-types"
+				defaultColumns={['manufacturer', 'model', 'description', 'devices']}
+				rowName={(dt: DeviceTypeListRow): string => dt.model}
+				editHref={(dt: DeviceTypeListRow): string => `/device-types/${dt.id}/edit`}
+				emptyText={t('deviceType.empty')}
+			/>
+			<BulkAiDialog bulk={bulk} kind={deviceTypeBulkAi} />
+		</>
 	)
 }

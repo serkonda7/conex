@@ -57,8 +57,12 @@ export type {
 /** An AI generation request: it can be aborted, which rejects the fetch. */
 async function ai_result<T>(send: () => Promise<ApiResponse>): Promise<Result<T, Error>> {
 	const fallback = t('aiUpdate.generateFailed')
-	const sent = await Result.tryPromise({ try: send, catch: () => new Error(fallback) })
-	return Result.isError(sent) ? sent : to_result<T>(sent.value, fallback)
+	// Reading the body stays inside: closing a dialog aborts it too.
+	const sent = await Result.tryPromise({
+		try: async () => to_result<T>(await send(), fallback),
+		catch: () => new Error(fallback),
+	})
+	return Result.isError(sent) ? sent : sent.value
 }
 
 // ---------------------------------------------------------------------------

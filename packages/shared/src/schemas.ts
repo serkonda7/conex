@@ -824,7 +824,8 @@ export type ManufacturerAiField = (typeof MANUFACTURER_AI_FIELDS)[number]
 
 /**
  * The model's answer to a manufacturer update: per field a new value, or null
- * (or no key) for unknown or no change. Other keys are dropped.
+ * (or no key) for unknown or no change. Other keys are dropped. The server
+ * checks the fields one by one, so one bad value does not cost the others.
  */
 export const ManufacturerAiAnswerSchema = v.object({
 	description: ManufacturerUpdateSchema.entries.description,
@@ -3792,14 +3793,22 @@ export interface ManufacturerAiChange {
 	to: string
 }
 
+/** A proposed value that failed the field's rules and was left out. */
+export interface ManufacturerAiSkipped {
+	field: ManufacturerAiField
+	/** The rule it broke. */
+	reason: string
+}
+
 /**
  * `POST /manufacturers/:id/ai-update/generate`: what the AI would change.
  * Nothing is written; `revision` goes back with the apply request.
  */
 export interface ManufacturerAiUpdateJson {
 	changes: ManufacturerAiChange[]
-	/** The AI's answer per field; null: unknown or no change. */
+	/** The AI's answer per field; null: unknown, no change or skipped. */
 	proposed: Record<ManufacturerAiField, string | null>
+	skipped: ManufacturerAiSkipped[]
 	revision: string
 	/** Web pages the AI used; empty without web research. */
 	sources: AiSourceJson[]

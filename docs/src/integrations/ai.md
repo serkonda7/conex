@@ -22,10 +22,24 @@ Ohne Assistent (oder zusätzlich) lässt sich der Prompt kopieren und das YAML e
 
 ### Hersteller
 
-Auf der Seite eines Herstellers prüft **Mit KI aktualisieren** Beschreibung, Website und
-Support-Link; Name und Kommentare bleiben unberührt. conex schickt den Namen und diese drei
-Werte an den Anbieter und zeigt die vorgeschlagenen Änderungen. Übernommen werden nur die
-angehakten Felder. Wurde der Hersteller inzwischen geändert, ist neu zu generieren.
+Auf der Seite eines Herstellers prüft **Mit KI aktualisieren → Generieren** Beschreibung,
+Website und Support-Link; Name und Kommentare bleiben unberührt. conex schickt den Namen und
+diese drei Werte an den Anbieter und zeigt die vorgeschlagenen Änderungen. Übernommen werden
+nur die angehakten Felder. Ein Vorschlag, der die Feldregeln verletzt (z. B. Beschreibung
+über 500 Zeichen), wird ausgelassen und genannt; die übrigen bleiben nutzbar. Wurde der
+Hersteller inzwischen geändert, ist neu zu generieren.
+
+### Mehrere auf einmal
+
+In der Gerätetyp- und der Herstellerliste lassen sich bis zu 10 Einträge ankreuzen und mit
+**Mit KI aktualisieren** gemeinsam generieren. Der Browser fragt sie nacheinander ab.
+Übernommen wird nichts von selbst: Jedes Ergebnis wird einzeln geprüft und übernommen.
+
+- Die Ergebnisse gibt es nur im offenen Dialog. Schließen oder Neuladen verwirft sie;
+  Schließen bricht auch die laufende Anfrage ab.
+- **Jeder Eintrag ist eine eigene, abgerechnete Anfrage** und zählt auf das Limit je
+  Benutzer (`[ai.rateLimit]`, Standard 30 in 5 Minuten). Ist es erreicht, hält der Lauf an
+  und lässt sich später fortsetzen.
 
 ### Recherche und Rechte
 

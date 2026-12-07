@@ -5,6 +5,7 @@ import {
 	ManufacturerAiAnswerSchema,
 	type ManufacturerAiChange,
 	type ManufacturerAiField,
+	type ManufacturerAiSkipped,
 	type ManufacturerAiUpdateJson,
 } from 'shared/src/schemas'
 import * as v from 'valibot'
@@ -46,8 +47,14 @@ Rules:
 - support_url: manufacturer's own support or download portal, <= 200 chars. No third-party sites.`
 }
 
-/** The answer's values; null for what it leaves unknown or unchanged. */
-function parseAnswer(block: string): Result<Record<ManufacturerAiField, string | null>, Error> {
+interface ParsedAnswer {
+	/** The answer's values; null for what it leaves unknown, unchanged or got wrong. */
+	proposed: Record<ManufacturerAiField, string | null>
+	skipped: ManufacturerAiSkipped[]
+}
+
+/** Each field is checked on its own: a bad one is skipped, the rest stay usable. */
+function parseAnswer(block: string): Result<ParsedAnswer, Error> {
 	const json = Result.try({
 		// Models answer "unknown" with "" too, which no website field accepts.
 		try: (): unknown =>
@@ -59,23 +66,35 @@ function parseAnswer(block: string): Result<Record<ManufacturerAiField, string |
 	if (Result.isError(json)) {
 		return json
 	}
-	const parsed = v.safeParse(ManufacturerAiAnswerSchema, json.value)
-	if (!parsed.success) {
-		return Result.err(new ValidationError(formatValibotIssues(parsed.issues)))
+	const answer = json.value
+	if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) {
+		return Result.err(new ValidationError('The AI reply is not a JSON object, try again'))
 	}
-	const { description, website, support_url } = parsed.output
-	return Result.ok({
-		description: description ?? null,
-		website: website ?? null,
-		support_url: support_url ?? null,
-	})
+	const proposed: ParsedAnswer['proposed'] = {
+		description: null,
+		website: null,
+		support_url: null,
+	}
+	const skipped: ManufacturerAiSkipped[] = []
+	for (const field of MANUFACTURER_AI_FIELDS) {
+		const parsed = v.safeParse(
+			ManufacturerAiAnswerSchema.entries[field],
+			(answer as Record<string, unknown>)[field],
+		)
+		if (parsed.success) {
+			proposed[field] = parsed.output ?? null
+		} else {
+			skipped.push({ field, reason: formatValibotIssues(parsed.issues) })
+		}
+	}
+	return Result.ok({ proposed, skipped })
 }
 
 /**
  * Asks the configured AI to check manufacturer `id` and reports what it would
  * change. Writes nothing: applying is the caller's reviewed step
  * (`applyManufacturerAiUpdate`). Errors: those of `getAiProvider` and
- * `generateBlock`; `ValidationError` for an unusable answer.
+ * `generateBlock`; `ValidationError` for a reply without a JSON object.
  */
 export async function generateManufacturerUpdate(
 	id: number,
@@ -101,18 +120,20 @@ export async function generateManufacturerUpdate(
 	if (Result.isError(reply)) {
 		return reply
 	}
-	const proposed = parseAnswer(reply.value.block)
-	if (Result.isError(proposed)) {
-		return proposed
+	const answer = parseAnswer(reply.value.block)
+	if (Result.isError(answer)) {
+		return answer
 	}
+	const { proposed, skipped } = answer.value
 	const changes = MANUFACTURER_AI_FIELDS.flatMap((field): ManufacturerAiChange[] => {
 		const from = current.value[field]
-		const to = proposed.value[field]
+		const to = proposed[field]
 		return to === null || to === from ? [] : [{ field, from, to }]
 	})
 	return Result.ok({
 		changes,
-		proposed: proposed.value,
+		proposed,
+		skipped,
 		revision: manufacturerRevision(current.value),
 		sources: reply.value.sources,
 		model: reply.value.model,

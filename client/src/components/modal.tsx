@@ -8,13 +8,18 @@ export interface ModalProps {
 	class?: string
 	/** Unsaved changes: Escape, a backdrop click and the close button ask first. */
 	dirty?: boolean
+	/** Question asked then, when it is not about unsaved changes. */
+	discard_message?: string
 	on_close: () => void
 	children: JSX.Element
 }
 
 /** True when the dialog may close: nothing is unsaved, or the user discards it. */
-export function confirmDiscard(dirty: boolean | undefined): boolean {
-	return !dirty || window.confirm(t('common.confirmDiscard'))
+export function confirmDiscard(
+	dirty: boolean | undefined,
+	message: string = t('common.confirmDiscard'),
+): boolean {
+	return !dirty || window.confirm(message)
 }
 
 /**
@@ -27,7 +32,7 @@ export function Modal(props: ModalProps): JSX.Element {
 			open
 			title={props.title}
 			class={props.class}
-			onBeforeClose={() => confirmDiscard(props.dirty)}
+			onBeforeClose={() => confirmDiscard(props.dirty, props.discard_message)}
 			onClose={props.on_close}
 			closeLabel={t('common.close')}
 		>

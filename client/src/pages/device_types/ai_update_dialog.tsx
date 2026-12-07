@@ -3,12 +3,14 @@ import { Result } from 'better-result'
 import { buildAiUpdatePrompt } from 'shared/src/ai_prompt'
 import type {
 	AiSourceJson,
+	DeviceTypeAiUpdateJson,
 	DeviceTypeUpdateChange,
 	DeviceTypeUpdatePort,
 	DeviceTypeUpdatePreview,
 	PoeType,
 } from 'shared/src/types'
 import { createEffect, createSignal, For, type JSX, onCleanup, Show } from 'solid-js'
+import { has_status } from '../../api/client'
 import { fetch_device_roles } from '../../api/device_roles'
 import {
 	apply_device_type_update,
@@ -19,7 +21,7 @@ import {
 import { AiSources } from '../../components/ai_sources'
 import { InlineError, Loading } from '../../components/feedback'
 import { Field, Hint } from '../../components/form'
-import { Modal } from '../../components/modal'
+import { confirmDiscard, Modal } from '../../components/modal'
 import { t } from '../../i18n'
 import {
 	deviceTypeUpdateFieldLabel,
@@ -55,6 +57,13 @@ function changeText(change: DeviceTypeUpdateChange): string {
 		from: value(change.from),
 		to: value(change.to),
 	})
+}
+
+export function nothingChanges(p: DeviceTypeUpdatePreview): boolean {
+	return (
+		p.fields.length + p.added_ports.length + p.removed_ports.length + p.changed_ports.length ===
+		0
+	)
 }
 
 function PortList(props: { title: string; ports: DeviceTypeUpdatePort[] }): JSX.Element {
@@ -138,32 +147,40 @@ function PreviewChanges(props: { preview: DeviceTypeUpdatePreview }): JSX.Elemen
  * generate it, or copy a prompt built from the current definition and paste the
  * answer; then review the server's preview and apply it. Editing the YAML
  * discards the preview, so what gets applied is always what was reviewed.
- * `initial_yaml` skips the prompt step's paste.
+ * `initial_yaml` skips the prompt step's paste. `generated` opens on a result
+ * already generated (bulk review): `on_generated` reports a newer one and
+ * `on_conflict` an apply the server refused because the data moved on.
  */
 export function AiUpdateDialog(props: {
 	device_type_id: number
 	model: string
 	initial_yaml?: string
+	generated?: DeviceTypeAiUpdateJson
+	on_generated?: (result: DeviceTypeAiUpdateJson) => void
+	on_conflict?: () => void
 	on_applied: () => void
 	on_close: () => void
 }): JSX.Element {
-	const [error, setError] = createSignal<string | null>(null)
-	const [yaml, setYaml] = createSignal(props.initial_yaml ?? '')
+	const seed = props.generated
+	const seedYaml = seed?.yaml ?? props.initial_yaml ?? ''
+	const [error, setError] = createSignal<string | null>(seed?.preview_error ?? null)
+	const [yaml, setYaml] = createSignal(seedYaml)
+	// Hand edits of a bulk result are lost on close, so closing asks.
+	const [kept, setKept] = createSignal(seed?.yaml)
+	const edited = (): boolean => kept() !== undefined && yaml() !== kept()
 	const [copied, setCopied] = createSignal(false)
-	const [preview, setPreview] = createSignal<DeviceTypeUpdatePreview | null>(null)
+	const [preview, setPreview] = createSignal<DeviceTypeUpdatePreview | null>(
+		seed?.preview ?? null,
+	)
 	const [current] = createRecord(() => props.device_type_id, fetch_device_type_yaml, setError)
 	const [roles] = createRows(fetch_device_roles, setError)
 	const assistant = createAssistant(setError)
 	const [generating, setGenerating] = createSignal(false)
-	const [sources, setSources] = createSignal<AiSourceJson[]>([])
+	const [sources, setSources] = createSignal<AiSourceJson[]>(seed?.sources ?? [])
 	const busy = useAction(setError)
 	// Closing the dialog aborts a running generation.
 	const abort = new AbortController()
 	onCleanup(() => abort.abort())
-
-	const nothingChanges = (p: DeviceTypeUpdatePreview): boolean =>
-		p.fields.length + p.added_ports.length + p.removed_ports.length + p.changed_ports.length ===
-		0
 
 	async function copyPrompt(): Promise<void> {
 		const base = current()
@@ -186,7 +203,7 @@ export function AiUpdateDialog(props: {
 
 	// Without an assistant, copy once on open as soon as the prompt's inputs load,
 	// unless the YAML is already given.
-	let autoCopy = !props.initial_yaml?.trim()
+	let autoCopy = !seedYaml.trim()
 	createEffect(() => {
 		if (autoCopy && assistant.known() && current() && !roles.loading) {
 			autoCopy = false
@@ -209,6 +226,10 @@ export function AiUpdateDialog(props: {
 				setSources(res.value.sources)
 				// A refused preview keeps the YAML, to be fixed and reviewed by hand.
 				setError(res.value.preview_error)
+				if (props.on_generated) {
+					setKept(res.value.yaml)
+					props.on_generated(res.value)
+				}
 			}
 			return res
 		})
@@ -230,18 +251,25 @@ export function AiUpdateDialog(props: {
 	}
 
 	async function apply(reviewed: DeviceTypeUpdatePreview): Promise<void> {
-		const applied = await busy.run(() =>
-			apply_device_type_update(props.device_type_id, {
+		let conflict = false
+		const applied = await busy.run(async () => {
+			const res = await apply_device_type_update(props.device_type_id, {
 				yaml: yaml(),
 				revision: reviewed.revision,
-			}),
-		)
+			})
+			conflict = Result.isError(res) && has_status(res.error, 409)
+			return res
+		})
 		if (applied) {
 			props.on_applied()
 			return
 		}
 		// A refused apply may rest on a stale preview, so it has to be redone.
 		setPreview(null)
+		if (conflict && props.on_conflict) {
+			setError(t('aiUpdate.outdated'))
+			props.on_conflict()
+		}
 	}
 
 	function handleSubmit(e: SubmitEvent): void {
@@ -254,6 +282,7 @@ export function AiUpdateDialog(props: {
 		<Modal
 			title={t('aiUpdate.title', { name: props.model })}
 			class="ai-update-dialog"
+			dirty={edited()}
 			on_close={props.on_close}
 		>
 			<form class="form-stacked" onSubmit={handleSubmit}>
@@ -340,7 +369,11 @@ export function AiUpdateDialog(props: {
 					</Show>
 					<button
 						type="button"
-						onClick={props.on_close}
+						onClick={() => {
+							if (confirmDiscard(edited())) {
+								props.on_close()
+							}
+						}}
 						disabled={busy.pending() && !generating()}
 					>
 						{t('common.cancel')}

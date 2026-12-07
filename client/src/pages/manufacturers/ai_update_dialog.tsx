@@ -1,10 +1,13 @@
+import { IconSparkles } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import type {
 	ManufacturerAiChange,
 	ManufacturerAiField,
+	ManufacturerAiSkipped,
 	ManufacturerAiUpdateJson,
 } from 'shared/src/types'
-import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js'
+import { createSignal, For, type JSX, onCleanup, Show } from 'solid-js'
+import { has_status } from '../../api/client'
 import { apply_manufacturer_ai_update, generate_manufacturer_update } from '../../api/templates'
 import { AiSources } from '../../components/ai_sources'
 import { InlineError, Loading } from '../../components/feedback'
@@ -14,7 +17,7 @@ import { type MessageKey, t } from '../../i18n'
 import { createAssistant } from '../../lib/assistant'
 import { useAction } from '../../lib/resource'
 
-const FIELD_LABELS: Record<ManufacturerAiField, MessageKey> = {
+export const FIELD_LABELS: Record<ManufacturerAiField, MessageKey> = {
 	description: 'common.description',
 	website: 'manufacturer.website',
 	support_url: 'manufacturer.supportUrl',
@@ -29,17 +32,24 @@ function changeText(change: ManufacturerAiChange): string {
 }
 
 /**
- * Lets the server's AI check a manufacturer's details: generates on open,
- * shows what would change and applies the ticked fields.
+ * Lets the server's AI check a manufacturer's details on request, shows what
+ * would change and applies the ticked fields. `generated` opens on a result
+ * already generated (bulk review): `on_generated` reports a newer one and
+ * `on_conflict` an apply the server refused because the data moved on.
  */
 export function ManufacturerAiUpdateDialog(props: {
 	manufacturer_id: number
 	name: string
+	generated?: ManufacturerAiUpdateJson
+	on_generated?: (result: ManufacturerAiUpdateJson) => void
+	on_conflict?: () => void
 	on_applied: () => void
 	on_close: () => void
 }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const [proposal, setProposal] = createSignal<ManufacturerAiUpdateJson | null>(null)
+	const [proposal, setProposal] = createSignal<ManufacturerAiUpdateJson | null>(
+		props.generated ?? null,
+	)
 	const [unticked, setUnticked] = createSignal<ReadonlySet<ManufacturerAiField>>(new Set())
 	const [generating, setGenerating] = createSignal(false)
 	const assistant = createAssistant(setError)
@@ -69,26 +79,33 @@ export function ManufacturerAiUpdateDialog(props: {
 			const res = await generate_manufacturer_update(props.manufacturer_id, abort.signal)
 			if (Result.isOk(res)) {
 				setProposal(res.value)
+				props.on_generated?.(res.value)
 			}
 			return res
 		})
 		setGenerating(false)
 	}
-	onMount(() => void generate())
 
 	async function apply(reviewed: ManufacturerAiUpdateJson): Promise<void> {
-		const applied = await busy.run(() =>
-			apply_manufacturer_ai_update(props.manufacturer_id, {
+		let conflict = false
+		const applied = await busy.run(async () => {
+			const res = await apply_manufacturer_ai_update(props.manufacturer_id, {
 				revision: reviewed.revision,
 				fields: Object.fromEntries(ticked().map((change) => [change.field, change.to])),
-			}),
-		)
+			})
+			conflict = Result.isError(res) && has_status(res.error, 409)
+			return res
+		})
 		if (applied) {
 			props.on_applied()
 			return
 		}
 		// A refused apply may rest on a stale proposal, so it has to be redone.
 		setProposal(null)
+		if (conflict && props.on_conflict) {
+			setError(t('aiUpdate.outdated'))
+			props.on_conflict()
+		}
 	}
 
 	function handleSubmit(e: SubmitEvent): void {
@@ -133,6 +150,16 @@ export function ManufacturerAiUpdateDialog(props: {
 									)}
 								</For>
 							</Show>
+							<For each={p().skipped}>
+								{(skipped: ManufacturerAiSkipped): JSX.Element => (
+									<Hint>
+										{t('aiUpdate.skipped', {
+											field: t(FIELD_LABELS[skipped.field]),
+											reason: skipped.reason,
+										})}
+									</Hint>
+								)}
+							</For>
 							<AiSources sources={p().sources} />
 						</>
 					)}
@@ -142,8 +169,12 @@ export function ManufacturerAiUpdateDialog(props: {
 					<Show
 						when={proposal()}
 						fallback={
-							<button type="submit" disabled={busy.pending()}>
-								{t('aiUpdate.regenerate')}
+							<button
+								type="submit"
+								disabled={!assistant.available() || busy.pending()}
+							>
+								<IconSparkles size={16} aria-hidden="true" />{' '}
+								{t('aiUpdate.generate')}
 							</button>
 						}
 					>
