@@ -9,7 +9,6 @@ import type {
 	PoeType,
 } from 'shared/src/types'
 import { createEffect, createSignal, For, type JSX, onCleanup, Show } from 'solid-js'
-import { fetch_ai_status } from '../../api/ai'
 import { fetch_device_roles } from '../../api/device_roles'
 import {
 	apply_device_type_update,
@@ -17,6 +16,7 @@ import {
 	generate_device_type_update,
 	preview_device_type_update,
 } from '../../api/templates'
+import { AiSources } from '../../components/ai_sources'
 import { InlineError, Loading } from '../../components/feedback'
 import { Field, Hint } from '../../components/form'
 import { Modal } from '../../components/modal'
@@ -28,8 +28,8 @@ import {
 	portKindLabel,
 	yesNo,
 } from '../../i18n/labels'
+import { createAssistant } from '../../lib/assistant'
 import { createRecord, createRows, useAction } from '../../lib/resource'
-import { can } from '../../lib/session'
 import { portLabel } from '../devices/template_sync_dialog'
 
 function fieldValue(field: DeviceTypeUpdateChange['field'], value: string): string {
@@ -133,30 +133,6 @@ function PreviewChanges(props: { preview: DeviceTypeUpdatePreview }): JSX.Elemen
 	)
 }
 
-function Sources(props: { sources: AiSourceJson[] }): JSX.Element {
-	return (
-		<Show when={props.sources.length > 0}>
-			<h3>{t('deviceType.aiUpdate.sources')}</h3>
-			<ul class="template-sync-list">
-				<For each={props.sources}>
-					{(source: AiSourceJson): JSX.Element => (
-						<li>
-							<a
-								href={source.url}
-								target="_blank"
-								rel="noopener noreferrer"
-								title={source.url}
-							>
-								{source.title || source.url}
-							</a>
-						</li>
-					)}
-				</For>
-			</ul>
-		</Show>
-	)
-}
-
 /**
  * Refreshes an existing device type from AI-generated YAML: let the server's AI
  * generate it, or copy a prompt built from the current definition and paste the
@@ -177,11 +153,10 @@ export function AiUpdateDialog(props: {
 	const [preview, setPreview] = createSignal<DeviceTypeUpdatePreview | null>(null)
 	const [current] = createRecord(() => props.device_type_id, fetch_device_type_yaml, setError)
 	const [roles] = createRows(fetch_device_roles, setError)
-	const [status] = createRecord(() => can('ai.use'), fetch_ai_status, setError)
+	const assistant = createAssistant(setError)
 	const [generating, setGenerating] = createSignal(false)
 	const [sources, setSources] = createSignal<AiSourceJson[]>([])
 	const busy = useAction(setError)
-	const assistant = (): boolean => status()?.enabled === true
 	// Closing the dialog aborts a running generation.
 	const abort = new AbortController()
 	onCleanup(() => abort.abort())
@@ -213,10 +188,9 @@ export function AiUpdateDialog(props: {
 	// unless the YAML is already given.
 	let autoCopy = !props.initial_yaml?.trim()
 	createEffect(() => {
-		const statusKnown = !can('ai.use') || status() !== undefined
-		if (autoCopy && statusKnown && current() && !roles.loading) {
+		if (autoCopy && assistant.known() && current() && !roles.loading) {
 			autoCopy = false
-			if (!assistant()) {
+			if (!assistant.available()) {
 				void copyPrompt()
 			}
 		}
@@ -233,6 +207,8 @@ export function AiUpdateDialog(props: {
 				setYaml(res.value.yaml)
 				setPreview(res.value.preview)
 				setSources(res.value.sources)
+				// A refused preview keeps the YAML, to be fixed and reviewed by hand.
+				setError(res.value.preview_error)
 			}
 			return res
 		})
@@ -276,13 +252,13 @@ export function AiUpdateDialog(props: {
 
 	return (
 		<Modal
-			title={t('deviceType.aiUpdate.title', { name: props.model })}
+			title={t('aiUpdate.title', { name: props.model })}
 			class="ai-update-dialog"
 			on_close={props.on_close}
 		>
 			<form class="form-stacked" onSubmit={handleSubmit}>
 				<div class="form-actions">
-					<Show when={assistant()}>
+					<Show when={assistant.available()}>
 						<button
 							type="button"
 							// The next step until there is YAML to review.
@@ -290,8 +266,7 @@ export function AiUpdateDialog(props: {
 							disabled={busy.pending()}
 							onClick={() => void generate()}
 						>
-							<IconSparkles size={16} aria-hidden="true" />{' '}
-							{t('deviceType.aiUpdate.generate')}
+							<IconSparkles size={16} aria-hidden="true" /> {t('aiUpdate.generate')}
 						</button>
 					</Show>
 					<button
@@ -308,12 +283,12 @@ export function AiUpdateDialog(props: {
 						</span>
 					</Show>
 				</div>
-				<Show when={assistant() && status()?.web === false}>
-					<Hint>{t('deviceType.aiUpdate.noResearch')}</Hint>
+				<Show when={assistant.available() && !assistant.research()}>
+					<Hint>{t('aiUpdate.noResearch')}</Hint>
 				</Show>
 				<Show when={generating()}>
 					<div role="status">
-						<Loading message={t('deviceType.aiUpdate.generating')} />
+						<Loading message={t('aiUpdate.generating')} />
 					</div>
 				</Show>
 				<Field label={t('deviceType.aiUpdate.yaml')} for="ai-update-yaml">
@@ -339,7 +314,7 @@ export function AiUpdateDialog(props: {
 						</Show>
 					)}
 				</Show>
-				<Sources sources={sources()} />
+				<AiSources sources={sources()} />
 				<InlineError message={error()} alert />
 				<div class="form-actions template-sync-actions">
 					<Show
@@ -347,7 +322,9 @@ export function AiUpdateDialog(props: {
 						fallback={
 							<button
 								type="submit"
-								disabled={busy.pending() || (assistant() && !yaml().trim())}
+								disabled={
+									busy.pending() || (assistant.available() && !yaml().trim())
+								}
 							>
 								{busy.pending() && !generating()
 									? t('deviceType.aiUpdate.reviewing')
@@ -357,7 +334,7 @@ export function AiUpdateDialog(props: {
 					>
 						{(p: () => DeviceTypeUpdatePreview) => (
 							<button type="submit" disabled={nothingChanges(p()) || busy.pending()}>
-								{t('deviceType.aiUpdate.apply')}
+								{t('aiUpdate.apply')}
 							</button>
 						)}
 					</Show>

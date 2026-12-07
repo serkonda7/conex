@@ -1,9 +1,13 @@
+import { vValidator } from '@hono/valibot-validator'
 import {
 	EntityParamsSchema,
+	ManufacturerAiApplySchema,
 	ManufacturerCreateSchema,
 	ManufacturerListQuerySchema,
 	ManufacturerUpdateSchema,
 } from 'shared/src/schemas'
+import { generateManufacturerUpdate } from '../ai/manufacturer_update'
+import { applyManufacturerAiUpdate } from '../db/manufacturer_update'
 import {
 	createManufacturer,
 	deleteManufacturer,
@@ -11,6 +15,14 @@ import {
 	listManufacturers,
 	updateManufacturer,
 } from '../db/templates'
+import { ai_rate_limit } from '../middleware/ai_rate_limit'
+import {
+	requireGlobalPermissionMiddleware,
+	requirePermissionMiddleware,
+} from '../middleware/permissions'
+import { onValidationError } from '../middleware/validation'
+import { sendResult } from '../util/result_response'
+import { allowSlowResponse } from '../util/slow_response'
 import { makeCatalogApp } from './crud'
 
 /**
@@ -29,3 +41,31 @@ export const manufacturersApp = makeCatalogApp({
 	update: updateManufacturer,
 	remove: deleteManufacturer,
 })
+	// AI update: generate a proposal (writes nothing), then apply the reviewed fields.
+	.post(
+		'/:id/ai-update/generate',
+		requireGlobalPermissionMiddleware('edit'),
+		requirePermissionMiddleware('ai.use'),
+		ai_rate_limit,
+		vValidator('param', EntityParamsSchema, onValidationError),
+		async (c) => {
+			allowSlowResponse(c)
+			// Aborted with the request, so a closed dialog stops the (billed) generation.
+			return sendResult(
+				c,
+				await generateManufacturerUpdate(c.req.valid('param').id, c.req.raw.signal),
+			)
+		},
+	)
+	.post(
+		'/:id/ai-update/apply',
+		requireGlobalPermissionMiddleware('edit'),
+		vValidator('param', EntityParamsSchema, onValidationError),
+		vValidator('json', ManufacturerAiApplySchema, onValidationError),
+		async (c) => {
+			return sendResult(
+				c,
+				await applyManufacturerAiUpdate(c.req.valid('param').id, c.req.valid('json')),
+			)
+		},
+	)

@@ -4,8 +4,8 @@ import type { AiModel, AiProvider, AiReply, AiRequest } from './provider'
 /**
  * Canned replies for `[integrations] mode = "mock"` (development, e2e):
  * contacts nobody and costs nothing. A last user message with a fenced YAML
- * block gets that block back unchanged (a structured task that "changes
- * nothing"), any other one is echoed.
+ * or JSON block gets that block back unchanged (a structured task that
+ * "changes nothing"), any other one is echoed.
  */
 export const mockProvider: AiProvider = {
 	id: 'mock',
@@ -13,11 +13,11 @@ export const mockProvider: AiProvider = {
 	web: false,
 	generate(req: AiRequest): Promise<Result<AiReply, Error>> {
 		const last = req.messages.at(-1)?.text ?? ''
-		const yaml = /^```yaml\n[\s\S]*?\n```$/m.exec(last)?.[0]
+		const block = /^```(?:yaml|json)\n[\s\S]*?\n```$/m.exec(last)?.[0]
 		return Promise.resolve(
 			Result.ok({
 				text:
-					yaml ??
+					block ??
 					`Mock reply (integrations are mocked). You wrote:\n\n> ${last.slice(0, 500).replaceAll('\n', '\n> ')}`,
 				model: 'mock',
 				truncated: false,

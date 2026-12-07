@@ -817,6 +817,29 @@ export const ManufacturerUpdateSchema = v.strictObject({
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
 })
 
+/** Manufacturer fields an AI update may change. */
+export const MANUFACTURER_AI_FIELDS = ['description', 'website', 'support_url'] as const
+
+export type ManufacturerAiField = (typeof MANUFACTURER_AI_FIELDS)[number]
+
+/**
+ * The model's answer to a manufacturer update: per field a new value, or null
+ * (or no key) for unknown or no change. Other keys are dropped.
+ */
+export const ManufacturerAiAnswerSchema = v.object({
+	description: ManufacturerUpdateSchema.entries.description,
+	website: ManufacturerUpdateSchema.entries.website,
+	support_url: ManufacturerUpdateSchema.entries.support_url,
+})
+
+/** `POST /manufacturers/:id/ai-update/apply`: the ticked fields of a reviewed proposal. */
+export const ManufacturerAiApplySchema = v.strictObject({
+	revision: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+	fields: v.pick(ManufacturerUpdateSchema, MANUFACTURER_AI_FIELDS),
+})
+
+export type ManufacturerAiApply = v.InferOutput<typeof ManufacturerAiApplySchema>
+
 export const DeviceTypeCreateSchema = v.strictObject({
 	manufacturer_id: IdSchema,
 	model: NameSchema,
@@ -3749,12 +3772,35 @@ export interface DeviceTypeUpdatePreview {
 }
 
 /**
- * `POST /device-types/:id/ai-update/generate`: the AI's YAML with its preview.
- * Nothing is written; applying goes through `POST /device-types/:id/update`.
+ * `POST /device-types/:id/ai-update/generate`: the AI's YAML with its preview,
+ * or with why the preview refused it (exactly one of the two is set). Nothing
+ * is written; applying goes through `POST /device-types/:id/update`.
  */
 export interface DeviceTypeAiUpdateJson {
 	yaml: string
-	preview: DeviceTypeUpdatePreview
+	preview: DeviceTypeUpdatePreview | null
+	preview_error: string | null
+	/** Web pages the AI used; empty without web research. */
+	sources: AiSourceJson[]
+	/** Model that answered. */
+	model: string
+}
+
+export interface ManufacturerAiChange {
+	field: ManufacturerAiField
+	from: string | null
+	to: string
+}
+
+/**
+ * `POST /manufacturers/:id/ai-update/generate`: what the AI would change.
+ * Nothing is written; `revision` goes back with the apply request.
+ */
+export interface ManufacturerAiUpdateJson {
+	changes: ManufacturerAiChange[]
+	/** The AI's answer per field; null: unknown or no change. */
+	proposed: Record<ManufacturerAiField, string | null>
+	revision: string
 	/** Web pages the AI used; empty without web research. */
 	sources: AiSourceJson[]
 	/** Model that answered. */

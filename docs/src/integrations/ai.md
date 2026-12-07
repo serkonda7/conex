@@ -8,19 +8,35 @@ Der Assistent ist vorbereitet, aber noch nicht an die Inventardaten angebunden: 
 beantwortet allgemeine Fragen und verweist für konkrete Objekte auf die passende Seite.
 Eine Chat-Oberfläche im Client folgt.
 
-## Gerätetypen aktualisieren
+## Gerätetypen und Hersteller aktualisieren
+
+### Gerätetypen
 
 Auf der Seite eines Gerätetyps erzeugt **Mit KI aktualisieren → Generieren** eine neue
 Definition. conex schickt dazu den Gerätetyp als YAML und die Namen der Geräterollen an den
-Anbieter. Gespeichert wird nichts: Erst die geprüfte Vorschau lässt sich übernehmen. Dafür
-braucht es `ai.use` und das Bearbeitungsrecht eines globalen Kontos.
-
-Mit **Claude** recherchiert das Modell dabei im Web (Anthropics Websuche und Webabruf) und
-nennt die verwendeten Seiten. Die Websuche muss für die Organisation in der Claude Console
-erlaubt sein und wird zusätzlich zu den Tokens abgerechnet. **opencode** kann nicht
-recherchieren; dort sind die Werte selbst zu prüfen.
+Anbieter. Gespeichert wird nichts: Erst die geprüfte Vorschau lässt sich übernehmen. Lehnt
+die Vorschau das erzeugte YAML ab (z. B. unbekannte Geräterolle), bleibt es im Textfeld und
+lässt sich korrigieren.
 
 Ohne Assistent (oder zusätzlich) lässt sich der Prompt kopieren und das YAML einfügen.
+
+### Hersteller
+
+Auf der Seite eines Herstellers prüft **Mit KI aktualisieren** Beschreibung, Website und
+Support-Link; Name und Kommentare bleiben unberührt. conex schickt den Namen und diese drei
+Werte an den Anbieter und zeigt die vorgeschlagenen Änderungen. Übernommen werden nur die
+angehakten Felder. Wurde der Hersteller inzwischen geändert, ist neu zu generieren.
+
+### Recherche und Rechte
+
+Das Generieren braucht `ai.use` und das Bearbeitungsrecht eines globalen Kontos; jede
+Anfrage zählt auf dasselbe Limit wie der Assistent.
+
+Mit **Claude** recherchiert das Modell dabei im Web (Anthropics Websuche und Webabruf) und
+nennt die verwendeten Seiten, mit höchstens 5 Suchen und 5 Seitenabrufen je Anfrage. Die
+Websuche muss für die Organisation in der Claude Console erlaubt sein und wird zusätzlich zu
+den Tokens abgerechnet. **opencode** kann nicht recherchieren; dort sind die Werte selbst zu
+prüfen.
 
 ## Berechtigung
 
@@ -95,12 +111,14 @@ Fragen noch Antworten.
 
 ## Schnittstelle
 
-| Anfrage                                     | Zweck                                                                 |
-| ------------------------------------------- | --------------------------------------------------------------------- |
-| `GET /ai/status`                            | Ob der Assistent verfügbar ist, mit Anbieter und Modell               |
-| `POST /ai/chat`                             | Nächste Antwort; der Client sendet jedes Mal den gesamten Verlauf mit |
-| `POST /device-types/:id/ai-update/generate` | YAML mit Vorschau und Quellen für einen Gerätetyp; schreibt nichts    |
-| `GET /global-settings/ai-models?provider=…` | Modelle eines Anbieters (`claude`, `opencode`); nur `settings.manage` |
+| Anfrage                                      | Zweck                                                                 |
+| -------------------------------------------- | --------------------------------------------------------------------- |
+| `GET /ai/status`                             | Ob der Assistent verfügbar ist, mit Anbieter und Modell               |
+| `POST /ai/chat`                              | Nächste Antwort; der Client sendet jedes Mal den gesamten Verlauf mit |
+| `POST /device-types/:id/ai-update/generate`  | YAML mit Vorschau und Quellen für einen Gerätetyp; schreibt nichts    |
+| `POST /manufacturers/:id/ai-update/generate` | Vorgeschlagene Änderungen eines Herstellers; schreibt nichts          |
+| `POST /manufacturers/:id/ai-update/apply`    | Übernimmt `{ revision, fields }`; `409`, wenn inzwischen geändert     |
+| `GET /global-settings/ai-models?provider=…`  | Modelle eines Anbieters (`claude`, `opencode`); nur `settings.manage` |
 
 `POST /ai/chat` erwartet `{ "messages": [{ "role": "user", "text": "…" }] }`; der Verlauf
 beginnt und endet mit einer Benutzernachricht. Antworten: `503`, wenn der Assistent

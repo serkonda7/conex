@@ -49,7 +49,7 @@ import {
 } from '../../i18n/labels'
 import { useNameOf } from '../../lib/lookup'
 import { createRecord, createRows, createRowsFor, useAction } from '../../lib/resource'
-import { can } from '../../lib/session'
+import { can, canGlobal } from '../../lib/session'
 import { formatDate, isPastEol } from '../../lib/time'
 import { recordCrumb } from '../../lib/trails'
 import { devicePlacementColumns } from '../devices/placement_columns'
@@ -375,10 +375,10 @@ export function DeviceTypeDetailPage(props: { id: number }): JSX.Element {
 										: t('deviceType.exportYaml.button')}
 								</IconLabel>
 							</button>
-							<Show when={can('edit')}>
+							<Show when={canGlobal('edit')}>
 								<button type="button" onClick={() => setUpdatingWithAi(true)}>
 									<IconLabel icon={IconSparkles}>
-										{t('deviceType.aiUpdate.button')}
+										{t('aiUpdate.button')}
 									</IconLabel>
 								</button>
 							</Show>

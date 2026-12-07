@@ -15,7 +15,7 @@ const FALLBACK_MODELS = new Set([
 	'claude-sonnet-5-5',
 ])
 
-// Searches and page fetches the model may make per request.
+// Searches and page fetches the model may make per reply (each).
 const WEB_MAX_USES = 5
 // Bounds what one fetched page (a long datasheet or manual) adds to the context.
 const WEB_FETCH_MAX_TOKENS = 50_000
@@ -26,12 +26,17 @@ const MAX_SOURCES = 10
 // Models before Claude 4.6 only take the web tools without dynamic filtering.
 const BASIC_WEB_TOOL_MODELS = /^claude-(3-|(opus|sonnet|haiku)-4(-[0-5])?(-\d{8})?$)/
 
-/** Anthropic's server-side search and fetch; both run within the API call. */
+/**
+ * Anthropic's server-side search and fetch; both run within the API call.
+ * Called directly, not from code (dynamic filtering): only then does the API
+ * count `max_uses` across the resumed requests of a paused turn.
+ */
 function webTools(model: string): Anthropic.Beta.BetaToolUnion[] {
-	const search = { name: 'web_search', max_uses: WEB_MAX_USES } as const
+	const direct = { max_uses: WEB_MAX_USES, allowed_callers: ['direct' as const] }
+	const search = { ...direct, name: 'web_search' } as const
 	const fetch = {
+		...direct,
 		name: 'web_fetch',
-		max_uses: WEB_MAX_USES,
 		max_content_tokens: WEB_FETCH_MAX_TOKENS,
 		citations: { enabled: true },
 	} as const
@@ -120,7 +125,6 @@ export function createClaudeProvider(cfg: ClaudeConfig): Result<AiProvider, Erro
 				content: m.text,
 			}))
 			const blocks: Anthropic.Beta.BetaContentBlock[] = []
-			let container: string | undefined
 			try {
 				for (let turn = 0; turn <= MAX_CONTINUATIONS; turn++) {
 					const message = await client.beta.messages
@@ -131,7 +135,6 @@ export function createClaudeProvider(cfg: ClaudeConfig): Result<AiProvider, Erro
 								system: req.system,
 								messages,
 								...(req.web && { tools: webTools(cfg.model) }),
-								...(container && { container }),
 								...(cfg.effort && { output_config: { effort: cfg.effort } }),
 								// A declined request is retried on a fallback model in the same call.
 								...(fallback && {
@@ -150,8 +153,6 @@ export function createClaudeProvider(cfg: ClaudeConfig): Result<AiProvider, Erro
 					// A long tool run pauses the turn; sending it back resumes it.
 					if (message.stop_reason === 'pause_turn') {
 						messages.push({ role: 'assistant', content: message.content })
-						// Dynamic filtering runs code; the resumed turn needs its container.
-						container = message.container?.id ?? container
 						continue
 					}
 					return Result.ok({

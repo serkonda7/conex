@@ -19,6 +19,8 @@ import type {
 	DeviceTypeUpdateApply,
 	DeviceTypeUpdatePreview,
 	DeviceTypeYamlExport,
+	ManufacturerAiApply,
+	ManufacturerAiUpdateJson,
 	ManufacturerCreate,
 	ManufacturerListQuery,
 	ManufacturerUpdate,
@@ -31,6 +33,7 @@ import type {
 } from 'shared/src/types'
 import { t } from '../i18n'
 import {
+	type ApiResponse,
 	by_id,
 	client,
 	failed,
@@ -49,6 +52,13 @@ export type {
 	RackTypeListRow,
 	RackTypeRow,
 	StubRow,
+}
+
+/** An AI generation request: it can be aborted, which rejects the fetch. */
+async function ai_result<T>(send: () => Promise<ApiResponse>): Promise<Result<T, Error>> {
+	const fallback = t('aiUpdate.generateFailed')
+	const sent = await Result.tryPromise({ try: send, catch: () => new Error(fallback) })
+	return Result.isError(sent) ? sent : to_result<T>(sent.value, fallback)
 }
 
 // ---------------------------------------------------------------------------
@@ -95,6 +105,24 @@ export async function update_manufacturer(
 export async function delete_manufacturer(id: number): Promise<Result<unknown, Error>> {
 	const res = await client.manufacturers[':id'].$delete(by_id(id))
 	return to_result<unknown>(res, failed.delete('noun.manufacturer'))
+}
+
+/** What the server's AI would change; writes nothing, may take minutes. */
+export async function generate_manufacturer_update(
+	id: number,
+	signal: AbortSignal,
+): Promise<Result<ManufacturerAiUpdateJson, Error>> {
+	return ai_result<ManufacturerAiUpdateJson>(() =>
+		client.manufacturers[':id']['ai-update'].generate.$post(by_id(id), { init: { signal } }),
+	)
+}
+
+export async function apply_manufacturer_ai_update(
+	id: number,
+	json: ManufacturerAiApply,
+): Promise<Result<ManufacturerRow, Error>> {
+	const res = await client.manufacturers[':id']['ai-update'].apply.$post({ ...by_id(id), json })
+	return to_result<ManufacturerRow>(res, failed.update('noun.manufacturer'))
 }
 
 // ---------------------------------------------------------------------------
@@ -167,15 +195,9 @@ export async function generate_device_type_update(
 	id: number,
 	signal: AbortSignal,
 ): Promise<Result<DeviceTypeAiUpdateJson, Error>> {
-	const fallback = t('deviceType.aiUpdate.generateFailed')
-	const sent = await Result.tryPromise({
-		try: () =>
-			client['device-types'][':id']['ai-update'].generate.$post(by_id(id), {
-				init: { signal },
-			}),
-		catch: () => new Error(fallback),
-	})
-	return Result.isError(sent) ? sent : to_result<DeviceTypeAiUpdateJson>(sent.value, fallback)
+	return ai_result<DeviceTypeAiUpdateJson>(() =>
+		client['device-types'][':id']['ai-update'].generate.$post(by_id(id), { init: { signal } }),
+	)
 }
 
 export async function apply_device_type_update(
