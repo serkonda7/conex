@@ -64,9 +64,16 @@ export type ExtraRow<X extends ExtraColumns> = {
 }
 
 /**
+ * A to-one `LEFT JOIN` (on a unique column of the joined table), e.g. to sort
+ * by a related row's name. Postgres drops the ones a statement does not use.
+ */
+export type ToOneJoin = [table: PgTable, on: SQL]
+
+/**
  * One page of `table` rows plus the total match count. `extra` columns
  * (e.g. `countWhere` counts) are selected in the same statement, so a list
- * with related counts needs no follow-up query per page.
+ * with related counts needs no follow-up query per page. `joins` are for
+ * `orderBy` only: the total counts without them, so `where` must not use them.
  */
 export async function pageRows<T extends PgTable, X extends ExtraColumns = Record<never, never>>(
 	table: T,
@@ -74,12 +81,18 @@ export async function pageRows<T extends PgTable, X extends ExtraColumns = Recor
 	orderBy: SQL[],
 	params: ListParams,
 	extra?: X,
+	joins: ToOneJoin[] = [],
 ): Promise<Page<InferSelectModel<T> & ExtraRow<X>>> {
 	const db = getDb()
+	let query = db
+		.select({ ...getTableColumns(table as PgTable), ...extra })
+		.from(table as PgTable)
+		.$dynamic()
+	for (const [joined, on] of joins) {
+		query = query.leftJoin(joined, on)
+	}
 	const [items, total] = await Promise.all([
-		db
-			.select({ ...getTableColumns(table as PgTable), ...extra })
-			.from(table as PgTable)
+		query
 			.where(where)
 			.orderBy(...orderBy)
 			.limit(params.limit)
@@ -168,6 +181,28 @@ export function insertedId(rows: { id: number }[]): number {
 	return row.id
 }
 
+/** Row an `INSERT ... RETURNING` produced; throws when there is none. */
+export function insertedRow<T>(rows: T[]): T {
+	const row = rows[0]
+	if (!row) {
+		throw new Error('Insert did not return a row')
+	}
+	return row
+}
+
+/** Deletes the rows of `table` matching `where`; only their number leaves Postgres. */
+export async function deleteCounted(table: PgTable, where: SQL): Promise<number> {
+	const db = getDb()
+	const deleted = db.$with('deleted').as(
+		db
+			.delete(table)
+			.where(where)
+			.returning({ one: sql`1`.as('one') }),
+	)
+	const [row] = await db.with(deleted).select({ n: count() }).from(deleted)
+	return row?.n ?? 0
+}
+
 /** First row of `table` matching `where`. */
 export async function findOne<T extends PgTable>(
 	table: T,
@@ -206,12 +241,9 @@ export async function exists(table: PgTable, where: SQL | undefined): Promise<bo
 export async function checkNoDependents(
 	dependents: [table: PgTable, where: SQL, message: string][],
 ): Promise<Result<undefined, Error>> {
-	for (const [table, where, message] of dependents) {
-		if (await exists(table, where)) {
-			return Result.err(new ConflictError(message))
-		}
-	}
-	return Result.ok(undefined)
+	const found = await Promise.all(dependents.map(([table, where]) => exists(table, where)))
+	const blocking = dependents.find((_, i) => found[i])
+	return blocking ? Result.err(new ConflictError(blocking[2])) : Result.ok(undefined)
 }
 
 /** True when a row other than `excludeId` matches `where` (unique-value guards). */

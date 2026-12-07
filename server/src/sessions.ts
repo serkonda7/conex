@@ -1,5 +1,5 @@
 import { Result } from 'better-result'
-import { and, eq, gt, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { and, eq, gt, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm'
 import { sign } from 'hono/jwt'
 import type { CookieOptions } from 'hono/utils/cookie'
 import { PERMISSIONS, type Permission, type RoleJson } from 'shared/src/schemas'
@@ -11,7 +11,8 @@ import {
 import { getConfig } from './config'
 import { pruneAuditLog } from './db/audit'
 import { pruneChangelog } from './db/changelog'
-import { getDb } from './db/connection'
+import { getDb, withTransaction } from './db/connection'
+import { deleteCounted } from './db/list'
 import { type ViewAsOwner, viewAsRole } from './db/roles'
 import { getSigningKey } from './keys'
 import { JWT_ALGO, type JwtPayload } from './middleware/auth'
@@ -214,17 +215,10 @@ export async function sweepExpired(): Promise<number> {
 	const expiredSessions = or(
 		lte(sessions.expires_at, now),
 		lte(sessions.last_seen_at, idleCutoff(now)),
-	)
-	const removed = await getDb().transaction(async (tx) => {
-		const sessionsRemoved = (
-			await tx.delete(sessions).where(expiredSessions).returning({ id: sessions.id })
-		).length
-		const statesRemoved = (
-			await tx
-				.delete(auth_states)
-				.where(lte(auth_states.expires_at, now))
-				.returning({ state: auth_states.state })
-		).length
+	) as SQL
+	const removed = await withTransaction(async () => {
+		const sessionsRemoved = await deleteCounted(sessions, expiredSessions)
+		const statesRemoved = await deleteCounted(auth_states, lte(auth_states.expires_at, now))
 		return sessionsRemoved + statesRemoved
 	})
 	const auditRemoved = await pruneAuditLog(now)

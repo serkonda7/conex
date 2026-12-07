@@ -11,12 +11,12 @@ import {
 } from 'shared/src/schemas'
 import { checkTenant } from '../authz'
 import { listDeskEmployees } from '../db/desks'
+import { siteTenant } from '../db/owners'
 import {
 	createLocation,
 	deleteLocation,
 	getLocation,
 	listLocations,
-	siteTenant,
 	updateLocation,
 } from '../db/tenancy'
 import { onValidationError } from '../middleware/validation'

@@ -11,6 +11,7 @@ import { object_changes } from '../schema'
 import { nowSeconds } from '../util/time'
 import { getDb } from './connection'
 import {
+	deleteCounted,
 	findById,
 	type ListParams,
 	orderOf,
@@ -330,10 +331,8 @@ export async function getObjectChange(id: number): Promise<Result<ObjectChangeJs
 
 /** Drops changes past the retention window; returns the number removed. */
 export async function pruneChangelog(now: number): Promise<number> {
-	return (
-		await getDb()
-			.delete(object_changes)
-			.where(lte(object_changes.created_at, now - CHANGELOG_RETENTION_S))
-			.returning({ id: object_changes.id })
-	).length
+	return await deleteCounted(
+		object_changes,
+		lte(object_changes.created_at, now - CHANGELOG_RETENTION_S),
+	)
 }

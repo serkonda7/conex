@@ -2,6 +2,7 @@ import { Result } from 'better-result'
 import {
 	and,
 	asc,
+	count,
 	eq,
 	getTableColumns,
 	inArray,
@@ -113,6 +114,7 @@ import {
 	tenantConditions,
 	tryWrite,
 } from './list'
+import { siteTenant } from './owners'
 
 export type TenantGroupRow = typeof tenant_groups.$inferSelect
 export type TenantRow = typeof tenants.$inferSelect
@@ -447,7 +449,7 @@ export async function listTenants(params: TenantListParams): Promise<Page<Tenant
 	const orderColumn = {
 		name: tenants.name,
 		customer_number: tenants.customer_number,
-		group: relatedValue(tenant_groups.name, tenant_groups.id, tenants.tenant_group_id),
+		group: tenant_groups.name,
 		sites: counts.site_count,
 		racks: counts.rack_count,
 		devices: counts.device_count,
@@ -458,6 +460,7 @@ export async function listTenants(params: TenantListParams): Promise<Page<Tenant
 		[orderOf(orderColumn, params.order), asc(tenants.name), asc(tenants.id)],
 		params,
 		counts,
+		[[tenant_groups, eq(tenant_groups.id, tenants.tenant_group_id)]],
 	)
 }
 
@@ -505,61 +508,73 @@ async function deviceRoleGroups(): Promise<DeviceRoleGroups> {
 	return { pc, server, network, other }
 }
 
-/** {@link getTenant} plus its {@link TenantCounts}, counted in one statement. */
+/** Active rows of `table` matching `where`, counted per device role in one scan. */
+function activeByRole(
+	table: typeof devices | typeof virtual_machines,
+	where: SQL,
+): Promise<{ role: number | null; n: number }[]> {
+	return getDb()
+		.select({ role: table.device_role_id, n: count() })
+		.from(table)
+		.where(and(where, eq(table.status, 'active')))
+		.groupBy(table.device_role_id)
+}
+
+/** The device count tiles: `rows` of {@link activeByRole} summed per role group. */
+function deviceCounts(
+	groups: DeviceRoleGroups,
+	rows: { role: number | null; n: number }[],
+): Pick<TenantCounts, 'pcs' | 'servers' | 'network_devices' | 'other_devices' | 'device_roles'> {
+	const total = (roleIds: number[]): number =>
+		rows.reduce(
+			(sum, row) => (row.role !== null && roleIds.includes(row.role) ? sum + row.n : sum),
+			0,
+		)
+	return {
+		pcs: total(groups.pc),
+		servers: total(groups.server),
+		network_devices: total(groups.network),
+		other_devices: total(groups.other),
+		device_roles: groups,
+	}
+}
+
+/** {@link getTenant} plus its {@link TenantCounts}. */
 export async function getTenantPage(id: number): Promise<Result<TenantPage, Error>> {
 	const tenant = await getTenant(id)
 	if (Result.isError(tenant)) {
 		return tenant
 	}
-	const roleGroups = await deviceRoleGroups()
-	// Devices and VMs: the device list without a kind filter shows both.
-	const devicesOf = (roleIds: number[]): SQL<number> => {
-		if (roleIds.length === 0) {
-			return sql<number>`0`.mapWith(Number)
-		}
-		const physical = countWhere(
-			devices.tenant_id,
-			tenants.id,
-			and(eq(devices.status, 'active'), inArray(devices.device_role_id, roleIds)),
-		)
-		const virtual = countWhere(
-			virtual_machines.tenant_id,
-			tenants.id,
-			and(
-				eq(virtual_machines.status, 'active'),
-				inArray(virtual_machines.device_role_id, roleIds),
-			),
-		)
-		return sql<number>`${physical} + ${virtual}`.mapWith(Number)
-	}
-	const [counts] = await getDb()
-		.select({
-			pcs: devicesOf(roleGroups.pc),
-			servers: devicesOf(roleGroups.server),
-			network_devices: devicesOf(roleGroups.network),
-			other_devices: devicesOf(roleGroups.other),
-			racks: countWhere(racks.tenant_id, tenants.id),
-			employees: countWhere(
-				employee_tenants.tenant_id,
-				tenants.id,
-				inArray(
-					employee_tenants.employee_id,
-					getDb()
-						.select({ id: employees.id })
-						.from(employees)
-						.where(eq(employees.active, 1)),
+	const [roleGroups, physical, virtual, [counts]] = await Promise.all([
+		deviceRoleGroups(),
+		// Devices and VMs: the device list without a kind filter shows both.
+		activeByRole(devices, eq(devices.tenant_id, id)),
+		activeByRole(virtual_machines, eq(virtual_machines.tenant_id, id)),
+		getDb()
+			.select({
+				racks: countWhere(racks.tenant_id, tenants.id),
+				employees: countWhere(
+					employee_tenants.tenant_id,
+					tenants.id,
+					inArray(
+						employee_tenants.employee_id,
+						getDb()
+							.select({ id: employees.id })
+							.from(employees)
+							.where(eq(employees.active, 1)),
+					),
 				),
-			),
-			site_groups: countWhere(site_groups.tenant_id, tenants.id),
-		})
-		.from(tenants)
-		.where(eq(tenants.id, id))
+				site_groups: countWhere(site_groups.tenant_id, tenants.id),
+			})
+			.from(tenants)
+			.where(eq(tenants.id, id)),
+	])
 	if (counts === undefined) {
 		return Result.err(new NotFoundError('Tenant not found'))
 	}
 	return Result.ok({
 		...tenant.value,
-		counts: { ...counts, device_roles: roleGroups },
+		counts: { ...counts, ...deviceCounts(roleGroups, [...physical, ...virtual]) },
 	})
 }
 
@@ -866,8 +881,8 @@ export function listSites(params: SiteListParams): Promise<Page<SiteListItem>> {
 	const orderColumn = {
 		name: sites.name,
 		description: sites.description,
-		tenant: relatedValue(tenants.name, tenants.id, sites.tenant_id),
-		group: relatedValue(site_groups.name, site_groups.id, sites.site_group_id),
+		tenant: tenants.name,
+		group: site_groups.name,
 	}[params.sort]
 	const counts = {
 		rack_count: countWhere(racks.site_id, sites.id, eq(racks.tenant_id, sites.tenant_id)),
@@ -880,6 +895,10 @@ export function listSites(params: SiteListParams): Promise<Page<SiteListItem>> {
 		[orderOf(orderColumn, params.order), asc(sites.name), asc(sites.id)],
 		params,
 		counts,
+		[
+			[tenants, eq(tenants.id, sites.tenant_id)],
+			[site_groups, eq(site_groups.id, sites.site_group_id)],
+		],
 	)
 }
 
@@ -892,30 +911,21 @@ export function getSite(id: number): Promise<Result<SiteRow, Error>> {
  * group, racks and locations of a site, for the stat strip of its detail page.
  */
 export async function getSiteCounts(id: number): Promise<Result<SiteCounts, Error>> {
-	const roleGroups = await deviceRoleGroups()
-	const devicesOf = (roleIds: number[]): SQL<number> =>
-		roleIds.length === 0
-			? sql<number>`0`.mapWith(Number)
-			: countWhere(
-					devices.site_id,
-					sites.id,
-					and(eq(devices.status, 'active'), inArray(devices.device_role_id, roleIds)),
-				)
-	const [counts] = await getDb()
-		.select({
-			pcs: devicesOf(roleGroups.pc),
-			servers: devicesOf(roleGroups.server),
-			network_devices: devicesOf(roleGroups.network),
-			other_devices: devicesOf(roleGroups.other),
-			racks: countWhere(racks.site_id, sites.id),
-			locations: countWhere(locations.site_id, sites.id),
-		})
-		.from(sites)
-		.where(eq(sites.id, id))
+	const [roleGroups, active, [counts]] = await Promise.all([
+		deviceRoleGroups(),
+		activeByRole(devices, eq(devices.site_id, id)),
+		getDb()
+			.select({
+				racks: countWhere(racks.site_id, sites.id),
+				locations: countWhere(locations.site_id, sites.id),
+			})
+			.from(sites)
+			.where(eq(sites.id, id)),
+	])
 	if (counts === undefined) {
 		return Result.err(new NotFoundError('Site not found'))
 	}
-	return Result.ok({ ...counts, device_roles: roleGroups })
+	return Result.ok({ ...counts, ...deviceCounts(roleGroups, active) })
 }
 
 /** FK guards shared by site create/update. */
@@ -1472,16 +1482,6 @@ async function checkStorey(
 	return taken
 		? Result.err(new ValidationError(`Storey ${level} is already taken by "${taken.name}"`))
 		: Result.ok(undefined)
-}
-
-/** Tenant of a site, `undefined` when the site does not exist. */
-export async function siteTenant(siteId: number): Promise<number | undefined> {
-	const [site] = await getDb()
-		.select({ tenant_id: sites.tenant_id })
-		.from(sites)
-		.where(eq(sites.id, siteId))
-		.limit(1)
-	return site?.tenant_id
 }
 
 /** A location belongs to the tenant of its site. */

@@ -1,5 +1,18 @@
 import { Result } from 'better-result'
-import { and, asc, eq, getTableColumns, inArray, ne, notInArray, type SQL, sql } from 'drizzle-orm'
+import {
+	and,
+	asc,
+	eq,
+	getTableColumns,
+	inArray,
+	ne,
+	notExists,
+	notInArray,
+	or,
+	type SQL,
+	sql,
+} from 'drizzle-orm'
+import { alias, unionAll } from 'drizzle-orm/pg-core'
 import type { EmployeeCreate, EmployeeListQuery, EmployeeUpdate } from 'shared/src/schemas'
 import {
 	device_employees,
@@ -17,7 +30,7 @@ import { checkEmployeeDesks, employeeDeskIds, writeEmployeeDesks } from './desks
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
 import { deleteExternalLinks } from './external_links'
 import {
-	allIdsExist,
+	checkTenantExists,
 	findOne,
 	insertedId,
 	isPatchEmpty,
@@ -168,14 +181,17 @@ export async function listEmployees(params: EmployeeListParams): Promise<Page<Em
 		description: employees.description,
 	}[params.sort]
 	const db = getDb()
-	const items = await db
-		.select(employeeColumns)
-		.from(employees)
-		.where(where)
-		.orderBy(orderOf(orderColumn, params.order), asc(employees.name), asc(employees.id))
-		.limit(params.limit)
-		.offset(offsetOf(params))
-	return pageOf(items, await db.$count(employees, where), params)
+	const [items, total] = await Promise.all([
+		db
+			.select(employeeColumns)
+			.from(employees)
+			.where(where)
+			.orderBy(orderOf(orderColumn, params.order), asc(employees.name), asc(employees.id))
+			.limit(params.limit)
+			.offset(offsetOf(params)),
+		db.$count(employees, where),
+	])
+	return pageOf(items, total, params)
 }
 
 /**
@@ -221,11 +237,6 @@ export function listEmployeesByIds(ids: readonly number[]): Promise<EmployeeRow[
 		.where(inArray(employees.id, [...ids]))
 }
 
-/** `tenantId` must name an existing tenant. */
-function checkTenantExists(tenantId: number): Promise<Result<undefined, Error>> {
-	return allIdsExist(tenants, tenants.id, [tenantId], 'Tenant not found')
-}
-
 /**
  * Tenants of an employee with home tenant `tenantId`: that one first, then
  * with `wholeGroup` the other tenants of its group, by name.
@@ -253,15 +264,74 @@ export async function membershipTenantIds(
  * Re-derives the memberships of the employees covering a whole tenant group,
  * after tenants joined or left groups. Call inside the group change's
  * transaction: a dropped membership still referenced by an assignment fails it.
+ * Set-based {@link membershipTenantIds} and {@link writeMemberships}.
  */
 export async function syncGroupMemberships(): Promise<void> {
-	const rows = await getDb()
-		.select({ id: employees.id, tenant_id: employees.tenant_id })
-		.from(employees)
-		.where(eq(employees.whole_group, true))
-	for (const row of rows) {
-		await writeMemberships(row.id, await membershipTenantIds(row.tenant_id, true))
-	}
+	const db = getDb()
+	const home = alias(tenants, 'home')
+	const coversGroup = eq(employees.whole_group, true)
+	// Memberships in a tenant that is neither the home one nor in its group.
+	await db.delete(employee_tenants).where(
+		and(
+			inArray(
+				employee_tenants.employee_id,
+				db.select({ id: employees.id }).from(employees).where(coversGroup),
+			),
+			notExists(
+				db
+					.select({ one: sql`1` })
+					.from(employees)
+					.innerJoin(home, eq(home.id, employees.tenant_id))
+					.innerJoin(tenants, eq(tenants.id, employee_tenants.tenant_id))
+					.where(
+						and(
+							eq(employees.id, employee_tenants.employee_id),
+							or(
+								eq(tenants.id, home.id),
+								eq(tenants.tenant_group_id, home.tenant_group_id),
+							),
+						),
+					),
+			),
+		),
+	)
+	await db
+		.insert(employee_tenants)
+		.select(
+			unionAll(
+				db
+					.select({
+						employee_id: employees.id,
+						tenant_id: employees.tenant_id,
+						position: sql<number>`0`.as('position'),
+					})
+					.from(employees)
+					.where(coversGroup),
+				db
+					.select({
+						employee_id: employees.id,
+						tenant_id: tenants.id,
+						position:
+							sql<number>`row_number() over (partition by ${employees.id} order by ${tenants.name}, ${tenants.id})`.as(
+								'position',
+							),
+					})
+					.from(employees)
+					.innerJoin(home, eq(home.id, employees.tenant_id))
+					.innerJoin(
+						tenants,
+						and(
+							eq(tenants.tenant_group_id, home.tenant_group_id),
+							ne(tenants.id, home.id),
+						),
+					)
+					.where(coversGroup),
+			),
+		)
+		.onConflictDoUpdate({
+			target: [employee_tenants.employee_id, employee_tenants.tenant_id],
+			set: { position: sql`excluded.position` },
+		})
 }
 
 /**
