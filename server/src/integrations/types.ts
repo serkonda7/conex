@@ -94,9 +94,10 @@ export interface ProviderDefinition<P extends ProviderId = ProviderId> {
 	deleteData?(): Promise<void>
 	/**
 	 * Page of a linked external tenant in the provider's web UI, from the
-	 * integration's base URL (no trailing slash). Absent: no deep link.
+	 * integration's base URL (no trailing slash) and its snapshot (null when
+	 * not at hand). Absent: no deep link.
 	 */
-	tenantUrl?(baseUrl: string, externalTenantId: string): string
+	tenantUrl?(baseUrl: string, externalTenantId: string, tenant: ExternalTenantJson | null): string
 	/** Provider instance; fails when required configuration is missing. */
 	build(
 		config: IntegrationConfig,

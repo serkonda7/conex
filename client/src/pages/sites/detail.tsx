@@ -6,7 +6,7 @@ import {
 	IconServer,
 	IconStack3,
 } from '@tabler/icons-solidjs'
-import { createSignal, type JSX, Show } from 'solid-js'
+import { createSignal, For, type JSX, Show } from 'solid-js'
 import { fetch_drawings } from '../../api/floorplan_drawings'
 import {
 	delete_site,
@@ -21,15 +21,17 @@ import {
 	DetailShell,
 	type DetailStat,
 	DetailStats,
-	DetailSubtitle,
 	RecordLink,
 	SpecSheetComments,
 	useDetailDelete,
 } from '../../components/detail_page'
+import { ExternalSystemLink, providerIcon } from '../../components/external_system_link'
 import { InlineError } from '../../components/feedback'
 import { t, tp } from '../../i18n'
+import { providerLabel } from '../../i18n/labels'
 import { createDerived, createRecord, createRowsFor } from '../../lib/resource'
 import { siteGroupTrail } from '../../lib/trails'
+import { type ExternalPage, useSitePages } from '../integrations/cards'
 import { SiteTree } from './overview'
 
 /** Address as "street" over "postcode city", or a dash when empty. */
@@ -78,6 +80,7 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 	)
 
 	const images = createOwnerImages({ site_id: props.id }, setError)
+	const externalPages = useSitePages(id, tenantId)
 
 	/** The site's active devices of these roles (the list adds their child roles). */
 	const devicesHref = (roles: number[]): string =>
@@ -156,7 +159,22 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 					editHref={`/sites/${props.id}/edit`}
 					onDelete={handleDelete}
 				/>
-				<DetailSubtitle description={site()?.description} />
+				<div class="detail-subheading">
+					<For each={externalPages() ?? []}>
+						{(page: ExternalPage): JSX.Element => (
+							<span>
+								<ExternalSystemLink
+									href={page.url}
+									label={providerLabel(page.provider)}
+									iconUrl={providerIcon(page.provider)}
+								/>
+							</span>
+						)}
+					</For>
+					<span class="page-subtitle">
+						{site()?.description || t('common.noDescription')}
+					</span>
+				</div>
 				<DetailStats label={t('site.related')} stats={stats()} />
 
 				<div class="detail-overview">

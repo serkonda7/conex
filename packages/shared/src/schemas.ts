@@ -4322,6 +4322,11 @@ export interface ExternalTenantJson {
 	 * address; absent for providers without them.
 	 */
 	domains?: string[]
+	/**
+	 * Slug of the console's UniFi Network site in its web UI (`default`
+	 * unless renamed); absent when the console has none or several.
+	 */
+	network_site?: string
 }
 
 /** External tenant plus the conex tenant or site (`link_level`) it is linked to (picker rows). */

@@ -10,7 +10,6 @@ import {
 } from '@tabler/icons-solidjs'
 import {
 	type FindingKind,
-	type IntegrationProvider,
 	type LocationType,
 	type TenantBundleJson,
 	websiteUrl,
@@ -49,6 +48,7 @@ import { setTenantContext } from '../../lib/tenant_context'
 import { formatRelative } from '../../lib/time'
 import { ChangeActionBadge, ChangedObjectLink, changeUser } from '../changelog/common'
 import {
+	type ExternalPage,
 	type TenantIntegration,
 	tenantReportHref,
 	useTenantIntegrations,
@@ -229,22 +229,17 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 	)
 }
 
-/** Page of a linked external tenant in a provider's web UI. */
-interface ExternalTenantPage {
-	provider: IntegrationProvider
-	url: string
-}
-
 /**
  * Pages of the tenant in the integrations' web UIs. The ticket system is left
- * out: `TenantCompanyLink` shows it, also to users without integration access.
+ * out: `TenantCompanyLink` shows it, also to users without integration access;
+ * so are site links (UniFi consoles), which the site page shows.
  */
-function externalTenantPages(integrations: TenantIntegration[]): ExternalTenantPage[] {
+function externalTenantPages(integrations: TenantIntegration[]): ExternalPage[] {
 	return integrations.flatMap((entry: TenantIntegration) =>
 		entry.integration.provider === TICKET_PROVIDER
 			? []
 			: (entry.status?.links ?? []).flatMap((link) =>
-					link.url === null
+					link.url === null || link.site !== null
 						? []
 						: [{ provider: entry.integration.provider, url: link.url }],
 				),
@@ -271,7 +266,7 @@ function Subheading(props: {
 				<TenantCompanyLink tenantId={props.tenantId} />
 			</span>
 			<For each={externalTenantPages(props.integrations)}>
-				{(page: ExternalTenantPage): JSX.Element => (
+				{(page: ExternalPage): JSX.Element => (
 					<span>
 						<ExternalSystemLink
 							href={page.url}

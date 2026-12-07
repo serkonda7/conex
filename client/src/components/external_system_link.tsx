@@ -2,12 +2,14 @@ import type { IntegrationProvider } from 'shared/src/schemas'
 import { type JSX, Show } from 'solid-js'
 import octojaIcon from '../assets/providers/octoja.png?url&no-inline'
 import tanssIcon from '../assets/providers/tanss.png?url&no-inline'
+import unifiIcon from '../assets/providers/unifi.png?url&no-inline'
 import { t } from '../i18n'
 
 /** Favicons of the providers' web UIs, bundled to avoid requests to their hosts. */
 const PROVIDER_ICONS: Partial<Record<IntegrationProvider, string>> = {
 	octoja: octojaIcon,
 	tanss: tanssIcon,
+	unifi: unifiIcon,
 }
 
 /** Bundled favicon of the provider; null when there is none. */

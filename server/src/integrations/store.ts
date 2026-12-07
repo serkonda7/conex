@@ -26,7 +26,7 @@ import { deviceRoleIds } from './device_scope'
 import { buildProvider } from './mock'
 import { providerDefinition } from './registry'
 import { decryptSecrets, emptySecrets, encryptSecrets, type IntegrationSecrets } from './secrets'
-import type { IntegrationConfig, IntegrationProvider } from './types'
+import type { ExternalTenant, IntegrationConfig, IntegrationProvider } from './types'
 
 export type IntegrationRow = typeof integrations.$inferSelect
 export type SyncRunRow = typeof sync_runs.$inferSelect
@@ -137,10 +137,11 @@ export function externalTenantUrl(
 	provider: ProviderId,
 	row: IntegrationRow,
 	externalTenantId: string,
+	tenant: ExternalTenant | null = null,
 ): string | null {
 	const base = webBaseUrl(row)
 	const tenantUrl = providerDefinition(provider).tenantUrl
-	return base !== null && tenantUrl ? tenantUrl(base, externalTenantId) : null
+	return base !== null && tenantUrl ? tenantUrl(base, externalTenantId, tenant) : null
 }
 
 /** Start time of the last successful run; reused as the incremental cursor. */

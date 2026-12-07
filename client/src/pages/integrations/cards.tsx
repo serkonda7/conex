@@ -43,6 +43,47 @@ export function useTenantIntegrations(tenantId: () => number): QueryResource<Ten
 	)
 }
 
+/** Page of a linked external tenant in a provider's web UI. */
+export interface ExternalPage {
+	provider: IntegrationProvider
+	url: string
+}
+
+/**
+ * Pages of the site in the web UIs of integrations that link sites (UniFi
+ * consoles), read from the status of the site's tenant.
+ */
+export function useSitePages(
+	siteId: () => number,
+	tenantId: () => number | null | undefined,
+): QueryResource<ExternalPage[]> {
+	const integrations = useIntegrations()
+	return createDerived(
+		() => {
+			const tenant = tenantId()
+			const list = integrations().filter((i) => i.capabilities.link_level === 'site')
+			return tenant === null || tenant === undefined || list.length === 0
+				? null
+				: { site: siteId(), tenant, providers: list.map((i) => i.provider) }
+		},
+		async (q): Promise<ExternalPage[]> =>
+			(
+				await Promise.all(
+					q.providers.map(async (provider): Promise<ExternalPage[]> => {
+						const res = await fetch_tenant_integration(provider, q.tenant)
+						return Result.isError(res)
+							? []
+							: res.value.links.flatMap((link) =>
+									link.site?.id === q.site && link.url !== null
+										? [{ provider, url: link.url }]
+										: [],
+								)
+					}),
+				)
+			).flat(),
+	)
+}
+
 /** Consistency report page of the provider. */
 export function integrationReportHref(provider: IntegrationProvider): string {
 	return `/integrations/report#${provider}`

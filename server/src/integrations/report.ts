@@ -951,17 +951,25 @@ export async function tenantStatus(
 	)
 	const integration = await getIntegrationRow(provider)
 	const links = await Promise.all(
-		scopes.map(async (scope) => ({
-			link: linkJson(scope.link),
-			external: await readTenant(provider, scope.link.external_id),
-			url: Result.isOk(integration)
-				? externalTenantUrl(provider, integration.value, scope.link.external_id)
-				: null,
-			site:
-				scope.site_id !== null
-					? { id: scope.site_id, name: siteName.get(scope.site_id) ?? '' }
+		scopes.map(async (scope) => {
+			const external = await readTenant(provider, scope.link.external_id)
+			return {
+				link: linkJson(scope.link),
+				external,
+				url: Result.isOk(integration)
+					? externalTenantUrl(
+							provider,
+							integration.value,
+							scope.link.external_id,
+							external,
+						)
 					: null,
-		})),
+				site:
+					scope.site_id !== null
+						? { id: scope.site_id, name: siteName.get(scope.site_id) ?? '' }
+						: null,
+			}
+		}),
 	)
 	const report = await buildReport(provider, { tenant: tenantId }, false)
 	const finding_counts: Partial<Record<FindingKind, number>> = {}
