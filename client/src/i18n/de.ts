@@ -277,6 +277,9 @@ export const de: Messages = {
 	'viewAs.ownRole': 'Eigene Rolle ({role})',
 	'viewAs.banner': 'Sie sehen die App als Rolle „{role}“ und haben nur deren Berechtigungen.',
 	'viewAs.exit': 'Zurück zur eigenen Rolle',
+	'update.banner':
+		'Eine neue Version von CoNex ist verfügbar. Mit {mod} + Umschalt + R ohne Cache neu laden.',
+	'update.dismiss': 'Update-Hinweis ausblenden',
 	'globalSettings.title': 'Globale Einstellungen',
 	'globalSettings.subtitle': 'Einstellungen, die für die gesamte Installation gelten.',
 	'globalSettings.loadFailed': 'Globale Einstellungen konnten nicht geladen werden.',

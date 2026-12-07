@@ -5646,6 +5646,26 @@ a.rack-shelf-plate:hover {
 	min-width: 12rem;
 }
 
+.update-banner {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.75rem;
+	padding: 0.5rem 1rem;
+	border-bottom: 1px solid color-mix(in srgb, var(--primary) 45%, var(--border));
+	background-color: color-mix(in srgb, var(--primary) 8%, var(--bg-surface));
+}
+
+.update-banner > svg {
+	flex: none;
+	color: var(--primary);
+}
+
+.update-banner-text {
+	flex: 1;
+	min-width: 12rem;
+}
+
 .integrations-mode-banner {
 	display: flex;
 	align-items: center;

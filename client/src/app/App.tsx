@@ -30,6 +30,7 @@ import { RouteContent } from './route_content'
 import { pageTitle, routeDocs } from './routes'
 import { MobileSidebar, Sidebar, SidebarCorner } from './sidebar'
 import { TenantContextSelector } from './tenant_context_selector'
+import { UpdateBanner } from './update_banner'
 import { HelpLink, LogoutButton, UserMenu } from './user_menu'
 import { ViewAsBanner } from './view_as_banner'
 
@@ -164,6 +165,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 					/>
 				</Show>
 				<div class="app-main">
+					<UpdateBanner />
 					<Show when={props.user.view_as}>
 						{(role: () => { id: number; name: string }) => (
 							<ViewAsBanner roleName={role().name} />

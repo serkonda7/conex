@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { tablerIcons } from '@serkonda7/solid-components/vite'
 import devtools from 'solid-devtools/vite'
-import { defineConfig, searchForWorkspaceRoot } from 'vite'
+import { defineConfig, type Plugin, searchForWorkspaceRoot } from 'vite'
 import solidPlugin from 'vite-plugin-solid'
 
 const CLIENT_PORT = Number(process.env.CONEX_CLIENT_PORT ?? 5371)
@@ -37,12 +37,33 @@ function gitCommit(): string {
 	}
 }
 
+const APP_COMMIT = gitCommit()
+const BUILD_TIME = Math.floor(Date.now() / 1000)
+/** Identifies this build; the client compares it with `version.json` to detect updates. */
+const BUILD_ID = [rootPackage.version, APP_COMMIT, BUILD_TIME].filter(Boolean).join('+')
+
+/** Emits `version.json` next to `index.html`, polled by the running client. */
+function versionFile(): Plugin {
+	return {
+		name: 'conex-version-file',
+		apply: 'build',
+		generateBundle(): void {
+			this.emitFile({
+				type: 'asset',
+				fileName: 'version.json',
+				source: JSON.stringify({ build: BUILD_ID }),
+			})
+		},
+	}
+}
+
 export default defineConfig({
-	plugins: [devtools(), tablerIcons(), solidPlugin()],
+	plugins: [devtools(), tablerIcons(), solidPlugin(), versionFile()],
 	define: {
 		__APP_VERSION__: JSON.stringify(rootPackage.version),
-		__APP_COMMIT__: JSON.stringify(gitCommit()),
-		__BUILD_TIME__: JSON.stringify(Math.floor(Date.now() / 1000)),
+		__APP_COMMIT__: JSON.stringify(APP_COMMIT),
+		__BUILD_TIME__: JSON.stringify(BUILD_TIME),
+		__BUILD_ID__: JSON.stringify(BUILD_ID),
 	},
 	// A second dev server runs next to the default one during the e2e tests, so
 	// port, API target and dep cache have to be overridable.

@@ -274,6 +274,9 @@ export const en = {
 	'viewAs.ownRole': 'Own role ({role})',
 	'viewAs.banner': 'You are viewing the app as role "{role}" and only have its permissions.',
 	'viewAs.exit': 'Back to own role',
+	'update.banner':
+		'A new version of CoNex is available. Press {mod} + Shift + R to reload without cache.',
+	'update.dismiss': 'Dismiss update notice',
 	'globalSettings.title': 'Global settings',
 	'globalSettings.subtitle': 'Settings that apply to the whole installation.',
 	'globalSettings.loadFailed': 'Could not load the global settings.',
