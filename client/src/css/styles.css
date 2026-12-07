@@ -3440,9 +3440,11 @@ tbody tr:last-child td {
 	margin: 0.6rem 0;
 }
 
-/* Icon square left; label over the value right of it. */
+/* Icon square left; label over the value right of it. Capped so a few
+   tiles don't stretch across the page. */
 .detail-stat {
 	flex: 1 1 10rem;
+	max-width: 18rem;
 	display: grid;
 	grid-template-columns: auto 1fr auto;
 	grid-template-rows: auto auto;

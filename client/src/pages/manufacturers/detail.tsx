@@ -1,102 +1,28 @@
+import { IconCpu, IconDevices, IconTemplate } from '@tabler/icons-solidjs'
 import { createSignal, type JSX, Show } from 'solid-js'
-import { fetch_device_roles } from '../../api/device_roles'
-import { type DeviceListDevice, fetch_device_list } from '../../api/devices'
-import { fetch_racks } from '../../api/racks'
-import {
-	type DeviceTypeListRow,
-	delete_manufacturer,
-	fetch_device_types,
-	fetch_manufacturer,
-	fetch_rack_types,
-	type RackTypeListRow,
-} from '../../api/templates'
-import { fetch_sites, fetch_tenants } from '../../api/tenancy'
-import type { DataTableColumn } from '../../components/data_table'
+import { delete_manufacturer, fetch_manufacturer } from '../../api/templates'
 import {
 	DetailHeader,
 	DetailShell,
+	type DetailStat,
+	DetailStats,
 	DetailSubtitle,
-	RelatedPreview,
-	type RelatedTab,
-	RelatedTabs,
 	SpecSheetComments,
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
-import { ScrollLink } from '../../components/scroll_link'
 import { t, tp } from '../../i18n'
-import { useNameOf } from '../../lib/lookup'
-import { createRecord, createRows, createRowsFor } from '../../lib/resource'
-import { formatDate, isPastEol } from '../../lib/time'
-import {
-	deviceTypeDevicesColumn,
-	deviceTypeHeightColumn,
-	deviceTypeModelColumn,
-	deviceTypePartNumberColumn,
-	deviceTypeRoleColumn,
-} from '../device_types/columns'
-import { EolPill } from '../device_types/eol_pill'
+import { createRecord } from '../../lib/resource'
 import { SpecLink } from '../device_types/spec_link'
-import { useDeviceRoleLink } from '../device-roles/role_link'
-import { devicePlacementColumns } from '../devices/placement_columns'
-import {
-	rackTypeFormFactorColumn,
-	rackTypeHeightColumn,
-	rackTypeModelColumn,
-	rackTypeRacksColumn,
-} from '../rack_types/columns'
-
-/** Rows of the device tab; the "View all" link leads to the rest. */
-const DEVICE_PREVIEW_LIMIT = 5
-
-/** Date cell; a passed EOL date gets a warning badge. */
-function EolDate(props: { date: string | null }): JSX.Element {
-	return (
-		<Show when={props.date} fallback="—">
-			{(date: () => string): JSX.Element => (
-				<Show when={isPastEol(date())} fallback={formatDate(date())}>
-					<span class="badge badge-warning">{formatDate(date())}</span>
-				</Show>
-			)}
-		</Show>
-	)
-}
 
 /**
- * /manufacturers/:id — manufacturer detail: spec sheet (contact, catalog,
- * usage, comments) and tabs with its device types, rack types and devices.
+ * /manufacturers/:id — manufacturer detail: cards linking its device types,
+ * rack types and devices, and a spec sheet (contact, usage, comments).
  */
 export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const [activeTab, setActiveTab] = createSignal<string | null>(null)
 	const id = (): number => props.id
 	const [manufacturer] = createRecord(id, fetch_manufacturer, setError)
-	const [deviceTypes] = createRowsFor(
-		id,
-		(key: number) =>
-			fetch_device_types({ manufacturer: [key], sort: 'devices', order: 'desc' }),
-		setError,
-	)
-	const [rackTypes] = createRowsFor(
-		id,
-		(key: number) => fetch_rack_types({ manufacturer: [key] }),
-		setError,
-	)
-	const [devices] = createRowsFor(
-		id,
-		(key: number) =>
-			fetch_device_list({ manufacturer: key, kind: 'device', limit: DEVICE_PREVIEW_LIMIT }),
-		setError,
-	)
-	const [roles] = createRows(fetch_device_roles, setError)
-	const [tenants] = createRows(fetch_tenants, setError)
-	const [sites] = createRows(fetch_sites, setError)
-	const [racks] = createRows(fetch_racks, setError)
-	const roleCell = useDeviceRoleLink(roles)
-	const typeName = useNameOf(deviceTypes, (type) => type.model)
-	const tenantName = useNameOf(tenants)
-	const siteName = useNameOf(sites)
-	const rackName = useNameOf(racks)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.manufacturer',
@@ -107,98 +33,36 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 		listRoute: '/manufacturers',
 	})
 
-	const deviceTypeColumns: DataTableColumn<DeviceTypeListRow>[] = [
-		deviceTypeModelColumn(),
-		deviceTypePartNumberColumn(),
-		deviceTypeRoleColumn(roleCell),
-		deviceTypeHeightColumn(),
-		{
-			key: 'eol_date',
-			label: t('deviceType.eolDate'),
-			getValue: (dt: DeviceTypeListRow): JSX.Element => <EolDate date={dt.eol_date} />,
-		},
-		deviceTypeDevicesColumn(),
-	]
-
-	const rackTypeColumns: DataTableColumn<RackTypeListRow>[] = [
-		rackTypeModelColumn(),
-		rackTypeFormFactorColumn(),
-		rackTypeHeightColumn(),
-		rackTypeRacksColumn(),
-	]
-
-	const eolDate = (d: DeviceListDevice): string | null | undefined =>
-		deviceTypes()?.find((type) => type.id === d.device_type_id)?.eol_date
-
-	const deviceColumns: DataTableColumn<DeviceListDevice>[] = [
-		{
-			key: 'name',
-			label: t('common.name'),
-			getValue: (d: DeviceListDevice): JSX.Element => (
-				<>
-					<a href={`/devices/${d.id}`}>{d.name}</a> <EolPill date={eolDate(d)} />
-				</>
-			),
-		},
-		{
-			key: 'device_type',
-			label: tp('entity.deviceType', 1),
-			getValue: (d: DeviceListDevice): JSX.Element => (
-				<a href={`/device-types/${d.device_type_id}`}>{typeName(d.device_type_id)}</a>
-			),
-		},
-		...devicePlacementColumns({ tenantName, siteName, rackName }),
-	]
-
-	const tabs = (): RelatedTab[] => [
-		{
-			key: 'device-types',
-			label: tp('entity.deviceType', 2),
-			count: manufacturer()?.device_type_count ?? 0,
-			viewAllHref: `/device-types?manufacturer=${props.id}`,
-			content: (): JSX.Element => (
-				<RelatedPreview
-					rows={deviceTypes() ?? []}
-					loading={deviceTypes.loading}
-					noun="noun.deviceType"
-					emptyText={t('manufacturer.noDeviceTypes')}
-					columns={deviceTypeColumns}
-				/>
-			),
-		},
-		{
-			key: 'rack-types',
-			label: tp('entity.rackType', 2),
-			count: manufacturer()?.rack_type_count ?? 0,
-			viewAllHref: `/rack-types?manufacturer=${props.id}`,
-			content: (): JSX.Element => (
-				<RelatedPreview
-					rows={rackTypes() ?? []}
-					loading={rackTypes.loading}
-					noun="noun.rackType"
-					emptyText={t('manufacturer.noRackTypes')}
-					columns={rackTypeColumns}
-				/>
-			),
-		},
-		{
-			key: 'devices',
-			label: tp('entity.device', 2),
-			count: manufacturer()?.device_count ?? 0,
-			viewAllHref: `/devices?manufacturer=${props.id}&kind=device`,
-			content: (): JSX.Element => (
-				<RelatedPreview
-					rows={(devices() ?? []).filter(
-						(d): d is DeviceListDevice => d.kind === 'device',
-					)}
-					loading={devices.loading}
-					noun="noun.device"
-					emptyText={t('manufacturer.noDevices')}
-					columns={deviceColumns}
-				/>
-			),
-		},
-	]
+	const stats = (): DetailStat[] => {
+		const m = manufacturer()
+		if (!m) {
+			return []
+		}
+		const stats: DetailStat[] = [
+			{
+				key: 'device-types',
+				count: m.device_type_count,
+				noun: 'entity.deviceType',
+				icon: IconCpu,
+				href: `/device-types?manufacturer=${props.id}`,
+			},
+			{
+				key: 'rack-types',
+				count: m.rack_type_count,
+				noun: 'entity.rackType',
+				icon: IconTemplate,
+				href: `/rack-types?manufacturer=${props.id}`,
+			},
+			{
+				key: 'devices',
+				count: m.device_count,
+				noun: 'entity.device',
+				icon: IconDevices,
+				href: `/devices?manufacturer=${props.id}&kind=device`,
+			},
+		]
+		return stats.filter((stat: DetailStat) => stat.count > 0)
+	}
 
 	return (
 		<div>
@@ -214,6 +78,7 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 					onDelete={handleDelete}
 				/>
 				<DetailSubtitle description={manufacturer()?.description} />
+				<DetailStats label={t('manufacturer.related')} stats={stats()} />
 
 				<section class="spec-sheet" aria-label={t('manufacturer.details')}>
 					<section>
@@ -234,40 +99,8 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 						</dl>
 					</section>
 					<section>
-						<h4>{t('manufacturer.section.catalog')}</h4>
-						<dl>
-							<dt>{tp('entity.deviceType', 2)}</dt>
-							<dd>
-								<ScrollLink
-									target="manufacturer-related"
-									onFollow={() => setActiveTab('device-types')}
-								>
-									{manufacturer()?.device_type_count}
-								</ScrollLink>
-							</dd>
-							<dt>{tp('entity.rackType', 2)}</dt>
-							<dd>
-								<ScrollLink
-									target="manufacturer-related"
-									onFollow={() => setActiveTab('rack-types')}
-								>
-									{manufacturer()?.rack_type_count}
-								</ScrollLink>
-							</dd>
-						</dl>
-					</section>
-					<section>
 						<h4>{t('deviceType.section.usage')}</h4>
 						<dl>
-							<dt>{tp('entity.device', 2)}</dt>
-							<dd>
-								<ScrollLink
-									target="manufacturer-related"
-									onFollow={() => setActiveTab('devices')}
-								>
-									{manufacturer()?.device_count}
-								</ScrollLink>
-							</dd>
 							<dt>{t('manufacturer.pastEol')}</dt>
 							<dd>
 								<Show when={(manufacturer()?.past_eol_count ?? 0) > 0} fallback="0">
@@ -286,14 +119,6 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 					</section>
 					<SpecSheetComments text={manufacturer()?.comments} />
 				</section>
-
-				<RelatedTabs
-					id="manufacturer-related"
-					label={t('manufacturer.related')}
-					tabs={tabs()}
-					active={activeTab()}
-					onActiveChange={setActiveTab}
-				/>
 			</DetailShell>
 
 			<InlineError message={error()} />
