@@ -218,16 +218,6 @@ function DrawnPlanViewer(props: {
 			x < 0 || y < 0 || x > props.drawing.width || y > props.drawing.height ? null : [x, y],
 		)
 	}
-	const empty = (): boolean =>
-		props.drawing.walls.length === 0 &&
-		props.drawing.pillars.length === 0 &&
-		props.drawing.partitions.length === 0 &&
-		props.drawing.stairs.length === 0 &&
-		props.drawing.trays.length === 0 &&
-		props.drawing.desks.length === 0 &&
-		props.drawing.desk_groups.length === 0 &&
-		props.drawing.rooms.length === 0 &&
-		props.drawing.placements.length === 0
 	// The 2D layers' items.
 	const rooms = createMemo(() => stageItems('room', props.drawing.rooms))
 	const stairs = createMemo(() =>

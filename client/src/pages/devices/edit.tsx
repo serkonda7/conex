@@ -7,7 +7,6 @@ import {
 	DescriptionField,
 	FormPage,
 	FormSection,
-	Hint,
 	NameField,
 	SelectField,
 	TextField,

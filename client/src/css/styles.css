@@ -5252,10 +5252,6 @@ a.rack-shelf-plate:hover {
 	font-weight: 600;
 }
 
-.matching-table tr.inactive .matching-object a {
-	color: var(--text-muted);
-}
-
 .matching-object .link-board-detail {
 	padding-left: 1.4rem;
 }
