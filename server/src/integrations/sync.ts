@@ -9,7 +9,7 @@
  * 30 minutes (`runDueSyncs`).
  */
 import { Result } from 'better-result'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { IntegrationProvider as ProviderId, SyncRunJson } from 'shared/src/schemas'
 import { getConfig } from '../config'
 import { getDb } from '../db/connection'
@@ -17,7 +17,7 @@ import { memberOf } from '../db/employees'
 import { ConflictError, NotFoundError } from '../db/errors'
 import { checkTenantExists, errOf } from '../db/list'
 import { failInterruptedRuns } from '../db/runs'
-import { devices, employees, integrations, sync_runs } from '../schema'
+import { devices, employees, external_links, integrations, sync_runs } from '../schema'
 import { nowSeconds } from '../util/time'
 import { deviceRoleScope, inDeviceScope } from './device_scope'
 import { listLinks, type ScopeLink, scopeLinks, setLink } from './links'
@@ -53,30 +53,69 @@ interface Counts {
 }
 
 /** External ids that already have a link row, and conex ids that are linked. */
+interface LinkState {
+	linkedLocal: Set<number>
+	takenExternal: Set<string>
+}
+
+function addLink(state: LinkState, link: { entity_id: number | null; external_id: string }): void {
+	state.takenExternal.add(link.external_id)
+	if (link.entity_id !== null) {
+		state.linkedLocal.add(link.entity_id)
+	}
+}
+
 async function linkState(
 	provider: ProviderId,
 	entityType: 'device' | 'employee',
-): Promise<{ linkedLocal: Set<number>; takenExternal: Set<string> }> {
-	const linkedLocal = new Set<number>()
-	const takenExternal = new Set<string>()
+): Promise<LinkState> {
+	const state: LinkState = { linkedLocal: new Set(), takenExternal: new Set() }
 	for (const link of await listLinks(provider, entityType)) {
-		takenExternal.add(link.external_id)
-		if (link.entity_id !== null) {
-			linkedLocal.add(link.entity_id)
-		}
+		addLink(state, link)
 	}
-	return { linkedLocal, takenExternal }
+	return state
 }
 
-/** Writes auto links; returns the number of new links. */
+/** Writes auto links, adding them to `state`; returns the number of new links. */
 async function writeAutoLinks(
 	provider: ProviderId,
 	entityType: 'device' | 'employee',
 	externalTenantId: string,
 	pairs: { local_id: number; external_id: string }[],
+	state: LinkState,
 ): Promise<number> {
+	if (pairs.length === 0) {
+		return 0
+	}
+	// `state` dates from the start of the run, and `setLink` replaces: look up
+	// the matched pairs again to keep links and ignores made since.
+	const since = await getDb()
+		.select({ entity_id: external_links.entity_id, external_id: external_links.external_id })
+		.from(external_links)
+		.where(
+			and(
+				eq(external_links.provider, provider),
+				eq(external_links.entity_type, entityType),
+				or(
+					inArray(
+						external_links.entity_id,
+						pairs.map((p) => p.local_id),
+					),
+					inArray(
+						external_links.external_id,
+						pairs.map((p) => p.external_id),
+					),
+				),
+			),
+		)
+	for (const link of since) {
+		addLink(state, link)
+	}
 	let linked = 0
 	for (const pair of pairs) {
+		if (state.linkedLocal.has(pair.local_id) || state.takenExternal.has(pair.external_id)) {
+			continue
+		}
 		const res = await setLink(
 			provider,
 			{
@@ -89,6 +128,7 @@ async function writeAutoLinks(
 			null,
 		)
 		if (Result.isOk(res)) {
+			addLink(state, res.value)
 			linked++
 		}
 	}
@@ -103,6 +143,7 @@ async function autoLink(
 	provider: ProviderId,
 	scope: ScopeLink,
 	fetched: ExternalDevice[],
+	state: LinkState,
 ): Promise<number> {
 	const where =
 		scope.site_id !== null
@@ -113,7 +154,6 @@ async function autoLink(
 	if (where === null) {
 		return 0
 	}
-	const { linkedLocal, takenExternal } = await linkState(provider, 'device')
 	const roleScope = await deviceRoleScope(provider)
 	const locals = (
 		await getDb()
@@ -126,14 +166,15 @@ async function autoLink(
 			})
 			.from(devices)
 			.where(where)
-	).filter((d) => !linkedLocal.has(d.id) && inDeviceScope(roleScope, d.device_role_id))
-	const externals = fetched.filter((e) => !takenExternal.has(e.external_id))
+	).filter((d) => !state.linkedLocal.has(d.id) && inDeviceScope(roleScope, d.device_role_id))
+	const externals = fetched.filter((e) => !state.takenExternal.has(e.external_id))
 	const { auto } = matchDevices(locals, externals)
 	return writeAutoLinks(
 		provider,
 		'device',
 		scope.link.external_id,
 		auto.map((pair) => ({ local_id: pair.device_id, external_id: pair.external_id })),
+		state,
 	)
 }
 
@@ -143,17 +184,18 @@ async function autoLinkEmployees(
 	tenantId: number,
 	externalTenantId: string,
 	snapshot: ExternalEmployee[],
+	state: LinkState,
 ): Promise<number> {
-	const { linkedLocal, takenExternal } = await linkState(provider, 'employee')
 	const locals = (
 		await getDb()
 			.select({ id: employees.id, name: employees.name, emails: employees.emails })
 			.from(employees)
 			.where(memberOf(tenantId))
-	).filter((e) => !linkedLocal.has(e.id))
+	).filter((e) => !state.linkedLocal.has(e.id))
 	const externals = snapshot.filter(
 		(e) =>
-			e.external_tenant_ids.includes(externalTenantId) && !takenExternal.has(e.external_id),
+			e.external_tenant_ids.includes(externalTenantId) &&
+			!state.takenExternal.has(e.external_id),
 	)
 	const { auto } = matchEmployees(locals, externals)
 	return writeAutoLinks(
@@ -161,6 +203,7 @@ async function autoLinkEmployees(
 		'employee',
 		externalTenantId,
 		auto.map((pair) => ({ local_id: pair.employee_id, external_id: pair.external_id })),
+		state,
 	)
 }
 
@@ -210,8 +253,10 @@ async function execute(
 		auto_linked: 0,
 	}
 	// Site-level providers link one external tenant per site, so a tenant
-	// may have several; they are fetched and auto-linked one by one and
-	// `linkState` keeps a device from being linked twice.
+	// may have several; they are fetched and auto-linked one by one and the
+	// shared link state keeps a device from being linked twice.
+	const deviceLinks = await linkState(provider, 'device')
+	const employeeLinks = await linkState(provider, 'employee')
 	for (const scope of scopes) {
 		const { link } = scope
 		// Stale links (company gone) are reported, not fetched.
@@ -224,13 +269,14 @@ async function execute(
 		}
 		await replaceDevices(provider, link.external_id, fetched.value, now)
 		counts.devices += fetched.value.length
-		counts.auto_linked += await autoLink(provider, scope, fetched.value)
+		counts.auto_linked += await autoLink(provider, scope, fetched.value, deviceLinks)
 		if (definition.capabilities.employees && scope.tenant_id !== null) {
 			counts.auto_linked += await autoLinkEmployees(
 				provider,
 				scope.tenant_id,
 				link.external_id,
 				employeeSnapshot,
+				employeeLinks,
 			)
 		}
 	}
@@ -279,7 +325,7 @@ export async function startSync(
 	if (Result.isError(row)) {
 		return row
 	}
-	if (row.value.enabled !== 1) {
+	if (!row.value.enabled) {
 		return Result.err(new ConflictError('Integration is disabled'))
 	}
 	const tenant = await checkTenantExists(tenantId)
@@ -365,7 +411,7 @@ export async function runDueSyncs(): Promise<void> {
 	const enabled = await getDb()
 		.select({ provider: integrations.provider })
 		.from(integrations)
-		.where(eq(integrations.enabled, 1))
+		.where(eq(integrations.enabled, true))
 	if (enabled.length === 0) {
 		return
 	}

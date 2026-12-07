@@ -5,7 +5,7 @@
  * see `BILLING_METRICS` for what each metric counts.
  */
 import { Result } from 'better-result'
-import { and, asc, eq, inArray, isNull, lte, notInArray } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, lte, notInArray, type SQL } from 'drizzle-orm'
 import {
 	bundleMetrics,
 	matchedMetrics,
@@ -60,6 +60,14 @@ export interface CountRow {
 	carried: boolean
 }
 
+/** A billed line without its numbers. */
+export type BilledLine = Omit<CountRow, 'quantity' | 'lots' | 'carried'>
+
+export interface StorageLine {
+	config: BillingLineMetricConfig
+	count: BilledLine
+}
+
 /** An object behind a count. */
 export interface ItemRow {
 	tenant_id: number
@@ -106,7 +114,9 @@ export function lineKey(row: {
 }
 
 /** Key of an item within its period. */
-export function itemKey(row: ItemRow): string {
+export function itemKey(
+	row: Parameters<typeof lineKey>[0] & { item_type: string; item_id: string },
+): string {
 	return `${lineKey(row)}:${row.item_type}:${row.item_id}`
 }
 
@@ -118,7 +128,7 @@ export async function storageInputs(
 	period: string,
 ): Promise<Map<string, { gb: number; carried: boolean }>> {
 	const rows = await getDb()
-		.select({
+		.selectDistinctOn([billing_inputs.tenant_id, billing_inputs.bundle_id], {
 			tenant_id: billing_inputs.tenant_id,
 			bundle_id: billing_inputs.bundle_id,
 			period: billing_inputs.period,
@@ -126,16 +136,71 @@ export async function storageInputs(
 		})
 		.from(billing_inputs)
 		.where(and(eq(billing_inputs.metric, 'storage'), lte(billing_inputs.period, period)))
-		.orderBy(asc(billing_inputs.period))
-	const out = new Map<string, { gb: number; carried: boolean }>()
-	// Ascending, so the latest period wins.
-	for (const row of rows) {
-		out.set(lineKey({ ...row, metric: 'storage' }), {
-			gb: row.quantity,
-			carried: row.period !== period,
+		.orderBy(
+			asc(billing_inputs.tenant_id),
+			asc(billing_inputs.bundle_id),
+			desc(billing_inputs.period),
+		)
+	return new Map(
+		rows.map((row) => [
+			lineKey({ ...row, metric: 'storage' }),
+			{ gb: row.quantity, carried: row.period !== period },
+		]),
+	)
+}
+
+/** Contracts with the names their counts carry, by tenant name. */
+function selectContracts(
+	where?: SQL,
+): Promise<Omit<BilledLine, 'bundle_name' | 'metric' | 'line_name'>[]> {
+	return getDb()
+		.select({
+			tenant_id: tenant_bundles.tenant_id,
+			tenant_name: tenants.name,
+			customer_number: tenants.customer_number,
+			bundle_id: tenant_bundles.managed_bundle_id,
+			service_level_name: service_levels.name,
 		})
+		.from(tenant_bundles)
+		.innerJoin(tenants, eq(tenants.id, tenant_bundles.tenant_id))
+		.innerJoin(service_levels, eq(service_levels.id, tenant_bundles.service_level_id))
+		.where(where)
+		.orderBy(asc(tenants.name), asc(tenants.id))
+}
+
+/** The `storage` line of a live contract, without counting the inventory. */
+export async function liveStorageLine(
+	tenantId: number,
+	bundleId: number,
+): Promise<StorageLine | null> {
+	const [[contract], [bundle]] = await Promise.all([
+		selectContracts(
+			and(
+				eq(tenant_bundles.tenant_id, tenantId),
+				eq(tenant_bundles.managed_bundle_id, bundleId),
+			),
+		),
+		getDb()
+			.select({
+				name: managed_bundles.name,
+				contract_metrics: managed_bundles.billing_metrics,
+				rules: managed_bundles.device_rules,
+			})
+			.from(managed_bundles)
+			.where(eq(managed_bundles.id, bundleId)),
+	])
+	if (!contract || !bundle) {
+		return null
 	}
-	return out
+	const config = bundleMetrics(bundle.contract_metrics, bundle.rules).find(
+		(m) => m.metric === 'storage',
+	)
+	return config
+		? {
+				config,
+				count: { ...contract, bundle_name: bundle.name, metric: 'storage', line_name: '' },
+			}
+		: null
 }
 
 /** Counts every contract against the current inventory. */
@@ -174,18 +239,7 @@ async function compute(period: string): Promise<BillingData> {
 	const tenantName = new Map(tenantRows.map((t) => [t.id, t.name]))
 	const ignoredTenants = new Set(tenantRows.filter((t) => t.billing_ignored).map((t) => t.id))
 
-	const contracts = await db
-		.select({
-			tenant_id: tenant_bundles.tenant_id,
-			tenant_name: tenants.name,
-			customer_number: tenants.customer_number,
-			bundle_id: tenant_bundles.managed_bundle_id,
-			service_level_name: service_levels.name,
-		})
-		.from(tenant_bundles)
-		.innerJoin(tenants, eq(tenants.id, tenant_bundles.tenant_id))
-		.innerJoin(service_levels, eq(service_levels.id, tenant_bundles.service_level_id))
-		.orderBy(asc(tenants.name), asc(tenants.id))
+	const contracts = await selectContracts()
 	const contracted = new Set(contracts.map((c) => `${c.tenant_id}:${c.bundle_id}`))
 
 	const items: ItemRow[] = []
@@ -302,7 +356,7 @@ async function compute(period: string): Promise<BillingData> {
 			.where(
 				and(
 					inArray(devices.id, portDeviceIds),
-					eq(interfaces.enabled, 1),
+					eq(interfaces.enabled, true),
 					isNull(interfaces.side),
 					notInArray(interfaces.kind, NON_NETWORK_PORT_KINDS),
 				),
@@ -311,7 +365,7 @@ async function compute(period: string): Promise<BillingData> {
 		for (const entry of portDevices.values()) {
 			const ids = new Set(entry.ids)
 			for (const p of ports) {
-				if (!ids.has(p.device_id) || (entry.metric === 'ports' && p.connected !== 1)) {
+				if (!ids.has(p.device_id) || (entry.metric === 'ports' && !p.connected)) {
 					continue
 				}
 				items.push({

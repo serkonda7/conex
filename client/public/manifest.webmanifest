@@ -1,23 +1,23 @@
 {
-  "id": "/",
-  "name": "CoNex",
-  "short_name": "CoNex",
-  "description": "Network inventory for MSPs",
-  "start_url": "/",
-  "scope": "/",
-  "display": "standalone",
-  "background_color": "#1b1c1f",
-  "theme_color": "#1b1c1f",
-  "icons": [
-    {
-      "src": "/conex-icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "/conex-icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
-  ]
+	"id": "/",
+	"name": "CoNex",
+	"short_name": "CoNex",
+	"description": "Network inventory for MSPs",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#1b1c1f",
+	"theme_color": "#1b1c1f",
+	"icons": [
+		{
+			"src": "/conex-icon-192.png",
+			"sizes": "192x192",
+			"type": "image/png"
+		},
+		{
+			"src": "/conex-icon-512.png",
+			"sizes": "512x512",
+			"type": "image/png"
+		}
+	]
 }

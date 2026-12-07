@@ -17,7 +17,6 @@ import {
 	sql,
 } from 'drizzle-orm'
 import { alias, unionAll } from 'drizzle-orm/pg-core'
-import { portFace } from 'shared/src/faceplate'
 import { passThroughGroup, portKindsCompatible } from 'shared/src/ports'
 import type {
 	DeviceCreate,
@@ -32,10 +31,8 @@ import type {
 	InterfaceUpdate,
 	OutletJson,
 	OutletListQuery,
-	PanelFace,
 	PoeType,
 	PortSide,
-	RackFaceplatesResponse,
 } from 'shared/src/schemas'
 import {
 	device_employees,
@@ -88,8 +85,9 @@ import {
 	searchCondition,
 	tenantConditions,
 	tryWrite,
+	wireFlag,
 } from './list'
-import { getRack, rackHeightOf, rackSpansOf } from './racks'
+import { rackHeightOf, rackSpansOf } from './racks'
 import { getDeviceType, stubsOf } from './templates'
 import {
 	deviceHasVirtualMachines,
@@ -100,8 +98,14 @@ import {
 /** The columns of a `devices` row. */
 type DeviceColumns = typeof devices.$inferSelect
 
-/** A device with the ids of its assigned employees (ascending). */
-export type DeviceRow = DeviceColumns & { employee_ids: number[] }
+/**
+ * A device with the ids of its assigned employees (ascending). `backed_up` is
+ * 0/1 on the wire.
+ */
+export type DeviceRow = Omit<DeviceColumns, 'backed_up'> & {
+	backed_up: number
+	employee_ids: number[]
+}
 
 /** An assigned employee as shown in lists: id and display name. */
 export interface EmployeeRef {
@@ -130,37 +134,22 @@ const deviceEmployeeRefs: SQL<EmployeeRef[]> = sql<EmployeeRef[]>`coalesce((
 ), '[]'::jsonb)`
 
 /** Columns of a `DeviceRow`. */
-const deviceColumns: ReturnType<typeof getTableColumns<typeof devices>> & {
+const deviceColumns: Omit<ReturnType<typeof getTableColumns<typeof devices>>, 'backed_up'> & {
+	backed_up: SQL<number>
 	employee_ids: SQL<number[]>
-} = { ...getTableColumns(devices), employee_ids: deviceEmployeeIds }
+} = {
+	...getTableColumns(devices),
+	backed_up: wireFlag(devices.backed_up),
+	employee_ids: deviceEmployeeIds,
+}
 export type InterfaceRow = typeof interfaces.$inferSelect
 
-/**
- * Wire shape of an interface: `connected` (P5 flips it), `enabled` and
- * `patched` read as booleans.
- */
-export interface InterfaceJson extends Omit<InterfaceRow, 'connected' | 'enabled' | 'patched'> {
-	connected: boolean
-	enabled: boolean
-	patched: boolean
-}
+/** Wire shape of an interface: the row as stored (`connected` is flipped by cables). */
+export type InterfaceJson = InterfaceRow
 
-/**
- * A port of a device's port list, with the PoE type of its device-type stub
- * and the panel face it sits on (the stub's, else inferred).
- */
+/** A port of a device's port list, with the PoE type of its device-type stub. */
 export interface DevicePortJson extends InterfaceJson {
 	poe_type: PoeType | null
-	face: PanelFace
-}
-
-export function toInterfaceJson(row: InterfaceRow): InterfaceJson {
-	return {
-		...row,
-		connected: row.connected !== 0,
-		enabled: row.enabled !== 0,
-		patched: row.patched !== 0,
-	}
 }
 
 // ---------------------------------------------------------------------------
@@ -305,30 +294,14 @@ export async function resolvePlacement(input: {
 const ASSET_TAG_IN_USE = 'Asset tag is already in use'
 const DEVICE_ID_IN_USE = 'Device ID is already in use'
 
-/** Asset tag / device ID uniqueness guard; `excludeDeviceId` skips the device being updated. */
-async function checkDeviceUnique(
-	input: { asset_tag?: string | null; device_id?: string | null },
-	excludeDeviceId?: number,
-): Promise<Result<undefined, Error>> {
-	if (
-		typeof input.asset_tag === 'string' &&
-		(await isTaken(devices, eq(devices.asset_tag, input.asset_tag), excludeDeviceId))
-	) {
-		return Result.err(new DuplicateError(ASSET_TAG_IN_USE))
-	}
-	if (
-		typeof input.device_id === 'string' &&
-		(await isTaken(devices, eq(devices.device_id, input.device_id), excludeDeviceId))
-	) {
-		return Result.err(new DuplicateError(DEVICE_ID_IN_USE))
-	}
-	return Result.ok(undefined)
-}
-
 /** Maps a device unique violation to the colliding field (asset tag vs device ID). */
 function duplicateDeviceError(err: unknown): Error {
-	const message = errOf(err).message
-	return new DuplicateError(message.includes('device_id') ? DEVICE_ID_IN_USE : ASSET_TAG_IN_USE)
+	// The driver error (the `cause`) names the constraint; drizzle's own message
+	// is the SQL text, which mentions every column.
+	const violation = String(errOf(err).cause)
+	return new DuplicateError(
+		violation.includes('devices_device_id_unique') ? DEVICE_ID_IN_USE : ASSET_TAG_IN_USE,
+	)
 }
 
 // ---------------------------------------------------------------------------
@@ -488,7 +461,7 @@ async function compatiblePortCondition(interfaceId: number): Promise<SQL | undef
 					and(
 						inArray(interfaces.kind, kinds),
 						ne(interfaces.id, local.id),
-						eq(interfaces.patched, 1),
+						eq(interfaces.patched, true),
 						group === null ? undefined : sql`${peerGroup} IS DISTINCT FROM ${group}`,
 					),
 				),
@@ -501,7 +474,9 @@ async function compatiblePortCondition(interfaceId: number): Promise<SQL | undef
  * together. Rack, device type, manufacturer, site and placed filters only apply to
  * devices and the host filter only to VMs, so setting one hides the other
  * kind. Sort keys are computed per branch (VMs sort by host name on
- * `mount` and have no type).
+ * `mount` and have no type). The total counts both tables on their filters
+ * alone, without the union and its joins, so each filter must only need
+ * columns of its own table (related ones through subqueries).
  */
 export async function listDevices(params: DeviceListParams): Promise<Page<DeviceListItem>> {
 	const db = getDb()
@@ -522,89 +497,106 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		params.compatible_with === undefined
 			? undefined
 			: await compatiblePortCondition(params.compatible_with)
-	const deviceWhere =
-		params.kind === 'vm' || params.host !== undefined
-			? sql`false`
-			: and(
-					params.search
-						? or(
-								searchCondition(params.search, [
-									devices.name,
-									devices.asset_tag,
-									devices.device_id,
-									devices.serial,
-								]),
-								// `= ANY(ARRAY(…))`, not `IN (…)`: the type subquery runs once and
-								// the arm stays an index condition, so the trigram indexes on the
-								// device columns combine in one BitmapOr. An `IN` subquery in an OR
-								// is a per-row filter and forces a full scan of devices. The array
-								// holds matching device types (a catalog), so it stays small.
-								sql`${devices.device_type_id} = ANY(ARRAY(${db
-									.select({ id: device_types.id })
-									.from(device_types)
-									.innerJoin(
-										manufacturers,
-										eq(manufacturers.id, device_types.manufacturer_id),
-									)
-									.where(
-										searchCondition(params.search, [
-											device_types.model,
-											manufacturers.name,
-										]),
-									)}))`,
-							)
-						: undefined,
-					params.site ? eq(devices.site_id, params.site) : undefined,
-					params.location ? eq(devices.location_id, params.location) : undefined,
-					params.rack ? inArray(devices.rack_id, params.rack) : undefined,
-					roleIds ? inArray(devices.device_role_id, roleIds) : undefined,
-					params.device_type ? eq(devices.device_type_id, params.device_type) : undefined,
-					params.manufacturer
-						? inArray(
-								devices.device_type_id,
-								db
-									.select({ id: device_types.id })
-									.from(device_types)
-									.where(eq(device_types.manufacturer_id, params.manufacturer)),
-							)
-						: undefined,
-					params.employee
-						? sql`exists (select 1 from ${device_employees} as "de" where "de"."device_id" = ${devices}."id" and ${inArray(sql`"de"."employee_id"`, params.employee)})`
-						: undefined,
-					params.desk_employee
-						? sql`exists (select 1 from ${employee_desks} as "ed" where "ed"."location_id" = ${deskIdOf(sql`${devices}."location_id"`)} and ${inArray(sql`"ed"."employee_id"`, params.desk_employee)})`
-						: undefined,
-					...tenantConditions(devices.tenant_id, params),
-					statusCondition(devices.status, params.status, params.active),
-					params.placed === undefined
-						? undefined
-						: params.placed
-							? isNotNull(devices.position_u)
-							: isNull(devices.position_u),
-					compatible,
-					params.mountable ? gte(device_types.u_height, 1) : undefined,
-					params.past_eol === undefined
-						? undefined
-						: params.past_eol
-							? lt(device_types.eol_date, sql`CURRENT_DATE`)
-							: or(
-									isNull(device_types.eol_date),
-									gte(device_types.eol_date, sql`CURRENT_DATE`),
+	const listsDevices = params.kind !== 'vm' && params.host === undefined
+	const listsVms = params.kind !== 'device' && !deviceOnly
+	const deviceWhere = listsDevices
+		? and(
+				params.search
+					? or(
+							searchCondition(params.search, [
+								devices.name,
+								devices.asset_tag,
+								devices.device_id,
+								devices.serial,
+							]),
+							// `= ANY(ARRAY(…))`, not `IN (…)`: the type subquery runs once and
+							// the arm stays an index condition, so the trigram indexes on the
+							// device columns combine in one BitmapOr. An `IN` subquery in an OR
+							// is a per-row filter and forces a full scan of devices. The array
+							// holds matching device types (a catalog), so it stays small.
+							sql`${devices.device_type_id} = ANY(ARRAY(${db
+								.select({ id: device_types.id })
+								.from(device_types)
+								.innerJoin(
+									manufacturers,
+									eq(manufacturers.id, device_types.manufacturer_id),
+								)
+								.where(
+									searchCondition(params.search, [
+										device_types.model,
+										manufacturers.name,
+									]),
+								)}))`,
+						)
+					: undefined,
+				params.site ? eq(devices.site_id, params.site) : undefined,
+				params.location ? eq(devices.location_id, params.location) : undefined,
+				params.rack ? inArray(devices.rack_id, params.rack) : undefined,
+				roleIds ? inArray(devices.device_role_id, roleIds) : undefined,
+				params.device_type ? eq(devices.device_type_id, params.device_type) : undefined,
+				params.manufacturer
+					? inArray(
+							devices.device_type_id,
+							db
+								.select({ id: device_types.id })
+								.from(device_types)
+								.where(eq(device_types.manufacturer_id, params.manufacturer)),
+						)
+					: undefined,
+				params.employee
+					? sql`exists (select 1 from ${device_employees} as "de" where "de"."device_id" = ${devices}."id" and ${inArray(sql`"de"."employee_id"`, params.employee)})`
+					: undefined,
+				params.desk_employee
+					? sql`exists (select 1 from ${employee_desks} as "ed" where "ed"."location_id" = ${deskIdOf(sql`${devices}."location_id"`)} and ${inArray(sql`"ed"."employee_id"`, params.desk_employee)})`
+					: undefined,
+				...tenantConditions(devices.tenant_id, params),
+				statusCondition(devices.status, params.status, params.active),
+				params.placed === undefined
+					? undefined
+					: params.placed
+						? isNotNull(devices.position_u)
+						: isNull(devices.position_u),
+				compatible,
+				params.mountable || params.past_eol !== undefined
+					? inArray(
+							devices.device_type_id,
+							db
+								.select({ id: device_types.id })
+								.from(device_types)
+								.where(
+									and(
+										params.mountable
+											? gte(device_types.u_height, 1)
+											: undefined,
+										params.past_eol === undefined
+											? undefined
+											: params.past_eol
+												? lt(device_types.eol_date, sql`CURRENT_DATE`)
+												: or(
+														isNull(device_types.eol_date),
+														gte(
+															device_types.eol_date,
+															sql`CURRENT_DATE`,
+														),
+													),
+									),
 								),
-				)
-	const vmWhere =
-		params.kind === 'device' || deviceOnly
-			? sql`false`
-			: and(
-					searchCondition(params.search, [virtual_machines.name]),
-					params.host ? eq(virtual_machines.host_device_id, params.host) : undefined,
-					roleIds ? inArray(virtual_machines.device_role_id, roleIds) : undefined,
-					params.employee
-						? inArray(virtual_machines.employee_id, params.employee)
-						: undefined,
-					...tenantConditions(virtual_machines.tenant_id, params),
-					statusCondition(virtual_machines.status, params.status, params.active),
-				)
+						)
+					: undefined,
+			)
+		: sql`false`
+	const vmWhere = listsVms
+		? and(
+				searchCondition(params.search, [virtual_machines.name]),
+				params.host ? eq(virtual_machines.host_device_id, params.host) : undefined,
+				roleIds ? inArray(virtual_machines.device_role_id, roleIds) : undefined,
+				params.employee
+					? inArray(virtual_machines.employee_id, params.employee)
+					: undefined,
+				...tenantConditions(virtual_machines.tenant_id, params),
+				statusCondition(virtual_machines.status, params.status, params.active),
+			)
+		: sql`false`
 	const hosts = alias(devices, 'host')
 	const scope = params.scopeTenantIds
 	// The plan a device is placed on (at most one) and its owner; a plan
@@ -623,7 +615,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			status: devices.status,
 			device_role_id: devices.device_role_id,
 			tenant_id: devices.tenant_id,
-			backed_up: devices.backed_up,
+			backed_up: wireFlag(devices.backed_up).as('backed_up'),
 			employee_id: nullInt('employee_id'),
 			employees: deviceEmployeeRefs.as('employees'),
 			description: devices.description,
@@ -650,9 +642,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 				join ${employees} as "e" on "e"."id" = "de"."employee_id"
 				where "de"."device_id" = ${devices}."id"
 			)`.as('sort_employee'),
-			sort_tenant: sql<
-				string | null
-			>`${relatedValue(tenants.name, tenants.id, devices.tenant_id)}`.as('sort_tenant'),
+			sort_tenant: sql<string | null>`${tenants.name}`.as('sort_tenant'),
 			sort_site: sql<string | null>`${sites.name}`.as('sort_site'),
 			device_role_key: sql<string | null>`${device_roles.key}`.as('device_role_key'),
 			device_role_icon: sql<DeviceRoleIcon | null>`${device_roles.icon}`.as(
@@ -691,6 +681,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		)
 		.leftJoin(planSites, eq(planSites.id, floorplan_drawings.site_id))
 		.leftJoin(planLocations, eq(planLocations.id, floorplan_drawings.location_id))
+		.leftJoin(tenants, eq(tenants.id, devices.tenant_id))
 		.where(deviceWhere)
 	const vmBranch = db
 		.select({
@@ -700,7 +691,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			status: virtual_machines.status,
 			device_role_id: virtual_machines.device_role_id,
 			tenant_id: virtual_machines.tenant_id,
-			backed_up: virtual_machines.backed_up,
+			backed_up: wireFlag(virtual_machines.backed_up).as('backed_up'),
 			employee_id: virtual_machines.employee_id,
 			employees: sql<EmployeeRef[]>`coalesce((
 				select jsonb_build_array(jsonb_build_object('id', "e"."id", 'name', "e"."name"))
@@ -729,11 +720,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			>`${relatedValue(employees.name, employees.id, virtual_machines.employee_id)}`.as(
 				'sort_employee',
 			),
-			sort_tenant: sql<
-				string | null
-			>`${relatedValue(tenants.name, tenants.id, virtual_machines.tenant_id)}`.as(
-				'sort_tenant',
-			),
+			sort_tenant: sql<string | null>`${tenants.name}`.as('sort_tenant'),
 			sort_site: nullText('sort_site'),
 			device_role_key: sql<string | null>`${device_roles.key}`.as('device_role_key'),
 			device_role_icon: sql<DeviceRoleIcon | null>`${device_roles.icon}`.as(
@@ -748,21 +735,25 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		.from(virtual_machines)
 		.innerJoin(device_roles, eq(device_roles.id, virtual_machines.device_role_id))
 		.leftJoin(hosts, eq(hosts.id, virtual_machines.host_device_id))
+		.leftJoin(tenants, eq(tenants.id, virtual_machines.tenant_id))
 		.where(vmWhere)
 	const rows = db.$with('device_list').as(unionAll(deviceBranch, vmBranch))
-	const items = await db
-		.with(rows)
-		.select()
-		.from(rows)
-		.orderBy(...deviceOrder(rows, params), asc(rows.name), asc(rows.kind), asc(rows.id))
-		.limit(params.limit)
-		.offset(offsetOf(params))
-	const total = (await db.with(rows).select({ n: count() }).from(rows))[0]?.n ?? 0
+	const [items, deviceTotal, vmTotal] = await Promise.all([
+		db
+			.with(rows)
+			.select()
+			.from(rows)
+			.orderBy(...deviceOrder(rows, params), asc(rows.name), asc(rows.kind), asc(rows.id))
+			.limit(params.limit)
+			.offset(offsetOf(params)),
+		listsDevices ? db.$count(devices, deviceWhere) : 0,
+		listsVms ? db.$count(virtual_machines, vmWhere) : 0,
+	])
 	// Only the device list of a device type shows it.
 	const outOfSync = params.device_type ? await outOfSyncDevices(items) : new Set<number>()
 	return pageOf(
 		items.map((row) => toListItem(row, outOfSync)),
-		total,
+		deviceTotal + vmTotal,
 		params,
 	)
 }
@@ -827,7 +818,8 @@ async function outOfSyncDevices(
 }
 
 /** A raw union row: the columns of both kinds, the other kind's ones null. */
-type DeviceListRow = Omit<DeviceColumns, 'device_type_id'> & {
+type DeviceListRow = Omit<DeviceColumns, 'device_type_id' | 'backed_up'> & {
+	backed_up: number
 	kind: DeviceListKind
 	employee_id: number | null
 	employees: EmployeeRef[]
@@ -1005,7 +997,7 @@ export async function getDeviceDetail(
 			device_role_name: device_roles.name,
 			device_role_key: device_roles.key,
 			device_role_icon: device_roles.icon,
-			device_role_can_host_vms: device_roles.can_host_vms,
+			device_role_can_host_vms: wireFlag(device_roles.can_host_vms),
 			device_type_model: device_types.model,
 			device_type_eol_date: device_types.eol_date,
 			site_name: scopedName(sites.name, scopeCondition(sites.tenant_id, scope), 'site_name'),
@@ -1073,7 +1065,7 @@ export async function insertPorts(
 	}
 	const rows = await db
 		.insert(interfaces)
-		.values(ports.map((port) => ({ device_id: deviceId, connected: 0, ...port })))
+		.values(ports.map((port) => ({ device_id: deviceId, connected: false, ...port })))
 		.returning({ id: interfaces.id, side: interfaces.side, name: interfaces.name })
 	// Side and name are unique per device (`interfaces_device_name_idx`), so
 	// they tell which returned id belongs to which port.
@@ -1132,7 +1124,6 @@ export async function createDevice(rawInput: DeviceCreate): Promise<Result<Devic
 		await checkTenantExists(input.tenant_id),
 		await checkEmployeeAssignments(input.employee_ids, input.tenant_id),
 		await checkDeviceRoleExists(input.device_role_id),
-		await checkDeviceUnique(input),
 		await checkPlacement(input.name, mount, template.value),
 	]) {
 		if (Result.isError(guard)) {
@@ -1160,7 +1151,7 @@ export async function createDevice(rawInput: DeviceCreate): Promise<Result<Devic
 		asset_tag: input.asset_tag ?? null,
 		device_id: input.device_id ?? null,
 		tenant_id: input.tenant_id ?? null,
-		backed_up: input.backed_up ? 1 : 0,
+		backed_up: input.backed_up ?? false,
 		description: input.description ?? null,
 	}
 	// Expansion lists rear ports before the front ports that map onto them:
@@ -1246,7 +1237,6 @@ export async function updateDevice(
 			input.employee_ids ?? node.employee_ids,
 			input.tenant_id !== undefined ? input.tenant_id : node.tenant_id,
 		),
-		await checkDeviceUnique(input, id),
 		await checkDeviceRoleExists(input.device_role_id),
 	]) {
 		if (Result.isError(guard)) {
@@ -1278,10 +1268,8 @@ export async function updateDevice(
 		'device_id',
 		'tenant_id',
 		'description',
+		'backed_up',
 	])
-	if (input.backed_up !== undefined) {
-		patch.backed_up = input.backed_up ? 1 : 0
-	}
 	if (deviceSiteId !== node.site_id) {
 		patch.site_id = deviceSiteId
 	}
@@ -1535,43 +1523,18 @@ export async function deleteDevice(id: number): Promise<Result<DeviceRow, Error>
 
 const INTERFACE_NAME_IN_USE = 'This device already has an interface with this name on this side'
 
-/** What a device port takes from its device-type stub. */
-interface TemplatePortInfo {
-	poe_type: PoeType | null
-	face: PanelFace | null
-}
-
 const templateKey = (side: string | null, name: string): string => `${side ?? ''}:${name}`
 
-/**
- * PoE type and panel face per template port of a device type, keyed by side
- * and name; ports match on `template_name ?? name`.
- */
-async function templatePortsOf(deviceTypeId: number): Promise<Map<string, TemplatePortInfo>> {
-	const byKey = new Map<string, TemplatePortInfo>()
+/** PoE types of a device type's template ports, keyed by side and name. */
+async function poeTypesOf(deviceTypeId: number): Promise<Map<string, PoeType | null>> {
+	const byKey = new Map<string, PoeType | null>()
 	for (const stub of await stubsOf(deviceTypeId)) {
 		const names = expandStub(stub)
 		for (const name of Result.isOk(names) ? names.value : []) {
-			byKey.set(templateKey(stub.side, name), {
-				poe_type: stub.side === null ? stub.poe_type : null,
-				face: stub.face,
-			})
+			byKey.set(templateKey(stub.side, name), stub.side === null ? stub.poe_type : null)
 		}
 	}
 	return byKey
-}
-
-/** A port row with what its template adds: PoE type and resolved panel face. */
-function devicePortJson(
-	row: InterfaceRow,
-	templates: Map<string, TemplatePortInfo>,
-): DevicePortJson {
-	const template = templates.get(templateKey(row.side, row.template_name ?? row.name))
-	return {
-		...toInterfaceJson(row),
-		poe_type: template?.poe_type ?? null,
-		face: portFace({ kind: row.kind, side: row.side, face: template?.face }),
-	}
 }
 
 export async function listInterfaces(deviceId: number): Promise<Result<DevicePortJson[], Error>> {
@@ -1582,7 +1545,7 @@ export async function listInterfaces(deviceId: number): Promise<Result<DevicePor
 	if (!device) {
 		return Result.err(new NotFoundError('Device not found'))
 	}
-	const templates = await templatePortsOf(device.device_type_id)
+	const poeTypes = await poeTypesOf(device.device_type_id)
 	const rows = await getDb()
 		.select()
 		.from(interfaces)
@@ -1591,62 +1554,13 @@ export async function listInterfaces(deviceId: number): Promise<Result<DevicePor
 		// sequentially, so the list reads back in natural port order
 		// (lexicographic name order would put eth10 before eth2).
 		.orderBy(asc(interfaces.id))
-	return Result.ok(rows.map((row) => devicePortJson(row, templates)))
-}
-
-/**
- * Ports of every U-mounted device of a rack, for the elevation's device
- * images. Devices without ports are left out.
- */
-export async function getRackFaceplates(
-	rackId: number,
-): Promise<Result<RackFaceplatesResponse, Error>> {
-	const rack = await getRack(rackId)
-	if (Result.isError(rack)) {
-		return rack
-	}
-	const mounted = await getDb()
-		.select({ id: devices.id, device_type_id: devices.device_type_id })
-		.from(devices)
-		.where(and(eq(devices.rack_id, rackId), isNotNull(devices.position_u)))
-	if (mounted.length === 0) {
-		return Result.ok({ devices: [] })
-	}
-	const templates = new Map<number, Map<string, TemplatePortInfo>>()
-	for (const typeId of new Set(mounted.map((device) => device.device_type_id))) {
-		templates.set(typeId, await templatePortsOf(typeId))
-	}
-	const typeOf = new Map(mounted.map((device) => [device.id, device.device_type_id]))
-	const rows = await getDb()
-		.select()
-		.from(interfaces)
-		.where(
-			inArray(
-				interfaces.device_id,
-				mounted.map((device) => device.id),
-			),
-		)
-		.orderBy(asc(interfaces.id))
-	const byDevice = new Map<number, DevicePortJson[]>()
-	for (const row of rows) {
-		const ports = byDevice.get(row.device_id) ?? []
-		ports.push(devicePortJson(row, templates.get(typeOf.get(row.device_id) ?? -1) ?? new Map()))
-		byDevice.set(row.device_id, ports)
-	}
-	return Result.ok({
-		devices: [...byDevice].map(([device_id, ports]) => ({
-			device_id,
-			ports: ports.map(({ id, name, kind, side, face, connected, enabled }) => ({
-				id,
-				name,
-				kind,
-				side,
-				face,
-				connected,
-				enabled,
-			})),
+	return Result.ok(
+		rows.map((row) => ({
+			...row,
+			// Ports match their template on `template_name ?? name`.
+			poe_type: poeTypes.get(templateKey(row.side, row.template_name ?? row.name)) ?? null,
 		})),
-	})
+	)
 }
 
 export interface InterfaceListParams extends ListParams {
@@ -1678,9 +1592,7 @@ export async function listAllInterfaces(
 	const where = and(
 		searchCondition(params.search, [interfaces.name, interfaces.kind, devices.name]),
 		params.device !== undefined ? eq(interfaces.device_id, params.device) : undefined,
-		params.connected !== undefined
-			? eq(interfaces.connected, params.connected ? 1 : 0)
-			: undefined,
+		params.connected !== undefined ? eq(interfaces.connected, params.connected) : undefined,
 		scopeCondition(devices.tenant_id, params.scopeTenantIds),
 	)
 	const rows = await db
@@ -1699,7 +1611,7 @@ export async function listAllInterfaces(
 			.where(where)
 	)[0]
 	return pageOf(
-		rows.map((r) => ({ ...toInterfaceJson(r.iface), device_name: r.device_name })),
+		rows.map((r) => ({ ...r.iface, device_name: r.device_name })),
 		totalRow?.n ?? 0,
 		params,
 	)
@@ -1716,7 +1628,7 @@ export async function getInterface(
 	if (!row) {
 		return Result.err(new NotFoundError('Interface not found on this device'))
 	}
-	return Result.ok(toInterfaceJson(row))
+	return Result.ok(row)
 }
 
 /** Port names are unique per device and side (normal, front, rear). */
@@ -1860,15 +1772,15 @@ export async function addInterface(
 		name: input.name,
 		template_name: null,
 		kind: input.kind ?? 'ethernet',
-		connected: 0,
-		enabled: input.enabled === false ? 0 : 1,
+		connected: false,
+		enabled: input.enabled ?? true,
 		side,
 		positions: input.positions ?? 1,
 		rear_port_id: input.rear_port_id ?? null,
 		rear_port_position: input.rear_port_id === undefined ? null : rearPosition,
 		location_id: null,
 		jack_id: null,
-		patched: 1,
+		patched: true,
 	}
 	const id = await tryWrite(
 		async () =>
@@ -1941,6 +1853,8 @@ export async function updateInterface(
 		'rear_port_id',
 		'rear_port_position',
 		'location_id',
+		'enabled',
+		'patched',
 	])
 	if (input.name !== undefined && input.name !== iface.name) {
 		const link = await templateLinkAfterRename(deviceId, iface, input.name)
@@ -1948,12 +1862,6 @@ export async function updateInterface(
 			return link
 		}
 		patch.template_name = link.value
-	}
-	if (input.enabled !== undefined) {
-		patch.enabled = input.enabled ? 1 : 0
-	}
-	if (input.patched !== undefined) {
-		patch.patched = input.patched ? 1 : 0
 	}
 	if (!isPatchEmpty(patch)) {
 		const written = await tryWrite(
@@ -2064,10 +1972,10 @@ async function relocateJackSiblings(port: InterfaceJson, locationId: number | nu
 		)
 	await logUpdates(
 		'interface',
-		siblings.map((sibling): [InterfaceJson, InterfaceJson] => {
-			const before = toInterfaceJson(sibling)
-			return [before, { ...before, location_id: locationId }]
-		}),
+		siblings.map((sibling): [InterfaceJson, InterfaceJson] => [
+			sibling,
+			{ ...sibling, location_id: locationId },
+		]),
 	)
 }
 
@@ -2111,9 +2019,7 @@ export async function listOutletPage(params: OutletListParams): Promise<Page<Out
 		params.location
 			? sql`${interfaces.location_id} in ${locationSubtree(params.location)}`
 			: undefined,
-		params.connected === undefined
-			? undefined
-			: eq(interfaces.connected, params.connected ? 1 : 0),
+		params.connected === undefined ? undefined : eq(interfaces.connected, params.connected),
 		...tenantConditions(devices.tenant_id, params),
 	)
 	const orderColumn = {
@@ -2174,7 +2080,7 @@ export async function listOutletPage(params: OutletListParams): Promise<Page<Out
 			...row
 		}): OutletJson => ({
 			...row,
-			connected: row.connected !== 0,
+			connected: row.connected,
 			peer:
 				peer_device_id === null || !inScope(peer_device_tenant_id, params.scopeTenantIds)
 					? null

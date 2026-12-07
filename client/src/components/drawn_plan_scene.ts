@@ -134,6 +134,11 @@ export interface PlanScene {
 	root: Group
 	/** The walls and doors: what hides markers and labels behind it. */
 	occluders: Object3D[]
+	/**
+	 * Shows the reference image at `opacity` (0..1), loading it on first use;
+	 * `null` hides it. The caller renders afterwards.
+	 */
+	setReferenceOpacity: (opacity: number | null) => void
 	/** Releases the scene's geometries, materials and textures. */
 	dispose: () => void
 }
@@ -248,15 +253,47 @@ function outlineSegments(rings: Point[][], y: number): BufferGeometry {
 	return geometry
 }
 
+/** The reference image on the floor, clipped to the sheet; `on_load` runs once it arrived. */
+function referenceImage(
+	drawing: FloorplanDrawingJson,
+	ref: NonNullable<FloorplanDrawingJson['reference']>,
+	on_load: () => void,
+): Mesh<PlaneGeometry, MeshStandardMaterial> {
+	const height = (ref.width * ref.attachment.height_px) / ref.attachment.width_px
+	const texture = new TextureLoader().load(attachment_file_url(ref.attachment), () => on_load())
+	texture.colorSpace = SRGBColorSpace
+	const material = new MeshStandardMaterial({
+		map: texture,
+		transparent: true,
+		depthWrite: false,
+		roughness: 1,
+		polygonOffset: true,
+		polygonOffsetFactor: -1,
+		polygonOffsetUnits: -1,
+		// Clipped to the sheet: a moved or scaled image may stick out of it.
+		clippingPlanes: [
+			new Plane(new Vector3(1, 0, 0), 0),
+			new Plane(new Vector3(-1, 0, 0), drawing.width),
+			new Plane(new Vector3(0, 0, 1), 0),
+			new Plane(new Vector3(0, 0, -1), drawing.height),
+		],
+	})
+	const image = new Mesh(new PlaneGeometry(ref.width, height), material)
+	image.rotateX(-Math.PI / 2)
+	image.position.set(ref.x + ref.width / 2, 0.5, ref.y + height / 2)
+	image.renderOrder = 1
+	return image
+}
+
 /**
- * Builds the scene of `drawing`. The reference image, when given, lies on
- * the floor at `opacity`, clipped to the sheet; `on_load` runs once its
- * texture arrived, so the view renders again.
+ * Builds the scene of `drawing`, without the reference image until
+ * `setReferenceOpacity` shows it; `on_load` runs once its texture arrived, so
+ * the view renders again.
  */
 export function buildPlanScene(
 	drawing: FloorplanDrawingJson,
 	colors: SceneColors,
-	reference: { opacity: number; on_load: () => void } | null,
+	on_load: () => void,
 ): PlanScene {
 	const root = new Group()
 	const materials: Material[] = []
@@ -308,37 +345,18 @@ export function buildPlanScene(
 	floor.position.set(drawing.width / 2, 0, drawing.height / 2)
 	root.add(floor)
 
-	const ref = drawing.reference
-	if (ref && reference) {
-		const height = (ref.width * ref.attachment.height_px) / ref.attachment.width_px
-		const material = new MeshStandardMaterial({
-			transparent: true,
-			opacity: reference.opacity,
-			depthWrite: false,
-			roughness: 1,
-			polygonOffset: true,
-			polygonOffsetFactor: -1,
-			polygonOffsetUnits: -1,
-			// Clipped to the sheet: a moved or scaled image may stick out of it.
-			clippingPlanes: [
-				new Plane(new Vector3(1, 0, 0), 0),
-				new Plane(new Vector3(-1, 0, 0), drawing.width),
-				new Plane(new Vector3(0, 0, 1), 0),
-				new Plane(new Vector3(0, 0, -1), drawing.height),
-			],
-		})
-		materials.push(material)
-		const texture = new TextureLoader().load(attachment_file_url(ref.attachment), () =>
-			reference.on_load(),
-		)
-		texture.colorSpace = SRGBColorSpace
-		textures.push(texture)
-		material.map = texture
-		const image = new Mesh(new PlaneGeometry(ref.width, height), material)
-		image.rotateX(-Math.PI / 2)
-		image.position.set(ref.x + ref.width / 2, 0.5, ref.y + height / 2)
-		image.renderOrder = 1
-		root.add(image)
+	let image: Mesh<PlaneGeometry, MeshStandardMaterial> | undefined
+	const setReferenceOpacity = (opacity: number | null): void => {
+		if (!image && opacity !== null && drawing.reference) {
+			image = referenceImage(drawing, drawing.reference, on_load)
+			materials.push(image.material)
+			textures.push(image.material.map as Texture)
+			root.add(image)
+		}
+		if (image) {
+			image.visible = opacity !== null
+			image.material.opacity = opacity ?? 0
+		}
 	}
 
 	if (drawing.rooms.length > 0) {
@@ -492,6 +510,7 @@ export function buildPlanScene(
 	return {
 		root,
 		occluders,
+		setReferenceOpacity,
 		dispose: () => {
 			root.traverse((object: Object3D) => {
 				if (object instanceof Mesh || object instanceof LineSegments) {

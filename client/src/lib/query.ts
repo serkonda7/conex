@@ -56,6 +56,7 @@ const INVENTORY = [
 	'service-levels',
 	'managed-bundles',
 	'attachments',
+	'floorplan-drawings',
 ] as const
 
 /**
@@ -68,11 +69,12 @@ const READS: Record<string, Reach> = {
 	'tenant-groups': ['tenants'],
 	// Group name, site/rack/device counts, bundle and service-level names of contracts.
 	tenants: ['tenant-groups', 'sites', 'racks', 'devices', 'managed-bundles', 'service-levels'],
-	// Tenant and group sorting, tenant scope.
-	sites: [...TENANCY, 'site-groups'],
+	// Tenant and group sorting, tenant scope, the site's own floor plan.
+	sites: [...TENANCY, 'site-groups', 'floorplan-drawings'],
 	'site-groups': [...TENANCY, 'sites'],
-	// Site and tenant names; outlets list device ports with their cable peers.
-	locations: [...TENANCY, 'sites', 'devices', 'interfaces', 'cables'],
+	// Site and tenant names, own and linking floor plans; outlets list device
+	// ports with their cable peers.
+	locations: [...TENANCY, 'sites', 'devices', 'interfaces', 'cables', 'floorplan-drawings'],
 	// Site/location/type names; the elevation shows devices with type heights and roles, and shelves.
 	racks: [
 		...TENANCY,
@@ -99,7 +101,7 @@ const READS: Record<string, Reach> = {
 		'devices',
 		'interfaces',
 		'cables',
-		'attachments',
+		'floorplan-drawings',
 	],
 	// Bundle name, device/VM/device-type counts.
 	'device-roles': ['managed-bundles', 'devices', 'virtual-machines', 'device-types'],
@@ -132,6 +134,41 @@ const READS: Record<string, Reach> = {
 	roles: ['users'],
 	// Owners, floor plans with their placed racks, devices, ports and jacks, outlets.
 	attachments: [...INVENTORY, 'users'],
+	// Owner and tenant names, placed racks, devices, outlets and jacks with their
+	// ports and cables, room links, the reference image.
+	'floorplan-drawings': [
+		...TENANCY,
+		'sites',
+		'locations',
+		'racks',
+		'rack-types',
+		'devices',
+		'device-roles',
+		'interfaces',
+		'cables',
+		'attachments',
+	],
+	// Panel, location and site names, tenant scope, the cabled peer.
+	outlets: [...TENANCY, 'sites', 'locations', 'devices', 'interfaces', 'cables'],
+	// Unfinished periods count contracts against the live inventory; the cutoff
+	// is a global setting.
+	billing: [
+		...TENANCY,
+		'sites',
+		'devices',
+		'virtual-machines',
+		'interfaces',
+		'cables',
+		'employees',
+		'manufacturers',
+		'device-types',
+		'device-roles',
+		'service-levels',
+		'managed-bundles',
+		'integrations',
+		'global-settings',
+	],
+	'global-settings': [],
 	'saved-filters': [],
 	'saved-layouts': [],
 	// Technician mappings use the TANSS connection.
@@ -153,33 +190,38 @@ const WRITES: Record<string, Reach> = {
 	// Deleting one drops its integration links.
 	tenants: ['integrations'],
 	'tenant-groups': [],
-	// Attachments and floor-plan areas go with a deleted site.
-	sites: ['attachments'],
+	// Attachments and floor plans go with a deleted site; outlet locations follow.
+	sites: ['attachments', 'floorplan-drawings', 'interfaces'],
 	'site-groups': [],
-	// Attachments go with a deleted location; moving one prunes floor-plan placements.
-	locations: ['attachments'],
+	// Attachments and the floor plan go with a deleted location, outlet locations
+	// follow; moving one prunes floor-plan placements.
+	locations: ['attachments', 'floorplan-drawings', 'interfaces'],
 	// Attachments go with a deleted rack; moving one prunes floor-plan placements.
-	racks: ['attachments'],
+	racks: ['attachments', 'floorplan-drawings'],
 	// Deleting one releases its devices.
 	shelves: ['devices'],
 	manufacturers: [],
 	'rack-types': [],
 	// Type updates, stubs and imports resync the ports of built devices: ports
 	// and floor-plan placements go, cables move along.
-	'device-types': ['devices', 'interfaces', 'cables', 'attachments'],
+	'device-types': ['devices', 'interfaces', 'cables', 'floorplan-drawings'],
 	'device-roles': [],
 	priorities: [],
 	'service-levels': [],
 	'managed-bundles': [],
 	// Hosted VMs follow the tenant; ports, jacks and cables are written through
 	// device routes; deletes cascade to placements and integration links.
-	devices: ['virtual-machines', 'interfaces', 'cables', 'attachments', 'integrations'],
+	devices: ['virtual-machines', 'interfaces', 'cables', 'floorplan-drawings', 'integrations'],
 	'virtual-machines': [],
 	// Connecting and disconnecting flips the connected flags of ports.
 	cables: ['interfaces'],
 	// Deactivating or deleting one changes its login; deletes drop integration links.
 	employees: ['users', 'integrations'],
 	attachments: [],
+	// Saving a plan sets the locations of its placed outlets.
+	'floorplan-drawings': ['interfaces'],
+	billing: [],
+	'global-settings': [],
 	'saved-filters': [],
 	'saved-layouts': [],
 	'calendar-sync': [],
@@ -215,10 +257,21 @@ function reach_of(resource: string): ReadonlySet<string> | typeof ALL {
 	return reach
 }
 
+/** POST endpoints that only compute a preview and change no server state. */
+const READ_POSTS =
+	/^(?:[a-z][a-z\d+.-]*:\/\/[^/]+)?\/api\/(?:managed-bundles\/preview|device-types\/[^/?#]+\/update-preview)(?:[?#]|$)/i
+
+function url_of(input: RequestInfo | URL): string {
+	return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+}
+
 /** The resource of an API URL (`/api/devices/3` → `devices`); `ALL` for others. */
 function resource_of(input: RequestInfo | URL): string {
-	const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-	return /^(?:[a-z][a-z\d+.-]*:\/\/[^/]+)?\/api\/([^/?#]+)/i.exec(url)?.[1] ?? ALL
+	return /^(?:[a-z][a-z\d+.-]*:\/\/[^/]+)?\/api\/([^/?#]+)/i.exec(url_of(input))?.[1] ?? ALL
+}
+
+function is_read_request(method: string, input: RequestInfo | URL): boolean {
+	return method === 'GET' || (method === 'POST' && READ_POSTS.test(url_of(input)))
 }
 
 /** Long enough for the caller to finish after its response (e.g. close a deleted object's tabs). */
@@ -334,15 +387,16 @@ export function invalidate_queries(resource?: string): void {
 	pending = setTimeout(() => setSettledWrites(writes), REFRESH_DELAY_MS)
 }
 
-/** `fetch` for API calls: a GET tags the running fetch, a successful other request outdates the cache. */
+/** `fetch` for API calls: reads tag the running fetch, successful writes outdate the cache. */
 export async function api_fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
 	const method = init?.method?.toUpperCase() ?? 'GET'
 	const resource = resource_of(input)
-	if (method === 'GET') {
+	const read = is_read_request(method, input)
+	if (read) {
 		record_read(resource)
 	}
 	const res = await fetch(input, init)
-	if (res.ok && method !== 'GET') {
+	if (res.ok && !read) {
 		invalidate_queries(resource)
 	}
 	return res

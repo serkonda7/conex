@@ -244,7 +244,8 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 		return created
 	}
 	const renderer = created.value
-	renderer.setPixelRatio(window.devicePixelRatio)
+	// Beyond 2x the extra pixels cost frame time but hardly show.
+	renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 	renderer.localClippingEnabled = true
 	renderer.domElement.classList.add('drawn-plan-3d-canvas')
 	host.append(renderer.domElement)
@@ -570,6 +571,8 @@ export default function DrawnPlan3D(props: {
 	const [outlet, setOutlet] = createSignal<OpenOutlet | null>(null)
 	let host: HTMLDivElement | undefined
 	let viewer: Viewer | undefined
+	/** Read from the theme once: reading forces style recalculations. */
+	let colors: SceneColors | undefined
 	const [ready, setReady] = createSignal(false)
 	/** What hides the markers and labels behind it, and the pinned markers and labels. */
 	let occluders: Object3D[] = []
@@ -687,7 +690,8 @@ export default function DrawnPlan3D(props: {
 		if (!host) {
 			return
 		}
-		const created = createViewer(host, sceneColors(host).background)
+		colors = sceneColors(host)
+		const created = createViewer(host, colors.background)
 		if (Result.isError(created)) {
 			setError(created.error.message)
 			return
@@ -743,22 +747,20 @@ export default function DrawnPlan3D(props: {
 		})
 	}
 
-	// The scene: rebuilt when the plan or the reference image's visibility changes.
+	// The scene: rebuilt when the plan changes.
 	createEffect(() => {
-		if (!ready() || !viewer || !host) {
+		if (!ready() || !viewer || !colors) {
 			return
 		}
 		const current = viewer
-		const built: PlanScene = buildPlanScene(
-			props.drawing,
-			sceneColors(host),
-			props.reference_opacity === null
-				? null
-				: { opacity: props.reference_opacity, on_load: () => current.render() },
-		)
+		const built: PlanScene = buildPlanScene(props.drawing, colors, () => current.render())
 		current.scene.add(built.root)
 		occluders = built.occluders
-		current.render()
+		// On its own, so showing, hiding or fading the image rebuilds nothing.
+		createEffect(() => {
+			built.setReferenceOpacity(props.reference_opacity)
+			current.render()
+		})
 		onCleanup(() => {
 			occluders = []
 			current.scene.remove(built.root)

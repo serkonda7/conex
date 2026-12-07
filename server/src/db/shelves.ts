@@ -22,7 +22,9 @@ import {
 } from './list'
 import { rackHeightOf, rackSpansOf, shelfBlockedRange } from './racks'
 
-export type ShelfRow = typeof shelves.$inferSelect
+type ShelfColumns = typeof shelves.$inferSelect
+/** `mount_usable` is 0/1 on the wire. */
+export type ShelfRow = Omit<ShelfColumns, 'mount_usable'> & { mount_usable: number }
 
 const SHELF_NAME_IN_USE = 'Shelf name is already in use'
 
@@ -34,7 +36,11 @@ export interface ShelfListParams extends ListParams {
 	scopeTenantIds?: readonly number[]
 }
 
-export function listShelves(params: ShelfListParams): Promise<Page<ShelfRow>> {
+function toShelfRow(row: ShelfColumns): ShelfRow {
+	return { ...row, mount_usable: Number(row.mount_usable) }
+}
+
+export async function listShelves(params: ShelfListParams): Promise<Page<ShelfRow>> {
 	const where = and(
 		searchCondition(params.search, [shelves.name, shelves.description]),
 		params.rack ? eq(shelves.rack_id, params.rack) : undefined,
@@ -42,11 +48,13 @@ export function listShelves(params: ShelfListParams): Promise<Page<ShelfRow>> {
 			? sql`EXISTS (SELECT 1 FROM ${racks} AS scope_r WHERE scope_r.id = ${shelves.rack_id} AND ${inTenants(sql`scope_r.tenant_id`, params.scopeTenantIds)})`
 			: undefined,
 	)
-	return pageRows(shelves, where, [orderOf(shelves.name, params.order), asc(shelves.id)], params)
+	const order = [orderOf(shelves.name, params.order), asc(shelves.id)]
+	const page = await pageRows(shelves, where, order, params)
+	return { ...page, items: page.items.map(toShelfRow) }
 }
 
-export function getShelf(id: number): Promise<Result<ShelfRow, Error>> {
-	return findById(shelves, id, 'Shelf not found')
+export async function getShelf(id: number): Promise<Result<ShelfRow, Error>> {
+	return (await findById(shelves, id, 'Shelf not found')).map(toShelfRow)
 }
 
 /** Effective mount of a shelf, as created or after a patch. */
@@ -129,13 +137,13 @@ export async function createShelf(input: ShelfCreate): Promise<Result<ShelfRow, 
 	if (Result.isError(valid)) {
 		return valid
 	}
-	const row: Omit<ShelfRow, 'id'> = {
+	const row: Omit<ShelfColumns, 'id'> = {
 		rack_id: mount.rack_id,
 		name: input.name ?? null,
 		face: mount.face,
 		position_u: mount.position_u,
 		mount_height: mount.mount_height,
-		mount_usable: mount.mount_usable ? 1 : 0,
+		mount_usable: mount.mount_usable,
 		reserved_height: mount.reserved_height,
 		is_full_depth: mount.is_full_depth,
 		description: input.description ?? null,
@@ -196,7 +204,7 @@ export async function updateShelf(
 			return valid
 		}
 	}
-	const patch: Partial<ShelfRow> = pickDefined(input, [
+	const patch: Partial<ShelfColumns> = pickDefined(input, [
 		'name',
 		'rack_id',
 		'face',
@@ -204,10 +212,8 @@ export async function updateShelf(
 		'mount_height',
 		'reserved_height',
 		'description',
+		'mount_usable',
 	])
-	if (input.mount_usable !== undefined) {
-		patch.mount_usable = input.mount_usable ? 1 : 0
-	}
 	if (input.is_full_depth !== undefined) {
 		patch.is_full_depth = input.is_full_depth
 	}

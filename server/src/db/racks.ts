@@ -39,7 +39,6 @@ import {
 	orderOf,
 	pageRows,
 	pickDefined,
-	relatedValue,
 	searchCondition,
 	subquery,
 	tenantConditions,
@@ -84,12 +83,12 @@ export async function listRacks(params: RackListParams): Promise<Page<RackRow>> 
 	)
 	const orderColumn = {
 		name: racks.name,
-		site: relatedValue(sites.name, sites.id, racks.site_id),
-		location: relatedValue(locations.name, locations.id, racks.location_id),
+		site: sites.name,
+		location: locations.name,
 		description: racks.description,
-		type: relatedValue(rack_types.model, rack_types.id, racks.rack_type_id),
+		type: rack_types.model,
 		height: rackHeight.height_u,
-		tenant: relatedValue(tenants.name, tenants.id, racks.tenant_id),
+		tenant: tenants.name,
 	}[params.sort]
 	return await pageRows(
 		racks,
@@ -97,6 +96,12 @@ export async function listRacks(params: RackListParams): Promise<Page<RackRow>> 
 		[orderOf(orderColumn, params.order), asc(racks.name), asc(racks.id)],
 		params,
 		rackHeight,
+		[
+			[sites, eq(sites.id, racks.site_id)],
+			[locations, eq(locations.id, racks.location_id)],
+			[rack_types, eq(rack_types.id, racks.rack_type_id)],
+			[tenants, eq(tenants.id, racks.tenant_id)],
+		],
 	)
 }
 
@@ -213,7 +218,6 @@ async function shelfMountsOf(rackId: number): Promise<Omit<ElevationShelfRef, 'd
 	return rows.map((row) => ({
 		...row,
 		face: faceOf(row.face),
-		mount_usable: row.mount_usable !== 0,
 	}))
 }
 
@@ -290,12 +294,12 @@ export async function checkRackHeight(
 }
 
 export async function createRack(input: RackCreate): Promise<Result<RackRow, Error>> {
-	for (const guard of [
-		await checkExists(sites, input.site_id, 'Site not found'),
-		await getRackType(input.rack_type_id),
-		await checkTenantExists(input.tenant_id),
-		await checkLocation(input.location_id, input.site_id),
-	]) {
+	for (const guard of await Promise.all([
+		checkExists(sites, input.site_id, 'Site not found'),
+		getRackType(input.rack_type_id),
+		checkTenantExists(input.tenant_id),
+		checkLocation(input.location_id, input.site_id),
+	])) {
 		if (Result.isError(guard)) {
 			return guard
 		}

@@ -62,8 +62,8 @@ await getSqlClient().unsafe(`
 	TRUNCATE attachments, cables, interfaces, devices,
 		shelves, racks, rack_types, locations, sites, site_groups, device_type_interfaces, device_types,
 		manufacturers, sessions, auth_states, users, tenants, tenant_groups, employee_tenants, employees,
-		integrations, sync_runs, external_links, object_changes, audit_log, floorplan_drawings, floorplan_drawing_placements, virtual_machines, device_employees,
-		panel_jacks, tenant_bundles, user_tenants, calendar_sync_mappings, billing_inputs,
+		integrations, integration_device_roles, sync_runs, external_links, object_changes, audit_log, floorplan_drawings, floorplan_drawing_placements, virtual_machines, device_employees,
+		employee_desks, panel_jacks, tenant_bundles, user_tenants, calendar_sync_mappings, billing_inputs,
 		billing_periods, billing_counts, billing_items
 	RESTART IDENTITY
 `)
@@ -484,7 +484,7 @@ await db.insert(shelves).values({
 	face: 'front',
 	position_u: 12,
 	mount_height: 1,
-	mount_usable: 0,
+	mount_usable: false,
 	reserved_height: 3,
 	is_full_depth: true,
 	description: 'Fachboden für Modem und Cloud Key.',

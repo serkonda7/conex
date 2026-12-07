@@ -170,6 +170,7 @@ import {
 	type PillarShape,
 } from 'shared/src/schemas'
 import {
+	type Accessor,
 	batch,
 	createMemo,
 	createSignal,
@@ -212,7 +213,7 @@ import {
 import { fetch_location_employees } from '../api/tenancy'
 import { locale, type MessageKey, t, tp } from '../i18n'
 import { locationTypeLabel, pillarShapeOptions } from '../i18n/labels'
-import { createRows, createRowsFor, useAction } from '../lib/resource'
+import { createRowsFor, useAction } from '../lib/resource'
 import { useLeaveGuard } from '../lib/router'
 import { readStored, writeStored } from '../lib/storage'
 import {
@@ -316,9 +317,7 @@ import {
 	RoomLayer,
 	referenceOpacity,
 	type Sheet,
-	type StageItem,
 	type StageReference,
-	type StageStair,
 	type StageWall,
 	StairGlyph,
 	StairLayer,
@@ -975,6 +974,34 @@ function switchedHeights(
 	}
 }
 
+/** Corners and edges of an object other things snap to, keyed like the selection. */
+interface ObjectOutline {
+	key: string
+	points: Point[]
+	edges: [Point, Point][]
+}
+
+/**
+ * `wrap` of each item, made once per item object (they are replaced on change,
+ * never mutated): the layers' `<For>` leaves the DOM of unchanged items alone.
+ */
+function createWrapped<T extends object, R>(
+	items: Accessor<T[]>,
+	wrap: (item: T) => R,
+): Accessor<R[]> {
+	const cache = new WeakMap<T, R>()
+	return createMemo((): R[] =>
+		items().map((item: T): R => {
+			let wrapped = cache.get(item)
+			if (wrapped === undefined) {
+				wrapped = wrap(item)
+				cache.set(item, wrapped)
+			}
+			return wrapped
+		}),
+	)
+}
+
 /** The wire form of a draft; also what "changed" is measured on. */
 function toPut(state: Snapshot): FloorplanDrawingPut {
 	const walls = state.walls.filter((wall: EditWall) => wallLength(wall) >= MIN_WALL)
@@ -1497,8 +1524,8 @@ export function DrawnPlanEditor(props: {
 		fetch_attachments,
 		setError,
 	)
-	const [candidates] = createRows(() => fetch_drawing_candidates(props.drawing.id), setError)
-	const [linkLocations] = createRows(() => fetch_drawing_locations(props.drawing.id), setError)
+	const [candidates] = createRowsFor(() => props.drawing.id, fetch_drawing_candidates, setError)
+	const [linkLocations] = createRowsFor(() => props.drawing.id, fetch_drawing_locations, setError)
 	/** Names of every location a desk, desk group or room may show: those linked on load, then the candidates. */
 	const knownLocations = createMemo(() =>
 		locationNames([...props.drawing.linked_locations, ...(linkLocations() ?? [])]),
@@ -1528,7 +1555,9 @@ export function DrawnPlanEditor(props: {
 		placements: placements(),
 	})
 	const initial = JSON.stringify(toPut(snapshot()))
-	const dirty = createMemo(() => JSON.stringify(toPut(snapshot())) !== initial)
+	// A drag counts as changed without serializing the plan on every pointer
+	// move; its release compares again.
+	const dirty = createMemo(() => dragging() || JSON.stringify(toPut(snapshot())) !== initial)
 
 	const placed = createMemo(
 		() => new Set(placements().map((p: FloorplanDrawingPlacementJson) => candidateKey(p))),
@@ -1542,17 +1571,30 @@ export function DrawnPlanEditor(props: {
 			).length,
 	)
 
+	/** Stage walls by wall, reused while the wall and its openings stay the same. */
+	const wrappedWalls = new WeakMap<EditWall, { openings: EditOpening[]; item: StageWall }>()
 	const stageWalls = createMemo((): StageWall[] =>
-		walls().map((wall: EditWall) => ({
-			key: `wall:${wall.id}`,
-			wall,
-			openings: openings()
-				.filter((opening: EditOpening) => opening.wall_id === wall.id)
-				.map((opening: EditOpening) => ({
+		walls().map((wall: EditWall): StageWall => {
+			const own = openings().filter((opening: EditOpening) => opening.wall_id === wall.id)
+			const known = wrappedWalls.get(wall)
+			if (
+				known &&
+				known.openings.length === own.length &&
+				own.every((opening: EditOpening, i: number) => opening === known.openings[i])
+			) {
+				return known.item
+			}
+			const item: StageWall = {
+				key: `wall:${wall.id}`,
+				wall,
+				openings: own.map((opening: EditOpening) => ({
 					key: `opening:${opening.id}`,
 					opening: { ...opening, wall: 0 },
 				})),
-		})),
+			}
+			wrappedWalls.set(wall, { openings: own, item })
+			return item
+		}),
 	)
 
 	const selectedWall = createMemo(() => {
@@ -1572,15 +1614,14 @@ export function DrawnPlanEditor(props: {
 		const opening = selectedOpening()
 		return opening && opening.kind !== 'window' ? opening : undefined
 	})
-	const stagePillars = createMemo((): StageItem<EditPillar>[] =>
-		pillars().map((pillar: EditPillar) => ({ key: `pillar:${pillar.id}`, item: pillar })),
-	)
-	const stagePartitions = createMemo((): StageItem<EditPartition>[] =>
-		partitions().map((partition: EditPartition) => ({
-			key: `partition:${partition.id}`,
-			item: partition,
-		})),
-	)
+	const stagePillars = createWrapped(pillars, (pillar: EditPillar) => ({
+		key: `pillar:${pillar.id}`,
+		item: pillar,
+	}))
+	const stagePartitions = createWrapped(partitions, (partition: EditPartition) => ({
+		key: `partition:${partition.id}`,
+		item: partition,
+	}))
 	const selectedPillar = createMemo(() => {
 		const current = selected()
 		return current?.kind === 'pillar'
@@ -1593,9 +1634,10 @@ export function DrawnPlanEditor(props: {
 			? partitions().find((partition: EditPartition) => partition.id === current.id)
 			: undefined
 	})
-	const stageStairs = createMemo((): StageStair[] =>
-		stairs().map((stair: EditStair) => ({ key: `stair:${stair.id}`, stair })),
-	)
+	const stageStairs = createWrapped(stairs, (stair: EditStair) => ({
+		key: `stair:${stair.id}`,
+		stair,
+	}))
 
 	const selectedStair = createMemo(() => {
 		const current = selected()
@@ -1603,22 +1645,26 @@ export function DrawnPlanEditor(props: {
 			? stairs().find((stair: EditStair) => stair.id === current.id)
 			: undefined
 	})
-	const stageTrays = createMemo((): StageItem<EditTray>[] =>
-		trays().map((tray: EditTray) => ({ key: `tray:${tray.id}`, item: tray })),
-	)
-	const stageDesks = createMemo((): StageItem<EditDesk>[] =>
-		desks().map((desk: EditDesk) => ({ key: `desk:${desk.id}`, item: desk })),
-	)
-	const stageGroups = createMemo((): StageItem<EditDeskGroup>[] =>
-		deskGroups().map((group: EditDeskGroup) => ({ key: `deskGroup:${group.id}`, item: group })),
-	)
+	const stageTrays = createWrapped(trays, (tray: EditTray) => ({
+		key: `tray:${tray.id}`,
+		item: tray,
+	}))
+	const stageDesks = createWrapped(desks, (desk: EditDesk) => ({
+		key: `desk:${desk.id}`,
+		item: desk,
+	}))
+	const stageGroups = createWrapped(deskGroups, (group: EditDeskGroup) => ({
+		key: `deskGroup:${group.id}`,
+		item: group,
+	}))
 	/** Every desk, alone or of a group, for its location label. */
 	const seats = createMemo((): DeskSeat[] => deskSeats(stageDesks(), stageGroups()))
 	/** Key of the room whose label the pointer is over. */
 	const [hoveredRoom, setHoveredRoom] = createSignal<string | null>(null)
-	const stageRooms = createMemo((): StageItem<EditRoom>[] =>
-		rooms().map((room: EditRoom) => ({ key: `room:${room.id}`, item: room })),
-	)
+	const stageRooms = createWrapped(rooms, (room: EditRoom) => ({
+		key: `room:${room.id}`,
+		item: room,
+	}))
 	const selectedTray = createMemo(() => {
 		const current = selected()
 		return current?.kind === 'tray'
@@ -1769,35 +1815,54 @@ export function DrawnPlanEditor(props: {
 		})
 	})
 
-	/** Corners and edges of every object other things snap to, keyed like the selection. */
-	const outlines = createMemo((): { key: string; points: Point[]; edges: [Point, Point][] }[] => [
-		...pillars().map((pillar: EditPillar) => ({
+	// One memo per kind, so a change recomputes only its kind's geometry.
+	const pillarOutlines = createMemo((): ObjectOutline[] =>
+		pillars().map((pillar: EditPillar) => ({
 			key: `pillar:${pillar.id}`,
 			points: pillarCorners(pillar),
 			edges: pillarEdges(pillar),
 		})),
-		...partitions().map((partition: EditPartition) => {
+	)
+	const partitionOutlines = createMemo((): ObjectOutline[] =>
+		partitions().map((partition: EditPartition) => {
 			const outline = partitionOutline(partition)
 			return { key: `partition:${partition.id}`, points: outline, edges: ringEdges(outline) }
 		}),
-		...stairs().map((stair: EditStair) => {
+	)
+	const stairOutlines = createMemo((): ObjectOutline[] =>
+		stairs().map((stair: EditStair) => {
 			const outline = stairShape(stair).outline
 			return { key: `stair:${stair.id}`, points: outline, edges: ringEdges(outline) }
 		}),
-		...desks().map((desk: EditDesk) => {
+	)
+	const deskOutlines = createMemo((): ObjectOutline[] =>
+		desks().map((desk: EditDesk) => {
 			const outline = deskOutline(desk)
 			return { key: `desk:${desk.id}`, points: outline, edges: ringEdges(outline) }
 		}),
-		...deskGroups().map((group: EditDeskGroup) => ({
+	)
+	const deskGroupOutlines = createMemo((): ObjectOutline[] =>
+		deskGroups().map((group: EditDeskGroup) => ({
 			key: `deskGroup:${group.id}`,
 			points: deskGroupCorners(group),
 			edges: deskGroupEdges(group),
 		})),
-		...rooms().map((room: EditRoom) => ({
+	)
+	const roomOutlines = createMemo((): ObjectOutline[] =>
+		rooms().map((room: EditRoom) => ({
 			key: `room:${room.id}`,
 			points: room.points,
 			edges: ringEdges(room.points),
 		})),
+	)
+	/** Every object other things snap to. */
+	const outlines = createMemo((): ObjectOutline[] => [
+		...pillarOutlines(),
+		...partitionOutlines(),
+		...stairOutlines(),
+		...deskOutlines(),
+		...deskGroupOutlines(),
+		...roomOutlines(),
 	])
 
 	/**

@@ -1589,6 +1589,11 @@ tbody tr:last-child td {
 	flex-shrink: 0;
 }
 
+/* Filters tab: keep the form as narrow as the edit pages' `.form-page`. */
+.app-content form.filter-table-form {
+	max-width: 48rem;
+}
+
 /* Auth keeps the classic vertical stacking. */
 .app-content .app-auth form {
 	flex-direction: column;
@@ -4533,138 +4538,6 @@ tbody tr:last-child td {
 	color: var(--text-secondary);
 }
 
-/* Symbolic device images (`components/faceplate.tsx`), drawn in mm. */
-.faceplate {
-	display: block;
-	width: 100%;
-	height: auto;
-}
-
-.faceplate-panel {
-	fill: var(--bg-raised);
-	stroke: var(--border-strong);
-	stroke-width: 0.6;
-}
-
-.faceplate-ear {
-	fill: var(--bg-hover);
-	stroke: var(--border-strong);
-	stroke-width: 0.6;
-}
-
-.faceplate-hole {
-	fill: var(--bg-base);
-}
-
-.faceplate-label {
-	fill: var(--text-secondary);
-	font-weight: 600;
-}
-
-.faceplate-housing {
-	fill: var(--border-strong);
-	stroke: var(--muted-dot);
-	stroke-width: 0.35;
-}
-
-.faceplate-cavity {
-	fill: var(--bg-base);
-}
-
-.faceplate-tongue,
-.faceplate-pin {
-	fill: var(--text-muted);
-}
-
-.faceplate-port-connected .faceplate-housing {
-	fill: color-mix(in srgb, var(--success) 55%, var(--bg-base));
-	stroke: var(--success);
-}
-
-.faceplate-port-disabled {
-	opacity: 0.4;
-}
-
-.faceplate-views {
-	display: grid;
-	gap: 0.75rem;
-	max-width: 64rem;
-}
-
-.faceplate-figure {
-	margin: 0;
-}
-
-.faceplate-note {
-	margin: 0;
-	color: var(--text-muted);
-	font-size: var(--font-size-sm);
-}
-
-/* Images mode: one U is as tall as the faceplate's 19" aspect allows. */
-.rack-elev-face {
-	container-type: inline-size;
-}
-
-.rack-elev.rack-elev-images {
-	/* Device column width (minus the borders) at the 19":1 U aspect, plus a row's border. */
-	--rack-row-h: max(1.9rem, calc((100cqw - 2rem - 2px) * 44.45 / 482.6 + 1px));
-}
-
-.rack-dev-image {
-	position: relative;
-	display: block;
-	width: 100%;
-	height: 100%;
-	color: var(--text);
-	text-decoration: none;
-}
-
-.rack-dev-image .faceplate {
-	width: 100%;
-	height: 100%;
-}
-
-.rack-dev-image:hover .faceplate-panel {
-	fill: var(--bg-hover);
-}
-
-.rack-dev-image-name {
-	position: absolute;
-	top: 50%;
-	left: 5%;
-	max-width: 45%;
-	transform: translateY(-50%);
-	padding: 0.05rem 0.35rem;
-	border-radius: 3px;
-	background-color: color-mix(in srgb, var(--bg-surface) 88%, transparent);
-	font-size: var(--font-size-sm);
-	font-weight: 600;
-	line-height: 1.3;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	pointer-events: none;
-	transition: opacity 0.15s;
-}
-
-/* Hovering shows the ports under the name. */
-.rack-dev-image:hover .rack-dev-image-name {
-	opacity: 0;
-}
-
-.rack-dev-image .badge {
-	position: absolute;
-	top: 0.15rem;
-	right: 0.25rem;
-}
-
-.rack-elev-toolbar {
-	display: flex;
-	justify-content: flex-end;
-	margin: 0 0 0.5rem;
-}
-
 .rack-util {
 	display: flex;
 	align-items: center;
@@ -4787,12 +4660,6 @@ tbody tr:last-child td {
 		transparent 0 5px,
 		rgba(225, 71, 71, 0.35) 5px 7px
 	);
-}
-
-/* Images show the device's rear panel instead. */
-.rack-elev-images .rack-u-device-rear,
-.rack-elev-images .rack-u-device-rear:hover {
-	background-image: none;
 }
 
 /* Drag and drop: move a device to free U, or onto another to swap. */
@@ -6425,16 +6292,26 @@ a.rack-shelf-plate:hover {
 	fill: var(--bg-surface);
 }
 
-.drawn-plan-grid line {
-	stroke: var(--border-strong);
-	stroke-width: calc(0.5px * var(--line-zoom, 1));
-	vector-effect: non-scaling-stroke;
+/* The grid is one tiled pattern per line weight. Its stroke widths are in
+   screen px, turned into sheet cm by --grid-cm-per-px: non-scaling-stroke
+   is unreliable inside patterns. */
+.drawn-plan-grid {
 	opacity: 0.45;
+	pointer-events: none;
 }
 
-.drawn-plan-grid-major line {
-	stroke-width: calc(1px * var(--line-zoom, 1));
+.drawn-plan-grid path {
+	fill: none;
+	stroke: var(--border-strong);
+	stroke-width: calc(0.5px * var(--line-zoom, 1) * var(--grid-cm-per-px, 1));
+}
+
+.drawn-plan-grid-major {
 	opacity: 0.7;
+}
+
+.drawn-plan-grid-major path {
+	stroke-width: calc(1px * var(--line-zoom, 1) * var(--grid-cm-per-px, 1));
 }
 
 .drawn-plan-wall {

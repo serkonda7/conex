@@ -37,7 +37,6 @@ import { forgetDeleted, queryParam } from '../lib/router'
 import { can } from '../lib/session'
 import { readStored, writeStored } from '../lib/storage'
 import { useDetailDelete } from './detail_page'
-import { DrawnPlanEditor } from './drawn_plan_editor'
 import { type Point, polygonCenter } from './drawn_plan_geometry'
 import { FloorsPanel, layerVisible, ViewPanel } from './drawn_plan_panels'
 import { PLAN_SHORTCUTS, ShortcutsDialog, VIEW_3D_SHORTCUTS } from './drawn_plan_shortcuts'
@@ -72,6 +71,11 @@ import { createStageZoom, type StageZoom, typingIn } from './zoom_viewport'
 
 /** The 3D view, in its own chunk with three.js. */
 const DrawnPlan3D = lazy(() => import('./drawn_plan_3d'))
+
+/** The editor, in its own chunk: viewing a plan does not load it. */
+const DrawnPlanEditor = lazy(() =>
+	import('./drawn_plan_editor').then((m) => ({ default: m.DrawnPlanEditor })),
+)
 
 const MODE_STORAGE_KEY = 'conex:drawn-plan-3d'
 
@@ -224,22 +228,32 @@ function DrawnPlanViewer(props: {
 		props.drawing.desk_groups.length === 0 &&
 		props.drawing.rooms.length === 0 &&
 		props.drawing.placements.length === 0
-	const labels = (): PlanLabel[] =>
+	// The 2D layers' items.
+	const rooms = createMemo(() => stageItems('room', props.drawing.rooms))
+	const stairs = createMemo(() =>
+		props.drawing.stairs.map((stair, i: number) => ({ key: `stair:${i}`, stair })),
+	)
+	const desks = createMemo(() => stageItems('desk', props.drawing.desks))
+	const deskGroups = createMemo(() => stageItems('group', props.drawing.desk_groups))
+	const trays = createMemo(() => stageItems('tray', props.drawing.trays))
+	const partitions = createMemo(() => stageItems('partition', props.drawing.partitions))
+	const walls = createMemo(() => drawingWalls(props.drawing))
+	const pillars = createMemo(() => stageItems('pillar', props.drawing.pillars))
+	const labels = createMemo((): PlanLabel[] =>
 		planLabels(
 			props.drawing.rooms.map((room, i: number) => ({ key: `room:${i}`, room })),
-			deskSeats(
-				stageItems('desk', props.drawing.desks),
-				stageItems('group', props.drawing.desk_groups),
-			),
+			deskSeats(desks(), deskGroups()),
 			locationNames(props.drawing.linked_locations),
-		)
+		),
+	)
 	/** Labels of the shown layers. */
-	const shownLabels = (): PlanLabel[] =>
+	const shownLabels = createMemo((): PlanLabel[] =>
 		layerVisible('labels')
 			? labels().filter((label: PlanLabel) =>
 					layerVisible(label.kind === 'room' ? 'rooms' : 'desks'),
 				)
-			: []
+			: [],
+	)
 	/** The drawing without the hidden layers, for the 3D view. */
 	const shownDrawing = createMemo(
 		(): FloorplanDrawingJson => ({
@@ -347,36 +361,17 @@ function DrawnPlanViewer(props: {
 							walls={
 								<>
 									<Show when={layerVisible('rooms')}>
-										<RoomLayer
-											rooms={stageItems('room', props.drawing.rooms)}
-											hovered={hoveredRoom()}
-										/>
+										<RoomLayer rooms={rooms()} hovered={hoveredRoom()} />
 									</Show>
-									<StairLayer
-										stairs={props.drawing.stairs.map((stair, i: number) => ({
-											key: `stair:${i}`,
-											stair,
-										}))}
-									/>
+									<StairLayer stairs={stairs()} />
 									<Show when={layerVisible('desks')}>
-										<DeskLayer
-											desks={stageItems('desk', props.drawing.desks)}
-										/>
-										<DeskGroupLayer
-											groups={stageItems('group', props.drawing.desk_groups)}
-										/>
+										<DeskLayer desks={desks()} />
+										<DeskGroupLayer groups={deskGroups()} />
 									</Show>
-									<TrayLayer trays={stageItems('tray', props.drawing.trays)} />
-									<PartitionLayer
-										partitions={stageItems(
-											'partition',
-											props.drawing.partitions,
-										)}
-									/>
-									<WallLayer walls={drawingWalls(props.drawing)} />
-									<PillarLayer
-										pillars={stageItems('pillar', props.drawing.pillars)}
-									/>
+									<TrayLayer trays={trays()} />
+									<PartitionLayer partitions={partitions()} />
+									<WallLayer walls={walls()} />
+									<PillarLayer pillars={pillars()} />
 								</>
 							}
 						>
@@ -642,21 +637,23 @@ export function DrawnPlanView(props: {
 					/>
 				}
 			>
-				<DrawnPlanEditor
-					drawing={props.drawing}
-					zoom={zoom}
-					stack={stack}
-					is_new={unsaved()}
-					on_saved={(saved: FloorplanDrawingJson) => {
-						setUnsaved(false)
-						props.on_saved(saved)
-						setEditing(false)
-					}}
-					on_cancel={onCancel}
-					actions_mount={actions()}
-					shortcuts={shortcuts()}
-					on_shortcuts={setShortcuts}
-				/>
+				<Suspense fallback={<Loading message={t('common.loading')} />}>
+					<DrawnPlanEditor
+						drawing={props.drawing}
+						zoom={zoom}
+						stack={stack}
+						is_new={unsaved()}
+						on_saved={(saved: FloorplanDrawingJson) => {
+							setUnsaved(false)
+							props.on_saved(saved)
+							setEditing(false)
+						}}
+						on_cancel={onCancel}
+						actions_mount={actions()}
+						shortcuts={shortcuts()}
+						on_shortcuts={setShortcuts}
+					/>
+				</Suspense>
 			</Show>
 			<InlineError message={error()} />
 		</>

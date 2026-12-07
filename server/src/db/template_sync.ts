@@ -15,7 +15,6 @@ import {
 	type InterfaceRow,
 	insertPorts,
 	listInterfaces,
-	toInterfaceJson,
 } from './devices'
 import { ConflictError } from './errors'
 import { removeEmptyJacks } from './jacks'
@@ -284,14 +283,14 @@ async function writePlan(deviceId: number, state: SyncState, plan: SyncPlan): Pr
 					.select()
 					.from(interfaces)
 					.where(and(eq(interfaces.device_id, deviceId), inArray(interfaces.id, touched)))
-	const after = new Map(rows.map((row) => [row.id, toInterfaceJson(row)]))
+	const after = new Map(rows.map((row) => [row.id, row]))
 	await logChanges([
-		...deleteChanges('interface', plan.removed.map(toInterfaceJson)),
+		...deleteChanges('interface', plan.removed),
 		...updateChanges(
 			'interface',
 			updated.flatMap((port): [InterfaceJson, InterfaceJson][] => {
 				const row = after.get(port.id)
-				return row ? [[toInterfaceJson(port), row]] : []
+				return row ? [[port, row]] : []
 			}),
 		),
 		...createChanges(

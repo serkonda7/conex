@@ -46,17 +46,26 @@ export function EmailLink(props: { email: string | null }): JSX.Element {
 }
 
 /**
- * Phone number as a `tel:` link (dialing its normalized form) with a copy
- * button, or `—`.
+ * Phone number as a `tel:` link (dialing the normalized form of `full`, else
+ * of `number`) with a copy button, or `—`. `full: null` shows `number` without
+ * a link (an extension without a main number).
  */
-function PhoneLink(props: { number: string | null }): JSX.Element {
+function PhoneLink(props: { number: string | null; full?: string | null }): JSX.Element {
 	return (
 		<Show when={props.number} fallback="—">
-			{(number: () => string): JSX.Element => (
-				<CopyValue value={number()}>
-					<a href={`tel:${normalizePhone(number())}`}>{number()}</a>
-				</CopyValue>
-			)}
+			{(number: () => string): JSX.Element => {
+				const dialed = (): string | null =>
+					props.full === undefined ? number() : props.full
+				return (
+					<Show when={dialed()} fallback={number()}>
+						{(full: () => string): JSX.Element => (
+							<CopyValue value={full()}>
+								<a href={`tel:${normalizePhone(full())}`}>{number()}</a>
+							</CopyValue>
+						)}
+					</Show>
+				)
+			}}
 		</Show>
 	)
 }
@@ -85,18 +94,30 @@ export function EmployeesPage(): JSX.Element {
 	const [tenants] = createRows(fetch_tenants, list.setError)
 	const tenantName = useNameOf(tenants)
 	/**
-	 * Work number of an employee: its extension completed with the main number
-	 * of its first visible tenant, else its first phone number.
+	 * Work number of an employee: its extension shown as `-12` and dialed with
+	 * the main number of its first visible tenant, else its first phone number.
 	 */
-	const workPhone = (e: EmployeeRow): string | null => {
-		const extension = primaryPhone(e.phones, 'extension')
-		if (extension === null) {
-			return primaryPhone(e.phones, 'phone')
+	const WorkPhone = (props: { employee: EmployeeRow }): JSX.Element => {
+		const extension = (): string | null => primaryPhone(props.employee.phones, 'extension')
+		const full = (): string | null => {
+			const tenant = props.employee.tenant_ids
+				.map((id) => tenants()?.find((row) => row.id === id))
+				.find((row) => row !== undefined)
+			const ext = extension()
+			return ext === null
+				? null
+				: extensionDisplay(ext, primaryPhone(tenant?.phones ?? [], 'phone'))
 		}
-		const tenant = e.tenant_ids
-			.map((id) => tenants()?.find((row) => row.id === id))
-			.find((row) => row !== undefined)
-		return extensionDisplay(extension, primaryPhone(tenant?.phones ?? [], 'phone')) ?? extension
+		return (
+			<Show
+				when={extension()}
+				fallback={<PhoneLink number={primaryPhone(props.employee.phones, 'phone')} />}
+			>
+				{(ext: () => string): JSX.Element => (
+					<PhoneLink number={`-${ext().trim().replace(/^-/, '')}`} full={full()} />
+				)}
+			</Show>
+		)
 	}
 
 	const columns: DataTableColumn<EmployeeRow>[] = [
@@ -140,7 +161,7 @@ export function EmployeesPage(): JSX.Element {
 		{
 			key: 'phone',
 			label: t('employee.phone'),
-			getValue: (e: EmployeeRow): JSX.Element => <PhoneLink number={workPhone(e)} />,
+			getValue: (e: EmployeeRow): JSX.Element => <WorkPhone employee={e} />,
 		},
 		{
 			key: 'mobile',

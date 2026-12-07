@@ -122,24 +122,40 @@ export async function getPage<T>(
 	return to_result<Page<T>>(await req, fallback)
 }
 
+/** Largest page the list endpoints serve. */
+const ALL_PAGES_LIMIT = 200
+
+/** Pages requested at once after the first. */
+const ALL_PAGES_PARALLEL = 4
+
 /**
  * Collects every page of a paginated list: `fetchPage` loads one page of
- * 200 rows, until `total` rows were seen or a page comes back empty.
+ * 200 rows. The first tells `total`, the others load a few at a time; rows
+ * keep the page order and the first failed page's error wins.
  */
 export async function fetch_all_pages<T>(
 	fetchPage: (page: { page: number; limit: number }) => Promise<Result<Page<T>, Error>>,
 ): Promise<Result<T[], Error>> {
-	const rows: T[] = []
-	for (let page = 1; ; page++) {
-		const result = await fetchPage({ page, limit: 200 })
-		if (Result.isError(result)) {
-			return result
-		}
-		rows.push(...result.value.items)
-		if (rows.length >= result.value.total || result.value.items.length === 0) {
-			return Result.ok(rows)
+	const first = await fetchPage({ page: 1, limit: ALL_PAGES_LIMIT })
+	if (Result.isError(first)) {
+		return first
+	}
+	const rows = [...first.value.items]
+	const last = Math.ceil(first.value.total / ALL_PAGES_LIMIT)
+	for (let next = 2; next <= last; next += ALL_PAGES_PARALLEL) {
+		const results = await Promise.all(
+			Array.from({ length: Math.min(ALL_PAGES_PARALLEL, last - next + 1) }, (_, i) =>
+				fetchPage({ page: next + i, limit: ALL_PAGES_LIMIT }),
+			),
+		)
+		for (const result of results) {
+			if (Result.isError(result)) {
+				return result
+			}
+			rows.push(...result.value.items)
 		}
 	}
+	return Result.ok(rows)
 }
 
 /**

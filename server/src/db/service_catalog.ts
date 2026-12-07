@@ -193,8 +193,8 @@ export async function listServiceLevels(
 	)
 }
 
-async function targetsOf(serviceLevelId: number): Promise<ServiceLevelTargetJson[]> {
-	const rows = await getDb()
+function targetsOf(serviceLevelId: number): Promise<ServiceLevelTargetJson[]> {
+	return getDb()
 		.select({
 			priority_id: service_level_targets.priority_id,
 			priority_name: priorities.name,
@@ -207,7 +207,6 @@ async function targetsOf(serviceLevelId: number): Promise<ServiceLevelTargetJson
 		.innerJoin(priorities, eq(priorities.id, service_level_targets.priority_id))
 		.where(eq(service_level_targets.service_level_id, serviceLevelId))
 		.orderBy(asc(priorities.rank), asc(priorities.name))
-	return rows.map((r) => ({ ...r, around_the_clock: r.around_the_clock !== 0 }))
 }
 
 export async function getServiceLevel(id: number): Promise<Result<ServiceLevelDetail, Error>> {
@@ -244,7 +243,7 @@ async function writeTargets(serviceLevelId: number, targets: ServiceLevelTarget[
 				priority_id: t.priority_id,
 				response_minutes: t.response_minutes,
 				resolution_minutes: t.resolution_minutes,
-				around_the_clock: t.around_the_clock ? 1 : 0,
+				around_the_clock: t.around_the_clock,
 			})),
 		)
 }

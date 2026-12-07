@@ -36,7 +36,7 @@ import { buildChildrenMap } from '../services/hierarchy'
 import { cableEnds } from './cables'
 import { logUpdates } from './changelog'
 import { getDb } from './connection'
-import { type InterfaceJson, toInterfaceJson } from './devices'
+import type { InterfaceJson } from './devices'
 import { DeleteImpactError, ValidationError } from './errors'
 import { inScope, inTenants, scopeCondition } from './list'
 
@@ -111,12 +111,15 @@ export async function outletPorts(
 		id: row.id,
 		name: row.name,
 		kind: row.kind,
-		connected: row.connected === 1,
+		connected: row.connected,
 	})
-	return (key: OutletKey): FloorplanOutletPortJson[] =>
-		key.jack_id !== null
-			? rows.filter((row) => row.jack_id === key.jack_id).map(toPort)
-			: rows.filter((row) => row.id === key.interface_id).map(toPort)
+	const byJack = Map.groupBy(rows, (row) => row.jack_id)
+	const byId = Map.groupBy(rows, (row) => row.id)
+	return (key: OutletKey): FloorplanOutletPortJson[] => {
+		const matches =
+			key.jack_id !== null ? byJack.get(key.jack_id) : byId.get(key.interface_id ?? 0)
+		return matches?.map(toPort) ?? []
+	}
 }
 
 /** Outlet details of a placement or candidate row, or `null` when it is no outlet. */
@@ -459,8 +462,7 @@ export async function inferOutletLocations(drawingIds: number[]): Promise<void> 
 			.update(interfaces)
 			.set({ location_id: locationId })
 			.where(eq(interfaces.id, port.id))
-		const before = toInterfaceJson(port)
-		changed.push([before, { ...before, location_id: locationId }])
+		changed.push([port, { ...port, location_id: locationId }])
 	}
 	await logUpdates('interface', changed)
 }

@@ -41,7 +41,7 @@ import { ruleDependent } from './bundle_rules'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { deviceRoleSubtrees } from './device_roles'
-import { ConflictError, DuplicateError, NotFoundError } from './errors'
+import { ConflictError, NotFoundError } from './errors'
 import type { ListParams, Page } from './list'
 import {
 	checkExists,
@@ -51,8 +51,8 @@ import {
 	findById,
 	findOne,
 	insertedId,
+	insertedRow,
 	isPatchEmpty,
-	isTaken,
 	orderOf,
 	pageRows,
 	pickDefined,
@@ -142,27 +142,9 @@ export async function getManufacturerDetail(
 	return row ? Result.ok(row) : Result.err(new NotFoundError('Manufacturer not found'))
 }
 
-/** Name uniqueness guard; `excludeId` skips the row being updated. */
-async function checkManufacturerUnique(
-	name: string | undefined,
-	excludeId?: number,
-): Promise<Result<undefined, Error>> {
-	if (
-		name !== undefined &&
-		(await isTaken(manufacturers, eq(manufacturers.name, name), excludeId))
-	) {
-		return Result.err(new DuplicateError(MANUFACTURER_NAME_IN_USE))
-	}
-	return Result.ok(undefined)
-}
-
 export async function createManufacturer(
 	input: ManufacturerCreate,
 ): Promise<Result<ManufacturerRow, Error>> {
-	const unique = await checkManufacturerUnique(input.name)
-	if (Result.isError(unique)) {
-		return unique
-	}
 	const row: Omit<ManufacturerRow, 'id'> = {
 		name: input.name,
 		description: input.description ?? null,
@@ -170,17 +152,14 @@ export async function createManufacturer(
 		support_url: input.support_url ?? null,
 		comments: input.comments ?? null,
 	}
-	const id = await tryWrite(
-		async () =>
-			insertedId(
-				await getDb().insert(manufacturers).values(row).returning({ id: manufacturers.id }),
-			),
+	const created = await tryWrite(
+		async () => insertedRow(await getDb().insert(manufacturers).values(row).returning()),
 		MANUFACTURER_NAME_IN_USE,
 	)
-	if (Result.isError(id)) {
-		return id
+	if (Result.isError(created)) {
+		return created
 	}
-	return await logCreate('manufacturer', await getManufacturer(id.value))
+	return await logCreate('manufacturer', created)
 }
 
 export async function updateManufacturer(
@@ -191,21 +170,23 @@ export async function updateManufacturer(
 	if (Result.isError(current)) {
 		return current
 	}
-	const unique = await checkManufacturerUnique(input.name, id)
-	if (Result.isError(unique)) {
-		return unique
-	}
 	const patch = pickDefined(input, ['name', 'description', 'website', 'support_url', 'comments'])
-	if (!isPatchEmpty(patch)) {
-		const written = await tryWrite(
-			() => getDb().update(manufacturers).set(patch).where(eq(manufacturers.id, id)),
-			MANUFACTURER_NAME_IN_USE,
-		)
-		if (Result.isError(written)) {
-			return written
-		}
+	if (isPatchEmpty(patch)) {
+		return current
 	}
-	return await logUpdate('manufacturer', current.value, await getManufacturer(id))
+	const written = await tryWrite(
+		() => getDb().update(manufacturers).set(patch).where(eq(manufacturers.id, id)).returning(),
+		MANUFACTURER_NAME_IN_USE,
+	)
+	if (Result.isError(written)) {
+		return written
+	}
+	const [updated] = written.value
+	return await logUpdate(
+		'manufacturer',
+		current.value,
+		updated ? Result.ok(updated) : Result.err(new NotFoundError('Manufacturer not found')),
+	)
 }
 
 export async function deleteManufacturer(id: number): Promise<Result<ManufacturerRow, Error>> {
@@ -581,7 +562,6 @@ export async function createStub(
 		positions: input.positions ?? 1,
 		rear_stub_id: input.rear_stub_id ?? null,
 		rear_position: input.rear_position ?? 1,
-		face: input.face ?? null,
 		maximum_draw: input.maximum_draw ?? null,
 		poe_mode: input.poe_mode ?? null,
 		poe_type: input.poe_type ?? null,
@@ -627,7 +607,6 @@ export async function updateStub(id: number, input: StubUpdate): Promise<Result<
 		'positions',
 		'rear_stub_id',
 		'rear_position',
-		'face',
 		'maximum_draw',
 		'poe_mode',
 		'poe_type',

@@ -6,13 +6,15 @@
  * stored data edited; final periods never change.
  */
 import { Result } from 'better-result'
-import { and, asc, desc, eq, lt } from 'drizzle-orm'
+import { and, asc, count, desc, eq, lt, notExists, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import type {
 	BillingCountJson,
 	BillingCutoff,
 	BillingItemJson,
 	BillingItemsQuery,
 	BillingLineMetric,
+	BillingLineMetricConfig,
 	BillingOverviewJson,
 	BillingPeriodJson,
 	BillingPeriodState,
@@ -33,12 +35,14 @@ import {
 import { toCsv } from '../util/csv'
 import { nowSeconds } from '../util/time'
 import {
+	type BilledLine,
 	type BillingData,
 	type CountRow,
 	computeBilling,
 	type ItemRow,
 	itemKey,
 	lineKey,
+	liveStorageLine,
 	lotsOf,
 	storageInputs,
 } from './compute'
@@ -85,24 +89,33 @@ async function previousRow(period: string): Promise<PeriodRow | null> {
 	return row ?? null
 }
 
+function countRow({ period: _p, ...r }: typeof billing_counts.$inferSelect): CountRow {
+	return { ...r, metric: r.metric as BillingLineMetric }
+}
+
 async function storedCounts(period: string): Promise<CountRow[]> {
 	const rows = await getDb()
 		.select()
 		.from(billing_counts)
 		.where(eq(billing_counts.period, period))
 		.orderBy(asc(billing_counts.tenant_name), asc(billing_counts.tenant_id))
-	return rows.map(({ period: _p, carried, ...r }) => ({
-		...r,
-		metric: r.metric as BillingLineMetric,
-		carried: carried === 1,
-	}))
+	return rows.map(countRow)
 }
 
-async function storedItems(period: string): Promise<ItemRow[]> {
+/** Stored items of `period`, optionally of one line only. */
+async function storedItems(period: string, line?: BillingItemsQuery): Promise<ItemRow[]> {
 	const rows = await getDb()
 		.select()
 		.from(billing_items)
-		.where(eq(billing_items.period, period))
+		.where(
+			and(
+				eq(billing_items.period, period),
+				line && eq(billing_items.tenant_id, line.tenant),
+				line && eq(billing_items.bundle_id, line.bundle),
+				line && eq(billing_items.metric, line.metric),
+				line && eq(billing_items.line_name, line.name),
+			),
+		)
 		.orderBy(asc(billing_items.item_repr))
 	return rows.map(({ period: _p, ...r }) => ({
 		...r,
@@ -118,10 +131,26 @@ interface PeriodData extends BillingData {
 }
 
 /**
- * Stored data of `period`, or live counts while it runs or waits for its
- * snapshot; any other unstored period is not found.
+ * Cutoff of the unstored `period`; not found unless it runs or waits for its
+ * snapshot.
  */
-async function loadPeriod(period: string): Promise<Result<PeriodData, Error>> {
+function liveCutoffAt(period: string, day: BillingCutoff | null): Result<number, Error> {
+	const now = nowSeconds()
+	if (period !== currentPeriod(now, day) && period !== duePeriod(now, day)) {
+		return Result.err(new NotFoundError('No snapshot for this billing period'))
+	}
+	return Result.ok(cutoffAt(period, day))
+}
+
+/**
+ * Stored data of `period`, or live counts while it runs or waits for its
+ * snapshot; any other unstored period is not found. `itemsOf` picks the items
+ * read from a stored period; live counts always come with all of theirs.
+ */
+async function loadPeriod(
+	period: string,
+	itemsOf: (period: string) => Promise<ItemRow[]>,
+): Promise<Result<PeriodData, Error>> {
 	const day = await billingCutoff()
 	if (Result.isError(day)) {
 		return day
@@ -129,25 +158,26 @@ async function loadPeriod(period: string): Promise<Result<PeriodData, Error>> {
 	try {
 		const row = await periodRow(period)
 		if (row) {
+			const [counts, items] = await Promise.all([storedCounts(period), itemsOf(period)])
 			return Result.ok({
 				period,
 				cutoff_at: row.cutoff_at,
 				snapshot: row,
 				bundles: row.bundles,
-				counts: await storedCounts(period),
-				items: await storedItems(period),
+				counts,
+				items,
 				exceptions: row.exceptions,
 			})
 		}
-		const now = nowSeconds()
-		if (period !== currentPeriod(now, day.value) && period !== duePeriod(now, day.value)) {
-			return Result.err(new NotFoundError('No snapshot for this billing period'))
+		const cutoff = liveCutoffAt(period, day.value)
+		if (Result.isError(cutoff)) {
+			return cutoff
 		}
 		const live = await computeBilling(period)
 		return live.map((data) => ({
 			...data,
 			period,
-			cutoff_at: cutoffAt(period, day.value),
+			cutoff_at: cutoff.value,
 			snapshot: null,
 		}))
 	} catch (err) {
@@ -183,24 +213,87 @@ function itemMap(items: ItemRow[]): Map<string, ItemRow> {
 	return new Map(items.map((i) => [itemKey(i), i]))
 }
 
+/** Number of items stored for `period` that `other` does not have. */
+async function countOnlyIn(period: string, other: string): Promise<number> {
+	const db = getDb()
+	const match = alias(billing_items, 'other_items')
+	const [row] = await db
+		.select({ total: count() })
+		.from(billing_items)
+		.where(
+			and(
+				eq(billing_items.period, period),
+				notExists(
+					db
+						.select({ one: sql`1` })
+						.from(match)
+						.where(
+							and(
+								eq(match.period, other),
+								eq(match.tenant_id, billing_items.tenant_id),
+								eq(match.bundle_id, billing_items.bundle_id),
+								eq(match.metric, billing_items.metric),
+								eq(match.line_name, billing_items.line_name),
+								eq(match.item_type, billing_items.item_type),
+								eq(match.item_id, billing_items.item_id),
+							),
+						),
+				),
+			),
+		)
+	return row?.total ?? 0
+}
+
+/** Numbers of objects added and removed in `data` since the `previous` period. */
+async function countChanges(
+	data: PeriodData,
+	previous: string,
+): Promise<{ added: number; removed: number }> {
+	// Both stored: the database compares them.
+	if (data.snapshot) {
+		const [added, removed] = await Promise.all([
+			countOnlyIn(data.period, previous),
+			countOnlyIn(previous, data.period),
+		])
+		return { added, removed }
+	}
+	const rows = await getDb()
+		.select({
+			tenant_id: billing_items.tenant_id,
+			bundle_id: billing_items.bundle_id,
+			metric: billing_items.metric,
+			line_name: billing_items.line_name,
+			item_type: billing_items.item_type,
+			item_id: billing_items.item_id,
+		})
+		.from(billing_items)
+		.where(eq(billing_items.period, previous))
+	const before = new Set(rows.map(itemKey))
+	const after = new Set(data.items.map(itemKey))
+	return {
+		added: [...after].filter((k) => !before.has(k)).length,
+		removed: [...before].filter((k) => !after.has(k)).length,
+	}
+}
+
 /** Counts, exceptions and changes of `period` against the previous snapshot. */
 export async function getBillingReport(period: string): Promise<Result<BillingReportJson, Error>> {
-	const data = await loadPeriod(period)
-	if (Result.isError(data)) {
-		return data
-	}
 	try {
-		const previous = await previousRow(period)
-		const prevCounts = previous ? await storedCounts(previous.period) : []
-		const prevLots = new Map(prevCounts.map((c) => [lineKey(c), c.lots]))
-		let added = 0
-		let removed = 0
-		if (previous) {
-			const before = itemMap(await storedItems(previous.period))
-			const after = itemMap(data.value.items)
-			added = [...after.keys()].filter((k) => !before.has(k)).length
-			removed = [...before.keys()].filter((k) => !after.has(k)).length
+		const [data, previous] = await Promise.all([
+			// The report lists no items, so none are read from a stored period.
+			loadPeriod(period, async () => []),
+			previousRow(period),
+		])
+		if (Result.isError(data)) {
+			return data
 		}
+		const [prevCounts, changes] = previous
+			? await Promise.all([
+					storedCounts(previous.period),
+					countChanges(data.value, previous.period),
+				])
+			: [[], { added: 0, removed: 0 }]
+		const prevLots = new Map(prevCounts.map((c) => [lineKey(c), c.lots]))
 		const counts: BillingCountJson[] = data.value.counts.map((c) => ({
 			...c,
 			previous_lots: prevLots.get(lineKey(c)) ?? null,
@@ -213,8 +306,7 @@ export async function getBillingReport(period: string): Promise<Result<BillingRe
 			bundles: data.value.bundles,
 			counts,
 			exceptions: data.value.exceptions,
-			added,
-			removed,
+			...changes,
 		})
 	} catch (err) {
 		return Result.err(errOf(err))
@@ -229,12 +321,14 @@ export async function getBillingItems(
 	period: string,
 	line?: BillingItemsQuery,
 ): Promise<Result<BillingItemJson[], Error>> {
-	const data = await loadPeriod(period)
+	const itemsOf = (p: string): Promise<ItemRow[]> => storedItems(p, line)
+	const data = await loadPeriod(period, itemsOf)
 	if (Result.isError(data)) {
 		return data
 	}
 	try {
 		const previous = await previousRow(period)
+		// Live items are not narrowed by a query.
 		const matches = (i: ItemRow): boolean =>
 			!line ||
 			(i.tenant_id === line.tenant &&
@@ -242,12 +336,12 @@ export async function getBillingItems(
 				i.metric === line.metric &&
 				i.line_name === line.name)
 		const now = data.value.items.filter(matches)
-		const before = previous
-			? itemMap((await storedItems(previous.period)).filter(matches))
-			: null
+		const [prevItems, prevCounts] = previous
+			? await Promise.all([itemsOf(previous.period), storedCounts(previous.period)])
+			: [null, []]
+		const before = prevItems ? itemMap(prevItems) : null
 		const after = itemMap(now)
 		// Names of the current period; a line gone since keeps the old one.
-		const prevCounts = previous ? await storedCounts(previous.period) : []
 		const names = new Map<string, { tenant: string; bundle: string }>()
 		for (const c of [...prevCounts, ...data.value.counts]) {
 			names.set(lineKey(c), { tenant: c.tenant_name, bundle: c.bundle_name })
@@ -340,7 +434,7 @@ export async function takeBillingSnapshot(
 			await db.delete(billing_periods).where(eq(billing_periods.period, period))
 			await db.insert(billing_periods).values(row)
 			await insertChunks(
-				data.value.counts.map((c) => ({ ...c, period, carried: c.carried ? 1 : 0 })),
+				data.value.counts.map((c) => ({ ...c, period })),
 				(chunk) => db.insert(billing_counts).values(chunk),
 			)
 			await insertChunks(
@@ -371,6 +465,54 @@ export async function finalizeBillingPeriod(
 	return written.map(() => periodJson({ ...row, ...patch }))
 }
 
+/** What `setBillingStorage` changes: a contract's `storage` line in a period. */
+interface StorageTarget {
+	/** Null while the period is live. */
+	snapshot: PeriodRow | null
+	/** Both unset when the contract does not bill stored data. */
+	config: BillingLineMetricConfig | undefined
+	count: BilledLine | undefined
+}
+
+async function storageTarget(
+	period: string,
+	input: BillingStorageInput,
+): Promise<Result<StorageTarget, Error>> {
+	const day = await billingCutoff()
+	if (Result.isError(day)) {
+		return day
+	}
+	try {
+		const snapshot = await periodRow(period)
+		if (!snapshot) {
+			const cutoff = liveCutoffAt(period, day.value)
+			if (Result.isError(cutoff)) {
+				return cutoff
+			}
+			const line = await liveStorageLine(input.tenant_id, input.bundle_id)
+			return Result.ok({ snapshot, config: line?.config, count: line?.count })
+		}
+		const [row] = await getDb()
+			.select()
+			.from(billing_counts)
+			.where(
+				and(
+					eq(billing_counts.period, period),
+					eq(billing_counts.tenant_id, input.tenant_id),
+					eq(billing_counts.bundle_id, input.bundle_id),
+					eq(billing_counts.metric, 'storage'),
+					eq(billing_counts.line_name, ''),
+				),
+			)
+		const config = snapshot.bundles
+			.find((b) => b.id === input.bundle_id)
+			?.metrics.find((m) => m.metric === 'storage')
+		return Result.ok({ snapshot, config, count: row && countRow(row) })
+	} catch (err) {
+		return Result.err(errOf(err))
+	}
+}
+
 /**
  * Stores (or clears) the GB of backup data of a contract for `period`. A
  * draft snapshot of the period takes the new value at once; a final one
@@ -381,11 +523,11 @@ export async function setBillingStorage(
 	input: BillingStorageInput,
 	updatedBy: string,
 ): Promise<Result<BillingCountJson | null, Error>> {
-	const loaded = await loadPeriod(period)
-	if (Result.isError(loaded)) {
-		return loaded
+	const target = await storageTarget(period, input)
+	if (Result.isError(target)) {
+		return target
 	}
-	const snapshot = loaded.value.snapshot
+	const { snapshot, config, count: current } = target.value
 	if (snapshot?.state === 'final') {
 		return Result.err(new ConflictError('Billing period is final'))
 	}
@@ -395,11 +537,7 @@ export async function setBillingStorage(
 		metric: 'storage',
 		line_name: '',
 	}
-	const config = loaded.value.bundles
-		.find((b) => b.id === input.bundle_id)
-		?.metrics.find((m) => m.metric === 'storage')
-	const count = loaded.value.counts.find((c) => lineKey(c) === lineKey(line))
-	if (!config || !count) {
+	if (!config || !current) {
 		return Result.err(new NotFoundError('The contract does not bill stored data'))
 	}
 	const key = and(
@@ -441,7 +579,7 @@ export async function setBillingStorage(
 			const resolved = (await storageInputs(period)).get(lineKey(line))
 			const quantity = resolved?.gb ?? 0
 			const updated: CountRow = {
-				...count,
+				...current,
 				quantity,
 				lots: lotsOf(config, quantity),
 				carried: resolved?.carried ?? false,
@@ -458,10 +596,10 @@ export async function setBillingStorage(
 				if (!resolved) {
 					exceptions.push({
 						kind: 'storage_missing',
-						tenant_id: count.tenant_id,
-						tenant_name: count.tenant_name,
-						bundle_id: count.bundle_id,
-						bundle_name: count.bundle_name,
+						tenant_id: current.tenant_id,
+						tenant_name: current.tenant_name,
+						bundle_id: current.bundle_id,
+						bundle_name: current.bundle_name,
 						item_type: null,
 						ref_id: null,
 						item_repr: null,
@@ -472,7 +610,7 @@ export async function setBillingStorage(
 					.set({
 						quantity: updated.quantity,
 						lots: updated.lots,
-						carried: updated.carried ? 1 : 0,
+						carried: updated.carried,
 					})
 					.where(
 						and(

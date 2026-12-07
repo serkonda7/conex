@@ -9,7 +9,15 @@ import type {
 import { audit_log } from '../schema'
 import { nowSeconds } from '../util/time'
 import { getDb } from './connection'
-import { type ListParams, orderOf, type Page, pageRows, searchCondition, tryWrite } from './list'
+import {
+	deleteCounted,
+	type ListParams,
+	orderOf,
+	type Page,
+	pageRows,
+	searchCondition,
+	tryWrite,
+} from './list'
 
 /** Entries older than this are dropped by the periodic session sweep. */
 const AUDIT_RETENTION_S = 365 * 24 * 60 * 60
@@ -93,10 +101,5 @@ export async function listAuditLog(
 
 /** Drops entries past the retention window; returns the number removed. */
 export async function pruneAuditLog(now: number): Promise<number> {
-	return (
-		await getDb()
-			.delete(audit_log)
-			.where(lte(audit_log.created_at, now - AUDIT_RETENTION_S))
-			.returning({ id: audit_log.id })
-	).length
+	return await deleteCounted(audit_log, lte(audit_log.created_at, now - AUDIT_RETENTION_S))
 }

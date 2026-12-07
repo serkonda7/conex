@@ -11,7 +11,6 @@ import { type SavedListStore, savedListStore } from './saved_list'
  */
 export const savedFilters: SavedListStore<SavedFilterJson, SavedFilterEntryJson> = savedListStore({
 	table: saved_filters,
-	column: 'filters',
 	noun: 'filter',
 	toEntry: (filter: SavedFilterJson): Pick<SavedFilterEntryJson, 'values' | 'layout'> => ({
 		values: filter.values,
@@ -30,18 +29,18 @@ export async function renameLayoutReferences(
 	to: string,
 ): Promise<void> {
 	const [row] = await tx
-		.select({ filters: saved_filters.filters })
+		.select({ items: saved_filters.items })
 		.from(saved_filters)
 		.where(eq(saved_filters.table_key, table))
 		.for('update')
-	if (!row?.filters.some((filter) => filter.layout === from)) {
+	if (!row?.items.some((filter) => filter.layout === from)) {
 		return
 	}
-	const filters = row.filters.map((filter) =>
+	const items = row.items.map((filter) =>
 		filter.layout === from ? { ...filter, layout: to } : filter,
 	)
 	await tx
 		.update(saved_filters)
-		.set({ filters, updated_at: nowSeconds() })
+		.set({ items, updated_at: nowSeconds() })
 		.where(eq(saved_filters.table_key, table))
 }

@@ -9,10 +9,14 @@
  * expressions using them update on switch; labels computed once in page
  * bodies (table columns, …) refresh through the locale-keyed remount in
  * `app/App.tsx`.
+ *
+ * Each dictionary is its own chunk, loaded on demand: `index.tsx` awaits
+ * `initLocale` before rendering, and `setLocale` switches once the target's
+ * dictionary is there.
  */
+import { Result } from 'better-result'
 import { createSignal } from 'solid-js'
-import { de } from './de'
-import { en, type Messages } from './en'
+import type { Messages } from './en'
 
 export type Locale = 'en' | 'de'
 
@@ -64,9 +68,37 @@ if (typeof document !== 'undefined') {
 /** Reactive active UI language. */
 export { locale }
 
-/** Switches the UI language, persists the choice and updates `<html lang>`. */
-export function setLocale(next: Locale): void {
+const loaders: Record<Locale, () => Promise<Messages>> = {
+	en: async () => (await import('./en')).en,
+	de: async () => (await import('./de')).de,
+}
+
+/** The dictionaries loaded so far. */
+const dictionaries: Partial<Record<Locale, Messages>> = {}
+
+async function loadLocale(loc: Locale): Promise<void> {
+	dictionaries[loc] ??= await loaders[loc]()
+}
+
+/** Loads the active locale's dictionary; await it before rendering. */
+export function initLocale(): Promise<void> {
+	return loadLocale(locale())
+}
+
+/** Counts the switches, so that of rapid ones only the last applies. */
+let switches = 0
+
+/**
+ * Switches the UI language once its dictionary is loaded, persists the choice
+ * and updates `<html lang>`. A failed load keeps the current language.
+ */
+export async function setLocale(next: Locale): Promise<void> {
 	if (!isLocale(next)) {
+		return
+	}
+	const current = ++switches
+	const loaded = await Result.tryPromise(() => loadLocale(next))
+	if (Result.isError(loaded) || current !== switches) {
 		return
 	}
 	setLocaleState(next)
@@ -89,8 +121,6 @@ export function localeOptions(): { value: Locale; label: string }[] {
 		label: t(`app.languageName.${value}` as MessageKey),
 	}))
 }
-
-const dictionaries: Record<Locale, Messages> = { en, de }
 
 const pluralRulesCache = new Map<Locale, Intl.PluralRules>()
 
@@ -115,7 +145,7 @@ function interpolate(template: string, params: MessageParams | undefined): strin
 
 /** Translates `key` into the active locale, substituting `{param}` placeholders. */
 export function t(key: MessageKey, params?: MessageParams): string {
-	return interpolate(dictionaries[locale()][key], params)
+	return interpolate(dictionaries[locale()]?.[key] ?? key, params)
 }
 
 /** Translates a plural message; `{count}` is available as a placeholder. */

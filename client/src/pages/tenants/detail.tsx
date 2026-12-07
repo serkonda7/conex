@@ -60,6 +60,14 @@ import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
 /** Changes listed in the "Recent changes" card. */
 const RECENT_CHANGES = 5
 
+// Module-level loaders: their identity keys the query cache.
+const fetch_tenant_sites = (tenant: number): ReturnType<typeof fetch_sites> =>
+	fetch_sites({ tenant })
+const fetch_tenant_drawings = (tenant: number): ReturnType<typeof fetch_drawings> =>
+	fetch_drawings({ tenant })
+const fetch_recent_changes = (tenant: number): ReturnType<typeof fetch_changelog> =>
+	fetch_changelog({ tenant, limit: RECENT_CHANGES })
+
 /**
  * /tenants/:id — tenant dashboard: a strip of rack/PC/server/network device/
  * other device (each with its VMs)/employee/site group counts linking their lists; the details with the
@@ -83,15 +91,11 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 	const groupId = (): number | null | undefined => tenant()?.tenant_group_id
 	// A group that fails to load just shows as its id.
 	const [group] = createRecord(groupId, fetch_tenant_group)
-	const [sites] = createRowsFor(id, (key: number) => fetch_sites({ tenant: key }), setError)
-	const [floorplans] = createRowsFor(
-		id,
-		(key: number) => fetch_drawings({ tenant: key }),
-		setError,
-	)
+	const [sites] = createRowsFor(id, fetch_tenant_sites, setError)
+	const [floorplans] = createRowsFor(id, fetch_tenant_drawings, setError)
 	const [changes] = createRecord(
 		() => (can('changelog.view') ? id() : null),
-		(key: number) => fetch_changelog({ tenant: key, limit: RECENT_CHANGES }),
+		fetch_recent_changes,
 		setError,
 	)
 	const integrations = useTenantIntegrations(id)

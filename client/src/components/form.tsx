@@ -127,6 +127,30 @@ export function TextField(props: {
 	)
 }
 
+/** Free-text input offering `suggestions` while typing; any other text is fine. */
+export function SuggestTextField(props: {
+	id: string
+	label: string
+	value: string
+	onInput: (value: string) => void
+	suggestions: readonly string[]
+	placeholder?: string
+	hint?: JSX.Element
+}): JSX.Element {
+	return (
+		<Field label={props.label} for={props.id} hint={props.hint}>
+			<Combobox
+				id={props.id}
+				value={props.value}
+				onChange={props.onInput}
+				options={props.suggestions.map((value: string) => ({ value, label: value }))}
+				placeholder={props.placeholder}
+				freeText
+			/>
+		</Field>
+	)
+}
+
 /** Multi-line text input. */
 export function TextAreaField(props: {
 	id: string

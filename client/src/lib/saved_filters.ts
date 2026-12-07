@@ -11,9 +11,6 @@ export function use_saved_filters(table: string): {
 	onSavedFiltersChange: (next: SavedFilterJson[]) => void
 	error: Accessor<string | null>
 } {
-	const list = use_saved_list({
-		fetch: () => fetch_saved_filters(table),
-		put: (next: SavedFilterJson[]) => put_saved_filters(table, next),
-	})
+	const list = use_saved_list(table, fetch_saved_filters, put_saved_filters)
 	return { savedFilters: list.items, onSavedFiltersChange: list.onChange, error: list.error }
 }

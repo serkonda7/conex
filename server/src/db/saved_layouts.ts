@@ -11,7 +11,6 @@ import { type SavedListStore, savedListStore } from './saved_list'
  */
 export const savedLayouts: SavedListStore<SavedLayoutJson, SavedLayoutEntryJson> = savedListStore({
 	table: saved_layouts,
-	column: 'layouts',
 	noun: 'layout',
 	toEntry: (layout: SavedLayoutJson): Pick<SavedLayoutEntryJson, 'layout'> => ({
 		layout: layout.layout,

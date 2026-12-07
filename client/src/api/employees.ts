@@ -68,6 +68,12 @@ export async function fetch_all_employees(
 	return fetch_all_pages((page) => fetch_employees({ ...filters, ...page }))
 }
 
+/** Titles in use, most used first, as suggestions for the title field. */
+export async function fetch_employee_titles(): Promise<Result<string[], Error>> {
+	const res = await client.employees.titles.$get()
+	return to_result<string[]>(res, failed.list('noun.employee'))
+}
+
 export async function create_employee(input: EmployeeCreate): Promise<Result<EmployeeRow, Error>> {
 	const res = await client.employees.$post({ json: input })
 	return to_result<EmployeeRow>(res, failed.create('noun.employee'))

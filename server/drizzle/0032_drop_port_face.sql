@@ -1,0 +1,1 @@
+ALTER TABLE "device_type_interfaces" DROP COLUMN "face";

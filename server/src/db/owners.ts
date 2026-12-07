@@ -34,8 +34,9 @@ async function tenantIdOf(table: TenantTable, id: number): Promise<Tenant> {
 }
 
 /** Tenant of a site, or `undefined` when the site is missing. */
-function siteTenant(siteId: number): Promise<Tenant> {
-	return tenantIdOf(sites, siteId)
+export async function siteTenant(siteId: number): Promise<number | undefined> {
+	// `sites.tenant_id` is NOT NULL.
+	return (await tenantIdOf(sites, siteId)) ?? undefined
 }
 
 /** Tenant of a location, or `undefined` when the location is missing. */
