@@ -60,7 +60,8 @@ Rules:
 ${roleRule(roles)}
 - part_number, spec_url (manufacturer datasheet URL, <= 200 chars): primary sources only, else omit.
 - eol_date: YYYY-MM-DD, end of support of this exact model. Only from official manufacturer notice naming model with day or month (month: first day, say so). Else omit. No memory, estimates, third parties, sibling models, end-of-sale dates.
-- description: one line, <= ${DEVICE_TYPE_DESCRIPTION_MAX_LENGTH} chars. comments: short notes that fit nowhere else, no links. No port descriptions; essential info into port name.`
+- description: one line, <= ${DEVICE_TYPE_DESCRIPTION_MAX_LENGTH} chars. No port descriptions; essential info into port name.
+- comments: default omit. Only caveats affecting planning or operation (license needed, special power, known limits). Never mounting, accessories, scope of delivery, IP rating, dimensions, plain specs, repeat of description. No links.`
 }
 
 const CLOSING = 'After block, short summary: uncertain fields, source of eol_date if set.'
@@ -71,17 +72,14 @@ export function buildAiPrompt(
 	roles: readonly PromptRole[],
 ): string {
 	const vendorNeutral = VENDOR_NEUTRAL.test(manufacturer.trim())
-		? `Vendor-neutral device: libraries keep these under Generic/, English names. Search English term + synonyms ("Patch Panel 24-Port Cat6"). Ports without source: usual config of device class, list as uncertain.
+		? `Vendor-neutral device: search English term + synonyms ("Patch Panel 24-Port Cat6"). Ports without source: usual config of device class, list as uncertain.
 
 `
 		: ''
 	return `Make conex device-type YAML. Manufacturer "${manufacturer}", model "${model}".
 manufacturer: exactly "${manufacturer}", even if sources differ.
 
-Sources, in order:
-1. https://github.com/serkonda7/conex-device-types (device-types/<Manufacturer>/<model>.yaml): exact match = use as-is, except manufacturer and language rules.
-2. https://github.com/netbox-community/devicetype-library: baseline.
-3. Manufacturer datasheets, PSREF, manuals: fill gaps.
+Sources: web search only. Prefer manufacturer datasheets, PSREF, manuals; other sites only to fill gaps.
 
 ${vendorNeutral}${outputRules(roles, 'model, description, comments, summary')}
 
@@ -90,8 +88,7 @@ ${CLOSING}`
 
 /**
  * Prompt to refresh an existing type, e.g. after prompt or field changes.
- * Upstream files may predate those changes, so unlike `buildAiPrompt` nothing
- * is returned as-is, and the identity stays fixed so the update can't drift.
+ * The identity stays fixed so the update can't drift.
  */
 export function buildAiUpdatePrompt(currentYaml: string, roles: readonly PromptRole[]): string {
 	return `Update conex device-type YAML to rules below.
@@ -102,8 +99,8 @@ ${currentYaml.trim()}
 
 - manufacturer, model: keep unchanged.
 - Keep correct values, also hand-edited port names. No reword, no reorder without reason. Rename ports breaking naming rules.
-- Check every field, add missing data. Sources: 1. https://github.com/serkonda7/conex-device-types, 2. https://github.com/netbox-community/devicetype-library, 3. manufacturer datasheets, PSREF, manuals. Library files may predate rules: never copy as-is. Manufacturer beats libraries. Libraries never overwrite correct value.
-- Return full definition, every port: unlisted port = removed. Omitted key = kept, so omit unverified. Except description, comments: omitted = cleared, so repeat to keep. null only to clear wrong value.
+- Check every field, add missing data. Sources: web search only. Prefer manufacturer datasheets, PSREF, manuals. Manufacturer beats other sites. Other sites never overwrite correct value.
+- Return full definition, every port: unlisted port = removed. Omitted key = kept, so omit unverified. Except description, comments: omitted = cleared, so repeat to keep if rules allow. null only to clear wrong value.
 
 ${outputRules(roles, 'description, comments, summary')}
 
