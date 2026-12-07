@@ -72,7 +72,6 @@ interface MatchRow {
 	name: string
 	detail: string | null
 	serial: string | null
-	active: boolean
 }
 
 interface Change {
@@ -353,18 +352,17 @@ export function MatchingPage(): JSX.Element {
 		),
 	)
 
-	/** Union of the conex rows of all boards, by name. */
+	/** Union of the active conex rows of all boards, by name. */
 	const rows = createMemo((): MatchRow[] => {
 		const byId = new Map<number, MatchRow>()
 		for (const column of columns()) {
 			for (const local of column.board.local) {
-				if (!byId.has(local.id)) {
+				if (local.active && !byId.has(local.id)) {
 					byId.set(local.id, {
 						id: local.id,
 						name: local.name,
 						detail: local.detail,
 						serial: local.serial,
-						active: local.active,
 					})
 				}
 			}
@@ -548,6 +546,16 @@ export function MatchingPage(): JSX.Element {
 		)
 	}
 	const doneCount = createMemo(() => rows().filter((row) => rowDone(row.id)).length)
+	// Freshly loaded boards open on "Incomplete" while any row is, until the
+	// user picks a filter themselves.
+	const [filterChosen, setFilterChosen] = createSignal(false)
+	createEffect(
+		on(boards, (loaded) => {
+			if (loaded && !filterChosen()) {
+				setFilter(doneCount() < rows().length ? 'open' : 'all')
+			}
+		}),
+	)
 
 	// Declared after `visibleRows`: memos evaluate at once, and with cached
 	// boards (a revisit) the columns are already there.
@@ -762,6 +770,7 @@ export function MatchingPage(): JSX.Element {
 				aria-pressed={filter() === option}
 				onClick={(): void => {
 					setFilter(option)
+					setFilterChosen(true)
 				}}
 			>
 				{label} <span class="badge">{count}</span>
@@ -968,14 +977,11 @@ export function MatchingPage(): JSX.Element {
 						}
 					>
 						{(row: MatchRow): JSX.Element => (
-							<tr classList={{ inactive: !row.active }}>
+							<tr>
 								<th class="matching-object" scope="row">
 									<div class="matching-object-line">
 										{rowStatus(row)}
 										<a href={objectPath(row.id)}>{row.name}</a>
-										<Show when={!row.active}>
-											<span class="badge">{t('integration.inactive')}</span>
-										</Show>
 									</div>
 									<Show when={row.detail || row.serial}>
 										<small class="link-board-detail">
