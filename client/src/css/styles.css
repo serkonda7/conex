@@ -3290,6 +3290,20 @@ tbody tr:last-child td {
 	overflow-y: auto;
 }
 
+/* Change review: old values red, new values green. */
+.diff-removed {
+	color: var(--error);
+}
+
+.diff-added {
+	color: var(--success);
+	text-decoration: none;
+}
+
+del.diff-removed {
+	text-decoration: line-through;
+}
+
 .modal.object-selector {
 	--modal-width: 34rem;
 }

@@ -49,14 +49,33 @@ function fieldValue(field: DeviceTypeUpdateChange['field'], value: string): stri
 	}
 }
 
-function changeText(change: DeviceTypeUpdateChange): string {
+/** Marks a value inside the translated change text, so it can be colored. */
+const MARK = '\u0000'
+
+/** `field: from → to`, with the old value in red and the new one in green. */
+function ChangeText(props: { change: DeviceTypeUpdateChange }): JSX.Element {
 	const value = (raw: string | null): string =>
-		raw === null ? '—' : fieldValue(change.field, raw)
-	return t('device.templateSync.change', {
-		field: deviceTypeUpdateFieldLabel(change.field),
-		from: value(change.from),
-		to: value(change.to),
-	})
+		raw === null ? '—' : fieldValue(props.change.field, raw)
+	const parts = (): string[] =>
+		t('device.templateSync.change', {
+			field: deviceTypeUpdateFieldLabel(props.change.field),
+			from: `${MARK}from${MARK}`,
+			to: `${MARK}to${MARK}`,
+		}).split(MARK)
+	return (
+		<For each={parts()}>
+			{(part: string, i: () => number): JSX.Element => {
+				if (i() % 2 === 0) {
+					return part
+				}
+				return part === 'from' ? (
+					<del class="diff-removed">{value(props.change.from)}</del>
+				) : (
+					<ins class="diff-added">{value(props.change.to)}</ins>
+				)
+			}}
+		</For>
+	)
 }
 
 export function nothingChanges(p: DeviceTypeUpdatePreview): boolean {
@@ -66,14 +85,18 @@ export function nothingChanges(p: DeviceTypeUpdatePreview): boolean {
 	)
 }
 
-function PortList(props: { title: string; ports: DeviceTypeUpdatePort[] }): JSX.Element {
+function PortList(props: {
+	title: string
+	ports: DeviceTypeUpdatePort[]
+	tone: 'added' | 'removed'
+}): JSX.Element {
 	return (
 		<Show when={props.ports.length > 0}>
 			<h3>{props.title}</h3>
 			<ul class="template-sync-list">
 				<For each={props.ports}>
 					{(port: DeviceTypeUpdatePort): JSX.Element => (
-						<li>
+						<li class={`diff-${props.tone}`}>
 							<code>{portLabel(port)}</code> {portKindLabel(port.kind)}
 						</li>
 					)}
@@ -96,7 +119,9 @@ function PreviewChanges(props: { preview: DeviceTypeUpdatePreview }): JSX.Elemen
 				<ul class="template-sync-list">
 					<For each={props.preview.fields}>
 						{(change: DeviceTypeUpdateChange): JSX.Element => (
-							<li>{changeText(change)}</li>
+							<li>
+								<ChangeText change={change} />
+							</li>
 						)}
 					</For>
 				</ul>
@@ -104,12 +129,14 @@ function PreviewChanges(props: { preview: DeviceTypeUpdatePreview }): JSX.Elemen
 			<PortList
 				title={t('deviceType.aiUpdate.added', { count: props.preview.added_ports.length })}
 				ports={props.preview.added_ports}
+				tone="added"
 			/>
 			<PortList
 				title={t('deviceType.aiUpdate.removed', {
 					count: props.preview.removed_ports.length,
 				})}
 				ports={props.preview.removed_ports}
+				tone="removed"
 			/>
 			<Show when={props.preview.changed_ports.length > 0}>
 				<h3>
@@ -122,7 +149,17 @@ function PreviewChanges(props: { preview: DeviceTypeUpdatePreview }): JSX.Elemen
 						{(port: DeviceTypeUpdatePreview['changed_ports'][number]): JSX.Element => (
 							<li>
 								<code>{portLabel(port)}</code>{' '}
-								{port.changes.map(changeText).join(', ')}
+								<For each={port.changes}>
+									{(
+										change: DeviceTypeUpdateChange,
+										i: () => number,
+									): JSX.Element => (
+										<>
+											{i() > 0 && ', '}
+											<ChangeText change={change} />
+										</>
+									)}
+								</For>
 							</li>
 						)}
 					</For>
