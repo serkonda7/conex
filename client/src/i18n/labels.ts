@@ -22,7 +22,7 @@ import {
 	DEVICE_ROLE_ASSIGNMENTS,
 	DEVICE_ROLE_ICONS,
 	DEVICE_TYPE_EOL_FILTERS,
-	type DeviceCompareField,
+	type DeviceComparisonField,
 	type DeviceRoleAssignment,
 	type DeviceRoleIcon,
 	type DeviceRoleKey,
@@ -714,7 +714,7 @@ export function findingKindLabel(value: string, provider: string): string {
 }
 
 const COMPARE_FIELD_KEYS: Record<
-	| DeviceCompareField
+	| DeviceComparisonField
 	| EmployeeCompareField
 	| 'customer_number'
 	| 'domain'
@@ -733,6 +733,7 @@ const COMPARE_FIELD_KEYS: Record<
 	asset_tag: 'compareField.asset_tag',
 	manufacturer: 'entity.manufacturer.one',
 	model: 'common.model',
+	part_number: 'deviceType.partNumber',
 	first_name: 'employee.firstName',
 	last_name: 'employee.lastName',
 	salutation: 'employee.salutation',

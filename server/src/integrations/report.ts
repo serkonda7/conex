@@ -98,6 +98,7 @@ export interface LocalDeviceRow {
 	device_role_id: number
 	manufacturer: string
 	model: string
+	part_number: string | null
 }
 
 export async function localDevices(where: SQL | undefined): Promise<LocalDeviceRow[]> {
@@ -113,6 +114,7 @@ export async function localDevices(where: SQL | undefined): Promise<LocalDeviceR
 			device_role_id: devices.device_role_id,
 			manufacturer: manufacturers.name,
 			model: device_types.model,
+			part_number: device_types.part_number,
 		})
 		.from(devices)
 		.innerJoin(device_types, eq(devices.device_type_id, device_types.id))
@@ -136,24 +138,37 @@ function remoteValue(device: ExternalDevice, field: DeviceCompareField): string 
 	return device[field]
 }
 
+/** UniFi model names may use spaces where the article number uses hyphens. */
+function normalizeUnifiModel(raw: string | null): string | null {
+	const key = (normalizeName(raw) ?? '').replace(/[\s-]/g, '')
+	return key === '' ? null : key
+}
+
 /**
  * Field-by-field comparison. A value missing on either side is shown but not
- * counted as a mismatch (`equal: true`), except one missing in conex for a
- * field in `pull`, since conex can take it from the external device.
+ * counted as a mismatch (`equal: true`), except a value missing in conex for a
+ * field in `pull` or for the part number compared to UniFi's model.
  */
 function compareFields(
+	provider: ProviderId,
 	local: LocalDeviceRow,
 	remote: ExternalDevice,
 	pull: readonly DeviceCompareField[],
 ): FieldComparison[] {
 	return DEVICE_COMPARE_FIELDS.map((field) => {
-		const l = localValue(local, field)
+		const unifiModel = provider === 'unifi' && field === 'model'
+		const l = unifiModel ? local.part_number : localValue(local, field)
 		const r = remoteValue(remote, field)
-		const normalize = NORMALIZERS[field]
+		const normalize = unifiModel ? normalizeUnifiModel : NORMALIZERS[field]
 		const nl = normalize(l)
 		const nr = normalize(r)
-		const missing = nr === null || (nl === null && !pull.includes(field))
-		return { field, local: l, remote: r, equal: missing || nl === nr }
+		const missing = nr === null || (nl === null && !unifiModel && !pull.includes(field))
+		return {
+			field: unifiModel ? 'part_number' : field,
+			local: l,
+			remote: r,
+			equal: missing || nl === nr,
+		}
 	})
 }
 
@@ -618,7 +633,7 @@ export async function buildReport(
 				}),
 			)
 		}
-		for (const cmp of compareFields(device, external, capabilities.device_pull)) {
+		for (const cmp of compareFields(provider, device, external, capabilities.device_pull)) {
 			if (!cmp.equal) {
 				findings.push(
 					finding('device_mismatch', {
@@ -1014,6 +1029,7 @@ export async function deviceStatus(
 		fields:
 			local && external
 				? compareFields(
+						provider,
 						local,
 						external,
 						providerDefinition(provider).capabilities.device_pull,

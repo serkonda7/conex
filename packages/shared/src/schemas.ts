@@ -4341,6 +4341,9 @@ export const DEVICE_COMPARE_FIELDS = [
 
 export type DeviceCompareField = (typeof DEVICE_COMPARE_FIELDS)[number]
 
+/** Local field used in a comparison; UniFi's model is compared to the part number. */
+export type DeviceComparisonField = DeviceCompareField | 'part_number'
+
 export const EMPLOYEE_COMPARE_FIELDS = [
 	'first_name',
 	'last_name',
@@ -4399,7 +4402,7 @@ export interface IntegrationFinding {
 	 * `priority_tag_missing` (priority label in `local`).
 	 */
 	field:
-		| DeviceCompareField
+		| DeviceComparisonField
 		| EmployeeCompareField
 		| 'customer_number'
 		| 'domain'
@@ -4422,7 +4425,7 @@ export interface IntegrationReport {
 
 /** Side-by-side value of one compared device or employee field. */
 export interface FieldComparison {
-	field: DeviceCompareField | EmployeeCompareField
+	field: DeviceComparisonField | EmployeeCompareField
 	local: string | null
 	remote: string | null
 	equal: boolean

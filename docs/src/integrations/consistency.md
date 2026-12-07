@@ -66,7 +66,11 @@ Die Anmeldung erfolgt mit einem Site-Manager-API-Schlüssel aus unifi.ui.com. Ei
 Organisationsschlüssel erreicht alle Konsolen der Organisation, ein persönlicher
 Schlüssel nur die eigenen Konsolen. Die Basis-URL ist `https://api.ui.com`. UniFi
 kennt in conex keine Mitarbeiter und keine Tickets; Geräte werden verknüpft und
-verglichen, aber nicht in UniFi angelegt. Als Seriennummer eines UniFi-Geräts gilt
+verglichen, aber nicht in UniFi angelegt. Das UniFi-Modell wird mit der Artikelnummer
+des conex-Gerätetyps verglichen; Groß-/Kleinschreibung, Leerzeichen und Bindestriche
+werden dabei ignoriert. Fehlt die Artikelnummer, meldet der Bericht eine Abweichung,
+sofern UniFi ein Modell liefert.
+Als Seriennummer eines UniFi-Geräts gilt
 seine MAC-Adresse (ohne Trennzeichen, in Großbuchstaben), wie sie Ubiquiti auf das
 Gerät druckt. Fehlt sie in conex, meldet der Bericht eine Abweichung, die
 **In conex übernehmen** behebt. Der Name eines Geräts kann in UniFi mit dem
@@ -106,7 +110,7 @@ abgeglichen.
 | Befund                         | Bedeutung                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Gerät existiert nicht mehr** | Das verknüpfte Gerät wurde bei der letzten Synchronisierung nicht gefunden.                                                                                                                                                                                                                                                                                                                             |
-| **Abweichung**                 | Ein Befund je abweichendem Merkmal: Mandant (das Gerät gehört zu einer anderen Firma als sein Mandant; bei UniFi Standort: zu einer anderen Konsole als sein Standort), Status (in einem System aktiv, im anderen nicht; ein in conex außer Betrieb genommenes Gerät zählt als inaktiv) oder Name, Seriennummer, Inventarnummer, Hersteller oder Modell (leere Werte werden nicht verglichen; bei UniFi zählt eine in conex fehlende Seriennummer als Abweichung und kann übernommen werden). Name, Hersteller und Modell können in TANSS mit dem conex-Wert überschrieben werden, in UniFi nur der Name; der Hersteller muss in TANSS bereits existieren. |
+| **Abweichung**                 | Ein Befund je abweichendem Merkmal: Mandant (das Gerät gehört zu einer anderen Firma als sein Mandant; bei UniFi Standort: zu einer anderen Konsole als sein Standort), Status (in einem System aktiv, im anderen nicht; ein in conex außer Betrieb genommenes Gerät zählt als inaktiv) oder Name, Seriennummer, Inventarnummer, Hersteller oder Modell (leere Werte werden nicht verglichen; bei UniFi zählen eine in conex fehlende Seriennummer oder Artikelnummer als Abweichung, sofern der externe Wert vorhanden ist; die Seriennummer kann übernommen werden). Name, Hersteller und Modell können in TANSS mit dem conex-Wert überschrieben werden, in UniFi nur der Name; der Hersteller muss in TANSS bereits existieren. |
 
 #### Mitarbeiter
 
