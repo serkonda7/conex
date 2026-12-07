@@ -114,10 +114,22 @@ export function percentOf(value: number, total: number): string {
 	return `${(value / total) * 100}%`
 }
 
+/** Formats by locale and fraction digits: building one is slow, lengths are formatted per pointer move. */
+const numberFormats = new Map<string, Intl.NumberFormat>()
+
+function numberFormat(digits: number): Intl.NumberFormat {
+	const key = `${locale()}:${digits}`
+	let format = numberFormats.get(key)
+	if (!format) {
+		format = new Intl.NumberFormat(locale(), { maximumFractionDigits: digits })
+		numberFormats.set(key, format)
+	}
+	return format
+}
+
 /** A length in cm for display: meters from 1 m on, with up to two decimals. */
 export function formatLength(centimeters: number): string {
-	const format = (value: number, digits: number): string =>
-		new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(value)
+	const format = (value: number, digits: number): string => numberFormat(digits).format(value)
 	return Math.abs(centimeters) >= 100
 		? t('floorplan.meters', { value: format(centimeters / 100, 2) })
 		: t('floorplan.centimeters', { value: format(centimeters, 1) })
@@ -135,41 +147,64 @@ export function pxPerCm(zoom: StageZoom, sheet: Sheet): number {
 
 /** Grid lines `step` cm apart, and stronger ones every meter, while far enough apart on screen. */
 function GridLines(props: { sheet: Sheet; step: number; zoom: StageZoom }): JSX.Element {
-	const lines = (step: number): { x: number[]; y: number[] } => {
-		const px = pxPerCm(props.zoom, props.sheet)
-		if (
-			step * px < MIN_GRID_PX ||
-			Math.max(props.sheet.width, props.sheet.height) / step > MAX_GRID_LINES
-		) {
-			return { x: [], y: [] }
-		}
-		const axis = (extent: number): number[] =>
-			Array.from({ length: Math.floor(extent / step) + 1 }, (_, i) => i * step)
-		return { x: axis(props.sheet.width), y: axis(props.sheet.height) }
-	}
+	const id = `drawn-plan-grid-${createUniqueId()}`
 	// Stronger lines every meter below a 1 m grid, every 5 m on a 1 m grid;
 	// the 5 m and 10 m grids are coarse enough on their own.
 	const majorStep = (): number | null =>
 		props.step < 100 ? 100 : props.step === 100 ? 500 : null
-	const minor = createMemo(() => lines(props.step))
-	const major = createMemo(() => {
+	const visible = (step: number): boolean =>
+		step * pxPerCm(props.zoom, props.sheet) >= MIN_GRID_PX &&
+		Math.max(props.sheet.width, props.sheet.height) / step <= MAX_GRID_LINES
+	// Memos of the outcome only: zooming touches the grid just when it crosses a threshold.
+	const minorShown = createMemo(() => visible(props.step))
+	const majorShown = createMemo(() => {
 		const step = majorStep()
-		return step === null ? { x: [], y: [] } : lines(step)
+		return step !== null && visible(step) ? step : null
 	})
-	const Lines = (p: { set: { x: number[]; y: number[] }; class: string }): JSX.Element => (
-		<g class={p.class}>
-			<For each={p.set.x}>
-				{(x: number): JSX.Element => <line x1={x} x2={x} y1={0} y2={props.sheet.height} />}
-			</For>
-			<For each={p.set.y}>
-				{(y: number): JSX.Element => <line x1={0} x2={props.sheet.width} y1={y} y2={y} />}
-			</For>
+	/** Sheet cm per screen px at 100 % zoom; the line widths are in screen px. */
+	const cmPerPx = createMemo(() => {
+		const width = props.zoom.size().width
+		return width > 0 ? props.sheet.width / width : 0
+	})
+	// A repeated tile with the lines through its middle, so none is cut at a
+	// tile edge. The rect reaches half a line past the sheet for its edge lines.
+	const Lines = (p: { name: string; step: number; class: string }): JSX.Element => (
+		<g class={p.class} style={{ '--grid-cm-per-px': String(cmPerPx()) }}>
+			<defs>
+				<pattern
+					id={`${id}-${p.name}`}
+					patternUnits="userSpaceOnUse"
+					x={-p.step / 2}
+					y={-p.step / 2}
+					width={p.step}
+					height={p.step}
+				>
+					<path d={`M${p.step / 2} 0V${p.step}M0 ${p.step / 2}H${p.step}`} />
+				</pattern>
+			</defs>
+			<rect
+				x={-cmPerPx() / 2}
+				y={-cmPerPx() / 2}
+				width={props.sheet.width + cmPerPx()}
+				height={props.sheet.height + cmPerPx()}
+				fill={`url(#${id}-${p.name})`}
+			/>
 		</g>
 	)
 	return (
 		<>
-			<Lines set={minor()} class="drawn-plan-grid" />
-			<Lines set={major()} class="drawn-plan-grid drawn-plan-grid-major" />
+			<Show when={minorShown()}>
+				<Lines name="minor" step={props.step} class="drawn-plan-grid" />
+			</Show>
+			<Show when={majorShown()}>
+				{(step: () => number) => (
+					<Lines
+						name="major"
+						step={step()}
+						class="drawn-plan-grid drawn-plan-grid-major"
+					/>
+				)}
+			</Show>
 		</>
 	)
 }
