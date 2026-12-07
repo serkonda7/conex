@@ -150,6 +150,8 @@ export const sessions = pgTable(
 		index('sessions_expires_at_idx').on(table.expires_at),
 		// `invalidateUserSessions` and the cascade on user delete.
 		index('sessions_user_id_idx').on(table.user_id),
+		// Idle timeout in `sweepExpired`.
+		index('sessions_last_seen_at_idx').on(table.last_seen_at),
 	],
 )
 
@@ -194,7 +196,13 @@ export const audit_log = pgTable(
 		forwarded_for: text('forwarded_for'),
 		user_agent: text('user_agent'),
 	},
-	(table) => [index('audit_log_created_at_idx').on(table.created_at)],
+	(table) => [
+		index('audit_log_created_at_idx').on(table.created_at),
+		// Event filter and sort of `listAuditLog`.
+		index('audit_log_event_idx').on(table.event),
+		// `ON DELETE SET NULL` on user delete.
+		index('audit_log_user_id_idx').on(table.user_id).where(sql`${table.user_id} IS NOT NULL`),
+	],
 )
 
 // ---------------------------------------------------------------------------
@@ -945,7 +953,6 @@ export const interfaces = pgTable(
 		jack_id: integer('jack_id').references(() => panel_jacks.id),
 	},
 	(table) => [
-		index('interfaces_device_id_idx').on(table.device_id),
 		index('interfaces_jack_id_idx').on(table.jack_id),
 		index('interfaces_location_id_idx').on(table.location_id),
 		check(
@@ -958,6 +965,7 @@ export const interfaces = pgTable(
 			'interfaces_jack_check',
 			sql`${table.jack_id} IS NULL OR (${table.side} IS NOT DISTINCT FROM 'rear' AND ${table.positions} = 1)`,
 		),
+		// Leads with `device_id`, so it also serves lookups by device.
 		unique('interfaces_device_name_idx')
 			.on(table.device_id, table.side, table.name)
 			.nullsNotDistinct(),
@@ -1324,7 +1332,15 @@ export const sync_runs = pgTable(
 		error: text('error'),
 		counts: jsonb('counts'),
 	},
-	(table) => [index('sync_runs_provider_idx').on(table.provider, table.started_at)],
+	(table) => [
+		index('sync_runs_provider_idx').on(table.provider, table.started_at),
+		// `lastSyncedAt`: a provider's latest successful run.
+		index('sync_runs_ok_idx')
+			.on(table.provider, table.finished_at)
+			.where(sql`${table.state} = 'ok'`),
+		// `failInterruptedRuns`.
+		index('sync_runs_running_idx').on(table.state).where(sql`${table.state} = 'running'`),
+	],
 )
 
 // Microsoft 365: customer Entra tenants whose admin consented to the MSP's
@@ -1371,27 +1387,34 @@ export const object_changes = pgTable(
 		index('object_changes_created_at_idx').on(table.created_at),
 		index('object_changes_object_idx').on(table.object_type, table.object_id),
 		index('object_changes_tenant_id_idx').on(table.tenant_id),
+		// `ON DELETE SET NULL` on user delete.
+		index('object_changes_user_id_idx')
+			.on(table.user_id)
+			.where(sql`${table.user_id} IS NOT NULL`),
 		trigramIndex('object_changes_object_repr_trgm_idx', table.object_repr),
 		trigramIndex('object_changes_username_trgm_idx', table.username),
 	],
 )
 
-// Saved FilterTable filters, shared by all users. One row per table
-// (`table_key` is the client's table key, e.g. `devices`); `filters` holds
-// the whole ordered `SavedFilterJson[]` list, replaced on every save.
-export const saved_filters = pgTable('saved_filters', {
-	table_key: text('table_key').primaryKey(),
-	filters: jsonb('filters').$type<SavedFilterJson[]>().notNull().default(sql`'[]'::jsonb`),
-	updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
-})
+/**
+ * Shape of the saved-list tables, shared by all users: one row per table
+ * (`table_key` is the client's table key, e.g. `devices`) whose `items` holds
+ * the whole ordered list, replaced on every save.
+ */
+// biome-ignore lint/nursery/useExplicitType: drizzle infers the table type from the columns
+export function savedListTable<T>(name: string) {
+	return pgTable(name, {
+		table_key: text('table_key').primaryKey(),
+		items: jsonb('items').$type<T[]>().notNull().default(sql`'[]'::jsonb`),
+		updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
+	})
+}
 
-// Saved DataTable column layouts, shared by all users; one row per table
-// like `saved_filters`, `layouts` holds the whole ordered `SavedLayoutJson[]`.
-export const saved_layouts = pgTable('saved_layouts', {
-	table_key: text('table_key').primaryKey(),
-	layouts: jsonb('layouts').$type<SavedLayoutJson[]>().notNull().default(sql`'[]'::jsonb`),
-	updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
-})
+// Saved FilterTable filters.
+export const saved_filters = savedListTable<SavedFilterJson>('saved_filters')
+
+// Saved DataTable column layouts.
+export const saved_layouts = savedListTable<SavedLayoutJson>('saved_layouts')
 
 // ---------------------------------------------------------------------------
 // Calendar sync (TANSS appointments → Outlook via Microsoft Graph).
@@ -1589,5 +1612,12 @@ export const billing_inputs = pgTable(
 	},
 	(table) => [
 		primaryKey({ columns: [table.tenant_id, table.bundle_id, table.metric, table.period] }),
+		// `storageInputs`: all contracts' inputs of one metric.
+		index('billing_inputs_metric_lookup_idx').on(
+			table.metric,
+			table.tenant_id,
+			table.bundle_id,
+			table.period,
+		),
 	],
 )

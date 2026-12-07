@@ -1,7 +1,7 @@
 import { Result } from 'better-result'
 import { asc, eq } from 'drizzle-orm'
 import type { SavedListEntryBase, SavedListPageJson } from 'shared/src/schemas'
-import type { saved_filters, saved_layouts } from '../schema'
+import type { savedListTable } from '../schema'
 import { nowSeconds } from '../util/time'
 import { type DbHandle, getDb, withTransaction } from './connection'
 import { ConflictError, NotFoundError } from './errors'
@@ -9,13 +9,11 @@ import { type ListParams, offsetOf, pageOf, tryWrite } from './list'
 
 // ---------------------------------------------------------------------------
 // Saved lists: named per-table lists shared by all users (saved filters,
-// saved layouts). Each table has one row whose jsonb column holds the whole
+// saved layouts). Each table has one row whose `items` column holds the whole
 // ordered list. A table's own save replaces its whole list; the overview
 // edits or deletes single entries by position, guarded by the name the
 // client saw there.
 // ---------------------------------------------------------------------------
-
-type SavedListTable = typeof saved_filters | typeof saved_layouts
 
 interface SavedListParams extends ListParams {
 	table?: string[]
@@ -45,32 +43,25 @@ export interface SavedListStore<T extends { name: string }, E extends SavedListE
 }
 
 /**
- * The store of one saved-list table. `column` names its jsonb list column,
- * `noun` the item in error messages, and `toEntry` copies an item's payload
- * into its overview entry. `renamed` runs in the transaction of an `update`
- * that renamed an item, e.g. to follow references to it by name.
+ * The store of one saved-list table. `noun` names the item in error messages
+ * and `toEntry` copies an item's payload into its overview entry. `renamed`
+ * runs in the transaction of an `update` that renamed an item, e.g. to follow
+ * references to it by name.
  */
 export function savedListStore<T extends { name: string }, E extends SavedListEntryBase>(opts: {
-	table: SavedListTable
-	column: 'filters' | 'layouts'
+	table: ReturnType<typeof savedListTable<T>>
 	noun: string
 	toEntry: (item: T) => Omit<E, keyof SavedListEntryBase>
 	renamed?: (tx: DbHandle, key: string, from: string, to: string) => Promise<void>
 }): SavedListStore<T, E> {
-	// Both tables share the shape `{ table_key, <column>, updated_at }`; the
-	// casts below only bridge the differently named list column.
-	const table = opts.table as typeof saved_filters
-	const itemsColumn = table[opts.column as 'filters']
-	const itemsOf = (row: Record<string, unknown>): T[] => row[opts.column] as T[]
-	const withItems = (items: T[]): { filters: never } =>
-		({ [opts.column]: items }) as { filters: never }
+	const { table } = opts
 
 	async function get(key: string): Promise<Result<T[], Error>> {
 		const [row] = await getDb()
-			.select({ items: itemsColumn })
+			.select({ items: table.items })
 			.from(table)
 			.where(eq(table.table_key, key))
-		return Result.ok((row?.items as unknown as T[] | undefined) ?? [])
+		return Result.ok(row?.items ?? [])
 	}
 
 	async function put(key: string, items: T[]): Promise<Result<T[], Error>> {
@@ -78,10 +69,10 @@ export function savedListStore<T extends { name: string }, E extends SavedListEn
 		return tryWrite(async () => {
 			await getDb()
 				.insert(table)
-				.values({ table_key: key, ...withItems(items), updated_at })
+				.values({ table_key: key, items, updated_at })
 				.onConflictDoUpdate({
 					target: table.table_key,
-					set: { ...withItems(items), updated_at },
+					set: { items, updated_at },
 				})
 			return items
 		})
@@ -89,13 +80,13 @@ export function savedListStore<T extends { name: string }, E extends SavedListEn
 
 	async function list(params: SavedListParams): Promise<Result<SavedListPageJson<E>, Error>> {
 		const rows = await getDb().select().from(table).orderBy(asc(table.table_key))
-		const tables = rows.filter((row) => itemsOf(row).length > 0).map((row) => row.table_key)
+		const tables = rows.filter((row) => row.items.length > 0).map((row) => row.table_key)
 		const wanted = params.table ? new Set(params.table) : null
 		const needle = params.search.toLocaleLowerCase()
 		const entries = rows.flatMap((row) =>
 			wanted && !wanted.has(row.table_key)
 				? []
-				: itemsOf(row).flatMap((item, position): E[] =>
+				: row.items.flatMap((item, position): E[] =>
 						item.name.toLocaleLowerCase().includes(needle)
 							? [
 									{
@@ -131,11 +122,11 @@ export function savedListStore<T extends { name: string }, E extends SavedListEn
 			withTransaction(async (): Promise<Result<T[], Error>> => {
 				const db = getDb()
 				const [row] = await db
-					.select({ items: itemsColumn })
+					.select({ items: table.items })
 					.from(table)
 					.where(eq(table.table_key, key))
 					.for('update')
-				const items = row?.items as unknown as T[] | undefined
+				const items = row?.items
 				const current = items?.[position]
 				if (!items || !current) {
 					return Result.err(new NotFoundError(`Saved ${opts.noun} not found`))
@@ -150,7 +141,7 @@ export function savedListStore<T extends { name: string }, E extends SavedListEn
 				const next = apply(items)
 				await db
 					.update(table)
-					.set({ ...withItems(next), updated_at: nowSeconds() })
+					.set({ items: next, updated_at: nowSeconds() })
 					.where(eq(table.table_key, key))
 				// `db` is the surrounding transaction handle, so `after` keeps its API.
 				await after?.(db)
