@@ -7,7 +7,7 @@
  * tickets of a linked tenant, cached per company for `TICKET_CACHE_SECONDS`.
  */
 import { Result } from 'better-result'
-import { and, asc, type Column, eq } from 'drizzle-orm'
+import { and, asc, type Column, eq, type SQL } from 'drizzle-orm'
 import { priorityLabel } from 'shared/src/priority'
 import type {
 	ExternalTicketJson,
@@ -148,7 +148,7 @@ export async function listTicketTargets(
 		return Result.err(new NotFoundError('Tenant not found'))
 	}
 	const db = getDb()
-	const linkedAs = (entityType: 'device' | 'employee', id: Column) =>
+	const linkedAs = (entityType: 'device' | 'employee', id: Column): SQL | undefined =>
 		and(
 			eq(external_links.provider, provider),
 			eq(external_links.entity_type, entityType),
