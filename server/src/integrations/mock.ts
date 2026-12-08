@@ -17,6 +17,7 @@ import {
 	type IntegrationCapabilities,
 	IntegrationProviderSchema,
 	type IntegrationProvider as ProviderId,
+	type TicketCreated,
 } from 'shared/src/schemas'
 import * as v from 'valibot'
 import { getConfig, isMockMode } from '../config'
@@ -224,7 +225,7 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 			loadSnapshot(provider).map((state) => state.snapshot.tickets?.[externalTenantId] ?? [])
 		instance.listTags = async (): Promise<Result<ExternalTag[], Error>> =>
 			loadSnapshot(provider).map((state) => state.snapshot.tags ?? [])
-		instance.createTicket = async (input: TicketInput): Promise<Result<number, Error>> =>
+		instance.createTicket = async (input: TicketInput): Promise<Result<TicketCreated, Error>> =>
 			loadSnapshot(provider).map((state) => {
 				const id = state.nextTicketId++
 				const ticket: ExternalTicket = {
@@ -242,7 +243,7 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 					ticket,
 				]
 				state.snapshot.tickets = tickets
-				return id
+				return { id, warnings: [] }
 			})
 	}
 	if (capabilities.device_push.length > 0) {

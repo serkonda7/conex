@@ -8,9 +8,11 @@ import type {
 	ExternalTicketJson,
 	IntegrationCapabilities,
 	IntegrationProvider as ProviderId,
+	TicketCreated,
 } from 'shared/src/schemas'
 import type { IntegrationSecrets } from './secrets'
 
+export type { TicketCreated, TicketWarning } from 'shared/src/schemas'
 export type {
 	ExternalDeviceJson as ExternalDevice,
 	ExternalEmployeeJson as ExternalEmployee,
@@ -37,8 +39,11 @@ export interface IntegrationProvider {
 	 */
 	listTenants(modifiedSince?: number): Promise<Result<ExternalDirectory, Error>>
 	fetchDevices(externalTenantId: string): Promise<Result<ExternalDeviceJson[], Error>>
-	/** Opens a ticket and returns its external id; absent without a ticket system. */
-	createTicket?(input: TicketInput): Promise<Result<number, Error>>
+	/**
+	 * Opens a ticket and returns its external id plus the parts (priority,
+	 * files) that failed after it was created; absent without a ticket system.
+	 */
+	createTicket?(input: TicketInput): Promise<Result<TicketCreated, Error>>
 	/** Open tickets of one external tenant; absent without a ticket system. */
 	listTickets?(externalTenantId: string): Promise<Result<ExternalTicket[], Error>>
 	/** Tags that tickets can carry (priorities map to them by label); absent without tags. */

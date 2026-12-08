@@ -1750,6 +1750,8 @@ export const en = {
 	'ticket.details': 'Details',
 	'ticket.titleRequired': 'Title is required.',
 	'ticket.created': '{provider} ticket #{id} created.',
+	'ticket.missingPriority': 'Priority not set: {error}',
+	'ticket.missingFiles': 'Files not attached: {error}',
 	'ticket.createFailed': 'Failed to create ticket',
 	'ticket.listFailed': 'Failed to load tickets',
 	'ticket.loading': 'Loading tickets…',

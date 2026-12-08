@@ -110,7 +110,7 @@ export async function createTicket(
 	}
 	// The new ticket must show in the tenant's open-tickets list right away.
 	ticketCache.delete(ticketCacheKey(provider, company.external_id))
-	return Result.ok({ id: created.value })
+	return created
 }
 
 /** Adds the local priority whose label matches a ticket tag (most urgent wins). */

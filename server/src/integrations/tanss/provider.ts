@@ -12,7 +12,9 @@ import type {
 	ExternalTenant,
 	ExternalTicket,
 	IntegrationProvider,
+	TicketCreated,
 	TicketInput,
+	TicketWarning,
 } from '../types'
 import {
 	PC_LINK_TYPE,
@@ -258,7 +260,7 @@ export class TanssProvider implements IntegrationProvider {
 		return created.map((pc) => toDevice(pc, input.externalTenantId, manufacturers.value))
 	}
 
-	async createTicket(input: TicketInput): Promise<Result<number, Error>> {
+	async createTicket(input: TicketInput): Promise<Result<TicketCreated, Error>> {
 		const parsedCompany = tanssId(input.externalTenantId, 'company')
 		if (Result.isError(parsedCompany)) {
 			return parsedCompany
@@ -306,24 +308,22 @@ export class TanssProvider implements IntegrationProvider {
 			return created
 		}
 		const ticketId = created.value
-		// The ticket exists now: report what is missing instead of failing early.
-		const missing: string[] = []
+		// The ticket exists now: an error would invite a duplicate, so what
+		// is missing becomes a warning.
+		const warnings: TicketWarning[] = []
 		if (tagId !== undefined) {
 			const tagged = await this.session.tagTicket(tagId, ticketId)
 			if (Result.isError(tagged)) {
-				missing.push(`without priority: ${tagged.error.message}`)
+				warnings.push({ part: 'priority', message: tagged.error.message })
 			}
 		}
 		if (input.files !== undefined && input.files.length > 0) {
 			const uploaded = await this.session.uploadTicketFiles(ticketId, input.files)
 			if (Result.isError(uploaded)) {
-				missing.push(`without files: ${uploaded.error.message}`)
+				warnings.push({ part: 'files', message: uploaded.error.message })
 			}
 		}
-		if (missing.length > 0) {
-			return Result.err(new Error(`Ticket #${ticketId} was created ${missing.join('; ')}`))
-		}
-		return created
+		return Result.ok({ id: ticketId, warnings })
 	}
 
 	async listTags(): Promise<Result<ExternalTag[], Error>> {

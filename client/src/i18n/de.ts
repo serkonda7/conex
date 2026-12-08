@@ -1775,6 +1775,8 @@ export const de: Messages = {
 	'ticket.details': 'Details',
 	'ticket.titleRequired': 'Titel ist erforderlich.',
 	'ticket.created': '{provider}-Ticket #{id} erstellt.',
+	'ticket.missingPriority': 'Priorität nicht gesetzt: {error}',
+	'ticket.missingFiles': 'Dateien nicht angehängt: {error}',
 	'ticket.createFailed': 'Ticket konnte nicht erstellt werden',
 	'ticket.listFailed': 'Tickets konnten nicht geladen werden',
 	'ticket.loading': 'Tickets werden geladen…',

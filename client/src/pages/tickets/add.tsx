@@ -1,7 +1,12 @@
 import { IconPaperclip, IconX } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { priorityLabel } from 'shared/src/priority'
-import { TICKET_FILE_MAX_BYTES, TICKET_FILES_MAX } from 'shared/src/schemas'
+import {
+	TICKET_FILE_MAX_BYTES,
+	TICKET_FILES_MAX,
+	type TicketCreated,
+	type TicketWarning,
+} from 'shared/src/schemas'
 import {
 	createEffect,
 	createMemo,
@@ -189,7 +194,7 @@ export function TicketAddPage(): JSX.Element {
 	const [title, setTitle] = createSignal('')
 	const [content, setContent] = createSignal('')
 	const [files, setFiles] = createSignal<File[]>([])
-	const [createdId, setCreatedId] = createSignal<number | null>(null)
+	const [created, setCreated] = createSignal<TicketCreated | null>(null)
 	const tenantId = createMemo(newObjectTenantId)
 	const tenantName = (): string | undefined =>
 		contextTenantRows().find((row) => row.id === tenantId())?.name
@@ -257,7 +262,7 @@ export function TicketAddPage(): JSX.Element {
 		const employee = parseId(employeeId())
 		const priority = parseId(priorityId())
 		form.setError(null)
-		setCreatedId(null)
+		setCreated(null)
 		form.setSaving(true)
 		const res = await create_ticket(TICKET_PROVIDER, {
 			tenant_id: tenant,
@@ -273,7 +278,8 @@ export function TicketAddPage(): JSX.Element {
 			form.setError(res.error.message)
 			return
 		}
-		setCreatedId(res.value.id)
+		// Cleared even with warnings: the ticket exists, saving again would duplicate it.
+		setCreated(res.value)
 		setTitle('')
 		setContent('')
 		setFiles([])
@@ -296,14 +302,28 @@ export function TicketAddPage(): JSX.Element {
 			tenant="required"
 			onSubmit={handleSubmit}
 		>
-			<Show when={createdId()}>
-				{(id: () => number) => (
-					<p class="text-success" role="status">
-						{t('ticket.created', {
-							provider: providerLabel(TICKET_PROVIDER),
-							id: id(),
-						})}
-					</p>
+			<Show when={created()}>
+				{(ticket: () => TicketCreated) => (
+					<>
+						<p class="text-success" role="status">
+							{t('ticket.created', {
+								provider: providerLabel(TICKET_PROVIDER),
+								id: ticket().id,
+							})}
+						</p>
+						<For each={ticket().warnings}>
+							{(warning: TicketWarning) => (
+								<p class="form-warning" role="alert">
+									{t(
+										warning.part === 'priority'
+											? 'ticket.missingPriority'
+											: 'ticket.missingFiles',
+										{ error: warning.message },
+									)}
+								</p>
+							)}
+						</For>
+					</>
 				)}
 			</Show>
 			<FormSection title={t('ticket.details')}>

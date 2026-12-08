@@ -4230,9 +4230,22 @@ export const TicketCreateSchema = v.strictObject({
 
 export type TicketCreate = v.InferOutput<typeof TicketCreateSchema>
 
-/** Created external ticket. */
+/**
+ * Part of a ticket that could not be added after the ticket itself was
+ * created; `message` is the external system's error.
+ */
+export interface TicketWarning {
+	part: 'priority' | 'files'
+	message: string
+}
+
+/**
+ * Created external ticket. Non-empty `warnings` mean it exists but lacks
+ * those parts; creating it again would open a duplicate.
+ */
 export interface TicketCreated {
 	id: number
+	warnings: TicketWarning[]
 }
 
 /** Open tickets of one tenant; scoped users always get their own tenant. */
