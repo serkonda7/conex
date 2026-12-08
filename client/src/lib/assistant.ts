@@ -11,15 +11,12 @@ function mayGenerate(): boolean {
 export function createAssistant(onError?: ErrorSink): {
 	/** False while the status is still on its way for a user who may generate. */
 	known: () => boolean
-	/** The user may generate and the server has a reachable provider configured. */
+	/** The user may generate and the server has the AI configured. */
 	available: () => boolean
-	/** The provider researches on the web. */
-	research: () => boolean
 } {
 	const [status] = createRecord(mayGenerate, fetch_ai_status, onError)
 	return {
 		known: () => !mayGenerate() || status() !== undefined,
 		available: () => mayGenerate() && status()?.enabled === true,
-		research: () => status()?.web !== false,
 	}
 }

@@ -11,7 +11,6 @@ import { type MessageKey, t, tp } from '../i18n'
 import { createAssistant } from '../lib/assistant'
 import type { ErrorSink } from '../lib/resource'
 import { InlineError, Loading } from './feedback'
-import { Hint } from './form'
 import type { RowSelection } from './list_page'
 import { confirmDiscard, Modal } from './modal'
 
@@ -55,8 +54,6 @@ export interface BulkAi {
 	items: () => BulkItem[] | null
 	/** Closes the run; the `done` entries leave the selection. */
 	close: (done: number[]) => void
-	/** The provider researches on the web. */
-	research: () => boolean
 }
 
 /** Row selection and run state of a list page. */
@@ -86,7 +83,6 @@ export function createBulkAi(onError: ErrorSink): BulkAi {
 			setSelected(new Map([...selected()].filter(([id]) => !done.includes(id))))
 			setItems(null)
 		},
-		research: assistant.research,
 	}
 }
 
@@ -120,12 +116,7 @@ export function BulkAiDialog<R>(props: { bulk: BulkAi; kind: BulkAiKind<R> }): J
 	return (
 		<Show when={props.bulk.items()}>
 			{(items: () => BulkItem[]) => (
-				<BulkRun
-					kind={props.kind}
-					items={items()}
-					research={props.bulk.research()}
-					on_close={props.bulk.close}
-				/>
+				<BulkRun kind={props.kind} items={items()} on_close={props.bulk.close} />
 			)}
 		</Show>
 	)
@@ -149,7 +140,6 @@ const STATUS: Record<EntryState<never>['status'], { label: MessageKey; badge: st
 function BulkRun<R>(props: {
 	kind: BulkAiKind<R>
 	items: BulkItem[]
-	research: boolean
 	on_close: (done: number[]) => void
 }): JSX.Element {
 	const [states, setStates] = createSignal<ReadonlyMap<number, EntryState<R>>>(new Map())
@@ -274,9 +264,6 @@ function BulkRun<R>(props: {
 						void run()
 					}}
 				>
-					<Show when={!props.research}>
-						<Hint>{t('aiUpdate.noResearch')}</Hint>
-					</Show>
 					<ul class="bulk-ai-list">
 						<For each={props.items}>
 							{(item: BulkItem): JSX.Element => <Entry item={item} />}

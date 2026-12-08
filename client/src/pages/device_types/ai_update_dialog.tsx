@@ -349,9 +349,6 @@ export function AiUpdateDialog(props: {
 						</span>
 					</Show>
 				</div>
-				<Show when={assistant.available() && !assistant.research()}>
-					<Hint>{t('aiUpdate.noResearch')}</Hint>
-				</Show>
 				<Show when={generating()}>
 					<div role="status">
 						<Loading message={t('aiUpdate.generating')} />

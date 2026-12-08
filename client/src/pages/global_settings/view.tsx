@@ -1,12 +1,11 @@
 /**
  * /global-settings — installation-wide settings for global `settings.manage`
- * holders: the default model of each AI provider (an empty choice keeps the
- * model of the server config, `[ai.claude]`) and the
+ * holders: the default AI model (an empty choice keeps the model of the
+ * server config, `[ai.claude]`) and the
  * cutoff of the billing periods.
  */
 import { Result } from 'better-result'
 import { BILLING_CUTOFF_LAST_FRIDAY, type BillingCutoff } from 'shared/src/schemas'
-import type { AiProvider } from 'shared/src/types'
 import { createResource, createSignal, type JSX, Show } from 'solid-js'
 import {
 	type AiModelJson,
@@ -62,33 +61,17 @@ function modelOptions(models: readonly AiModelJson[], current: string): FormOpti
 }
 
 /**
- * Default model of one provider: a picker over the models the provider
- * reports, or a text input when the list cannot be loaded (provider not
- * reachable or not configured).
+ * Default Claude model: a picker over the models the API reports, or a text
+ * input when the list cannot be loaded (API not reachable or not configured).
  */
 function ModelField(props: {
-	provider: AiProvider
-	label: string
 	value: string
 	onChange: (value: string) => void
-	/** Model of the server config; null = the provider picks its own. */
+	/** Model of the server config; null when the AI is not configured. */
 	configModel: string | null
-	active: boolean
-	placeholder: string
 }): JSX.Element {
-	const [models] = createResource(() => fetch_ai_models(props.provider))
-	const id = (): string => `global-settings-${props.provider}-model`
-	const fallback = (): string =>
-		t('globalSettings.useConfigModel', {
-			model: props.configModel ?? t('globalSettings.providerDefault'),
-		})
-	const hint = (extra?: string): JSX.Element => (
-		<Hint>
-			{[props.active ? t('globalSettings.activeProvider') : null, extra]
-				.filter(Boolean)
-				.join(' ')}
-		</Hint>
-	)
+	const [models] = createResource(fetch_ai_models)
+	const id = 'global-settings-claude-model'
 	const loaded = (): AiModelJson[] | null => {
 		const res = models()
 		return res && Result.isOk(res) ? res.value : null
@@ -107,28 +90,33 @@ function ModelField(props: {
 				when={loaded()}
 				fallback={
 					<TextField
-						id={id()}
-						label={props.label}
+						id={id}
+						label={t('globalSettings.claudeModel')}
 						value={props.value}
 						onInput={props.onChange}
-						placeholder={props.configModel ?? props.placeholder}
+						placeholder={props.configModel ?? 'claude-opus-5-5'}
 						maxLength={200}
 						autocomplete="off"
-						hint={hint(
-							t('globalSettings.modelsUnavailable', { error: loadError() ?? '' }),
-						)}
+						hint={
+							<Hint>
+								{t('globalSettings.modelsUnavailable', {
+									error: loadError() ?? '',
+								})}
+							</Hint>
+						}
 					/>
 				}
 			>
 				{(list: () => AiModelJson[]) => (
 					<SelectField
-						id={id()}
-						label={props.label}
+						id={id}
+						label={t('globalSettings.claudeModel')}
 						value={props.value}
 						onChange={props.onChange}
 						options={modelOptions(list(), props.value)}
-						emptyLabel={fallback()}
-						hint={props.active ? hint() : undefined}
+						emptyLabel={t('globalSettings.useConfigModel', {
+							model: props.configModel ?? t('globalSettings.providerDefault'),
+						})}
 					/>
 				)}
 			</Show>
@@ -173,19 +161,15 @@ function SettingsForm(props: {
 				<SettingsSection
 					title={t('globalSettings.sectionAi')}
 					description={
-						props.settings.config.ai_provider === null
+						props.settings.config.ai_claude_model === null
 							? t('globalSettings.aiNotConfigured')
 							: t('globalSettings.sectionAiHint')
 					}
 				>
 					<ModelField
-						provider="claude"
-						label={t('globalSettings.claudeModel')}
 						value={claudeModel()}
 						onChange={setClaudeModel}
 						configModel={props.settings.config.ai_claude_model}
-						active={props.settings.config.ai_provider === 'claude'}
-						placeholder="claude-opus-5-5"
 					/>
 				</SettingsSection>
 				<SettingsSection title={t('globalSettings.sectionBilling')}>

@@ -121,9 +121,6 @@ export function ManufacturerAiUpdateDialog(props: {
 			on_close={props.on_close}
 		>
 			<form class="form-stacked" onSubmit={handleSubmit}>
-				<Show when={assistant.available() && !assistant.research()}>
-					<Hint>{t('aiUpdate.noResearch')}</Hint>
-				</Show>
 				<Show when={generating()}>
 					<div role="status">
 						<Loading message={t('aiUpdate.generating')} />

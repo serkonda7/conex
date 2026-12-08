@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { Result } from 'better-result'
-import { AI_PROVIDERS, formatValibotIssues, INTEGRATION_MODES } from 'shared/src/schemas'
+import { formatValibotIssues, INTEGRATION_MODES } from 'shared/src/schemas'
 import * as v from 'valibot'
 import { getTrimmedEnv } from './util/server_root'
 
@@ -21,11 +21,12 @@ const configSchema = v.strictObject({
 		),
 		secureCookies: v.optional(v.boolean(), true), // Only disable for plain-HTTP local development
 	}),
-	// AI assistant; absent = disabled. Credentials prefer the environment
+	// AI (Claude); absent = disabled. Credentials prefer the environment
 	// (ANTHROPIC_API_KEY) over this file.
 	ai: v.optional(
 		v.strictObject({
-			provider: v.picklist(AI_PROVIDERS),
+			// Claude is the only provider; still accepted so older configs load.
+			provider: v.optional(v.literal('claude')),
 			claude: v.optional(
 				v.strictObject({
 					model: v.optional(v.pipe(v.string(), v.minLength(1)), 'claude-opus-5-5'),
@@ -36,7 +37,7 @@ const configSchema = v.strictObject({
 				}),
 				{},
 			),
-			// Chat requests per user and window.
+			// AI requests per user and window.
 			rateLimit: v.optional(
 				v.strictObject({
 					maxRequests: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 30),

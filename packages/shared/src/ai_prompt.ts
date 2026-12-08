@@ -87,15 +87,10 @@ ${vendorNeutral}${outputRules(roles, 'model, description, comments, summary')}
 ${CLOSING}`
 }
 
-const WEB_SOURCES =
+const SOURCES =
 	'Check every field, add missing data. Open existing spec_url: dead, redirected or wrong model = invalid; replace with working URL, else null. Keys absent from YAML too: look up part_number, spec_url, eol_date, ports. Sources: web search only. Prefer manufacturer datasheets, PSREF, manuals. Manufacturer beats other sites. Other sites never overwrite correct value.'
 
-const NO_WEB_SOURCES =
-	'Check every field. No web access: add or change only what is certain. Never add part_number, spec_url or eol_date from memory.'
-
 export interface UpdatePromptOptions {
-	/** False when the model cannot search the web. */
-	research?: boolean
 	/** False drops the request for a summary after the YAML block. */
 	summary?: boolean
 }
@@ -107,7 +102,7 @@ export interface UpdatePromptOptions {
 export function buildAiUpdatePrompt(
 	currentYaml: string,
 	roles: readonly PromptRole[],
-	{ research = true, summary = true }: UpdatePromptOptions = {},
+	{ summary = true }: UpdatePromptOptions = {},
 ): string {
 	const freeText = summary ? 'description, comments, summary' : 'description, comments'
 	const closing = summary ? `\n\n${CLOSING} Also: changes + why.` : ''
@@ -119,7 +114,7 @@ ${currentYaml.trim()}
 
 - manufacturer, model: keep unchanged.
 - Keep correct values, also hand-edited port names. No reword, no reorder without reason. Rename ports breaking naming rules.
-- ${research ? WEB_SOURCES : NO_WEB_SOURCES}
+- ${SOURCES}
 - Return full definition, every port: unlisted port = removed. Omitted key = kept, so omit unverified. Except description, comments: omitted = cleared, so repeat to keep if rules allow. null only to clear wrong value.
 
 ${outputRules(roles, freeText)}${closing}`

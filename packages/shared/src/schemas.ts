@@ -4982,68 +4982,21 @@ export interface CalendarTechnicianJson {
 }
 
 // ---------------------------------------------------------------------------
-// AI assistant (`routes/ai.ts`)
+// AI (`routes/ai.ts`)
 // ---------------------------------------------------------------------------
 
-/** Providers the server can be configured with (`[ai] provider`). */
-export const AI_PROVIDERS = ['claude'] as const
-
-export type AiProvider = (typeof AI_PROVIDERS)[number]
-
-/** Longest single chat message, in characters. */
-export const AI_MESSAGE_MAX_LENGTH = 20_000
-/** Most messages one chat request may carry (history included). */
-export const AI_CHAT_MAX_MESSAGES = 50
-
-const AiChatMessageSchema = v.strictObject({
-	role: v.picklist(['user', 'assistant']),
-	text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(AI_MESSAGE_MAX_LENGTH)),
-})
-
-/**
- * One assistant turn: the whole conversation so far, oldest first. The server
- * keeps no chat state; the client resends the history with each request.
- */
-export const AiChatSchema = v.strictObject({
-	messages: v.pipe(
-		v.array(AiChatMessageSchema),
-		v.minLength(1),
-		v.maxLength(AI_CHAT_MAX_MESSAGES),
-		v.check(
-			(list) => list[0]?.role === 'user' && list[list.length - 1]?.role === 'user',
-			'The conversation must start and end with a user message',
-		),
-	),
-})
-
-export type AiChat = v.InferOutput<typeof AiChatSchema>
-export type AiChatMessage = AiChat['messages'][number]
-
-/** `GET /ai/status`: whether the assistant can be offered. */
+/** `GET /ai/status`: whether the AI can be offered. */
 export interface AiStatusJson {
 	/** An `[ai]` section is configured and integrations are not offline. */
 	enabled: boolean
-	/** Configured provider; `mock` while `[integrations] mode = "mock"`. */
-	provider: AiProvider | 'mock' | null
+	/** Configured model; `mock` while `[integrations] mode = "mock"`. */
 	model: string | null
-	/** The provider can research on the web. */
-	web: boolean
 }
 
 /** A web page a researched AI reply rests on. */
 export interface AiSourceJson {
 	url: string
 	title: string | null
-}
-
-/** `POST /ai/chat` reply. */
-export interface AiChatReplyJson {
-	text: string
-	provider: AiProvider | 'mock'
-	/** Model that answered; with server-side fallback it may differ from the configured one. */
-	model: string
-	/** The reply hit the output token limit and is cut off. */
-	truncated: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -5091,20 +5044,13 @@ export interface GlobalSettingsJson {
 	billing_cutoff: BillingCutoff | null
 	/** Server config values that apply while a setting is null. */
 	config: {
-		/** `[ai] provider`; null when the assistant is not configured. */
-		ai_provider: AiProvider | null
+		/** `[ai.claude] model`; null when the AI is not configured. */
 		ai_claude_model: string | null
 	}
 	updated_at: number | null
 }
 
-/** `GET /global-settings/ai-models?provider=…`: models the provider offers. */
-export const AiModelListQuerySchema = v.object({
-	provider: v.picklist(AI_PROVIDERS),
-})
-
-export type AiModelListQuery = v.InferOutput<typeof AiModelListQuerySchema>
-
+/** `GET /global-settings/ai-models`: one model the credentials can use. */
 export interface AiModelJson {
 	/** Value of the setting: a Claude model id. */
 	id: string

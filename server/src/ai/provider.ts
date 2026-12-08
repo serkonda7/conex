@@ -1,22 +1,15 @@
 import { Result } from 'better-result'
-import type {
-	AiChatMessage,
-	AiModelJson,
-	AiProvider as AiProviderId,
-	AiSourceJson,
-} from 'shared/src/schemas'
+import type { AiModelJson, AiSourceJson } from 'shared/src/schemas'
 import { type AppConfig, getConfig } from '../config'
 import { ServiceUnavailableError } from '../db/errors'
 import { getGlobalSettings } from '../db/global_settings'
 import { createClaudeProvider, listClaudeModels } from './claude'
 import { MOCK_MODELS, mockProvider } from './mock'
 
-/** One stateless generation: the full conversation, oldest first. */
+/** One stateless generation with web research: a single user prompt. */
 export interface AiRequest {
 	system: string
-	messages: readonly AiChatMessage[]
-	/** Let the model research on the web; ignored unless the provider supports it. */
-	web?: boolean
+	prompt: string
 }
 
 export interface AiReply {
@@ -25,7 +18,7 @@ export interface AiReply {
 	model: string
 	/** Cut off at the output token limit. */
 	truncated: boolean
-	/** Web pages the reply rests on; empty without web research. */
+	/** Web pages the reply rests on. */
 	sources: AiSource[]
 }
 
@@ -33,16 +26,13 @@ export interface AiReply {
 export type AiSource = AiSourceJson
 
 /**
- * A backend that turns a conversation into the next assistant message.
+ * A backend that answers a prompt (Claude, or the mock).
  * Errors: `ExternalServiceError` (502) for provider failures,
  * `ValidationError` (422) when the model declines the request.
  */
 export interface AiProvider {
-	readonly id: AiProviderId | 'mock'
-	/** Configured model; null when the provider picks its own default. */
-	readonly model: string | null
-	/** Whether `AiRequest.web` makes the model research on the web. */
-	readonly web: boolean
+	/** Configured model. */
+	readonly model: string
 	generate(req: AiRequest, signal?: AbortSignal): Promise<Result<AiReply, Error>>
 }
 
@@ -64,9 +54,7 @@ function aiConfig(): Result<AiConfig | 'mock', Error> {
 	const config = getConfig()
 	if (!config.ai) {
 		return Result.err(
-			new ServiceUnavailableError(
-				'The AI assistant is not configured ([ai] in the server config)',
-			),
+			new ServiceUnavailableError('The AI is not configured ([ai] in the server config)'),
 		)
 	}
 	const mode = config.integrations.mode
@@ -113,17 +101,16 @@ export async function getAiProvider(): Promise<Result<AiProvider, Error>> {
 }
 
 /**
- * Models `provider` offers with the credentials of the server config, for
- * picking the default model. Either provider can be listed, not only the
- * active one; errors as in {@link aiConfig}.
+ * Models the credentials of the server config can use, for picking the
+ * default model; errors as in {@link aiConfig}.
  */
-export async function listAiModels(provider: AiProviderId): Promise<Result<AiModel[], Error>> {
+export async function listAiModels(): Promise<Result<AiModel[], Error>> {
 	const ai = aiConfig()
 	if (Result.isError(ai)) {
 		return ai
 	}
 	if (ai.value === 'mock') {
-		return Result.ok(MOCK_MODELS[provider])
+		return Result.ok(MOCK_MODELS)
 	}
 	return listClaudeModels(ai.value.claude)
 }

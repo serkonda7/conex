@@ -116,14 +116,11 @@ export function createClaudeProvider(cfg: ClaudeConfig): Result<AiProvider, Erro
 	const fallback = FALLBACK_MODELS.has(cfg.model)
 
 	return Result.ok({
-		id: 'claude',
 		model: cfg.model,
-		web: true,
 		async generate(req: AiRequest, signal?: AbortSignal): Promise<Result<AiReply, Error>> {
-			const messages: Anthropic.Beta.BetaMessageParam[] = req.messages.map((m) => ({
-				role: m.role,
-				content: m.text,
-			}))
+			const messages: Anthropic.Beta.BetaMessageParam[] = [
+				{ role: 'user', content: req.prompt },
+			]
 			const blocks: Anthropic.Beta.BetaContentBlock[] = []
 			try {
 				for (let turn = 0; turn <= MAX_CONTINUATIONS; turn++) {
@@ -134,7 +131,7 @@ export function createClaudeProvider(cfg: ClaudeConfig): Result<AiProvider, Erro
 								max_tokens: cfg.maxTokens,
 								system: req.system,
 								messages,
-								...(req.web && { tools: webTools(cfg.model) }),
+								tools: webTools(cfg.model),
 								...(cfg.effort && { output_config: { effort: cfg.effort } }),
 								// A declined request is retried on a fallback model in the same call.
 								...(fallback && {

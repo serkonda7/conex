@@ -35,7 +35,7 @@ function extractBlock(text: string, language: AiBlockLanguage): Result<string, E
 
 /**
  * One structured generation: a prompt answered with one fenced block, with web
- * research when the provider has it. Errors: those of the provider;
+ * research. Errors: those of the provider;
  * `ValidationError` for a cut-off reply or one without exactly that block.
  */
 export async function generateBlock(
@@ -43,14 +43,7 @@ export async function generateBlock(
 	task: { system: string; prompt: string; language: AiBlockLanguage },
 	signal?: AbortSignal,
 ): Promise<Result<AiBlockReply, Error>> {
-	const reply = await provider.generate(
-		{
-			system: task.system,
-			messages: [{ role: 'user', text: task.prompt }],
-			web: provider.web,
-		},
-		signal,
-	)
+	const reply = await provider.generate({ system: task.system, prompt: task.prompt }, signal)
 	if (Result.isError(reply)) {
 		return reply
 	}

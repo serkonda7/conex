@@ -78,7 +78,6 @@ export function globalSettingsJson(settings: GlobalSettings): GlobalSettingsJson
 		ai_claude_model: settings.ai_claude_model,
 		billing_cutoff: settings.billing_cutoff,
 		config: {
-			ai_provider: ai?.provider ?? null,
 			ai_claude_model: ai?.claude.model ?? null,
 		},
 		updated_at: settings.updated_at,
