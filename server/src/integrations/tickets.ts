@@ -38,6 +38,10 @@ const TICKET_CACHE_SECONDS = 30 * 60
 /** `provider:externalCompanyId` → last fetched open tickets. */
 const ticketCache = new Map<string, { fetched_at: number; tickets: ExternalTicket[] }>()
 
+function ticketCacheKey(provider: ProviderId, externalCompanyId: string): string {
+	return `${provider}:${externalCompanyId}`
+}
+
 export async function createTicket(
 	provider: ProviderId,
 	input: TicketCreate,
@@ -104,6 +108,8 @@ export async function createTicket(
 	if (Result.isError(created)) {
 		return created
 	}
+	// The new ticket must show in the tenant's open-tickets list right away.
+	ticketCache.delete(ticketCacheKey(provider, company.external_id))
 	return Result.ok({ id: created.value })
 }
 
@@ -153,7 +159,7 @@ export async function listTickets(
 	}
 	const base_url = webBaseUrl(row.value)
 	const company_url = externalTenantUrl(provider, row.value, company.external_id)
-	const key = `${provider}:${company.external_id}`
+	const key = ticketCacheKey(provider, company.external_id)
 	const cached = ticketCache.get(key)
 	if (cached && nowSeconds() - cached.fetched_at < TICKET_CACHE_SECONDS) {
 		return Result.ok({
