@@ -71,8 +71,18 @@ function credentialOf(creds: GraphCredentials): ClientSecretCredential {
 }
 
 /** First line of a message; Entra error descriptions append trace ids and timestamps. */
-function firstLine(text: string): string {
-	return text.split(/\r?\n/)[0] ?? text
+function firstLine(text: unknown): string {
+	const s = typeof text === 'string' ? text : safeString(text)
+	return s.split(/\r?\n/)[0] ?? s
+}
+
+/** `String(value)`, which throws for e.g. null-prototype objects. */
+function safeString(value: unknown): string {
+	try {
+		return String(value)
+	} catch {
+		return Object.prototype.toString.call(value)
+	}
 }
 
 /**
@@ -96,8 +106,22 @@ function msalError(what: string, e: Error): GraphApiError | null {
 	return new GraphApiError(`Microsoft Graph ${what} failed: ${detail}`, status, code)
 }
 
-/** Graph `ODataError`/`ApiError`, Entra/MSAL auth errors, or a network failure. */
+/**
+ * Graph `ODataError`/`ApiError`, Entra/MSAL auth errors, or a network failure.
+ * Never throws: a throwing `catch` handler would turn the error into a Panic.
+ */
 function toGraphError(what: string, e: unknown): GraphApiError {
+	try {
+		return describeGraphError(what, e)
+	} catch (inner) {
+		console.error(`Mapping a Microsoft Graph ${what} error failed:`, inner, e)
+		const detail =
+			e instanceof Error && typeof e.message === 'string' ? e.message : safeString(e)
+		return new GraphApiError(`Microsoft Graph ${what} failed: ${firstLine(detail)}`, null)
+	}
+}
+
+function describeGraphError(what: string, e: unknown): GraphApiError {
 	if (e instanceof GraphApiError) {
 		return e
 	}
@@ -132,7 +156,7 @@ function toGraphError(what: string, e: unknown): GraphApiError {
 			main?.code ?? null,
 		)
 	}
-	return new GraphApiError(`Microsoft Graph ${what} failed: ${String(e)}`, null)
+	return new GraphApiError(`Microsoft Graph ${what} failed: ${safeString(e)}`, null)
 }
 
 /** One page of a collection as the SDK returns it. */

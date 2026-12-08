@@ -1641,6 +1641,7 @@ export const de: Messages = {
 	'integration.createExternalEmployeeFailed': 'Mitarbeiter konnte extern nicht angelegt werden',
 	'integration.updateConex': 'In conex übernehmen',
 	'integration.updateExternal': 'In {provider} aktualisieren',
+	'integration.updatingExternal': 'Wird aktualisiert…',
 	'integration.updateExternalFailed': 'Gerät konnte extern nicht aktualisiert werden',
 	'integration.updateExternalEmployeeFailed':
 		'Mitarbeiter konnte extern nicht aktualisiert werden',

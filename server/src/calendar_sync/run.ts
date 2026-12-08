@@ -347,7 +347,10 @@ async function complete(run: RunRow): Promise<void> {
 			error = result.error.message
 		}
 	} catch (e) {
-		error = errOf(e).message
+		// A Panic's message is generic ("… handler threw"); the cause says what broke.
+		console.error('Calendar sync failed:', e)
+		const err = errOf(e)
+		error = err.cause instanceof Error ? `${err.message}: ${err.cause.message}` : err.message
 	}
 	try {
 		await finishRun(run.id, counts, error)

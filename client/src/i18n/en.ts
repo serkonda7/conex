@@ -1620,6 +1620,7 @@ export const en = {
 	'integration.createExternalEmployeeFailed': 'Failed to create the employee externally',
 	'integration.updateConex': 'Apply to conex',
 	'integration.updateExternal': 'Update in {provider}',
+	'integration.updatingExternal': 'Updating…',
 	'integration.updateExternalFailed': 'Failed to update the device externally',
 	'integration.updateExternalEmployeeFailed': 'Failed to update the employee externally',
 	'integration.deactivateEmployee': 'Set inactive in {provider}',

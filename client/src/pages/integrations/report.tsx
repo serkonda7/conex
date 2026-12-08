@@ -218,6 +218,24 @@ export function IntegrationReportPage(): JSX.Element {
 		await action.run(request)
 	}
 
+	// Finding whose external update is running; its button shows progress.
+	const [updatingExternal, setUpdatingExternal] = createSignal<IntegrationFinding | null>(null)
+
+	async function runUpdateExternal(
+		f: IntegrationFinding,
+		request: () => Promise<Result<unknown, Error>>,
+	): Promise<void> {
+		setUpdatingExternal(f)
+		await run(request)
+		setUpdatingExternal(null)
+	}
+
+	function updateExternalLabel(f: IntegrationFinding, provider: IntegrationProvider): string {
+		return updatingExternal() === f
+			? t('integration.updatingExternal')
+			: t('integration.updateExternal', { provider: providerLabel(provider) })
+	}
+
 	function switchProvider(provider: IntegrationProvider): void {
 		setError(null)
 		// Finding kinds differ per provider.
@@ -400,15 +418,14 @@ export function IntegrationReportPage(): JSX.Element {
 							<button
 								type="button"
 								class="btn-small"
+								disabled={action.pending()}
 								onClick={() =>
-									void run(() =>
+									void runUpdateExternal(f, () =>
 										update_external_device(provider, f.device_id ?? 0, field),
 									)
 								}
 							>
-								{t('integration.updateExternal', {
-									provider: providerLabel(provider),
-								})}
+								{updateExternalLabel(f, provider)}
 							</button>
 						)}
 					</Show>
@@ -493,8 +510,9 @@ export function IntegrationReportPage(): JSX.Element {
 							<button
 								type="button"
 								class="btn-small"
+								disabled={action.pending()}
 								onClick={() =>
-									void run(() =>
+									void runUpdateExternal(f, () =>
 										update_external_employee(
 											provider,
 											f.employee_id ?? 0,
@@ -503,9 +521,7 @@ export function IntegrationReportPage(): JSX.Element {
 									)
 								}
 							>
-								{t('integration.updateExternal', {
-									provider: providerLabel(provider),
-								})}
+								{updateExternalLabel(f, provider)}
 							</button>
 						)}
 					</Show>
