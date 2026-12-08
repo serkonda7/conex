@@ -105,3 +105,25 @@ export class ExternalServiceError extends Error {
 		this.name = 'ExternalServiceError'
 	}
 }
+
+/**
+ * Wrapped in a `Result.err` when an external system refuses for now because
+ * a usage limit is reached (e.g. the free quota of an AI model). Mapped to 429.
+ */
+export class RateLimitedError extends Error {
+	constructor(message: string) {
+		super(message)
+		this.name = 'RateLimitedError'
+	}
+}
+
+/**
+ * Wrapped in a `Result.err` when the client aborted the request (e.g. closed
+ * an AI dialog). Mapped to 400 without logging; nobody reads the answer.
+ */
+export class AbortedError extends Error {
+	constructor(message: string) {
+		super(message)
+		this.name = 'AbortedError'
+	}
+}

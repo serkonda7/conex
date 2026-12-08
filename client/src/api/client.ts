@@ -23,6 +23,22 @@ class UnauthorizedError extends Error {
 	}
 }
 
+/** A request the server answered with an error status. */
+class ApiError extends Error {
+	readonly status: number
+
+	constructor(message: string, status: number) {
+		super(message)
+		this.name = 'ApiError'
+		this.status = status
+	}
+}
+
+/** Whether `error` is the server's answer with `status`. */
+export function has_status(error: Error, status: number): boolean {
+	return error instanceof ApiError && error.status === status
+}
+
 /**
  * A delete the server refused with 409 until the caller confirms that the
  * floor-plan data in `floorplan` goes with it (retry with `confirm: 'floorplan'`),
@@ -108,7 +124,9 @@ export async function to_result<T>(res: ApiResponse, fallback: string): Promise<
 		const msg = error_message(data, `${fallback} (${res.status})`)
 		const impact = res.status === 409 ? floorplan_impact(data) : null
 		return Result.err(
-			impact ? new DeleteImpactError(msg, impact, delete_contents(data)) : new Error(msg),
+			impact
+				? new DeleteImpactError(msg, impact, delete_contents(data))
+				: new ApiError(msg, res.status),
 		)
 	}
 	return Result.ok((await res.json()) as T)

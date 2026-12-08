@@ -160,9 +160,10 @@ export function TextAreaField(props: {
 	placeholder?: string
 	rows?: number
 	maxLength?: number
+	hint?: JSX.Element
 }): JSX.Element {
 	return (
-		<Field label={props.label} for={props.id}>
+		<Field label={props.label} for={props.id} hint={props.hint}>
 			<textarea
 				id={props.id}
 				placeholder={props.placeholder}
@@ -553,6 +554,8 @@ export function FormPage(props: {
 	singleton?: boolean
 	/** Create forms: the new object gets the top-bar tenant (see above). */
 	tenant?: 'optional' | 'required'
+	/** Create forms: blocks creating for a reason the page shows itself. */
+	blocked?: boolean
 	/** Edit forms: adds a delete button. */
 	onDelete?: () => void
 	/** Content of a column beside the form, outside the `<form>`. */
@@ -600,7 +603,7 @@ export function FormPage(props: {
 						saving={props.form.saving()}
 						cancelTo={props.cancelTo}
 						singleton={props.singleton}
-						blocked={tenantMissing() && tenantRequired()}
+						blocked={(tenantMissing() && tenantRequired()) || props.blocked === true}
 					/>
 				}
 			>

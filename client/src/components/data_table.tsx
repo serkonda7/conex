@@ -13,13 +13,15 @@ import {
 	DataTable as BaseDataTable,
 	FilterTable as BaseFilterTable,
 	type DataTableColumn,
+	type DataTableLayout,
 	type DataTablePagination,
 	type DataTableProps,
+	type DataTableSavedLayout,
 	type FilterTableFilter,
 	type FilterTableProps,
 	type FilterTableValues,
 } from '@serkonda7/solid-components'
-import { type JSX, mergeProps, Show, splitProps } from 'solid-js'
+import { createSignal, type JSX, mergeProps, Show, splitProps } from 'solid-js'
 import { t } from '../i18n'
 import { useRoutePath } from '../lib/router'
 import { use_saved_filters } from '../lib/saved_filters'
@@ -78,6 +80,61 @@ function savedLayoutProps(
 		: {}
 }
 
+/** Pixel width of a fixed first column. */
+const FIXED_COLUMN_WIDTH = 48
+
+/**
+ * Keeps column `key` first and out of the saved layouts. The table has no
+ * pinned columns, so its order and width are put back on the way into the
+ * table and taken out on the way to storage. Layouts saved without the column
+ * (or by users who do not see it) therefore still apply and match.
+ */
+function fixedColumnProps(
+	key: string,
+	saved: ReturnType<typeof use_saved_layouts> | undefined,
+): Pick<
+	DataTableProps<never>,
+	| 'columnOrder'
+	| 'onColumnOrderChange'
+	| 'columnWidths'
+	| 'onColumnWidthsChange'
+	| 'savedLayouts'
+	| 'onSavedLayoutsChange'
+> {
+	const [order, setOrder] = createSignal<string[]>([])
+	const [widths, setWidths] = createSignal<Record<string, number>>({})
+	const others = (keys: string[]): string[] => keys.filter((k) => k !== key)
+	const sized = (all: Record<string, number>): Record<string, number> =>
+		Object.keys(all).length > 0 ? { ...all, [key]: FIXED_COLUMN_WIDTH } : all
+	const pin = (layout: DataTableLayout): DataTableLayout => ({
+		...layout,
+		columnOrder: [key, ...others(layout.columnOrder)],
+		columnWidths: sized(layout.columnWidths ?? {}),
+	})
+	const unpin = (layout: DataTableLayout): DataTableLayout => {
+		const { [key]: _, ...columnWidths } = layout.columnWidths ?? {}
+		return { ...layout, columnOrder: others(layout.columnOrder), columnWidths }
+	}
+	return {
+		columnOrder: () => [key, ...others(order())],
+		onColumnOrderChange: setOrder,
+		columnWidths: widths,
+		onColumnWidthsChange: (next: Record<string, number>) => setWidths(sized(next)),
+		...(saved
+			? {
+					savedLayouts: () =>
+						saved
+							.savedLayouts()
+							.map((entry) => ({ ...entry, layout: pin(entry.layout) })),
+					onSavedLayoutsChange: (next: DataTableSavedLayout[]) =>
+						saved.onSavedLayoutsChange(
+							next.map((entry) => ({ ...entry, layout: unpin(entry.layout) })),
+						),
+				}
+			: {}),
+	}
+}
+
 /**
  * `savedLayoutsKey` turns on saved column layouts (needs `showColumnCustomizer`),
  * stored on the server under that table key and shared by all users; a failed
@@ -108,12 +165,21 @@ export function DataTable<TRow>(
  * It also keeps the applied filters in localStorage under
  * `conex:filters:<key>`, restored on the next visit unless the page was opened
  * with a query (a deep link such as `/sites?tenant=<id>` sets its own filters).
- * `savedLayoutsKey` works as on {@link DataTable}.
+ * `savedLayoutsKey` works as on {@link DataTable}. `fixedColumn` names a column
+ * that stays first whatever the layout; it must also lead `columns`.
  */
 export function FilterTable<TRow>(
-	props: FilterTableProps<TRow> & { savedFiltersKey?: string; savedLayoutsKey?: string },
+	props: FilterTableProps<TRow> & {
+		savedFiltersKey?: string
+		savedLayoutsKey?: string
+		fixedColumn?: string
+	},
 ): JSX.Element {
-	const [local, tableProps] = splitProps(props, ['savedFiltersKey', 'savedLayoutsKey'])
+	const [local, tableProps] = splitProps(props, [
+		'savedFiltersKey',
+		'savedLayoutsKey',
+		'fixedColumn',
+	])
 	const saved = local.savedFiltersKey ? use_saved_filters(local.savedFiltersKey) : undefined
 	const layouts = local.savedLayoutsKey ? use_saved_layouts(local.savedLayoutsKey) : undefined
 	const deepLink = useRoutePath().split('#')[0]?.includes('?') ?? false
@@ -152,6 +218,7 @@ export function FilterTable<TRow>(
 				}
 			: {},
 		savedLayoutProps(layouts),
+		local.fixedColumn ? fixedColumnProps(local.fixedColumn, layouts) : {},
 		tableProps,
 	)
 	return (

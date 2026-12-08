@@ -2,12 +2,15 @@ import { vValidator } from '@hono/valibot-validator'
 import { Result } from 'better-result'
 import { eq } from 'drizzle-orm'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
 import {
 	type AuditDeviceDetail,
+	type AuditTicketDetail,
 	ExternalDeviceCreateSchema,
 	ExternalDeviceImportSchema,
 	ExternalDeviceUpdateSchema,
+	ExternalEmployeeCreateSchema,
 	ExternalEmployeeDeactivateSchema,
 	ExternalEmployeeImportSchema,
 	ExternalEmployeeUpdateSchema,
@@ -31,6 +34,8 @@ import {
 	M365ConsentLinkQuerySchema,
 	M365TenantParamsSchema,
 	type IntegrationProvider as ProviderId,
+	TICKET_FILE_MAX_BYTES,
+	TICKET_FILES_MAX,
 	TicketCreateSchema,
 	TicketListQuerySchema,
 } from 'shared/src/schemas'
@@ -54,6 +59,7 @@ import { exists } from '../db/list'
 import { deviceTenant, employeeTenants } from '../db/owners'
 import { deviceBoard, employeeBoard, tenantBoard } from '../integrations/board'
 import { createExternalDevice } from '../integrations/create_device'
+import { createExternalEmployee } from '../integrations/create_employee'
 import { setDeviceRoleIds } from '../integrations/device_scope'
 import { importExternalDevice } from '../integrations/import_device'
 import { importExternalEmployees } from '../integrations/import_employees'
@@ -84,7 +90,7 @@ import {
 	updateIntegration,
 } from '../integrations/store'
 import { getSyncRun, startSync } from '../integrations/sync'
-import { createTicket, listTickets } from '../integrations/tickets'
+import { createTicket, listTickets, listTicketTargets } from '../integrations/tickets'
 import type { ExternalDevice, ExternalEmployee } from '../integrations/types'
 import { updateExternalDevice } from '../integrations/update_device'
 import { deactivateExternalEmployee, updateExternalEmployee } from '../integrations/update_employee'
@@ -96,6 +102,12 @@ import { auditRequest } from '../util/audit'
 import { peer_ip } from '../util/client_ip'
 import { jsonError } from '../util/http'
 import { sendCreated, sendResult } from '../util/result_response'
+
+/** Rejects oversized ticket uploads while reading; per-file limits are checked by the schema. */
+const ticketUploadLimit = bodyLimit({
+	maxSize: TICKET_FILES_MAX * TICKET_FILE_MAX_BYTES + 64 * 1024,
+	onError: (c: Context): Response => jsonError(c, 'Files are too large', 413),
+})
 
 /** 404 response when the provider has no integration row, else null. */
 async function requireConfigured(c: Context, provider: ProviderId): Promise<Response | null> {
@@ -148,6 +160,44 @@ async function auditDeviceWrite(
 			username: actor.username,
 			user_id: actor.id,
 			detail: { ...detail, device_name: device?.name ?? '' },
+		},
+		ip,
+	)
+}
+
+/**
+ * Audit log entry for a ticket opened in an external system; `ip` is read
+ * before the provider call (see `auditDeviceWrite`).
+ */
+async function auditTicketCreate(
+	c: Context,
+	ip: string,
+	detail: Omit<AuditTicketDetail, 'tenant_name' | 'device_name'>,
+): Promise<void> {
+	const db = getDb()
+	const [tenant] = await db
+		.select({ name: tenants.name })
+		.from(tenants)
+		.where(eq(tenants.id, detail.tenant_id))
+	const [device] =
+		detail.device_id === undefined
+			? []
+			: await db
+					.select({ name: devices.name })
+					.from(devices)
+					.where(eq(devices.id, detail.device_id))
+	const actor = requestUser(c)
+	await auditRequest(
+		c,
+		{
+			event: 'integration.ticket_create',
+			username: actor.username,
+			user_id: actor.id,
+			detail: {
+				...detail,
+				tenant_name: tenant?.name ?? '',
+				...(device ? { device_name: device.name } : {}),
+			},
 		},
 		ip,
 	)
@@ -312,7 +362,7 @@ async function scopeCompany(
  * tenant scope.
  * External company lists are global-only: scoped users must not see other
  * customers. `tickets.create` opens tickets for tenants in scope and lists
- * their open tickets.
+ * their open tickets and the devices and employees a ticket can name.
  * `integrations.write` may also create conex devices in the external system,
  * overwrite external device fields with conex values and (with `edit`)
  * import external employees into conex.
@@ -476,13 +526,27 @@ export const integrationsApp = new Hono()
 		'/:provider/tickets',
 		requirePermissionMiddleware('tickets.create'),
 		vValidator('param', IntegrationParamsSchema, onValidationError),
-		vValidator('json', TicketCreateSchema, onValidationError),
+		ticketUploadLimit,
+		vValidator('form', TicketCreateSchema, onValidationError),
 		async (c) => {
-			const input = c.req.valid('json')
-			return (
-				checkTenant(c, input.tenant_id) ??
-				sendCreated(c, await createTicket(c.req.valid('param').provider, input))
-			)
+			const { provider } = c.req.valid('param')
+			const input = c.req.valid('form')
+			const denied = checkTenant(c, input.tenant_id)
+			if (denied) {
+				return denied
+			}
+			const ip = peer_ip(c)
+			const res = await createTicket(provider, input)
+			if (Result.isOk(res)) {
+				await auditTicketCreate(c, ip, {
+					provider,
+					ticket_id: res.value.id,
+					title: input.title,
+					tenant_id: input.tenant_id,
+					...(input.device_id !== undefined ? { device_id: input.device_id } : {}),
+				})
+			}
+			return sendCreated(c, res)
 		},
 	)
 	.get(
@@ -501,6 +565,24 @@ export const integrationsApp = new Hono()
 				return jsonError(c, 'tenant is required', 400)
 			}
 			return sendResult(c, await listTickets(c.req.valid('param').provider, tenant))
+		},
+	)
+	.get(
+		'/:provider/tickets/targets',
+		requirePermissionMiddleware('tickets.create'),
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('query', TicketListQuerySchema, onValidationError),
+		async (c) => {
+			const query = c.req.valid('query')
+			const denied = checkListTenantParam(c, query.tenant)
+			if (denied) {
+				return denied
+			}
+			const tenant = defaultTenant(c, query.tenant)
+			if (tenant === undefined) {
+				return jsonError(c, 'tenant is required', 400)
+			}
+			return sendResult(c, await listTicketTargets(c.req.valid('param').provider, tenant))
 		},
 	)
 	.get(
@@ -964,6 +1046,39 @@ export const integrationsApp = new Hono()
 			return sendResult(
 				c,
 				await updateExternalEmployee(provider, input.employee_id, input.field),
+			)
+		},
+	)
+	.post(
+		'/:provider/employees/create',
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('json', ExternalEmployeeCreateSchema, onValidationError),
+		requirePermissionMiddleware('integrations.write'),
+		async (c) => {
+			const { provider } = c.req.valid('param')
+			const input = c.req.valid('json')
+			const tenant = await loadEmployeeTenant(c, input.employee_id)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			const company = await loadTenantCompany(
+				c,
+				provider,
+				'employee',
+				input.employee_id,
+				tenant,
+			)
+			if (company instanceof Response) {
+				return company
+			}
+			return sendCreated(
+				c,
+				await createExternalEmployee(
+					provider,
+					input.employee_id,
+					company,
+					requestUser(c).id,
+				),
 			)
 		},
 	)

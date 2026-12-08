@@ -19,6 +19,7 @@ import {
 	uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import {
+	type AiChoiceJson,
 	ATTACHMENT_MIMES,
 	type BillingExceptionJson,
 	type BillingLineMetricConfig,
@@ -1475,13 +1476,17 @@ export const calendar_sync_runs = pgTable(
 
 // ---------------------------------------------------------------------------
 // Global settings: one row (id 1), edited by `settings.manage` holders on
-// /global-settings. A null column falls back to the server config.
+// /global-settings. A null column falls back to its default.
 // ---------------------------------------------------------------------------
 
 export const global_settings = pgTable('global_settings', {
 	id: integer('id').primaryKey().default(1),
-	ai_claude_model: text('ai_claude_model'),
-	ai_opencode_model: text('ai_opencode_model'),
+	// Default OpenCode Zen model; null = none chosen, the AI is not offered.
+	ai_model: text('ai_model'),
+	// Default variant (reasoning effort); null = the model's default.
+	ai_variant: text('ai_variant'),
+	// Model and variant pairs users may pick instead of the defaults; empty = no choice.
+	ai_choices: jsonb('ai_choices').$type<AiChoiceJson[]>().notNull().default(sql`'[]'::jsonb`),
 	// When the billing period ends: a day of month ("1"–"28") or "last_friday";
 	// null = the last day of the month.
 	billing_cutoff: text('billing_cutoff'),

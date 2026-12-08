@@ -3,6 +3,7 @@ import type {
 	AuditDeviceDetail,
 	AuditEvent,
 	AuditRoleDetail,
+	AuditTicketDetail,
 	AuditUserDetail,
 	Permission,
 } from 'shared/src/schemas'
@@ -34,6 +35,7 @@ const AUDIT_EVENT_BADGE: Record<AuditEvent, string> = {
 	'role.delete': 'badge-decommissioned',
 	'integration.device_create': 'badge-planned',
 	'integration.device_update': 'badge-planned',
+	'integration.ticket_create': 'badge-planned',
 }
 
 /** Device a `integration.*` event wrote, with what changed externally. */
@@ -53,6 +55,31 @@ function DeviceDetail(props: { detail: AuditDeviceDetail }): JSX.Element {
 						})
 					: t('audit.deviceCreated', { provider: providerLabel(d().provider) })}
 			</span>
+		</span>
+	)
+}
+
+/** Ticket opened externally: its title, external id, tenant and device. */
+function TicketDetail(props: { detail: AuditTicketDetail }): JSX.Element {
+	const d = (): AuditTicketDetail => props.detail
+	return (
+		<span>
+			{d().title}{' '}
+			<span class="text-muted">
+				{t('audit.ticketCreated', {
+					id: d().ticket_id,
+					provider: providerLabel(d().provider),
+					tenant: d().tenant_name,
+				})}
+			</span>
+			<Show when={d().device_id}>
+				{(id: () => number): JSX.Element => (
+					<>
+						{' · '}
+						<a href={`/devices/${id()}`}>{d().device_name}</a>
+					</>
+				)}
+			</Show>
 		</span>
 	)
 }
@@ -99,19 +126,22 @@ function RoleDetail(props: { detail: AuditRoleDetail }): JSX.Element {
 	)
 }
 
-/** Event-specific context: the account hit, the role changed, or the device written. */
+/** Event-specific context: the account hit, the role changed, the device written or the ticket opened. */
 function AuditDetailCell(props: { detail: AuditDetail }): JSX.Element {
 	const detail = props.detail
 	if ('target_username' in detail) {
 		return <UserDetail detail={detail} />
+	}
+	if ('ticket_id' in detail) {
+		return <TicketDetail detail={detail} />
 	}
 	return 'role_name' in detail ? <RoleDetail detail={detail} /> : <DeviceDetail detail={detail} />
 }
 
 /**
  * /audit-log — admin-only, read-only list of login attempts, password
- * changes, role assignments and role edits, and devices written to external
- * systems, with their source address. Sortable by every column, newest first
+ * changes, role assignments and role edits, and devices written to and
+ * tickets opened in external systems, with their source address. Sortable by every column, newest first
  * by default; searchable by username or IP and filterable by event.
  */
 export function AuditLogPage(): JSX.Element {

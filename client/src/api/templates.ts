@@ -3,7 +3,7 @@
  * the hono RPC client. Errors surface as `Result.err` with the server's
  * `{ error }` message.
  */
-import type { Result } from 'better-result'
+import { Result } from 'better-result'
 import type { RackTypeListRow, RackTypeRow } from 'server/src/db/rack_types'
 import type {
 	DeviceTypeListRow,
@@ -13,11 +13,15 @@ import type {
 	StubRow,
 } from 'server/src/db/templates'
 import type {
+	AiGenerate,
+	DeviceTypeAiUpdateJson,
 	DeviceTypeListQuery,
 	DeviceTypeUpdate,
 	DeviceTypeUpdateApply,
 	DeviceTypeUpdatePreview,
 	DeviceTypeYamlExport,
+	ManufacturerAiApply,
+	ManufacturerAiUpdateJson,
 	ManufacturerCreate,
 	ManufacturerListQuery,
 	ManufacturerUpdate,
@@ -30,6 +34,7 @@ import type {
 } from 'shared/src/types'
 import { t } from '../i18n'
 import {
+	type ApiResponse,
 	by_id,
 	client,
 	failed,
@@ -48,6 +53,17 @@ export type {
 	RackTypeListRow,
 	RackTypeRow,
 	StubRow,
+}
+
+/** An AI generation request: it can be aborted, which rejects the fetch. */
+async function ai_result<T>(send: () => Promise<ApiResponse>): Promise<Result<T, Error>> {
+	const fallback = t('aiUpdate.generateFailed')
+	// Reading the body stays inside: closing a dialog aborts it too.
+	const sent = await Result.tryPromise({
+		try: async () => to_result<T>(await send(), fallback),
+		catch: () => new Error(fallback),
+	})
+	return Result.isError(sent) ? sent : sent.value
 }
 
 // ---------------------------------------------------------------------------
@@ -94,6 +110,28 @@ export async function update_manufacturer(
 export async function delete_manufacturer(id: number): Promise<Result<unknown, Error>> {
 	const res = await client.manufacturers[':id'].$delete(by_id(id))
 	return to_result<unknown>(res, failed.delete('noun.manufacturer'))
+}
+
+/** What the server's AI would change, with the `choice` of model and variant; writes nothing, may take minutes. */
+export async function generate_manufacturer_update(
+	id: number,
+	choice: AiGenerate,
+	signal: AbortSignal,
+): Promise<Result<ManufacturerAiUpdateJson, Error>> {
+	return ai_result<ManufacturerAiUpdateJson>(() =>
+		client.manufacturers[':id']['ai-update'].generate.$post(
+			{ ...by_id(id), json: choice },
+			{ init: { signal } },
+		),
+	)
+}
+
+export async function apply_manufacturer_ai_update(
+	id: number,
+	json: ManufacturerAiApply,
+): Promise<Result<ManufacturerRow, Error>> {
+	const res = await client.manufacturers[':id']['ai-update'].apply.$post({ ...by_id(id), json })
+	return to_result<ManufacturerRow>(res, failed.update('noun.manufacturer'))
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +197,20 @@ export async function preview_device_type_update(
 		json: { yaml },
 	})
 	return to_result<DeviceTypeUpdatePreview>(res, t('deviceType.aiUpdate.previewFailed'))
+}
+
+/** YAML from the server's AI (`choice` of model and variant) with its preview; writes nothing, may take minutes. */
+export async function generate_device_type_update(
+	id: number,
+	choice: AiGenerate,
+	signal: AbortSignal,
+): Promise<Result<DeviceTypeAiUpdateJson, Error>> {
+	return ai_result<DeviceTypeAiUpdateJson>(() =>
+		client['device-types'][':id']['ai-update'].generate.$post(
+			{ ...by_id(id), json: choice },
+			{ init: { signal } },
+		),
+	)
 }
 
 export async function apply_device_type_update(

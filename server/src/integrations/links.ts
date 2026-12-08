@@ -12,6 +12,7 @@ import type {
 	ExternalLinkJson,
 	LinkEntityType,
 	IntegrationProvider as ProviderId,
+	StoredLinkEntityType,
 } from 'shared/src/schemas'
 import { getDb, withTransaction } from '../db/connection'
 import { NotFoundError } from '../db/errors'
@@ -39,7 +40,7 @@ export function linkJson(row: ExternalLinkRow): ExternalLinkJson {
 
 export async function listLinks(
 	provider: ProviderId,
-	entityType: LinkEntityType,
+	entityType: StoredLinkEntityType,
 ): Promise<ExternalLinkRow[]> {
 	return getDb()
 		.select()
@@ -181,7 +182,7 @@ export async function deviceScopeLinks(
 }
 
 export interface LinkInput {
-	entity_type: LinkEntityType
+	entity_type: StoredLinkEntityType
 	entity_id: number
 	external_id: string
 	external_tenant_id: string | null

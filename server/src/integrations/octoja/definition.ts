@@ -14,6 +14,7 @@ export const octojaDefinition: ProviderDefinition<'octoja'> = {
 		device_push: [],
 		device_pull: [],
 		create_device: false,
+		create_employee: false,
 		customer_numbers: true,
 		link_level: 'tenant',
 	},
@@ -21,6 +22,10 @@ export const octojaDefinition: ProviderDefinition<'octoja'> = {
 	secretLabels: { password: 'Password' },
 	tenantUrl(baseUrl: string, externalTenantId: string): string {
 		return `${baseUrl}/customers/${encodeURIComponent(externalTenantId)}`
+	},
+	deviceUrl(baseUrl: string, externalId: string): string | null {
+		const id = externalId.startsWith('asset:') ? externalId.slice('asset:'.length) : null
+		return id === null ? null : `${baseUrl}/devices/${encodeURIComponent(id)}/system`
 	},
 	build(
 		config: IntegrationConfig,

@@ -8,9 +8,11 @@ import type {
 	ExternalTicketJson,
 	IntegrationCapabilities,
 	IntegrationProvider as ProviderId,
+	TicketCreated,
 } from 'shared/src/schemas'
 import type { IntegrationSecrets } from './secrets'
 
+export type { TicketCreated, TicketWarning } from 'shared/src/schemas'
 export type {
 	ExternalDeviceJson as ExternalDevice,
 	ExternalEmployeeJson as ExternalEmployee,
@@ -37,8 +39,11 @@ export interface IntegrationProvider {
 	 */
 	listTenants(modifiedSince?: number): Promise<Result<ExternalDirectory, Error>>
 	fetchDevices(externalTenantId: string): Promise<Result<ExternalDeviceJson[], Error>>
-	/** Opens a ticket and returns its external id; absent without a ticket system. */
-	createTicket?(input: TicketInput): Promise<Result<number, Error>>
+	/**
+	 * Opens a ticket and returns its external id plus the parts (priority,
+	 * files) that failed after it was created; absent without a ticket system.
+	 */
+	createTicket?(input: TicketInput): Promise<Result<TicketCreated, Error>>
 	/** Open tickets of one external tenant; absent without a ticket system. */
 	listTickets?(externalTenantId: string): Promise<Result<ExternalTicket[], Error>>
 	/** Tags that tickets can carry (priorities map to them by label); absent without tags. */
@@ -55,6 +60,8 @@ export interface IntegrationProvider {
 		changes: DeviceUpdate,
 		externalTenantId: string,
 	): Promise<Result<ExternalDeviceJson, Error>>
+	/** Creates an employee and returns it as fetched by a sync; absent when unsupported. */
+	createEmployee?(input: EmployeeInput): Promise<Result<ExternalEmployeeJson, Error>>
 	/** Overwrites fields of an employee; absent when unsupported. */
 	updateEmployee?(externalId: string, changes: EmployeeUpdate): Promise<Result<void, Error>>
 }
@@ -94,9 +101,14 @@ export interface ProviderDefinition<P extends ProviderId = ProviderId> {
 	deleteData?(): Promise<void>
 	/**
 	 * Page of a linked external tenant in the provider's web UI, from the
-	 * integration's base URL (no trailing slash). Absent: no deep link.
+	 * integration's base URL (no trailing slash) and its snapshot (null when
+	 * not at hand). Absent: no deep link.
 	 */
-	tenantUrl?(baseUrl: string, externalTenantId: string): string
+	tenantUrl?(baseUrl: string, externalTenantId: string, tenant: ExternalTenantJson | null): string
+	/** Page of a linked external device in the provider's web UI; absent or null: no deep link. */
+	deviceUrl?(baseUrl: string, externalId: string): string | null
+	/** Page of a linked external employee in the provider's web UI; absent or null: no deep link. */
+	employeeUrl?(baseUrl: string, externalId: string): string | null
 	/** Provider instance; fails when required configuration is missing. */
 	build(
 		config: IntegrationConfig,
@@ -128,6 +140,17 @@ export interface DeviceInput {
 	active: boolean
 }
 
+export interface EmployeeInput {
+	externalTenantId: string
+	first_name: string | null
+	last_name: string
+	/** Primary conex entry of each kind. */
+	email: string | null
+	phone: string | null
+	mobile: string | null
+	active: boolean
+}
+
 export interface TicketInput {
 	externalTenantId: string
 	externalDeviceId?: string
@@ -137,6 +160,8 @@ export interface TicketInput {
 	content: string
 	/** Priority label (`P<rank> - <name>`), set as the tag of the same name. */
 	priority?: string
+	/** Attached after the ticket is created. */
+	files?: File[]
 }
 
 /** Ticket tag of the external system. */

@@ -1,5 +1,6 @@
 import { IconCopy } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
+import { buildAiPrompt } from 'shared/src/ai_prompt'
 import type { ImportRowResult } from 'shared/src/types'
 import type { JSX } from 'solid-js'
 import { createMemo, createSignal, For, Show } from 'solid-js'
@@ -18,7 +19,6 @@ import { t, tp } from '../../i18n'
 import { createRows } from '../../lib/resource'
 import { navigate, parseId, queryParam } from '../../lib/router'
 import { AiUpdateDialog } from './ai_update_dialog'
-import { buildAiPrompt } from './ai-prompt'
 import { findSimilarTypes } from './similar'
 
 /** Similar existing types linked in the hint; the hint's count covers all of them. */

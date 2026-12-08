@@ -5,6 +5,10 @@
  * board suggests a type by model); name, serial, asset tag and status come
  * from the external device. For site-level providers (UniFi) the device is
  * placed on the site linked to its console.
+ *
+ * An external device can also become a virtual machine on a host device of
+ * the tenant; it is linked as `virtual_machine`, which only hides it from
+ * the device board and the report.
  */
 import { Result } from 'better-result'
 import { eq } from 'drizzle-orm'
@@ -12,7 +16,8 @@ import type { ExternalDeviceImport, IntegrationProvider as ProviderId } from 'sh
 import { getDb } from '../db/connection'
 import { createDevice, type DeviceRow } from '../db/devices'
 import { DuplicateError, NotFoundError, ValidationError } from '../db/errors'
-import { device_types, manufacturers } from '../schema'
+import { createVirtualMachine, type VirtualMachineRow } from '../db/virtual_machines'
+import { device_types, devices, manufacturers } from '../schema'
 import { listLinks, scopeLinks, setLink } from './links'
 import { normalizeName } from './match'
 import { readDevice } from './snapshot'
@@ -64,7 +69,7 @@ export async function importExternalDevice(
 	provider: ProviderId,
 	input: ExternalDeviceImport,
 	userId: number,
-): Promise<Result<DeviceRow, Error>> {
+): Promise<Result<DeviceRow | VirtualMachineRow, Error>> {
 	const scopes = await scopeLinks(provider, [input.tenant_id])
 	if (scopes.length === 0) {
 		return Result.err(new ValidationError('The tenant is not linked yet'))
@@ -74,36 +79,64 @@ export async function importExternalDevice(
 	if (!external || !scope) {
 		return Result.err(new NotFoundError(`External device ${input.external_id} not found`))
 	}
-	const taken = (await listLinks(provider, 'device')).some(
-		(l) => l.external_id === external.external_id,
-	)
-	if (taken) {
+	const links = [
+		...(await listLinks(provider, 'device')),
+		...(await listLinks(provider, 'virtual_machine')),
+	]
+	if (links.some((l) => l.external_id === external.external_id)) {
 		return Result.err(new DuplicateError(`${external.name} is already linked or ignored`))
 	}
-	const device = await createDevice({
-		device_type_id: input.device_type_id,
-		device_role_id: input.device_role_id,
-		name: input.name,
-		status: external.active ? 'active' : 'inactive',
-		serial: clip(external.serial, 100),
-		asset_tag: clip(external.asset_tag, 100),
-		tenant_id: input.tenant_id,
-		...(scope.site_id !== null ? { site_id: scope.site_id } : {}),
-		employee_ids: [],
-	})
-	if (Result.isError(device)) {
-		return device
+	const status = external.active ? 'active' : 'inactive'
+	let created: Result<DeviceRow | VirtualMachineRow, Error>
+	if (input.kind === 'vm') {
+		// A hosted VM takes its host's tenant: the host must be the tenant's.
+		const [host] = await getDb()
+			.select({ tenant_id: devices.tenant_id })
+			.from(devices)
+			.where(eq(devices.id, input.host_device_id))
+			.limit(1)
+		if (!host) {
+			return Result.err(new NotFoundError('Host device not found'))
+		}
+		if (host.tenant_id !== input.tenant_id) {
+			return Result.err(new ValidationError('The host device belongs to another tenant'))
+		}
+		created = await createVirtualMachine({
+			host_device_id: input.host_device_id,
+			device_role_id: input.device_role_id,
+			name: input.name,
+			status,
+			tenant_id: undefined,
+			employee_id: undefined,
+			backed_up: undefined,
+			description: undefined,
+		})
+	} else {
+		created = await createDevice({
+			device_type_id: input.device_type_id,
+			device_role_id: input.device_role_id,
+			name: input.name,
+			status,
+			serial: clip(external.serial, 100),
+			asset_tag: clip(external.asset_tag, 100),
+			tenant_id: input.tenant_id,
+			...(scope.site_id !== null ? { site_id: scope.site_id } : {}),
+			employee_ids: [],
+		})
+	}
+	if (Result.isError(created)) {
+		return created
 	}
 	const link = await setLink(
 		provider,
 		{
-			entity_type: 'device',
-			entity_id: device.value.id,
+			entity_type: input.kind === 'vm' ? 'virtual_machine' : 'device',
+			entity_id: created.value.id,
 			external_id: external.external_id,
 			external_tenant_id: external.external_tenant_id,
 		},
 		'manual',
 		userId,
 	)
-	return link.map(() => device.value)
+	return link.map(() => created.value)
 }

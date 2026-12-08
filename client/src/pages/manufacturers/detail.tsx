@@ -1,4 +1,4 @@
-import { IconCpu, IconDevices, IconTemplate } from '@tabler/icons-solidjs'
+import { IconCpu, IconDevices, IconSparkles, IconTemplate } from '@tabler/icons-solidjs'
 import { createSignal, type JSX, Show } from 'solid-js'
 import { delete_manufacturer, fetch_manufacturer } from '../../api/templates'
 import {
@@ -11,9 +11,12 @@ import {
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
+import { IconLabel } from '../../components/icon_label'
 import { t, tp } from '../../i18n'
+import { createAssistant } from '../../lib/assistant'
 import { createRecord } from '../../lib/resource'
 import { SpecLink } from '../device_types/spec_link'
+import { ManufacturerAiUpdateDialog } from './ai_update_dialog'
 
 /**
  * /manufacturers/:id — manufacturer detail: cards linking its device types,
@@ -23,6 +26,8 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const id = (): number => props.id
 	const [manufacturer] = createRecord(id, fetch_manufacturer, setError)
+	const assistant = createAssistant()
+	const [updatingWithAi, setUpdatingWithAi] = createSignal(false)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.manufacturer',
@@ -76,6 +81,13 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 					name={manufacturer()?.name}
 					editHref={`/manufacturers/${props.id}/edit`}
 					onDelete={handleDelete}
+					actions={
+						<Show when={assistant.available()}>
+							<button type="button" onClick={() => setUpdatingWithAi(true)}>
+								<IconLabel icon={IconSparkles}>{t('aiUpdate.button')}</IconLabel>
+							</button>
+						</Show>
+					}
 				/>
 				<DetailSubtitle description={manufacturer()?.description} />
 				<DetailStats label={t('manufacturer.related')} stats={stats()} />
@@ -120,6 +132,15 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 					<SpecSheetComments text={manufacturer()?.comments} />
 				</section>
 			</DetailShell>
+
+			<Show when={updatingWithAi()}>
+				<ManufacturerAiUpdateDialog
+					manufacturer_id={props.id}
+					name={manufacturer()?.name ?? ''}
+					on_applied={() => setUpdatingWithAi(false)}
+					on_close={() => setUpdatingWithAi(false)}
+				/>
+			</Show>
 
 			<InlineError message={error()} />
 		</div>

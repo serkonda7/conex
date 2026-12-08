@@ -30,6 +30,7 @@ import { InlineError } from '../../components/feedback'
 import { t, tp } from '../../i18n'
 import { createDerived, createRecord, createRowsFor } from '../../lib/resource'
 import { siteGroupTrail } from '../../lib/trails'
+import { useSitePages } from '../integrations/cards'
 import { SiteTree } from './overview'
 
 /** Address as "street" over "postcode city", or a dash when empty. */
@@ -78,6 +79,7 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 	)
 
 	const images = createOwnerImages({ site_id: props.id }, setError)
+	const externalPages = useSitePages(id, tenantId)
 
 	/** The site's active devices of these roles (the list adds their child roles). */
 	const devicesHref = (roles: number[]): string =>
@@ -156,7 +158,7 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 					editHref={`/sites/${props.id}/edit`}
 					onDelete={handleDelete}
 				/>
-				<DetailSubtitle description={site()?.description} />
+				<DetailSubtitle description={site()?.description} externalPages={externalPages()} />
 				<DetailStats label={t('site.related')} stats={stats()} />
 
 				<div class="detail-overview">

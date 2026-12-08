@@ -6,7 +6,6 @@ import { fetch_tenant } from '../../api/tenancy'
 import {
 	delete_virtual_machine,
 	fetch_virtual_machine,
-	fetch_virtual_machine_service,
 	type VirtualMachineRow,
 } from '../../api/virtual_machines'
 import {
@@ -26,7 +25,6 @@ import { deviceRoleIcon } from '../../lib/icons'
 import { createRecord } from '../../lib/resource'
 import { canGlobal } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
-import { ManagedServicePill } from '../managed-bundles/service_pill'
 import { MoveTenantDialog, moveTenantAction } from './move_tenant_dialog'
 import { DeviceStatusBadge } from './status'
 
@@ -49,12 +47,6 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 	const [host] = createRecord(hostId, fetch_device, setError)
 	const [tenant] = createRecord(tenantId, fetch_tenant, setError)
 	const [employee] = createRecord(employeeId, fetch_employee, setError)
-	// Keyed on the record so a tenant move refetches the SLA.
-	const [service] = createRecord(
-		() => vm(),
-		(row: VirtualMachineRow) => fetch_virtual_machine_service(row.id),
-		setError,
-	)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.virtualMachine',
@@ -87,7 +79,6 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 					}
 				/>
 				<DetailSubtitle description={vm()?.description} />
-				<ManagedServicePill service={service} />
 
 				<DetailCard label={t('vm.details')}>
 					<dt>{t('common.status')}</dt>

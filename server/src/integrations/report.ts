@@ -84,7 +84,7 @@ import {
 	readTenant,
 	readTenants,
 } from './snapshot'
-import { externalTenantUrl, getIntegrationRow } from './store'
+import { externalRecordUrl, externalTenantUrl, getIntegrationRow } from './store'
 import type { ExternalDevice, ExternalEmployee } from './types'
 
 export interface LocalDeviceRow {
@@ -147,7 +147,8 @@ function normalizeUnifiModel(raw: string | null): string | null {
 /**
  * Field-by-field comparison. A value missing on either side is shown but not
  * counted as a mismatch (`equal: true`), except a value missing in conex for a
- * field in `pull` or for the part number compared to UniFi's model.
+ * field in `pull` or for the part number compared to UniFi's model (which
+ * also matches the device type's model name).
  */
 function compareFields(
 	provider: ProviderId,
@@ -157,11 +158,17 @@ function compareFields(
 ): FieldComparison[] {
 	return DEVICE_COMPARE_FIELDS.map((field) => {
 		const unifiModel = provider === 'unifi' && field === 'model'
-		const l = unifiModel ? local.part_number : localValue(local, field)
 		const r = remoteValue(remote, field)
 		const normalize = unifiModel ? normalizeUnifiModel : NORMALIZERS[field]
-		const nl = normalize(l)
 		const nr = normalize(r)
+		let l = unifiModel ? local.part_number : localValue(local, field)
+		// UniFi Site Manager is inconsistent: its model field holds the article
+		// number for some devices and the model name for others, so fall back to
+		// the device type's model name when the article number doesn't match.
+		if (unifiModel && nr !== null && normalize(l) !== nr && normalize(local.model) === nr) {
+			l = local.model
+		}
+		const nl = normalize(l)
 		const missing = nr === null || (nl === null && !unifiModel && !pull.includes(field))
 		return {
 			field: unifiModel ? 'part_number' : field,
@@ -567,6 +574,10 @@ export async function buildReport(
 			ignoredLocalDevices.add(link.entity_id)
 		}
 	}
+	// External devices imported as virtual machines are not missing either.
+	for (const link of await listLinks(provider, 'virtual_machine')) {
+		takenExternal.add(link.external_id)
+	}
 	const externalDevices = await readDevices(provider)
 	const externalById = new Map(externalDevices.map((d) => [d.external_id, d]))
 
@@ -951,17 +962,25 @@ export async function tenantStatus(
 	)
 	const integration = await getIntegrationRow(provider)
 	const links = await Promise.all(
-		scopes.map(async (scope) => ({
-			link: linkJson(scope.link),
-			external: await readTenant(provider, scope.link.external_id),
-			url: Result.isOk(integration)
-				? externalTenantUrl(provider, integration.value, scope.link.external_id)
-				: null,
-			site:
-				scope.site_id !== null
-					? { id: scope.site_id, name: siteName.get(scope.site_id) ?? '' }
+		scopes.map(async (scope) => {
+			const external = await readTenant(provider, scope.link.external_id)
+			return {
+				link: linkJson(scope.link),
+				external,
+				url: Result.isOk(integration)
+					? externalTenantUrl(
+							provider,
+							integration.value,
+							scope.link.external_id,
+							external,
+						)
 					: null,
-		})),
+				site:
+					scope.site_id !== null
+						? { id: scope.site_id, name: siteName.get(scope.site_id) ?? '' }
+						: null,
+			}
+		}),
 	)
 	const report = await buildReport(provider, { tenant: tenantId }, false)
 	const finding_counts: Partial<Record<FindingKind, number>> = {}
@@ -1026,6 +1045,7 @@ export async function deviceStatus(
 	return {
 		link: link ? linkJson(link) : null,
 		external,
+		url: link ? await recordUrl(provider, 'device', link.external_id) : null,
 		fields:
 			local && external
 				? compareFields(
@@ -1038,6 +1058,16 @@ export async function deviceStatus(
 		external_tenants,
 		candidates,
 	}
+}
+
+/** Web UI page of a linked device or employee; null without a configured base URL. */
+async function recordUrl(
+	provider: ProviderId,
+	entity: 'device' | 'employee',
+	externalId: string,
+): Promise<string | null> {
+	const row = await getIntegrationRow(provider)
+	return Result.isOk(row) ? externalRecordUrl(provider, row.value, entity, externalId) : null
 }
 
 /** Employee detail card: link, field comparison and link candidates. */
@@ -1065,6 +1095,7 @@ export async function employeeStatus(
 	return {
 		link: link ? linkJson(link) : null,
 		external,
+		url: link ? await recordUrl(provider, 'employee', link.external_id) : null,
 		fields: local && external ? compareEmployeeFields(local, external) : [],
 		external_tenants,
 		candidates,

@@ -12,7 +12,13 @@
  * so nothing escapes as an exception. One client per provider instance keeps
  * the API key isolated from other integrations.
  */
-import { createUnifiClient, type Device, type Host, UnifiApiError } from '@serkonda7/unifi-api'
+import {
+	createUnifiClient,
+	type Device,
+	type Host,
+	type Site,
+	UnifiApiError,
+} from '@serkonda7/unifi-api'
 import { Result } from 'better-result'
 import { externalCall, trimmedText } from '../external_call'
 import type {
@@ -87,12 +93,39 @@ function failure(what: string, error: unknown): Error {
 	)
 }
 
-/** Consoles without an id cannot be linked and are skipped. */
-export function toTenant(host: Host): ExternalTenant | null {
+/** Slug of a Network site in the web UI (`meta.name`, e.g. `default`). */
+function siteSlug(site: Site): string | null {
+	const meta = site.meta
+	if (typeof meta !== 'object' || meta === null) {
+		return null
+	}
+	const name = (meta as Record<string, unknown>).name
+	return trimmedText(typeof name === 'string' ? name : undefined)
+}
+
+/** Network site slugs per console id. */
+export function siteSlugsByHost(sites: Site[]): Map<string, string[]> {
+	const byHost = new Map<string, string[]>()
+	for (const site of sites) {
+		const host = trimmedText(site.hostId)
+		const slug = siteSlug(site)
+		if (host !== null && slug !== null) {
+			byHost.set(host, [...(byHost.get(host) ?? []), slug])
+		}
+	}
+	return byHost
+}
+
+/**
+ * Consoles without an id cannot be linked and are skipped. `siteSlugs`:
+ * the console's Network sites; only a single one is kept for its web link.
+ */
+export function toTenant(host: Host, siteSlugs: readonly string[] = []): ExternalTenant | null {
 	const id = trimmedText(host.id)
 	if (id === null) {
 		return null
 	}
+	const [onlySite] = siteSlugs.length === 1 ? siteSlugs : []
 	return {
 		external_id: id,
 		display_id: null,
@@ -100,6 +133,7 @@ export function toTenant(host: Host): ExternalTenant | null {
 		active: host.isBlocked !== true,
 		private: false,
 		headquarter_id: null,
+		...(onlySite === undefined ? {} : { network_site: onlySite }),
 	}
 }
 
@@ -149,12 +183,18 @@ export class UnifiProvider implements IntegrationProvider {
 	/** Hosts are a complete list; Site Manager has no `modifiedSince` delta. */
 	async listTenants(_modifiedSince?: number): Promise<Result<ExternalDirectory, Error>> {
 		const hosts = await this.call('host list', () => this.unifi.hosts.listAll())
-		return hosts.map((rows) => ({
-			tenants: rows
-				.map(toTenant)
+		if (Result.isError(hosts)) {
+			return hosts
+		}
+		// Only for the consoles' web links: without them the consoles still sync.
+		const sites = await this.call('site list', () => this.unifi.sites.listAll())
+		const slugs = siteSlugsByHost(Result.isOk(sites) ? sites.value : [])
+		return Result.ok({
+			tenants: hosts.value
+				.map((host) => toTenant(host, slugs.get(trimmedText(host.id) ?? '')))
 				.filter((tenant): tenant is ExternalTenant => tenant !== null),
 			employees: [],
-		}))
+		})
 	}
 
 	/** Devices of one console in Site Manager form (with id), for mapping and lookups. */

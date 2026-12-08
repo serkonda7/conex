@@ -5,6 +5,7 @@
 import { IconMenu2 } from '@tabler/icons-solidjs'
 import {
 	createEffect,
+	createRenderEffect,
 	createSignal,
 	createUniqueId,
 	type JSX,
@@ -109,7 +110,8 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 	createEffect(() => {
 		document.title = `${pageTitle(path())} · ${APP_TITLE}`
 	})
-	createEffect(() => {
+	// Before the page mounts: pages read the session while they render.
+	createRenderEffect(() => {
 		loadUserPreferences(props.user.username)
 		setSessionAccess({
 			permissions: props.user.permissions,

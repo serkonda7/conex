@@ -18,6 +18,7 @@ import type { Page, Permission } from 'shared/src/types'
 import {
 	type Accessor,
 	type Component,
+	createMemo,
 	createSignal,
 	For,
 	type JSX,
@@ -306,6 +307,50 @@ export function useRowMenu(): {
 	return { openMenu, closeMenu, toggleMenu }
 }
 
+/** Rows picked for a bulk action; kept across pages, searches and filters. */
+export interface RowSelection {
+	/** Whether the checkboxes show at all. */
+	active: () => boolean
+	has: (id: number) => boolean
+	toggle: (id: number, name: string, selected: boolean) => void
+}
+
+const SELECTION_COLUMN = 'select'
+
+/** Leading checkbox column; the column customizer cannot hide it. */
+function selectionColumn<Row extends { id: number }>(
+	selection: RowSelection,
+	rowName: (row: Row) => string,
+): DataTableColumn<Row> {
+	return {
+		key: SELECTION_COLUMN,
+		label: '',
+		ariaLabel: t('bulkAi.select'),
+		toggleable: false,
+		width: '3rem',
+		getValue: (row: Row): JSX.Element => (
+			<input
+				type="checkbox"
+				aria-label={t('bulkAi.selectNamed', { name: rowName(row) })}
+				checked={selection.has(row.id)}
+				// Tab from the quick search goes to the row's link, so Enter opens it.
+				onFocus={(e: FocusEvent & { currentTarget: HTMLInputElement }) => {
+					const from = e.relatedTarget
+					if (from instanceof HTMLInputElement && from.type !== 'checkbox') {
+						e.currentTarget
+							.closest('tr')
+							?.querySelector<HTMLElement>('a[href]')
+							?.focus()
+					}
+				}}
+				onChange={(e: Event & { currentTarget: HTMLInputElement }) =>
+					selection.toggle(row.id, rowName(row), e.currentTarget.checked)
+				}
+			/>
+		),
+	}
+}
+
 /** Everything `EntityListPage` needs from {@link useEntityList}. */
 export interface EntityList<Row> {
 	noun: PluralKey
@@ -474,6 +519,8 @@ export function EntityListPage<Row extends { id: number }>(props: {
 	menuActions?: (row: Row) => readonly RowMenuAction[]
 	/** Rows that can never be deleted (e.g. built-in records). */
 	deletable?: (row: Row) => boolean
+	/** Adds checkboxes for a bulk action in `headerActions`. */
+	selection?: RowSelection
 	emptyText: string
 }): JSX.Element {
 	const list = props.list
@@ -489,6 +536,11 @@ export function EntityListPage<Row extends { id: number }>(props: {
 		setSearch: list.setSearch,
 		filters: () => props.filters,
 	})
+	const columns = createMemo((): DataTableColumn<Row>[] =>
+		props.selection?.active()
+			? [selectionColumn(props.selection, props.rowName), ...props.columns]
+			: props.columns,
+	)
 	// A remembered sort whose column is gone (or no longer sortable) falls back to the default.
 	const storedSort = list.sort()
 	if (
@@ -552,7 +604,8 @@ export function EntityListPage<Row extends { id: number }>(props: {
 				manualFiltering
 				quickSearchLabel={t('list.searchLabel', { noun: nouns() })}
 				getRowId={keyOf}
-				columns={props.columns}
+				columns={columns()}
+				fixedColumn={props.selection ? SELECTION_COLUMN : undefined}
 				sortKey={list.sort}
 				sortDirection={list.order}
 				onSort={list.handleSort}

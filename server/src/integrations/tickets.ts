@@ -1,12 +1,13 @@
 /**
  * Tickets in the external system. Creation: the tenant must be linked to an
- * external company; an optional device or employee must belong to that tenant
- * and is attached to the ticket when it is linked too. An optional priority
+ * external company; an optional device or employee must belong to that tenant,
+ * be active and be linked too, else the ticket would silently lack it
+ * (`listTicketTargets` lists the ones that qualify). An optional priority
  * is passed by its label (TANSS: the tag of the same name). Listing: the open
  * tickets of a linked tenant, cached per company for `TICKET_CACHE_SECONDS`.
  */
 import { Result } from 'better-result'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, type Column, eq, type SQL } from 'drizzle-orm'
 import { priorityLabel } from 'shared/src/priority'
 import type {
 	ExternalTicketJson,
@@ -14,11 +15,21 @@ import type {
 	TicketCreate,
 	TicketCreated,
 	TicketListJson,
+	TicketTargetsJson,
 } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { NotFoundError, ValidationError } from '../db/errors'
 import { findOne } from '../db/list'
-import { devices, employee_tenants, employees, priorities, tenants } from '../schema'
+import {
+	device_types,
+	devices,
+	employee_tenants,
+	employees,
+	external_links,
+	locations,
+	priorities,
+	tenants,
+} from '../schema'
 import { nowSeconds } from '../util/time'
 import { linkOf } from './links'
 import { normalizeName } from './match'
@@ -38,6 +49,10 @@ const TICKET_CACHE_SECONDS = 30 * 60
 /** `provider:externalCompanyId` → last fetched open tickets. */
 const ticketCache = new Map<string, { fetched_at: number; tickets: ExternalTicket[] }>()
 
+function ticketCacheKey(provider: ProviderId, externalCompanyId: string): string {
+	return `${provider}:${externalCompanyId}`
+}
+
 export async function createTicket(
 	provider: ProviderId,
 	input: TicketCreate,
@@ -55,7 +70,14 @@ export async function createTicket(
 		if (device.tenant_id !== tenant.id) {
 			return Result.err(new ValidationError('Device does not belong to the tenant'))
 		}
-		externalDeviceId = (await linkOf(provider, 'device', device.id))?.external_id
+		if (device.status !== 'active') {
+			return Result.err(new ValidationError('Device is not active'))
+		}
+		const link = await linkOf(provider, 'device', device.id)
+		if (!link) {
+			return Result.err(new ValidationError('Device is not linked to the external system'))
+		}
+		externalDeviceId = link.external_id
 	}
 	let externalEmployeeId: string | undefined
 	if (input.employee_id !== undefined) {
@@ -73,7 +95,14 @@ export async function createTicket(
 		if (!membership) {
 			return Result.err(new ValidationError('Employee does not belong to the tenant'))
 		}
-		externalEmployeeId = (await linkOf(provider, 'employee', employee.id))?.external_id
+		if (!employee.active) {
+			return Result.err(new ValidationError('Employee is not active'))
+		}
+		const link = await linkOf(provider, 'employee', employee.id)
+		if (!link) {
+			return Result.err(new ValidationError('Employee is not linked to the external system'))
+		}
+		externalEmployeeId = link.external_id
 	}
 	let priority: string | undefined
 	if (input.priority_id !== undefined) {
@@ -99,11 +128,56 @@ export async function createTicket(
 		...(priority !== undefined ? { priority } : {}),
 		title: input.title,
 		content: input.content,
+		...(input.files.length > 0 ? { files: input.files } : {}),
 	})
 	if (Result.isError(created)) {
 		return created
 	}
-	return Result.ok({ id: created.value })
+	// The new ticket must show in the tenant's open-tickets list right away.
+	ticketCache.delete(ticketCacheKey(provider, company.external_id))
+	return created
+}
+
+/** Active devices and employees of a tenant that are linked to the external system. */
+export async function listTicketTargets(
+	provider: ProviderId,
+	tenantId: number,
+): Promise<Result<TicketTargetsJson, Error>> {
+	const tenant = await findOne(tenants, eq(tenants.id, tenantId))
+	if (!tenant) {
+		return Result.err(new NotFoundError('Tenant not found'))
+	}
+	const db = getDb()
+	const linkedAs = (entityType: 'device' | 'employee', id: Column): SQL | undefined =>
+		and(
+			eq(external_links.provider, provider),
+			eq(external_links.entity_type, entityType),
+			eq(external_links.entity_id, id),
+			eq(external_links.state, 'linked'),
+		)
+	// A conex entity has at most one link per provider, so the joins add no duplicates.
+	const deviceRows = await db
+		.select({
+			id: devices.id,
+			name: devices.name,
+			device_id: devices.device_id,
+			type: device_types.model,
+			location: locations.name,
+		})
+		.from(devices)
+		.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
+		.leftJoin(locations, eq(locations.id, devices.location_id))
+		.innerJoin(external_links, linkedAs('device', devices.id))
+		.where(and(eq(devices.tenant_id, tenant.id), eq(devices.status, 'active')))
+		.orderBy(asc(devices.name), asc(devices.id))
+	const employeeRows = await db
+		.select({ id: employees.id, name: employees.name, title: employees.title })
+		.from(employees)
+		.innerJoin(employee_tenants, eq(employee_tenants.employee_id, employees.id))
+		.innerJoin(external_links, linkedAs('employee', employees.id))
+		.where(and(eq(employee_tenants.tenant_id, tenant.id), eq(employees.active, true)))
+		.orderBy(asc(employees.name), asc(employees.id))
+	return Result.ok({ devices: deviceRows, employees: employeeRows })
 }
 
 /** Adds the local priority whose label matches a ticket tag (most urgent wins). */
@@ -152,7 +226,7 @@ export async function listTickets(
 	}
 	const base_url = webBaseUrl(row.value)
 	const company_url = externalTenantUrl(provider, row.value, company.external_id)
-	const key = `${provider}:${company.external_id}`
+	const key = ticketCacheKey(provider, company.external_id)
 	const cached = ticketCache.get(key)
 	if (cached && nowSeconds() - cached.fetched_at < TICKET_CACHE_SECONDS) {
 		return Result.ok({

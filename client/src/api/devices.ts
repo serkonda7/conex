@@ -16,7 +16,6 @@ import type {
 	DeviceCreate,
 	DeviceListQuery,
 	DeviceMigrate,
-	DeviceServiceJson,
 	DeviceStatus,
 	DeviceUpdate,
 	InterfaceUpdate,
@@ -113,12 +112,6 @@ export async function fetch_all_devices_of_type(
 export async function fetch_device(id: number): Promise<Result<DeviceDetail, Error>> {
 	const res = await client.devices[':id'].$get(by_id(id))
 	return to_result<DeviceDetail>(res, failed.load('noun.device'))
-}
-
-/** Managed bundle of a device (via its role) and its tenant's SLA for it. */
-export async function fetch_device_service(id: number): Promise<Result<DeviceServiceJson, Error>> {
-	const res = await client.devices[':id'].service.$get(by_id(id))
-	return to_result<DeviceServiceJson>(res, failed.load('noun.serviceLevel'))
 }
 
 /**

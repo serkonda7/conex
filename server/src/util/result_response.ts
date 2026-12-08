@@ -3,12 +3,14 @@ import type { Context } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { DeleteImpactErrorJson } from 'shared/src/schemas'
 import {
+	AbortedError,
 	ConflictError,
 	DeleteImpactError,
 	DuplicateError,
 	ExternalServiceError,
 	ForbiddenError,
 	NotFoundError,
+	RateLimitedError,
 	ServiceUnavailableError,
 	ValidationError,
 } from '../db/errors'
@@ -16,7 +18,7 @@ import { jsonError } from './http'
 
 /**
  * Sends a service `Result` as JSON. Success serializes the value; known
- * domain errors map to 404/409/422/502/503 through the shared `{ error }` shape and
+ * domain errors map to 404/409/422/429/502/503 through the shared `{ error }` shape and
  * unexpected failures stay a 500 (logged server-side).
  */
 export function sendResult<T>(
@@ -48,11 +50,17 @@ export function sendResult<T>(
 	if (err instanceof ValidationError) {
 		return jsonError(c, err.message, 422)
 	}
+	if (err instanceof RateLimitedError) {
+		return jsonError(c, err.message, 429)
+	}
 	if (err instanceof ExternalServiceError) {
 		return jsonError(c, err.message, 502)
 	}
 	if (err instanceof ServiceUnavailableError) {
 		return jsonError(c, err.message, 503)
+	}
+	if (err instanceof AbortedError) {
+		return jsonError(c, err.message, 400)
 	}
 	console.error(err)
 	return jsonError(c, 'Internal server error', 500)

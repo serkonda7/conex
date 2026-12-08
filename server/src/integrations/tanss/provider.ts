@@ -3,6 +3,7 @@ import { trimmedText } from '../external_call'
 import type {
 	DeviceInput,
 	DeviceUpdate,
+	EmployeeInput,
 	EmployeeUpdate,
 	ExternalDevice,
 	ExternalDirectory,
@@ -11,7 +12,9 @@ import type {
 	ExternalTenant,
 	ExternalTicket,
 	IntegrationProvider,
+	TicketCreated,
 	TicketInput,
+	TicketWarning,
 } from '../types'
 import {
 	PC_LINK_TYPE,
@@ -121,8 +124,9 @@ function toTicket({ ticket, statusName }: TanssTicket): ExternalTicket {
 		id: ticket.id ?? 0,
 		title: trimmedText(ticket.title) ?? `#${ticket.id}`,
 		status: statusName,
-		created_at: ticket.creationDate ?? null,
-		modified_at: ticket.modified ?? ticket.lastStateChangeDate ?? null,
+		created_at: ticket.creationDate || null,
+		// TANSS sends 0 (not null) for tickets never changed since creation.
+		modified_at: ticket.modified || ticket.lastStateChangeDate || null,
 		tags: ((ticket as { tags?: { name?: unknown }[] }).tags ?? [])
 			.map((tag) => trimmedText(tag.name as string | undefined))
 			.filter((name): name is string => name !== null),
@@ -256,7 +260,7 @@ export class TanssProvider implements IntegrationProvider {
 		return created.map((pc) => toDevice(pc, input.externalTenantId, manufacturers.value))
 	}
 
-	async createTicket(input: TicketInput): Promise<Result<number, Error>> {
+	async createTicket(input: TicketInput): Promise<Result<TicketCreated, Error>> {
 		const parsedCompany = tanssId(input.externalTenantId, 'company')
 		if (Result.isError(parsedCompany)) {
 			return parsedCompany
@@ -300,18 +304,26 @@ export class TanssProvider implements IntegrationProvider {
 			title: input.title,
 			content: input.content,
 		})
-		if (Result.isError(created) || tagId === undefined) {
+		if (Result.isError(created)) {
 			return created
 		}
-		const tagged = await this.session.tagTicket(tagId, created.value)
-		if (Result.isError(tagged)) {
-			return Result.err(
-				new Error(
-					`Ticket #${created.value} was created without priority: ${tagged.error.message}`,
-				),
-			)
+		const ticketId = created.value
+		// The ticket exists now: an error would invite a duplicate, so what
+		// is missing becomes a warning.
+		const warnings: TicketWarning[] = []
+		if (tagId !== undefined) {
+			const tagged = await this.session.tagTicket(tagId, ticketId)
+			if (Result.isError(tagged)) {
+				warnings.push({ part: 'priority', message: tagged.error.message })
+			}
 		}
-		return created
+		if (input.files !== undefined && input.files.length > 0) {
+			const uploaded = await this.session.uploadTicketFiles(ticketId, input.files)
+			if (Result.isError(uploaded)) {
+				warnings.push({ part: 'files', message: uploaded.error.message })
+			}
+		}
+		return Result.ok({ id: ticketId, warnings })
 	}
 
 	async listTags(): Promise<Result<ExternalTag[], Error>> {
@@ -393,6 +405,43 @@ export class TanssProvider implements IntegrationProvider {
 				String(row.companyId ?? current.value.companyId),
 				manufacturers.value,
 			),
+		)
+	}
+
+	/**
+	 * Creates an employee (contact person) of the company (user API);
+	 * salutation and title stay unset (TANSS keeps them as ids).
+	 */
+	async createEmployee(input: EmployeeInput): Promise<Result<ExternalEmployee, Error>> {
+		const company = tanssId(input.externalTenantId, 'company')
+		if (Result.isError(company)) {
+			return company
+		}
+		const created = await this.session.createEmployee({
+			companyAssignments: [
+				{ companyId: company.value, standard: true, accessToAllBranches: true },
+			],
+			name: [input.first_name, input.last_name].filter((p) => p !== null).join(' '),
+			lastName: input.last_name,
+			active: input.active,
+			...(input.first_name !== null ? { firstName: input.first_name } : {}),
+			...(input.email !== null ? { emailAddress: input.email } : {}),
+			...(input.phone !== null ? { telephoneNumber: input.phone } : {}),
+			...(input.mobile !== null ? { mobilePhone: input.mobile } : {}),
+		})
+		return created.map((id) =>
+			toEmployee({
+				id,
+				firstName: input.first_name,
+				lastName: input.last_name,
+				salutation: null,
+				title: null,
+				email: input.email,
+				phone: input.phone,
+				mobile: input.mobile,
+				active: input.active,
+				companyIds: [company.value],
+			}),
 		)
 	}
 

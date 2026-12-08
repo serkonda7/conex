@@ -232,6 +232,27 @@
       "when": 1796640585785,
       "tag": "0032_drop_port_face",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796729770150,
+      "tag": "0033_drop_ai_opencode_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796734931961,
+      "tag": "0034_ai_choices",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796736373227,
+      "tag": "0035_ai_opencode",
+      "breakpoints": true
     }
   ]
 }

@@ -3,32 +3,34 @@ import type { AiModel, AiProvider, AiReply, AiRequest } from './provider'
 
 /**
  * Canned replies for `[integrations] mode = "mock"` (development, e2e):
- * echoes the last user message, contacts nobody and costs nothing.
+ * contacts nobody and costs nothing. A prompt with a fenced YAML or JSON
+ * block gets that block back unchanged (a task that "changes nothing"), any
+ * other one is echoed.
  */
 export const mockProvider: AiProvider = {
-	id: 'mock',
 	model: 'mock',
 	generate(req: AiRequest): Promise<Result<AiReply, Error>> {
-		const last = req.messages.at(-1)?.text ?? ''
+		const block = /^```(?:yaml|json)\n[\s\S]*?\n```$/m.exec(req.prompt)?.[0]
 		return Promise.resolve(
 			Result.ok({
-				text: `Mock reply (integrations are mocked). You wrote:\n\n> ${last.slice(0, 500).replaceAll('\n', '\n> ')}`,
+				text:
+					block ??
+					`Mock reply (integrations are mocked). You wrote:\n\n> ${req.prompt.slice(0, 500).replaceAll('\n', '\n> ')}`,
 				model: 'mock',
 				truncated: false,
+				sources: [],
 			}),
 		)
 	},
 }
 
-/** Model lists of the mock mode, so the settings page works without a provider. */
-export const MOCK_MODELS: Record<'claude' | 'opencode', AiModel[]> = {
-	claude: [
-		{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' },
-		{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' },
-		{ id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' },
-	],
-	opencode: [
-		{ id: 'anthropic/claude-opus-5-5', name: 'Claude Opus 5.5' },
-		{ id: 'anthropic/claude-sonnet-5-5', name: 'Claude Sonnet 5.5' },
-	],
-}
+/** Free models of the mock mode, so the settings page works without opencode. */
+export const MOCK_MODELS: AiModel[] = [
+	{ id: 'big-pickle', name: 'Big Pickle', variants: [] },
+	{
+		id: 'deepseek-v4.1-flash-free',
+		name: 'DeepSeek V4.1 Flash Free',
+		variants: ['low', 'high', 'max'],
+	},
+	{ id: 'hy4-flash-free', name: 'Hy4 Flash Free', variants: [] },
+]

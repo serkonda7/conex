@@ -29,7 +29,10 @@ function clip(value: string | null): string | null {
 	return value === null ? null : value.slice(0, MAX_TEXT)
 }
 
-/** Clips the client-derived target username; role and device details come from the DB. */
+/**
+ * Clips the client-derived target username; role and device details come
+ * from the DB, ticket titles are length-checked on input.
+ */
 function clipDetail(detail: AuditDetail | null): AuditDetail | null {
 	return detail !== null && 'target_username' in detail
 		? { ...detail, target_username: clip(detail.target_username) ?? '' }
@@ -78,6 +81,8 @@ export async function listAuditLog(
 			sql`${audit_log.detail}->>'target_username'`,
 			sql`${audit_log.detail}->>'role_name'`,
 			sql`${audit_log.detail}->>'device_name'`,
+			sql`${audit_log.detail}->>'title'`,
+			sql`${audit_log.detail}->>'tenant_name'`,
 			audit_log.ip,
 			audit_log.forwarded_for,
 		]),

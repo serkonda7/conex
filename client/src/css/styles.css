@@ -206,13 +206,15 @@ button:hover {
 	background-color: var(--bg-hover);
 }
 
-button[type="submit"] {
+button[type="submit"],
+button.btn-primary {
 	background-color: var(--primary);
 	border-color: var(--primary);
 	color: var(--primary-contrast);
 }
 
-button[type="submit"]:hover {
+button[type="submit"]:hover,
+button.btn-primary:hover {
 	background-color: var(--primary-hover);
 	border-color: var(--primary-hover);
 }
@@ -1831,6 +1833,11 @@ tbody tr:last-child td {
 	gap: 0.5rem;
 }
 
+/* Keeps a button with an icon as tall as its neighbours. */
+.page-header-actions button svg {
+	vertical-align: text-bottom;
+}
+
 /* List titles are visually hidden, so keep the buttons on the right even
    without the toolbar (search) that would otherwise push them there. */
 .page-header > .btn-add,
@@ -3046,6 +3053,10 @@ tbody tr:last-child td {
 	--modal-width: 40rem;
 }
 
+.modal.import-device-dialog {
+	--modal-width: 34rem;
+}
+
 /* Device migration: the picked replacement with its change button, then the cable mapping. */
 .modal.migrate-dialog {
 	--modal-width: 40rem;
@@ -3228,6 +3239,43 @@ tbody tr:last-child td {
 	font-family: monospace;
 }
 
+/* The row selection column stays first at a set width, so it takes no resize
+   handle and no place in the column customizer. */
+.data-table th[data-column-key="select"] .data-table-resize-handle,
+.data-table-wrap:has(th[data-column-key="select"]) .data-table-customizer-item:first-child {
+	display: none;
+}
+
+/* Bulk AI run: name, state and action per entry, a note below. */
+.bulk-ai-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.bulk-ai-list li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto 9rem;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
+	padding: 0.5rem 0;
+	border-bottom: 1px solid var(--border);
+}
+
+.bulk-ai-list button {
+	grid-column: 3;
+	justify-self: end;
+}
+
+.bulk-ai-note {
+	grid-column: 1 / -1;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+	overflow-wrap: anywhere;
+}
+
 .template-sync-actions {
 	justify-content: flex-end;
 	margin-left: 0;
@@ -3244,6 +3292,20 @@ tbody tr:last-child td {
 	padding-left: 1.1rem;
 	max-height: 12rem;
 	overflow-y: auto;
+}
+
+/* Change review: old values red, new values green. */
+.diff-removed {
+	color: var(--error);
+}
+
+.diff-added {
+	color: var(--success);
+	text-decoration: none;
+}
+
+del.diff-removed {
+	text-decoration: line-through;
 }
 
 .modal.object-selector {
@@ -8069,4 +8131,32 @@ span.bundle-rule-op {
 	fill: var(--red);
 	stroke: var(--bg-surface);
 	stroke-width: 1.5;
+}
+
+/* New ticket: picked files above the add button, the whole field is a drop zone. */
+.ticket-files {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.4rem;
+}
+
+.ticket-file-list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	width: 100%;
+}
+
+.ticket-file-list li {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.ticket-file-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
 }

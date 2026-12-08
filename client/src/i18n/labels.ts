@@ -411,6 +411,7 @@ const AUDIT_EVENT_KEYS: Record<AuditEvent, MessageKey> = {
 	'role.delete': 'auditEvent.roleDelete',
 	'integration.device_create': 'auditEvent.integrationDeviceCreate',
 	'integration.device_update': 'auditEvent.integrationDeviceUpdate',
+	'integration.ticket_create': 'auditEvent.integrationTicketCreate',
 }
 
 /** Audit log event (`login.success`, `password.reset`, …). */
@@ -832,4 +833,20 @@ export function holidayRegionOptions(): (FormOption & { value: HolidayRegion })[
 /** Plural unit name of a target duration (`hours` → `Hours`). */
 export function durationUnitLabel(unit: DurationUnit): string {
 	return t(`serviceLevel.unit.${unit}`)
+}
+
+const AI_VARIANT_KEYS = new Map<string, MessageKey>([
+	['none', 'aiEffort.none'],
+	['minimal', 'aiEffort.minimal'],
+	['low', 'aiEffort.low'],
+	['medium', 'aiEffort.medium'],
+	['high', 'aiEffort.high'],
+	['xhigh', 'aiEffort.xhigh'],
+	['max', 'aiEffort.max'],
+])
+
+/** Variant (reasoning effort) of an AI model; one without a label shows its id. */
+export function aiVariantLabel(value: string): string {
+	const key = AI_VARIANT_KEYS.get(value)
+	return key ? t(key) : value
 }

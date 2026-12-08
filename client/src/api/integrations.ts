@@ -5,6 +5,8 @@
  */
 import { Result } from 'better-result'
 import type {
+	DeviceIntegrationStatus,
+	EmployeeIntegrationStatus,
 	EmployeePushField,
 	ExternalDeviceImport,
 	ExternalDeviceJson,
@@ -30,11 +32,11 @@ import type {
 	TicketCreate,
 	TicketCreated,
 	TicketListJson,
+	TicketTargetsJson,
 } from 'shared/src/types'
 import { t } from '../i18n'
 import { invalidate_queries } from '../lib/query'
 import { client, failed, poll_run, to_query, to_result } from './client'
-import type { DeviceRow } from './devices'
 
 export type {
 	ExternalEmployeeJson,
@@ -138,7 +140,16 @@ export async function create_ticket(
 ): Promise<Result<TicketCreated, Error>> {
 	const res = await client.integrations[':provider'].tickets.$post({
 		param: { provider },
-		json: input,
+		// Multipart for the files; the ids travel as strings.
+		form: {
+			tenant_id: String(input.tenant_id),
+			...(input.device_id !== undefined ? { device_id: String(input.device_id) } : {}),
+			...(input.employee_id !== undefined ? { employee_id: String(input.employee_id) } : {}),
+			...(input.priority_id !== undefined ? { priority_id: String(input.priority_id) } : {}),
+			title: input.title,
+			content: input.content,
+			files: input.files,
+		},
 	})
 	return to_result<TicketCreated>(res, t('ticket.createFailed'))
 }
@@ -153,6 +164,18 @@ export async function fetch_tickets(
 		query: to_query({ tenant }),
 	})
 	return to_result<TicketListJson>(res, t('ticket.listFailed'))
+}
+
+/** Active devices and employees of `tenant` linked to the external system. */
+export async function fetch_ticket_targets(
+	provider: IntegrationProvider,
+	tenant: number,
+): Promise<Result<TicketTargetsJson, Error>> {
+	const res = await client.integrations[':provider'].tickets.targets.$get({
+		param: { provider },
+		query: to_query({ tenant }),
+	})
+	return to_result<TicketTargetsJson>(res, t('ticket.targetsFailed'))
 }
 
 async function fetch_sync_run(
@@ -242,6 +265,26 @@ export async function fetch_tenant_integration(
 	return to_result<TenantIntegrationStatus>(res, t('integration.statusFailed'))
 }
 
+export async function fetch_device_integration(
+	provider: IntegrationProvider,
+	deviceId: number,
+): Promise<Result<DeviceIntegrationStatus, Error>> {
+	const res = await client.integrations[':provider']['device-status'][':id'].$get({
+		param: { provider, id: String(deviceId) },
+	})
+	return to_result<DeviceIntegrationStatus>(res, t('integration.statusFailed'))
+}
+
+export async function fetch_employee_integration(
+	provider: IntegrationProvider,
+	employeeId: number,
+): Promise<Result<EmployeeIntegrationStatus, Error>> {
+	const res = await client.integrations[':provider']['employee-status'][':id'].$get({
+		param: { provider, id: String(employeeId) },
+	})
+	return to_result<EmployeeIntegrationStatus>(res, t('integration.statusFailed'))
+}
+
 export async function link_external(
 	provider: IntegrationProvider,
 	entity_type: LinkEntityType,
@@ -293,16 +336,16 @@ export async function import_external_employees(
 	return to_result<{ created: number }>(res, t('integration.importEmployeesFailed'))
 }
 
-/** Creates a conex device from an external one and links the two. */
+/** Creates a conex device or VM from an external device and links the two. */
 export async function import_external_device(
 	provider: IntegrationProvider,
 	input: ExternalDeviceImport,
-): Promise<Result<DeviceRow, Error>> {
+): Promise<Result<{ id: number }, Error>> {
 	const res = await client.integrations[':provider'].devices.import.$post({
 		param: { provider },
 		json: input,
 	})
-	return to_result<DeviceRow>(res, t('integration.importDeviceFailed'))
+	return to_result<{ id: number }>(res, t('integration.importDeviceFailed'))
 }
 
 /** Creates a conex device in the external system and links the two. */
@@ -315,6 +358,18 @@ export async function create_external_device(
 		json: { device_id },
 	})
 	return to_result<ExternalLinkJson>(res, t('integration.createExternalFailed'))
+}
+
+/** Creates a conex employee in the external system and links the two. */
+export async function create_external_employee(
+	provider: IntegrationProvider,
+	employee_id: number,
+): Promise<Result<ExternalLinkJson, Error>> {
+	const res = await client.integrations[':provider'].employees.create.$post({
+		param: { provider },
+		json: { employee_id },
+	})
+	return to_result<ExternalLinkJson>(res, t('integration.createExternalEmployeeFailed'))
 }
 
 /** Overwrites one field of the linked external device with the conex value. */

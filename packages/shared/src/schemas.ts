@@ -817,6 +817,19 @@ export const ManufacturerUpdateSchema = v.strictObject({
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
 })
 
+/** Manufacturer fields an AI update may change. */
+export const MANUFACTURER_AI_FIELDS = ['description', 'website', 'support_url'] as const
+
+export type ManufacturerAiField = (typeof MANUFACTURER_AI_FIELDS)[number]
+
+/** `POST /manufacturers/:id/ai-update/apply`: the ticked fields of a reviewed proposal. */
+export const ManufacturerAiApplySchema = v.strictObject({
+	revision: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+	fields: v.pick(ManufacturerUpdateSchema, MANUFACTURER_AI_FIELDS),
+})
+
+export type ManufacturerAiApply = v.InferOutput<typeof ManufacturerAiApplySchema>
+
 export const DeviceTypeCreateSchema = v.strictObject({
 	manufacturer_id: IdSchema,
 	model: NameSchema,
@@ -1622,20 +1635,6 @@ export interface BundleMatchJson {
 
 export type ManagedBundleListQuery = v.InferOutput<typeof ManagedBundleListQuerySchema>
 
-/**
- * `GET /devices/:id/service`: the bundles whose rules match a device (or
- * VM, or employee via `GET /employees/:id/service`), each with the SLA its
- * tenant contracted for it (null without contract; an employee's tenant is
- * its primary one).
- */
-export interface DeviceServiceJson {
-	bundles: {
-		id: number
-		name: string
-		service_level: { id: number; name: string } | null
-	}[]
-}
-
 // ---------------------------------------------------------------------------
 // P4: devices / interfaces
 // ---------------------------------------------------------------------------
@@ -2428,6 +2427,8 @@ export type UserListQuery = v.InferOutput<typeof UserListQuerySchema>
  * `user.role_change`: an account got a role, on creation or by a change
  * (`AuditUserDetail` with the roles). `role.*`: a role was created, deleted,
  * renamed or had its permissions changed (`AuditRoleDetail`).
+ * `integration.ticket_create`: a ticket was opened in an external system
+ * (`AuditTicketDetail`).
  */
 export const AUDIT_EVENTS = [
 	'login.success',
@@ -2440,13 +2441,14 @@ export const AUDIT_EVENTS = [
 	'role.delete',
 	'integration.device_create',
 	'integration.device_update',
+	'integration.ticket_create',
 ] as const
 
 export const AuditEventSchema = v.picklist(AUDIT_EVENTS)
 
 export type AuditEvent = v.InferOutput<typeof AuditEventSchema>
 
-/** `search` matches username, target user, role name, device name, peer IP or forwarded-for. Defaults to newest first. */
+/** `search` matches username, target user, role name, device name, ticket title, tenant name, peer IP or forwarded-for. Defaults to newest first. */
 export const AuditLogListQuerySchema = v.object({
 	...ListQueryEntries,
 	event: v.optional(
@@ -2501,7 +2503,19 @@ export interface AuditRoleDetail {
 	removed?: Permission[]
 }
 
-export type AuditDetail = AuditDeviceDetail | AuditUserDetail | AuditRoleDetail
+/** Ticket opened by `integration.ticket_create`; names as of its creation. */
+export interface AuditTicketDetail {
+	provider: IntegrationProvider
+	/** Ticket id in the external system. */
+	ticket_id: number
+	title: string
+	tenant_id: number
+	tenant_name: string
+	device_id?: number
+	device_name?: string
+}
+
+export type AuditDetail = AuditDeviceDetail | AuditUserDetail | AuditRoleDetail | AuditTicketDetail
 
 export interface AuditLogEntryJson {
 	id: number
@@ -3748,6 +3762,48 @@ export interface DeviceTypeUpdatePreview {
 	device_count: number
 }
 
+/**
+ * `POST /device-types/:id/ai-update/generate`: the AI's YAML with its preview,
+ * or with why the preview refused it (exactly one of the two is set). Nothing
+ * is written; applying goes through `POST /device-types/:id/update`.
+ */
+export interface DeviceTypeAiUpdateJson {
+	yaml: string
+	preview: DeviceTypeUpdatePreview | null
+	preview_error: string | null
+	/** Web pages the AI used; empty without web research. */
+	sources: AiSourceJson[]
+	/** Model that answered. */
+	model: string
+}
+
+export interface ManufacturerAiChange {
+	field: ManufacturerAiField
+	from: string | null
+	to: string
+}
+
+/** A proposed value that failed the field's rules and was left out. */
+export interface ManufacturerAiSkipped {
+	field: ManufacturerAiField
+	/** The rule it broke. */
+	reason: string
+}
+
+/**
+ * `POST /manufacturers/:id/ai-update/generate`: what the AI would change.
+ * Nothing is written; `revision` goes back with the apply request.
+ */
+export interface ManufacturerAiUpdateJson {
+	changes: ManufacturerAiChange[]
+	skipped: ManufacturerAiSkipped[]
+	revision: string
+	/** Web pages the AI used; empty without web research. */
+	sources: AiSourceJson[]
+	/** Model that answered. */
+	model: string
+}
+
 // ---------------------------------------------------------------------------
 // Integrations (TANSS, Octoja, UniFi, Microsoft 365). External systems are
 // read-only sources: conex links its tenants/devices/employees to external
@@ -4008,6 +4064,12 @@ export const LinkEntityTypeSchema = v.picklist(['tenant', 'site', 'device', 'emp
 
 export type LinkEntityType = v.InferOutput<typeof LinkEntityTypeSchema>
 
+/**
+ * Entity types of stored link rows: the API ones plus `virtual_machine`, set
+ * only when an external device is imported as a VM (no board or link API).
+ */
+export type StoredLinkEntityType = LinkEntityType | 'virtual_machine'
+
 const ExternalIdSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200))
 
 /** Links a conex tenant/site/device/employee to an external object (replaces its old link). */
@@ -4054,17 +4116,29 @@ export const ExternalDeviceCreateSchema = v.strictObject({
 })
 
 /**
- * Creates a conex device of a tenant from an external device of an external
+ * Creates a conex device (`kind: 'device'`) or a virtual machine on a host
+ * device of the tenant (`kind: 'vm'`) from an external device of an external
  * tenant linked to it (resolves `device_missing_in_conex`) and links the two.
- * Serial, asset tag and status come from the external device.
+ * Status (and for devices serial and asset tag) come from the external device.
  */
-export const ExternalDeviceImportSchema = v.strictObject({
-	tenant_id: IdSchema,
-	external_id: ExternalIdSchema,
-	name: NameSchema,
-	device_type_id: IdSchema,
-	device_role_id: IdSchema,
-})
+export const ExternalDeviceImportSchema = v.variant('kind', [
+	v.strictObject({
+		kind: v.literal('device'),
+		tenant_id: IdSchema,
+		external_id: ExternalIdSchema,
+		name: NameSchema,
+		device_type_id: IdSchema,
+		device_role_id: IdSchema,
+	}),
+	v.strictObject({
+		kind: v.literal('vm'),
+		tenant_id: IdSchema,
+		external_id: ExternalIdSchema,
+		name: NameSchema,
+		host_device_id: IdSchema,
+		device_role_id: IdSchema,
+	}),
+])
 
 /** Device fields whose conex value can overwrite the external one on a mismatch. */
 export const EXTERNAL_PUSH_FIELDS = ['name', 'manufacturer', 'model'] as const
@@ -4091,6 +4165,15 @@ export type EmployeePushField = (typeof EMPLOYEE_PUSH_FIELDS)[number]
 export const ExternalEmployeeUpdateSchema = v.strictObject({
 	employee_id: IdSchema,
 	field: v.picklist(EMPLOYEE_PUSH_FIELDS),
+})
+
+/**
+ * Creates a conex employee in the external system, under the company linked
+ * to its tenant (resolves its `employee_missing_in_external` finding), and
+ * links the two.
+ */
+export const ExternalEmployeeCreateSchema = v.strictObject({
+	employee_id: IdSchema,
 })
 
 /** Deactivates an external employee, whether or not they are linked to conex. */
@@ -4124,11 +4207,23 @@ export const LinkBoardQuerySchema = v.object({
 	tenant: OptionalIdEntry,
 })
 
+/** Upload limit per ticket file. */
+export const TICKET_FILE_MAX_BYTES = 10 * 1024 * 1024
+
+/** Files per new ticket. */
+export const TICKET_FILES_MAX = 10
+
+const TicketFileSchema = v.pipe(
+	v.file(),
+	v.maxSize(TICKET_FILE_MAX_BYTES, 'File is larger than 10 MB'),
+)
+
 /**
  * New ticket in the external system for a linked tenant (company), optionally
  * attached to one of its linked devices and reported by one of its linked
  * employees. The priority is set as the external tag of the same name
- * (TANSS); the form preselects the lowest one.
+ * (TANSS); the form preselects the lowest one. Sent as multipart form (ids
+ * arrive as strings) so files can be attached; any file type.
  */
 export const TicketCreateSchema = v.strictObject({
 	tenant_id: IdSchema,
@@ -4137,13 +4232,35 @@ export const TicketCreateSchema = v.strictObject({
 	priority_id: v.optional(IdSchema, undefined),
 	title: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
 	content: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(10000)), ''),
+	files: v.optional(
+		v.pipe(
+			// One file arrives as a single value, several as an array.
+			v.union([TicketFileSchema, v.array(TicketFileSchema)]),
+			v.transform((files) => (Array.isArray(files) ? files : [files])),
+			v.maxLength(TICKET_FILES_MAX, `At most ${TICKET_FILES_MAX} files`),
+		),
+		[],
+	),
 })
 
 export type TicketCreate = v.InferOutput<typeof TicketCreateSchema>
 
-/** Created external ticket. */
+/**
+ * Part of a ticket that could not be added after the ticket itself was
+ * created; `message` is the external system's error.
+ */
+export interface TicketWarning {
+	part: 'priority' | 'files'
+	message: string
+}
+
+/**
+ * Created external ticket. Non-empty `warnings` mean it exists but lacks
+ * those parts; creating it again would open a duplicate.
+ */
 export interface TicketCreated {
 	id: number
+	warnings: TicketWarning[]
 }
 
 /** Open tickets of one tenant; scoped users always get their own tenant. */
@@ -4177,6 +4294,33 @@ export interface TicketListJson {
 	company_url: string | null
 	fetched_at: number | null
 	tickets: ExternalTicketJson[]
+}
+
+/** Device that can go on a new ticket. */
+export interface TicketDeviceTargetJson {
+	id: number
+	name: string
+	/** Device number (`device_id`). */
+	device_id: string | null
+	/** Device type model. */
+	type: string
+	location: string | null
+}
+
+/** Employee that can go on a new ticket. */
+export interface TicketEmployeeTargetJson {
+	id: number
+	name: string
+	title: string | null
+}
+
+/**
+ * Devices and employees of a tenant that a new ticket can name: active and
+ * linked to the external system, by name.
+ */
+export interface TicketTargetsJson {
+	devices: TicketDeviceTargetJson[]
+	employees: TicketEmployeeTargetJson[]
 }
 
 export type SyncRunState = 'running' | 'ok' | 'error'
@@ -4215,6 +4359,8 @@ export interface IntegrationCapabilities {
 	device_pull: readonly ExternalPullField[]
 	/** Creates conex devices in the external system. */
 	create_device: boolean
+	/** Creates conex employees in the external system. */
+	create_employee: boolean
 	/** External tenants carry a customer number that is compared with the conex one. */
 	customer_numbers: boolean
 	/**
@@ -4267,6 +4413,11 @@ export interface ExternalTenantJson {
 	 * address; absent for providers without them.
 	 */
 	domains?: string[]
+	/**
+	 * Slug of the console's UniFi Network site in its web UI (`default`
+	 * unless renamed); absent when the console has none or several.
+	 */
+	network_site?: string
 }
 
 /** External tenant plus the conex tenant or site (`link_level`) it is linked to (picker rows). */
@@ -4493,6 +4644,8 @@ export interface TenantIntegrationStatus {
 export interface DeviceIntegrationStatus {
 	link: ExternalLinkJson | null
 	external: ExternalDeviceJson | null
+	/** Page of the linked device in the provider's web UI; null without link or deep link. */
+	url: string | null
 	fields: FieldComparison[]
 	/** External tenants linked to the device's tenant (to its site for `link_level: 'site'`). */
 	external_tenants: ExternalTenantJson[]
@@ -4504,6 +4657,8 @@ export interface DeviceIntegrationStatus {
 export interface EmployeeIntegrationStatus {
 	link: ExternalLinkJson | null
 	external: ExternalEmployeeJson | null
+	/** Page of the linked employee in the provider's web UI; null without link or deep link. */
+	url: string | null
 	fields: FieldComparison[]
 	/** External tenants linked to the employee's tenant. */
 	external_tenants: ExternalTenantJson[]
@@ -4827,83 +4982,78 @@ export interface CalendarTechnicianJson {
 }
 
 // ---------------------------------------------------------------------------
-// AI assistant (`routes/ai.ts`)
+// AI (`routes/ai.ts`)
 // ---------------------------------------------------------------------------
 
-/** Providers the server can be configured with (`[ai] provider`). */
-export const AI_PROVIDERS = ['claude', 'opencode'] as const
-
-export type AiProvider = (typeof AI_PROVIDERS)[number]
-
-/** opencode model reference: `"<providerID>/<modelID>"` (the model id may contain slashes). */
-export const OPENCODE_MODEL_PATTERN = /^[^/\s]+\/\S+$/
-
-/** Longest single chat message, in characters. */
-export const AI_MESSAGE_MAX_LENGTH = 20_000
-/** Most messages one chat request may carry (history included). */
-export const AI_CHAT_MAX_MESSAGES = 50
-
-const AiChatMessageSchema = v.strictObject({
-	role: v.picklist(['user', 'assistant']),
-	text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(AI_MESSAGE_MAX_LENGTH)),
-})
+/**
+ * An OpenCode Zen model id (`big-pickle`, `deepseek-v4.1-flash-free`); conex
+ * only offers the free ones.
+ */
+const AiModelIdSchema = v.pipe(
+	v.string(),
+	v.trim(),
+	v.minLength(1),
+	v.maxLength(200),
+	v.regex(/^[\w.:-]+$/, 'Not a model id'),
+)
 
 /**
- * One assistant turn: the whole conversation so far, oldest first. The server
- * keeps no chat state; the client resends the history with each request.
+ * A model variant (opencode's name for a reasoning effort, e.g. `low`,
+ * `high`, `max`); which ones exist depends on the model.
  */
-export const AiChatSchema = v.strictObject({
-	messages: v.pipe(
-		v.array(AiChatMessageSchema),
-		v.minLength(1),
-		v.maxLength(AI_CHAT_MAX_MESSAGES),
-		v.check(
-			(list) => list[0]?.role === 'user' && list[list.length - 1]?.role === 'user',
-			'The conversation must start and end with a user message',
-		),
-	),
-})
+const AiVariantSchema = v.pipe(
+	v.string(),
+	v.trim(),
+	v.minLength(1),
+	v.maxLength(50),
+	v.regex(/^[\w.-]+$/, 'Not a variant'),
+)
 
-export type AiChat = v.InferOutput<typeof AiChatSchema>
-export type AiChatMessage = AiChat['messages'][number]
-
-/** `GET /ai/status`: whether the assistant can be offered. */
+/** `GET /ai/status`: whether the AI can be offered, and what users may pick. */
 export interface AiStatusJson {
-	/** An `[ai]` section is configured and integrations are not offline. */
+	/**
+	 * An `[ai]` section is configured, integrations are not offline and the
+	 * global settings name a default model.
+	 */
 	enabled: boolean
-	/** Configured provider; `mock` while `[integrations] mode = "mock"`. */
-	provider: AiProvider | 'mock' | null
+	/** Default model (global settings); null while none is chosen. */
 	model: string | null
+	/** Default variant; null = the model's own default. */
+	variant: string | null
+	/** Model and variant pairs a user may pick instead of the default (global settings). */
+	choices: AiChoiceJson[]
 }
 
-/** `POST /ai/chat` reply. */
-export interface AiChatReplyJson {
-	text: string
-	provider: AiProvider | 'mock'
-	/** Model that answered; with server-side fallback it may differ from the configured one. */
-	model: string
-	/** The reply hit the output token limit and is cut off. */
-	truncated: boolean
+/** A model with a variant, offered to users as one option. */
+export interface AiChoiceJson {
+	/** OpenCode Zen model id. */
+	id: string
+	/** Display name of the model. */
+	name: string
+	/** Null = the model's own default. */
+	variant: string | null
+}
+
+/**
+ * Body of the AI generate endpoints: one of the `AiStatusJson` choices
+ * (`variant` omitted = null); no model = the default.
+ */
+export const AiGenerateSchema = v.strictObject({
+	model: v.optional(AiModelIdSchema),
+	variant: v.optional(v.nullable(AiVariantSchema)),
+})
+
+export type AiGenerate = v.InferOutput<typeof AiGenerateSchema>
+
+/** A web page a researched AI reply rests on. */
+export interface AiSourceJson {
+	url: string
+	title: string | null
 }
 
 // ---------------------------------------------------------------------------
 // Global settings (`routes/global_settings.ts`)
 // ---------------------------------------------------------------------------
-
-const ClaudeModelSchema = v.pipe(
-	v.string(),
-	v.trim(),
-	v.minLength(1),
-	v.maxLength(200),
-	v.regex(/^\S+$/, 'The model id must not contain spaces'),
-)
-
-const OpencodeModelSchema = v.pipe(
-	v.string(),
-	v.trim(),
-	v.maxLength(200),
-	v.regex(OPENCODE_MODEL_PATTERN, 'Expected "<provider>/<model>"'),
-)
 
 /** Cutoff that ends every billing period on the last Friday of the month. */
 export const BILLING_CUTOFF_LAST_FRIDAY = 'last_friday'
@@ -4921,11 +5071,32 @@ export type BillingCutoff = v.InferOutput<typeof BillingCutoffSchema>
 
 /**
  * `PATCH /global-settings`: only the given fields change. `null` clears a
- * setting, so the value from the server config applies again.
+ * setting, so its default applies again.
  */
+/** Most model and variant pairs admins can offer users. */
+export const AI_CHOICES_MAX = 20
+
+const AiChoiceSchema = v.strictObject({
+	id: AiModelIdSchema,
+	name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
+	variant: v.nullable(AiVariantSchema),
+})
+
+/** Rejects a list that holds an entry twice, compared by `key`. */
+function unique<T>(key: (item: T) => unknown): v.CheckAction<T[], 'Duplicate entries'> {
+	return v.check((list: T[]) => new Set(list.map(key)).size === list.length, 'Duplicate entries')
+}
+
 export const GlobalSettingsUpdateSchema = v.strictObject({
-	ai_claude_model: v.optional(v.nullable(ClaudeModelSchema), undefined),
-	ai_opencode_model: v.optional(v.nullable(OpencodeModelSchema), undefined),
+	ai_model: v.optional(v.nullable(AiModelIdSchema), undefined),
+	ai_variant: v.optional(v.nullable(AiVariantSchema), undefined),
+	ai_choices: v.optional(
+		v.pipe(
+			v.array(AiChoiceSchema),
+			v.maxLength(AI_CHOICES_MAX),
+			unique((c: AiChoiceJson) => `${c.id}|${c.variant ?? ''}`),
+		),
+	),
 	billing_cutoff: v.optional(v.nullable(BillingCutoffSchema), undefined),
 })
 
@@ -4933,34 +5104,27 @@ export type GlobalSettingsUpdate = v.InferOutput<typeof GlobalSettingsUpdateSche
 
 /** `GET /global-settings`. */
 export interface GlobalSettingsJson {
-	/** Default Claude model; null = `[ai.claude] model` of the server config. */
-	ai_claude_model: string | null
-	/** Default opencode model; null = `[ai.opencode] model`, else opencode's own default. */
-	ai_opencode_model: string | null
+	/** Default model; null = none chosen, the AI is not offered. */
+	ai_model: string | null
+	/** Default variant; null = the model's default. */
+	ai_variant: string | null
+	/** Model and variant pairs users may pick instead of the default; empty = no choice. */
+	ai_choices: AiChoiceJson[]
 	/** When the billing period ends; null = the last day of the month. */
 	billing_cutoff: BillingCutoff | null
-	/** Server config values that apply while a setting is null. */
-	config: {
-		/** `[ai] provider`; null when the assistant is not configured. */
-		ai_provider: AiProvider | null
-		ai_claude_model: string | null
-		ai_opencode_model: string | null
-	}
+	/** The server config has an `[ai]` section. */
+	ai_configured: boolean
 	updated_at: number | null
 }
 
-/** `GET /global-settings/ai-models?provider=…`: models the provider offers. */
-export const AiModelListQuerySchema = v.object({
-	provider: v.picklist(AI_PROVIDERS),
-})
-
-export type AiModelListQuery = v.InferOutput<typeof AiModelListQuerySchema>
-
+/** A free OpenCode Zen model (`GET /global-settings/ai-models`). */
 export interface AiModelJson {
-	/** Value of the setting: a Claude model id, or `"<provider>/<model>"` for opencode. */
+	/** OpenCode Zen model id. */
 	id: string
-	/** Display name reported by the provider. */
+	/** Display name reported by opencode. */
 	name: string
+	/** Variants (reasoning efforts) the model offers; empty = none to pick. */
+	variants: string[]
 }
 
 // ---------------------------------------------------------------------------
