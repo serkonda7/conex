@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { Result } from 'better-result'
+import type { AiEffort } from 'shared/src/schemas'
 import type { AppConfig } from '../config'
 import { AbortedError, ExternalServiceError, ValidationError } from '../db/errors'
 import type { AiModel, AiProvider, AiReply, AiRequest, AiSource } from './provider'
@@ -102,21 +103,25 @@ function sourcesOf(blocks: readonly Anthropic.Beta.BetaContentBlock[]): AiSource
 }
 
 /**
- * Claude through the Messages API. Credentials: `apiKey` from the config,
+ * Claude through the Messages API with `model` and `effort` (null = the
+ * model's default). Credentials: `apiKey` from the config,
  * else the SDK's own lookup (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
  * an `ant auth login` profile). Streams internally so long replies do not
  * hit HTTP timeouts, and returns the final message.
  */
-export function createClaudeProvider(cfg: ClaudeConfig): Result<AiProvider, Error> {
+export function createClaudeProvider(
+	cfg: ClaudeConfig,
+	{ model, effort }: { model: string; effort: AiEffort | null },
+): Result<AiProvider, Error> {
 	const created = createClient(cfg)
 	if (Result.isError(created)) {
 		return created
 	}
 	const client = created.value
-	const fallback = FALLBACK_MODELS.has(cfg.model)
+	const fallback = FALLBACK_MODELS.has(model)
 
 	return Result.ok({
-		model: cfg.model,
+		model,
 		async generate(req: AiRequest, signal?: AbortSignal): Promise<Result<AiReply, Error>> {
 			const messages: Anthropic.Beta.BetaMessageParam[] = [
 				{ role: 'user', content: req.prompt },
@@ -127,12 +132,12 @@ export function createClaudeProvider(cfg: ClaudeConfig): Result<AiProvider, Erro
 					const message = await client.beta.messages
 						.stream(
 							{
-								model: cfg.model,
+								model,
 								max_tokens: cfg.maxTokens,
 								system: req.system,
 								messages,
-								tools: webTools(cfg.model),
-								...(cfg.effort && { output_config: { effort: cfg.effort } }),
+								tools: webTools(model),
+								...(effort && { output_config: { effort } }),
 								// A declined request is retried on a fallback model in the same call.
 								...(fallback && {
 									betas: ['server-side-fallback-2026-07-01'],

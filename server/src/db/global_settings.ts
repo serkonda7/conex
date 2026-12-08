@@ -1,6 +1,12 @@
 import { Result } from 'better-result'
 import { eq } from 'drizzle-orm'
-import type { BillingCutoff, GlobalSettingsJson, GlobalSettingsUpdate } from 'shared/src/schemas'
+import type {
+	AiChoiceJson,
+	AiEffort,
+	BillingCutoff,
+	GlobalSettingsJson,
+	GlobalSettingsUpdate,
+} from 'shared/src/schemas'
 import { parseCutoff } from '../billing/period'
 import { getConfig } from '../config'
 import { global_settings } from '../schema'
@@ -11,6 +17,8 @@ import { errOf, pickDefined, tryWrite } from './list'
 /** The stored global settings; every field null until an admin saves one. */
 export interface GlobalSettings {
 	ai_claude_model: string | null
+	ai_effort: AiEffort | null
+	ai_choices: AiChoiceJson[]
 	billing_cutoff: BillingCutoff | null
 	updated_at: number | null
 }
@@ -19,6 +27,8 @@ const SETTINGS_ID = 1
 
 const EMPTY: GlobalSettings = {
 	ai_claude_model: null,
+	ai_effort: null,
+	ai_choices: [],
 	billing_cutoff: null,
 	updated_at: null,
 }
@@ -37,6 +47,8 @@ export async function getGlobalSettings(): Promise<Result<GlobalSettings, Error>
 			row
 				? {
 						ai_claude_model: row.ai_claude_model,
+						ai_effort: row.ai_effort,
+						ai_choices: row.ai_choices,
 						billing_cutoff: parseCutoff(row.billing_cutoff),
 						updated_at: row.updated_at,
 					}
@@ -53,7 +65,7 @@ export async function updateGlobalSettings(
 ): Promise<Result<GlobalSettings, Error>> {
 	const { billing_cutoff, ...rest } = input
 	const values = {
-		...pickDefined(rest, ['ai_claude_model']),
+		...pickDefined(rest, ['ai_claude_model', 'ai_effort', 'ai_choices']),
 		...(billing_cutoff !== undefined && {
 			billing_cutoff: billing_cutoff === null ? null : String(billing_cutoff),
 		}),
@@ -71,15 +83,14 @@ export async function updateGlobalSettings(
 	return getGlobalSettings()
 }
 
-/** API shape: the stored values next to the server config they override. */
+/** API shape: the stored values, and whether the AI is configured at all. */
 export function globalSettingsJson(settings: GlobalSettings): GlobalSettingsJson {
-	const ai = getConfig().ai
 	return {
 		ai_claude_model: settings.ai_claude_model,
+		ai_effort: settings.ai_effort,
+		ai_choices: settings.ai_choices,
 		billing_cutoff: settings.billing_cutoff,
-		config: {
-			ai_claude_model: ai?.claude.model ?? null,
-		},
+		ai_configured: getConfig().ai !== undefined,
 		updated_at: settings.updated_at,
 	}
 }

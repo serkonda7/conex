@@ -10,8 +10,6 @@ Ohne Abschnitt `[ai]` ist die KI abgeschaltet. In `data/config.toml`:
 
 ```toml
 [ai.claude]
-model = "claude-opus-5-5"   # Standard
-# effort = "medium"         # low | medium | high | xhigh | max; ohne = Standard des Modells
 # maxTokens = 64000
 
 [ai.rateLimit]              # Anfragen je Benutzer und Zeitfenster
@@ -22,9 +20,13 @@ windowSeconds = 300
 - **API-Schlüssel** in der Umgebung des Servers: `ANTHROPIC_API_KEY` (alternativ `apiKey` in
   `[ai.claude]`).
 - **Websuche** muss für die Organisation in der Claude Console erlaubt sein.
-- **Standardmodell:** Unter **Administration → Globale Einstellungen** lässt sich ein Modell
-  aus der Liste der Models API wählen; es hat Vorrang vor `model` in der Datei. Ist die Liste
-  nicht abrufbar, lässt sich die Modell-ID von Hand eintragen.
+- **Standardmodell und -aufwand:** Unter **Administration → Globale Einstellungen** lassen
+  sich ein Modell aus der Liste der Models API und ein Aufwand (Reasoning Effort) wählen. Ohne
+  Wahl gelten `claude-opus-5-5` und der Standardaufwand des Modells. Ist die Liste nicht
+  abrufbar, lässt sich die Modell-ID von Hand eintragen.
+- **Wählbare Optionen:** Ebendort lassen sich Paare aus Modell und Aufwand anlegen, die
+  Benutzer beim Generieren statt des Standards wählen können (z. B. „Claude Opus 5.5 · Hoch“).
+  Keine = nur der Standard; dann erscheint im Dialog keine Auswahl.
 
 Unterstützt das Modell es, ist der serverseitige Fallback aktiv: Lehnt das Modell eine
 Anfrage ab, beantwortet sie die API in derselben Anfrage mit einem Ausweichmodell.
@@ -34,7 +36,7 @@ Anfrage ab, beantwortet sie die API in derselben Anfrage mit einem Ausweichmodel
 | Aktion                          | Erfordert                                                        |
 | ------------------------------- | ---------------------------------------------------------------- |
 | Gerätetyp/Hersteller generieren | **KI verwenden** (`ai.use`) und Bearbeiten, global               |
-| Standardmodell wählen           | **Globale Einstellungen bearbeiten** (`settings.manage`), global |
+| Standards und Auswahl festlegen | **Globale Einstellungen bearbeiten** (`settings.manage`), global |
 
 „Global“ heißt: Konto ohne Mandantenbeschränkung. Rollen mit Benutzerverwaltung haben beide
 Berechtigungen seit dem jeweiligen Update; alle anderen Rollen müssen sie ausdrücklich
@@ -89,11 +91,15 @@ Platzhalter ohne Kosten. conex speichert weder Anfragen noch Antworten.
 
 | Anfrage                                      | Zweck                                                                 |
 | -------------------------------------------- | --------------------------------------------------------------------- |
-| `GET /ai/status`                             | Ob die KI verfügbar ist, mit Modell                                   |
+| `GET /ai/status`                             | Ob die KI verfügbar ist, mit Standards und Auswahl                    |
 | `POST /device-types/:id/ai-update/generate`  | YAML mit Vorschau und Quellen für einen Gerätetyp; schreibt nichts    |
 | `POST /manufacturers/:id/ai-update/generate` | Vorgeschlagene Änderungen eines Herstellers; schreibt nichts          |
 | `POST /manufacturers/:id/ai-update/apply`    | Übernimmt `{ revision, fields }`; `409`, wenn inzwischen geändert     |
 | `GET /global-settings/ai-models`             | Verfügbare Claude-Modelle; nur `settings.manage`                      |
+
+Die Generierungsanfragen nehmen optional `{ model, effort }` als JSON (`effort` fehlt oder
+`null` = Standard des Modells); ohne `model` gilt der Standard. Ein Paar, das die globalen
+Einstellungen nicht anbieten, wird mit `422` abgelehnt.
 
 Fehlerantworten der Generierung: `503`, wenn die KI abgeschaltet oder offline ist, `502`
 bei Fehlern der Anthropic API, `422`, wenn das Modell die Anfrage ablehnt oder die Antwort

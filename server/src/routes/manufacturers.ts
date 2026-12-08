@@ -1,5 +1,6 @@
 import { vValidator } from '@hono/valibot-validator'
 import {
+	AiGenerateSchema,
 	EntityParamsSchema,
 	ManufacturerAiApplySchema,
 	ManufacturerCreateSchema,
@@ -43,12 +44,17 @@ export const manufacturersApp = makeCatalogApp({
 		'/:id/ai-update/generate',
 		ai_update_guard,
 		vValidator('param', EntityParamsSchema, onValidationError),
+		vValidator('json', AiGenerateSchema, onValidationError),
 		async (c) => {
 			allowSlowResponse(c)
 			// Aborted with the request, so a closed dialog stops the (billed) generation.
 			return sendResult(
 				c,
-				await generateManufacturerUpdate(c.req.valid('param').id, c.req.raw.signal),
+				await generateManufacturerUpdate(
+					c.req.valid('param').id,
+					c.req.valid('json'),
+					c.req.raw.signal,
+				),
 			)
 		},
 	)

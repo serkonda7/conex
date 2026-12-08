@@ -9,6 +9,7 @@ import type {
 import { createSignal, For, type JSX, onCleanup, Show } from 'solid-js'
 import { has_status } from '../../api/client'
 import { apply_manufacturer_ai_update, generate_manufacturer_update } from '../../api/templates'
+import { AiChoiceField, createAiChoice } from '../../components/ai_choice'
 import { AiSources } from '../../components/ai_sources'
 import { InlineError, Loading } from '../../components/feedback'
 import { CheckboxField, Hint } from '../../components/form'
@@ -53,6 +54,7 @@ export function ManufacturerAiUpdateDialog(props: {
 	const [unticked, setUnticked] = createSignal<ReadonlySet<ManufacturerAiField>>(new Set())
 	const [generating, setGenerating] = createSignal(false)
 	const assistant = createAssistant(setError)
+	const choice = createAiChoice(assistant)
 	const busy = useAction(setError)
 	// Closing the dialog aborts a running generation.
 	const abort = new AbortController()
@@ -76,7 +78,11 @@ export function ManufacturerAiUpdateDialog(props: {
 		setUnticked(new Set<ManufacturerAiField>())
 		setGenerating(true)
 		await busy.run(async () => {
-			const res = await generate_manufacturer_update(props.manufacturer_id, abort.signal)
+			const res = await generate_manufacturer_update(
+				props.manufacturer_id,
+				choice.body(),
+				abort.signal,
+			)
 			if (Result.isOk(res)) {
 				setProposal(res.value)
 				props.on_generated?.(res.value)
@@ -121,6 +127,14 @@ export function ManufacturerAiUpdateDialog(props: {
 			on_close={props.on_close}
 		>
 			<form class="form-stacked" onSubmit={handleSubmit}>
+				<Show when={!proposal()}>
+					<AiChoiceField
+						id="ai-update-model"
+						assistant={assistant}
+						choice={choice}
+						disabled={busy.pending()}
+					/>
+				</Show>
 				<Show when={generating()}>
 					<div role="status">
 						<Loading message={t('aiUpdate.generating')} />

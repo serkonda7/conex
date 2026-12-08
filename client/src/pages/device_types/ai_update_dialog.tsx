@@ -18,6 +18,7 @@ import {
 	generate_device_type_update,
 	preview_device_type_update,
 } from '../../api/templates'
+import { AiChoiceField, createAiChoice } from '../../components/ai_choice'
 import { AiSources } from '../../components/ai_sources'
 import { InlineError, Loading } from '../../components/feedback'
 import { Field, Hint } from '../../components/form'
@@ -212,6 +213,7 @@ export function AiUpdateDialog(props: {
 	const [current] = createRecord(() => props.device_type_id, fetch_device_type_yaml, setError)
 	const [roles] = createRows(fetch_device_roles, setError)
 	const assistant = createAssistant(setError)
+	const choice = createAiChoice(assistant)
 	const [generating, setGenerating] = createSignal(false)
 	const [sources, setSources] = createSignal<AiSourceJson[]>(seed?.sources ?? [])
 	const busy = useAction(setError)
@@ -256,7 +258,11 @@ export function AiUpdateDialog(props: {
 		setSources([])
 		setGenerating(true)
 		await busy.run(async () => {
-			const res = await generate_device_type_update(props.device_type_id, abort.signal)
+			const res = await generate_device_type_update(
+				props.device_type_id,
+				choice.body(),
+				abort.signal,
+			)
 			if (Result.isOk(res)) {
 				setYaml(res.value.yaml)
 				setPreview(res.value.preview)
@@ -323,6 +329,12 @@ export function AiUpdateDialog(props: {
 			on_close={props.on_close}
 		>
 			<form class="form-stacked" onSubmit={handleSubmit}>
+				<AiChoiceField
+					id="ai-update-model"
+					assistant={assistant}
+					choice={choice}
+					disabled={busy.pending()}
+				/>
 				<div class="form-actions">
 					<Show when={assistant.available()}>
 						<button

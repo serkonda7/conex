@@ -1,5 +1,6 @@
 import { Result } from 'better-result'
 import {
+	type AiGenerate,
 	formatValibotIssues,
 	MANUFACTURER_AI_FIELDS,
 	type ManufacturerAiChange,
@@ -93,9 +94,10 @@ function parseAnswer(block: string): Result<ParsedAnswer, Error> {
  */
 export async function generateManufacturerUpdate(
 	id: number,
+	choice: AiGenerate,
 	signal?: AbortSignal,
 ): Promise<Result<ManufacturerAiUpdateJson, Error>> {
-	const provider = await getAiProvider()
+	const provider = await getAiProvider(choice)
 	if (Result.isError(provider)) {
 		return provider
 	}

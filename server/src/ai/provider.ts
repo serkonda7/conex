@@ -1,8 +1,16 @@
 import { Result } from 'better-result'
-import type { AiModelJson, AiSourceJson } from 'shared/src/schemas'
+import {
+	AI_DEFAULT_MODEL,
+	type AiChoiceJson,
+	type AiEffort,
+	type AiGenerate,
+	type AiModelJson,
+	type AiSourceJson,
+	type AiStatusJson,
+} from 'shared/src/schemas'
 import { type AppConfig, getConfig } from '../config'
-import { ServiceUnavailableError } from '../db/errors'
-import { getGlobalSettings } from '../db/global_settings'
+import { ServiceUnavailableError, ValidationError } from '../db/errors'
+import { type GlobalSettings, getGlobalSettings } from '../db/global_settings'
 import { createClaudeProvider, listClaudeModels } from './claude'
 import { MOCK_MODELS, mockProvider } from './mock'
 
@@ -41,16 +49,16 @@ export type AiModel = AiModelJson
 
 type AiConfig = NonNullable<AppConfig['ai']>
 
-// Clients are built once per loaded config and model (tests swap the config object).
-let cache: { config: AppConfig; model: string; provider: AiProvider } | null = null
+// Clients are built once per loaded config, model and effort (tests swap the config object).
+let cache: { config: AppConfig; key: string; provider: AiProvider } | null = null
 
 /**
  * `[ai]` of the server config, unless no provider may be contacted: errs
  * with `ServiceUnavailableError` (503) when `[ai]` is missing or
  * `[integrations] mode = "offline"` (prompts can carry customer data, so
- * the safety switch covers them too). `mock` signals the mock mode.
+ * the safety switch covers them too). `mock`: answer with canned replies.
  */
-function aiConfig(): Result<AiConfig | 'mock', Error> {
+function aiConfig(): Result<{ ai: AiConfig; mock: boolean }, Error> {
 	const config = getConfig()
 	if (!config.ai) {
 		return Result.err(
@@ -65,37 +73,80 @@ function aiConfig(): Result<AiConfig | 'mock', Error> {
 			),
 		)
 	}
-	return Result.ok(mode === 'mock' ? 'mock' : config.ai)
+	return Result.ok({ ai: config.ai, mock: mode === 'mock' })
+}
+
+/** Defaults and user choices (`AiStatusJson`). */
+interface AiChoices {
+	model: string
+	effort: AiEffort | null
+	choices: AiChoiceJson[]
+}
+
+/** Defaults and choices of the global settings. */
+function aiChoices(settings: GlobalSettings): AiChoices {
+	return {
+		model: settings.ai_claude_model ?? AI_DEFAULT_MODEL,
+		effort: settings.ai_effort,
+		choices: settings.ai_choices,
+	}
+}
+
+/** `GET /ai/status`; disabled with nothing to pick under the errors of {@link aiConfig}. */
+export async function getAiStatus(): Promise<AiStatusJson> {
+	const disabled: AiStatusJson = {
+		enabled: false,
+		model: null,
+		effort: null,
+		choices: [],
+	}
+	const ai = aiConfig()
+	if (Result.isError(ai)) {
+		return disabled
+	}
+	const settings = await getGlobalSettings()
+	return Result.isError(settings) ? disabled : { enabled: true, ...aiChoices(settings.value) }
 }
 
 /**
- * The configured provider with the default model of the global settings
- * (`/global-settings`), else the one of the server config. Errors as in
- * {@link aiConfig}; `mock` mode answers with canned replies instead of
- * contacting anyone.
+ * The configured provider with the user's `choice` of model and effort, else
+ * the defaults of the global settings (`/global-settings`). Errors as in {@link aiConfig}; `ValidationError` (422) for a
+ * choice the global settings do not offer. `mock` mode answers with canned
+ * replies instead of contacting anyone.
  */
-export async function getAiProvider(): Promise<Result<AiProvider, Error>> {
+export async function getAiProvider(choice: AiGenerate = {}): Promise<Result<AiProvider, Error>> {
 	const ai = aiConfig()
 	if (Result.isError(ai)) {
 		return ai
-	}
-	if (ai.value === 'mock') {
-		return Result.ok(mockProvider)
 	}
 	const settings = await getGlobalSettings()
 	if (Result.isError(settings)) {
 		return settings
 	}
-	const { claude } = ai.value
-	const model = settings.value.ai_claude_model ?? claude.model
+	// Checked in mock mode too, so the choices can be tried without costs.
+	const choices = aiChoices(settings.value)
+	const model = choice.model ?? choices.model
+	const effort = choice.model === undefined ? choices.effort : (choice.effort ?? null)
+	const offered =
+		(model === choices.model && effort === choices.effort) ||
+		choices.choices.some((c) => c.id === model && c.effort === effort)
+	if (!offered) {
+		return Result.err(
+			new ValidationError(`${model} with effort ${effort ?? 'default'} is not offered`),
+		)
+	}
+	if (ai.value.mock) {
+		return Result.ok(mockProvider)
+	}
 
 	const config = getConfig()
-	if (cache?.config === config && cache.model === model) {
+	const key = `${model}|${effort ?? ''}`
+	if (cache?.config === config && cache.key === key) {
 		return Result.ok(cache.provider)
 	}
-	const created = createClaudeProvider({ ...claude, model })
+	const created = createClaudeProvider(ai.value.ai.claude, { model, effort })
 	if (Result.isOk(created)) {
-		cache = { config, model, provider: created.value }
+		cache = { config, key, provider: created.value }
 	}
 	return created
 }
@@ -109,8 +160,5 @@ export async function listAiModels(): Promise<Result<AiModel[], Error>> {
 	if (Result.isError(ai)) {
 		return ai
 	}
-	if (ai.value === 'mock') {
-		return Result.ok(MOCK_MODELS)
-	}
-	return listClaudeModels(ai.value.claude)
+	return ai.value.mock ? Result.ok(MOCK_MODELS) : listClaudeModels(ai.value.ai.claude)
 }

@@ -4985,13 +4985,54 @@ export interface CalendarTechnicianJson {
 // AI (`routes/ai.ts`)
 // ---------------------------------------------------------------------------
 
-/** `GET /ai/status`: whether the AI can be offered. */
+/** Model while the global settings name none. */
+export const AI_DEFAULT_MODEL = 'claude-opus-5-5'
+
+/** Reasoning efforts of Claude (`output_config.effort`), lowest first. */
+export const AI_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+
+export type AiEffort = (typeof AI_EFFORTS)[number]
+
+const ClaudeModelSchema = v.pipe(
+	v.string(),
+	v.trim(),
+	v.minLength(1),
+	v.maxLength(200),
+	v.regex(/^\S+$/, 'The model id must not contain spaces'),
+)
+
+/** `GET /ai/status`: whether the AI can be offered, and what users may pick. */
 export interface AiStatusJson {
 	/** An `[ai]` section is configured and integrations are not offline. */
 	enabled: boolean
-	/** Configured model; `mock` while `[integrations] mode = "mock"`. */
+	/** Default model (global settings, else `AI_DEFAULT_MODEL`); null when not configured. */
 	model: string | null
+	/** Default effort; null = the model's own default. */
+	effort: AiEffort | null
+	/** Model and effort pairs a user may pick instead of the default (global settings). */
+	choices: AiChoiceJson[]
 }
+
+/** A model with an effort, offered to users as one option. */
+export interface AiChoiceJson {
+	/** Claude model id. */
+	id: string
+	/** Display name of the model. */
+	name: string
+	/** Null = the model's own default. */
+	effort: AiEffort | null
+}
+
+/**
+ * Body of the AI generate endpoints: one of the `AiStatusJson` choices
+ * (`effort` omitted = null); no model = the default.
+ */
+export const AiGenerateSchema = v.strictObject({
+	model: v.optional(ClaudeModelSchema),
+	effort: v.optional(v.nullable(v.picklist(AI_EFFORTS))),
+})
+
+export type AiGenerate = v.InferOutput<typeof AiGenerateSchema>
 
 /** A web page a researched AI reply rests on. */
 export interface AiSourceJson {
@@ -5002,14 +5043,6 @@ export interface AiSourceJson {
 // ---------------------------------------------------------------------------
 // Global settings (`routes/global_settings.ts`)
 // ---------------------------------------------------------------------------
-
-const ClaudeModelSchema = v.pipe(
-	v.string(),
-	v.trim(),
-	v.minLength(1),
-	v.maxLength(200),
-	v.regex(/^\S+$/, 'The model id must not contain spaces'),
-)
 
 /** Cutoff that ends every billing period on the last Friday of the month. */
 export const BILLING_CUTOFF_LAST_FRIDAY = 'last_friday'
@@ -5027,10 +5060,32 @@ export type BillingCutoff = v.InferOutput<typeof BillingCutoffSchema>
 
 /**
  * `PATCH /global-settings`: only the given fields change. `null` clears a
- * setting, so the value from the server config applies again.
+ * setting, so its default applies again.
  */
+/** Most model and effort pairs admins can offer users. */
+export const AI_CHOICES_MAX = 20
+
+const AiChoiceSchema = v.strictObject({
+	id: ClaudeModelSchema,
+	name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
+	effort: v.nullable(v.picklist(AI_EFFORTS)),
+})
+
+/** Rejects a list that holds an entry twice, compared by `key`. */
+function unique<T>(key: (item: T) => unknown): v.CheckAction<T[], 'Duplicate entries'> {
+	return v.check((list: T[]) => new Set(list.map(key)).size === list.length, 'Duplicate entries')
+}
+
 export const GlobalSettingsUpdateSchema = v.strictObject({
 	ai_claude_model: v.optional(v.nullable(ClaudeModelSchema), undefined),
+	ai_effort: v.optional(v.nullable(v.picklist(AI_EFFORTS)), undefined),
+	ai_choices: v.optional(
+		v.pipe(
+			v.array(AiChoiceSchema),
+			v.maxLength(AI_CHOICES_MAX),
+			unique((c: AiChoiceJson) => `${c.id}|${c.effort ?? ''}`),
+		),
+	),
 	billing_cutoff: v.optional(v.nullable(BillingCutoffSchema), undefined),
 })
 
@@ -5038,21 +5093,22 @@ export type GlobalSettingsUpdate = v.InferOutput<typeof GlobalSettingsUpdateSche
 
 /** `GET /global-settings`. */
 export interface GlobalSettingsJson {
-	/** Default Claude model; null = `[ai.claude] model` of the server config. */
+	/** Default Claude model; null = `AI_DEFAULT_MODEL`. */
 	ai_claude_model: string | null
+	/** Default effort; null = the model's default. */
+	ai_effort: AiEffort | null
+	/** Model and effort pairs users may pick instead of the default; empty = no choice. */
+	ai_choices: AiChoiceJson[]
 	/** When the billing period ends; null = the last day of the month. */
 	billing_cutoff: BillingCutoff | null
-	/** Server config values that apply while a setting is null. */
-	config: {
-		/** `[ai.claude] model`; null when the AI is not configured. */
-		ai_claude_model: string | null
-	}
+	/** The server config has an `[ai]` section. */
+	ai_configured: boolean
 	updated_at: number | null
 }
 
-/** `GET /global-settings/ai-models`: one model the credentials can use. */
+/** A Claude model: from `GET /global-settings/ai-models` or a stored choice. */
 export interface AiModelJson {
-	/** Value of the setting: a Claude model id. */
+	/** A Claude model id. */
 	id: string
 	/** Display name reported by the provider. */
 	name: string

@@ -29,9 +29,10 @@ const configSchema = v.strictObject({
 			provider: v.optional(v.literal('claude')),
 			claude: v.optional(
 				v.strictObject({
-					model: v.optional(v.pipe(v.string(), v.minLength(1)), 'claude-opus-5-5'),
-					// Unset = the model's default effort.
-					effort: v.optional(v.picklist(['low', 'medium', 'high', 'xhigh', 'max'])),
+					// Model and effort moved to the global settings; still accepted
+					// (and ignored) so older configs load.
+					model: v.optional(v.string()),
+					effort: v.optional(v.string()),
 					maxTokens: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 64_000),
 					apiKey: v.optional(v.pipe(v.string(), v.minLength(1))),
 				}),

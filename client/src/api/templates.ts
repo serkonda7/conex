@@ -13,6 +13,7 @@ import type {
 	StubRow,
 } from 'server/src/db/templates'
 import type {
+	AiGenerate,
 	DeviceTypeAiUpdateJson,
 	DeviceTypeListQuery,
 	DeviceTypeUpdate,
@@ -111,13 +112,17 @@ export async function delete_manufacturer(id: number): Promise<Result<unknown, E
 	return to_result<unknown>(res, failed.delete('noun.manufacturer'))
 }
 
-/** What the server's AI would change; writes nothing, may take minutes. */
+/** What the server's AI would change, with the `choice` of model and effort; writes nothing, may take minutes. */
 export async function generate_manufacturer_update(
 	id: number,
+	choice: AiGenerate,
 	signal: AbortSignal,
 ): Promise<Result<ManufacturerAiUpdateJson, Error>> {
 	return ai_result<ManufacturerAiUpdateJson>(() =>
-		client.manufacturers[':id']['ai-update'].generate.$post(by_id(id), { init: { signal } }),
+		client.manufacturers[':id']['ai-update'].generate.$post(
+			{ ...by_id(id), json: choice },
+			{ init: { signal } },
+		),
 	)
 }
 
@@ -194,13 +199,17 @@ export async function preview_device_type_update(
 	return to_result<DeviceTypeUpdatePreview>(res, t('deviceType.aiUpdate.previewFailed'))
 }
 
-/** YAML from the server's AI with its preview; writes nothing, may take minutes. */
+/** YAML from the server's AI (`choice` of model and effort) with its preview; writes nothing, may take minutes. */
 export async function generate_device_type_update(
 	id: number,
+	choice: AiGenerate,
 	signal: AbortSignal,
 ): Promise<Result<DeviceTypeAiUpdateJson, Error>> {
 	return ai_result<DeviceTypeAiUpdateJson>(() =>
-		client['device-types'][':id']['ai-update'].generate.$post(by_id(id), { init: { signal } }),
+		client['device-types'][':id']['ai-update'].generate.$post(
+			{ ...by_id(id), json: choice },
+			{ init: { signal } },
+		),
 	)
 }
 

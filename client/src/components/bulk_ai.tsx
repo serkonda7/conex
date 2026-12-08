@@ -5,11 +5,13 @@
  */
 import { IconSparkles } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
+import type { AiGenerate } from 'shared/src/types'
 import { type Component, createSignal, For, type JSX, onCleanup, Show } from 'solid-js'
 import { has_status } from '../api/client'
 import { type MessageKey, t, tp } from '../i18n'
-import { createAssistant } from '../lib/assistant'
+import { type Assistant, createAssistant } from '../lib/assistant'
 import type { ErrorSink } from '../lib/resource'
+import { AiChoiceField, createAiChoice } from './ai_choice'
 import { InlineError, Loading } from './feedback'
 import type { RowSelection } from './list_page'
 import { confirmDiscard, Modal } from './modal'
@@ -37,7 +39,7 @@ export interface BulkReviewProps<R> {
 
 /** What a run needs to know about the entries of one list. */
 export interface BulkAiKind<R> {
-	generate: (id: number, signal: AbortSignal) => Promise<Result<R, Error>>
+	generate: (id: number, choice: AiGenerate, signal: AbortSignal) => Promise<Result<R, Error>>
 	/** Whether there is something to review. */
 	changes: (result: R) => boolean
 	/** Shown below the entry. */
@@ -46,6 +48,7 @@ export interface BulkAiKind<R> {
 }
 
 export interface BulkAi {
+	assistant: Assistant
 	selection: RowSelection
 	count: () => number
 	clear: () => void
@@ -62,6 +65,7 @@ export function createBulkAi(onError: ErrorSink): BulkAi {
 	const [selected, setSelected] = createSignal<ReadonlyMap<number, string>>(new Map())
 	const [items, setItems] = createSignal<BulkItem[] | null>(null)
 	return {
+		assistant,
 		selection: {
 			active: assistant.available,
 			has: (id: number) => selected().has(id),
@@ -116,7 +120,12 @@ export function BulkAiDialog<R>(props: { bulk: BulkAi; kind: BulkAiKind<R> }): J
 	return (
 		<Show when={props.bulk.items()}>
 			{(items: () => BulkItem[]) => (
-				<BulkRun kind={props.kind} items={items()} on_close={props.bulk.close} />
+				<BulkRun
+					kind={props.kind}
+					assistant={props.bulk.assistant}
+					items={items()}
+					on_close={props.bulk.close}
+				/>
 			)}
 		</Show>
 	)
@@ -139,9 +148,11 @@ const STATUS: Record<EntryState<never>['status'], { label: MessageKey; badge: st
 /** One run over `items`; its results live only as long as the dialog. */
 function BulkRun<R>(props: {
 	kind: BulkAiKind<R>
+	assistant: Assistant
 	items: BulkItem[]
 	on_close: (done: number[]) => void
 }): JSX.Element {
+	const choice = createAiChoice(props.assistant)
 	const [states, setStates] = createSignal<ReadonlyMap<number, EntryState<R>>>(new Map())
 	const [running, setRunning] = createSignal(false)
 	const [limited, setLimited] = createSignal(false)
@@ -181,7 +192,7 @@ function BulkRun<R>(props: {
 		setLimited(false)
 		for (let item = nextWaiting(); item; item = nextWaiting()) {
 			setState(item.id, { status: 'generating' })
-			const res = await props.kind.generate(item.id, abort.signal)
+			const res = await props.kind.generate(item.id, choice.body(), abort.signal)
 			if (abort.signal.aborted) {
 				return
 			}
@@ -264,6 +275,12 @@ function BulkRun<R>(props: {
 						void run()
 					}}
 				>
+					<AiChoiceField
+						id="bulk-ai-model"
+						assistant={props.assistant}
+						choice={choice}
+						disabled={running()}
+					/>
 					<ul class="bulk-ai-list">
 						<For each={props.items}>
 							{(item: BulkItem): JSX.Element => <Entry item={item} />}

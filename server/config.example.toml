@@ -27,9 +27,8 @@ mockDir = "integrations-mock"
 # AI updates of device types and manufacturers (`ai.use` permission). Leave
 # the section out to disable them. Prompts are not sent while
 # `[integrations] mode` is "offline"; in "mock" mode canned replies answer.
+# Model and effort are chosen under Administration → Global settings.
 # [ai.claude]
-# model = "claude-opus-5-5"
-# effort = "medium"     # low | medium | high | xhigh | max; unset = model default
 # maxTokens = 64000
 # # Prefer ANTHROPIC_API_KEY in the environment over a key in this file.
 # # apiKey = "sk-ant-..."

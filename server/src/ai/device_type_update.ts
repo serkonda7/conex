@@ -1,7 +1,7 @@
 import { Result } from 'better-result'
 import { asc } from 'drizzle-orm'
 import { buildAiUpdatePrompt } from 'shared/src/ai_prompt'
-import type { DeviceTypeAiUpdateJson } from 'shared/src/schemas'
+import type { AiGenerate, DeviceTypeAiUpdateJson } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { exportDeviceTypeYaml, previewDeviceTypeUpdate } from '../db/device_type_update'
 import { ConflictError, DuplicateError, ValidationError } from '../db/errors'
@@ -33,9 +33,10 @@ function isRefusal(error: Error): boolean {
  */
 export async function generateDeviceTypeUpdate(
 	id: number,
+	choice: AiGenerate,
 	signal?: AbortSignal,
 ): Promise<Result<DeviceTypeAiUpdateJson, Error>> {
-	const provider = await getAiProvider()
+	const provider = await getAiProvider(choice)
 	if (Result.isError(provider)) {
 		return provider
 	}
