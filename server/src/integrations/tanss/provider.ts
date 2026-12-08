@@ -122,8 +122,9 @@ function toTicket({ ticket, statusName }: TanssTicket): ExternalTicket {
 		id: ticket.id ?? 0,
 		title: trimmedText(ticket.title) ?? `#${ticket.id}`,
 		status: statusName,
-		created_at: ticket.creationDate ?? null,
-		modified_at: ticket.modified ?? ticket.lastStateChangeDate ?? null,
+		created_at: ticket.creationDate || null,
+		// TANSS sends 0 (not null) for tickets never changed since creation.
+		modified_at: ticket.modified || ticket.lastStateChangeDate || null,
 		tags: ((ticket as { tags?: { name?: unknown }[] }).tags ?? [])
 			.map((tag) => trimmedText(tag.name as string | undefined))
 			.filter((name): name is string => name !== null),
