@@ -160,6 +160,7 @@ export async function listTicketTargets(
 		.select({
 			id: devices.id,
 			name: devices.name,
+			device_id: devices.device_id,
 			type: device_types.model,
 			location: locations.name,
 		})

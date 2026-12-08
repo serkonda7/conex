@@ -4300,6 +4300,8 @@ export interface TicketListJson {
 export interface TicketDeviceTargetJson {
 	id: number
 	name: string
+	/** Device number (`device_id`). */
+	device_id: string | null
 	/** Device type model. */
 	type: string
 	location: string | null

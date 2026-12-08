@@ -239,7 +239,7 @@ export function TicketAddPage(): JSX.Element {
 		(devices() ?? []).map((row) => ({
 			value: row.id,
 			label: row.name,
-			detail: [row.type, row.location ?? ''],
+			detail: [row.device_id ? `#${row.device_id}` : '', row.type, row.location ?? ''],
 		})),
 	)
 	const employeeOptions = createMemo(() =>
