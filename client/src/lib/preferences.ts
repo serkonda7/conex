@@ -19,6 +19,14 @@ function userKey(key: string, username: string): string {
 	return `${key}:${username}`
 }
 
+/**
+ * Storage key for data of the signed-in user (e.g. a form draft), so
+ * accounts sharing a browser keep their own; null when signed out.
+ */
+export function userStorageKey(key: string): string | null {
+	return currentUser === null ? null : userKey(key, currentUser)
+}
+
 /** Loads the preferences of `username`, or resets them to the defaults for null (signed out). */
 export function loadUserPreferences(username: string | null): void {
 	currentUser = username

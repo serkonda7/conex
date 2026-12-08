@@ -39,13 +39,23 @@ import { IconLabel } from '../../components/icon_label'
 import { t, tp } from '../../i18n'
 import { providerLabel } from '../../i18n/labels'
 import { useFormState } from '../../lib/form'
+import { userStorageKey } from '../../lib/preferences'
 import { createRecord, createRows } from '../../lib/resource'
-import { parseId, queryParam, useOpenerPath } from '../../lib/router'
+import { parseId, queryParam, useLeaveGuard, useOpenerPath } from '../../lib/router'
 import { sessionEmployeeId } from '../../lib/session'
+import { readStoredJson, removeStored, writeStoredJson } from '../../lib/storage'
 import { contextTenantRows, homePath, newObjectTenantId } from '../../lib/tenant_context'
 
 /** Ticket system; TANSS is the only one so far. */
 export const TICKET_PROVIDER: IntegrationProvider = 'tanss'
+
+/** Unsent title and description, per user (files cannot be stored). */
+const DRAFT_KEY = 'conex:ticket-draft'
+
+interface TicketDraft {
+	title: string
+	content: string
+}
 
 /** Shared loader: the add form, the tickets card and the company link reuse one query. */
 export function fetchTenantTickets(tenant: number): Promise<Result<TicketListJson, Error>> {
@@ -197,7 +207,9 @@ function TicketFilesField(props: {
  * others would not reach the ticket), plus attached files. The query preselects device and employee; without
  * one, the requester's own employee is the contact when it belongs to the tenant. A tenant without
  * a company link is flagged up front and blocks creating. On success the ticket
- * number is shown and the form clears for the next ticket.
+ * number is shown and the form clears for the next ticket. Title and
+ * description are kept as a per-user draft across reloads; leaving the page
+ * with anything entered asks first and, when confirmed, drops the draft.
  */
 export function TicketAddPage(): JSX.Element {
 	const form = useFormState()
@@ -205,8 +217,12 @@ export function TicketAddPage(): JSX.Element {
 	const [deviceId, setDeviceId] = createSignal(queryParam('device'))
 	const [employeeId, setEmployeeId] = createSignal(queryParam('employee'))
 	const [priorityId, setPriorityId] = createSignal('')
-	const [title, setTitle] = createSignal('')
-	const [content, setContent] = createSignal('')
+	const draftKey = userStorageKey(DRAFT_KEY)
+	const draft = draftKey === null ? null : readStoredJson<Partial<TicketDraft>>(draftKey, {})
+	const [title, setTitle] = createSignal(typeof draft?.title === 'string' ? draft.title : '')
+	const [content, setContent] = createSignal(
+		typeof draft?.content === 'string' ? draft.content : '',
+	)
 	const [files, setFiles] = createSignal<File[]>([])
 	const [created, setCreated] = createSignal<TicketCreated | null>(null)
 	const tenantId = createMemo(newObjectTenantId)
@@ -267,6 +283,30 @@ export function TicketAddPage(): JSX.Element {
 				setEmployeeId(String(own))
 			}
 		}),
+	)
+
+	// Title and description survive a reload or a timed-out session as a draft.
+	createEffect(() => {
+		const next: TicketDraft = { title: title(), content: content() }
+		if (draftKey === null) {
+			return
+		}
+		if (next.title.trim() === '' && next.content.trim() === '') {
+			removeStored(draftKey)
+		} else {
+			writeStoredJson(draftKey, next)
+		}
+	})
+
+	// Files cannot be kept in a draft; leaving in-app discards the draft too.
+	useLeaveGuard(
+		() => title().trim() !== '' || content().trim() !== '' || files().length > 0,
+		() => t('common.confirmDiscard'),
+		() => {
+			if (draftKey !== null) {
+				removeStored(draftKey)
+			}
+		},
 	)
 
 	// Device and employee belong to one tenant; a new context drops them.

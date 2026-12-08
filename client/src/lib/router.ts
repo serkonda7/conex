@@ -370,21 +370,35 @@ export function goTo(e: MouseEvent, to: string, opts?: NavigateOptions): void {
 interface LeaveGuard {
 	isDirty: () => boolean
 	message: () => string
+	onDiscard?: () => void
 }
 
 const leaveGuards = new Set<LeaveGuard>()
 
 /** True when a guard keeps the page: the user declined to leave. */
 function leaveBlocked(): boolean {
-	return [...leaveGuards].some((guard) => guard.isDirty() && !window.confirm(guard.message()))
+	const dirty = [...leaveGuards].filter((guard) => guard.isDirty())
+	if (dirty.some((guard) => !window.confirm(guard.message()))) {
+		return true
+	}
+	for (const guard of dirty) {
+		guard.onDiscard?.()
+	}
+	return false
 }
 
 /**
  * Asks with `message` before the calling page is left while `isDirty()`:
  * in-app navigation, Back / Forward, refreshing or closing the tab.
+ * `onDiscard` runs when the user confirms leaving in-app (not on refresh or
+ * close, where the browser asks and gives no answer), e.g. to drop a draft.
  */
-export function useLeaveGuard(isDirty: () => boolean, message: () => string): void {
-	const guard: LeaveGuard = { isDirty, message }
+export function useLeaveGuard(
+	isDirty: () => boolean,
+	message: () => string,
+	onDiscard?: () => void,
+): void {
+	const guard: LeaveGuard = { isDirty, message, onDiscard }
 	leaveGuards.add(guard)
 	onCleanup(() => leaveGuards.delete(guard))
 }
