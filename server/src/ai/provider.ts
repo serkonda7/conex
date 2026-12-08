@@ -10,7 +10,6 @@ import { ServiceUnavailableError } from '../db/errors'
 import { getGlobalSettings } from '../db/global_settings'
 import { createClaudeProvider, listClaudeModels } from './claude'
 import { MOCK_MODELS, mockProvider } from './mock'
-import { createOpencodeProvider, listOpencodeModels } from './opencode'
 
 /** One stateless generation: the full conversation, oldest first. */
 export interface AiRequest {
@@ -53,7 +52,7 @@ export type AiModel = AiModelJson
 type AiConfig = NonNullable<AppConfig['ai']>
 
 // Clients are built once per loaded config and model (tests swap the config object).
-let cache: { config: AppConfig; model: string | null; provider: AiProvider } | null = null
+let cache: { config: AppConfig; model: string; provider: AiProvider } | null = null
 
 /**
  * `[ai]` of the server config, unless no provider may be contacted: errs
@@ -99,20 +98,14 @@ export async function getAiProvider(): Promise<Result<AiProvider, Error>> {
 	if (Result.isError(settings)) {
 		return settings
 	}
-	const { provider, claude, opencode } = ai.value
-	const model =
-		provider === 'claude'
-			? (settings.value.ai_claude_model ?? claude.model)
-			: (settings.value.ai_opencode_model ?? opencode.model ?? null)
+	const { claude } = ai.value
+	const model = settings.value.ai_claude_model ?? claude.model
 
 	const config = getConfig()
 	if (cache?.config === config && cache.model === model) {
 		return Result.ok(cache.provider)
 	}
-	const created =
-		provider === 'claude'
-			? createClaudeProvider({ ...claude, model: model ?? claude.model })
-			: createOpencodeProvider({ ...opencode, model: model ?? undefined })
+	const created = createClaudeProvider({ ...claude, model })
 	if (Result.isOk(created)) {
 		cache = { config, model, provider: created.value }
 	}
@@ -132,7 +125,5 @@ export async function listAiModels(provider: AiProviderId): Promise<Result<AiMod
 	if (ai.value === 'mock') {
 		return Result.ok(MOCK_MODELS[provider])
 	}
-	return provider === 'claude'
-		? listClaudeModels(ai.value.claude)
-		: listOpencodeModels(ai.value.opencode)
+	return listClaudeModels(ai.value.claude)
 }

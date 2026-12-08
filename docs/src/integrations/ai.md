@@ -1,8 +1,7 @@
 # KI-Assistent
 
-conex kann Fragen an ein Sprachmodell weiterreichen. Der Server spricht dazu entweder
-direkt mit **Claude** (Anthropic API) oder mit einer **opencode**-Instanz (`opencode serve`),
-die ihre eigenen Anbieter und Zugangsdaten mitbringt.
+conex kann Fragen an ein Sprachmodell weiterreichen. Der Server spricht dazu direkt mit
+**Claude** (Anthropic API).
 
 Der Assistent ist vorbereitet, aber noch nicht an die Inventardaten angebunden: Er
 beantwortet allgemeine Fragen und verweist für konkrete Objekte auf die passende Seite.
@@ -46,11 +45,10 @@ In der Gerätetyp- und der Herstellerliste lassen sich bis zu 10 Einträge ankre
 Das Generieren braucht `ai.use` und das Bearbeitungsrecht eines globalen Kontos; jede
 Anfrage zählt auf dasselbe Limit wie der Assistent.
 
-Mit **Claude** recherchiert das Modell dabei im Web (Anthropics Websuche und Webabruf) und
-nennt die verwendeten Seiten, mit höchstens 5 Suchen und 5 Seitenabrufen je Anfrage. Die
-Websuche muss für die Organisation in der Claude Console erlaubt sein und wird zusätzlich zu
-den Tokens abgerechnet. **opencode** kann nicht recherchieren; dort sind die Werte selbst zu
-prüfen.
+Das Modell recherchiert dabei im Web (Anthropics Websuche und Webabruf) und nennt die
+verwendeten Seiten, mit höchstens 5 Suchen und 5 Seitenabrufen je Anfrage. Die Websuche muss
+für die Organisation in der Claude Console erlaubt sein und wird zusätzlich zu den Tokens
+abgerechnet.
 
 ## Berechtigung
 
@@ -64,34 +62,25 @@ Ohne Abschnitt `[ai]` ist der Assistent abgeschaltet. In `data/config.toml`:
 
 ```toml
 [ai]
-provider = "claude"   # claude | opencode
+provider = "claude"
 
 [ai.claude]
 model = "claude-opus-5-5"   # Standard
 # effort = "medium"         # low | medium | high | xhigh | max
-
-[ai.opencode]
-url = "http://127.0.0.1:4096"
-# model = "anthropic/claude-opus-5-5"   # "<Anbieter>/<Modell>", sonst opencodes Standard
 
 [ai.rateLimit]        # Anfragen je Benutzer und Zeitfenster
 maxRequests = 30
 windowSeconds = 300
 ```
 
-Zugangsdaten gehören in die Umgebung des Servers, nicht in die Datei:
-
-| Anbieter | Variable                   | Hinweis                                                     |
-| -------- | -------------------------- | ----------------------------------------------------------- |
-| Claude   | `ANTHROPIC_API_KEY`        | alternativ `apiKey` in `[ai.claude]`                        |
-| opencode | `OPENCODE_SERVER_PASSWORD` | dasselbe Passwort, mit dem `opencode serve` gestartet wurde |
+Der API-Schlüssel gehört in die Umgebung des Servers (`ANTHROPIC_API_KEY`), nicht in die
+Datei; alternativ `apiKey` in `[ai.claude]`.
 
 ### Standardmodell in den globalen Einstellungen
 
 Unter **Administration → Globale Einstellungen** (`/global-settings`) wählen Administratoren
-das Standardmodell je Anbieter aus der Modellliste, die der Anbieter selbst meldet (Claude:
-Models API, opencode: `GET /api/model`). Eine Auswahl dort hat Vorrang vor `model` in
-`[ai.claude]` bzw. `[ai.opencode]`; ohne Auswahl gilt weiter die Datei. Ist die Liste nicht
+das Standardmodell aus der Modellliste, die die Models API meldet. Eine Auswahl dort hat
+Vorrang vor `model` in `[ai.claude]`; ohne Auswahl gilt weiter die Datei. Ist die Liste nicht
 abrufbar (Anbieter nicht erreichbar, keine Zugangsdaten), lässt sich die Modell-ID von Hand
 eintragen.
 
@@ -102,18 +91,6 @@ mit Benutzerverwaltung erhalten sie beim Update automatisch.
 Bei Claude-Modellen, die es unterstützen, ist der serverseitige Fallback aktiv: Lehnt das
 Modell eine Anfrage ab, beantwortet sie die API in derselben Anfrage mit einem
 Ausweichmodell.
-
-### opencode
-
-conex nutzt opencodes zustandslose Textgenerierung
-(`POST /api/experimental/generate/text`): ein einzelner Modellaufruf ohne Sitzung und ohne
-Werkzeuge. opencode führt dabei weder Befehle aus noch liest oder schreibt es Dateien. Der
-Endpunkt ist in opencode als experimentell markiert und kann sich mit neuen Versionen
-ändern.
-
-```sh
-OPENCODE_SERVER_PASSWORD=… opencode serve --hostname 127.0.0.1 --port 4096
-```
 
 ## Datenschutz und Integrationsmodus
 
@@ -132,7 +109,7 @@ Fragen noch Antworten.
 | `POST /device-types/:id/ai-update/generate`  | YAML mit Vorschau und Quellen für einen Gerätetyp; schreibt nichts    |
 | `POST /manufacturers/:id/ai-update/generate` | Vorgeschlagene Änderungen eines Herstellers; schreibt nichts          |
 | `POST /manufacturers/:id/ai-update/apply`    | Übernimmt `{ revision, fields }`; `409`, wenn inzwischen geändert     |
-| `GET /global-settings/ai-models?provider=…`  | Modelle eines Anbieters (`claude`, `opencode`); nur `settings.manage` |
+| `GET /global-settings/ai-models?provider=…`  | Modelle eines Anbieters (`claude`); nur `settings.manage`             |
 
 `POST /ai/chat` erwartet `{ "messages": [{ "role": "user", "text": "…" }] }`; der Verlauf
 beginnt und endet mit einer Benutzernachricht. Antworten: `503`, wenn der Assistent

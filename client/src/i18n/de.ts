@@ -291,7 +291,6 @@ export const de: Messages = {
 	'globalSettings.aiNotConfigured':
 		'Der KI-Assistent ist auf dem Server nicht konfiguriert ([ai] in der Serverkonfiguration). Die Modelle gelten, sobald er es ist.',
 	'globalSettings.claudeModel': 'Claude-Modell',
-	'globalSettings.opencodeModel': 'opencode-Modell',
 	'globalSettings.useConfigModel': 'Serverkonfiguration ({model})',
 	'globalSettings.providerDefault': 'Standard des Anbieters',
 	'globalSettings.activeProvider': 'Aktiver Anbieter des Assistenten.',

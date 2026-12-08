@@ -1,7 +1,7 @@
 /**
  * /global-settings — installation-wide settings for global `settings.manage`
  * holders: the default model of each AI provider (an empty choice keeps the
- * model of the server config, `[ai.claude]` / `[ai.opencode]`) and the
+ * model of the server config, `[ai.claude]`) and the
  * cutoff of the billing periods.
  */
 import { Result } from 'better-result'
@@ -142,7 +142,6 @@ function SettingsForm(props: {
 	onSaved: (settings: GlobalSettingsJson) => void
 }): JSX.Element {
 	const [claudeModel, setClaudeModel] = createSignal(props.settings.ai_claude_model ?? '')
-	const [opencodeModel, setOpencodeModel] = createSignal(props.settings.ai_opencode_model ?? '')
 	const [cutoff, setCutoff] = createSignal(cutoffValue(props.settings.billing_cutoff))
 	const [error, setError] = createSignal<string | null>(null)
 	const [saved, setSaved] = createSignal(false)
@@ -155,7 +154,6 @@ function SettingsForm(props: {
 		const ok = await action.run(async () => {
 			const res = await save_global_settings({
 				ai_claude_model: claudeModel().trim() || null,
-				ai_opencode_model: opencodeModel().trim() || null,
 				billing_cutoff: cutoffOf(cutoff()),
 			})
 			if (Result.isOk(res)) {
@@ -188,15 +186,6 @@ function SettingsForm(props: {
 						configModel={props.settings.config.ai_claude_model}
 						active={props.settings.config.ai_provider === 'claude'}
 						placeholder="claude-opus-5-5"
-					/>
-					<ModelField
-						provider="opencode"
-						label={t('globalSettings.opencodeModel')}
-						value={opencodeModel()}
-						onChange={setOpencodeModel}
-						configModel={props.settings.config.ai_opencode_model}
-						active={props.settings.config.ai_provider === 'opencode'}
-						placeholder="anthropic/claude-opus-5-5"
 					/>
 				</SettingsSection>
 				<SettingsSection title={t('globalSettings.sectionBilling')}>

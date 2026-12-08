@@ -288,7 +288,6 @@ export const en = {
 	'globalSettings.aiNotConfigured':
 		'The AI assistant is not configured on the server ([ai] in the server configuration). The models apply once it is.',
 	'globalSettings.claudeModel': 'Claude model',
-	'globalSettings.opencodeModel': 'opencode model',
 	'globalSettings.useConfigModel': 'Server configuration ({model})',
 	'globalSettings.providerDefault': "provider's default",
 	'globalSettings.activeProvider': 'Active provider of the assistant.',

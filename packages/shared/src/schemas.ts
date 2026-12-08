@@ -4986,12 +4986,9 @@ export interface CalendarTechnicianJson {
 // ---------------------------------------------------------------------------
 
 /** Providers the server can be configured with (`[ai] provider`). */
-export const AI_PROVIDERS = ['claude', 'opencode'] as const
+export const AI_PROVIDERS = ['claude'] as const
 
 export type AiProvider = (typeof AI_PROVIDERS)[number]
-
-/** opencode model reference: `"<providerID>/<modelID>"` (the model id may contain slashes). */
-export const OPENCODE_MODEL_PATTERN = /^[^/\s]+\/\S+$/
 
 /** Longest single chat message, in characters. */
 export const AI_MESSAGE_MAX_LENGTH = 20_000
@@ -5029,7 +5026,7 @@ export interface AiStatusJson {
 	/** Configured provider; `mock` while `[integrations] mode = "mock"`. */
 	provider: AiProvider | 'mock' | null
 	model: string | null
-	/** The provider can research on the web (opencode cannot). */
+	/** The provider can research on the web. */
 	web: boolean
 }
 
@@ -5061,13 +5058,6 @@ const ClaudeModelSchema = v.pipe(
 	v.regex(/^\S+$/, 'The model id must not contain spaces'),
 )
 
-const OpencodeModelSchema = v.pipe(
-	v.string(),
-	v.trim(),
-	v.maxLength(200),
-	v.regex(OPENCODE_MODEL_PATTERN, 'Expected "<provider>/<model>"'),
-)
-
 /** Cutoff that ends every billing period on the last Friday of the month. */
 export const BILLING_CUTOFF_LAST_FRIDAY = 'last_friday'
 
@@ -5088,7 +5078,6 @@ export type BillingCutoff = v.InferOutput<typeof BillingCutoffSchema>
  */
 export const GlobalSettingsUpdateSchema = v.strictObject({
 	ai_claude_model: v.optional(v.nullable(ClaudeModelSchema), undefined),
-	ai_opencode_model: v.optional(v.nullable(OpencodeModelSchema), undefined),
 	billing_cutoff: v.optional(v.nullable(BillingCutoffSchema), undefined),
 })
 
@@ -5098,8 +5087,6 @@ export type GlobalSettingsUpdate = v.InferOutput<typeof GlobalSettingsUpdateSche
 export interface GlobalSettingsJson {
 	/** Default Claude model; null = `[ai.claude] model` of the server config. */
 	ai_claude_model: string | null
-	/** Default opencode model; null = `[ai.opencode] model`, else opencode's own default. */
-	ai_opencode_model: string | null
 	/** When the billing period ends; null = the last day of the month. */
 	billing_cutoff: BillingCutoff | null
 	/** Server config values that apply while a setting is null. */
@@ -5107,7 +5094,6 @@ export interface GlobalSettingsJson {
 		/** `[ai] provider`; null when the assistant is not configured. */
 		ai_provider: AiProvider | null
 		ai_claude_model: string | null
-		ai_opencode_model: string | null
 	}
 	updated_at: number | null
 }
@@ -5120,7 +5106,7 @@ export const AiModelListQuerySchema = v.object({
 export type AiModelListQuery = v.InferOutput<typeof AiModelListQuerySchema>
 
 export interface AiModelJson {
-	/** Value of the setting: a Claude model id, or `"<provider>/<model>"` for opencode. */
+	/** Value of the setting: a Claude model id. */
 	id: string
 	/** Display name reported by the provider. */
 	name: string

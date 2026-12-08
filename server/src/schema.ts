@@ -1481,7 +1481,6 @@ export const calendar_sync_runs = pgTable(
 export const global_settings = pgTable('global_settings', {
 	id: integer('id').primaryKey().default(1),
 	ai_claude_model: text('ai_claude_model'),
-	ai_opencode_model: text('ai_opencode_model'),
 	// When the billing period ends: a day of month ("1"–"28") or "last_friday";
 	// null = the last day of the month.
 	billing_cutoff: text('billing_cutoff'),

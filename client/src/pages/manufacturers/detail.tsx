@@ -43,7 +43,7 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 		if (!m) {
 			return []
 		}
-		const stats: DetailStat[] = [
+		const relatedStats: DetailStat[] = [
 			{
 				key: 'device-types',
 				count: m.device_type_count,
@@ -66,7 +66,7 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 				href: `/devices?manufacturer=${props.id}&kind=device`,
 			},
 		]
-		return stats.filter((stat: DetailStat) => stat.count > 0)
+		return relatedStats.filter((stat: DetailStat) => stat.count > 0)
 	}
 
 	return (
