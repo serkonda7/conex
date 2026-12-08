@@ -5,7 +5,6 @@
  * accepts any string and falls back to the raw value for unknown ones.
  */
 import {
-	type AiEffort,
 	AUDIT_EVENTS,
 	type AuditEvent,
 	type BillingExceptionKind,
@@ -836,15 +835,18 @@ export function durationUnitLabel(unit: DurationUnit): string {
 	return t(`serviceLevel.unit.${unit}`)
 }
 
-const AI_EFFORT_KEYS: Record<AiEffort, MessageKey> = {
-	low: 'aiEffort.low',
-	medium: 'aiEffort.medium',
-	high: 'aiEffort.high',
-	xhigh: 'aiEffort.xhigh',
-	max: 'aiEffort.max',
-}
+const AI_VARIANT_KEYS = new Map<string, MessageKey>([
+	['none', 'aiEffort.none'],
+	['minimal', 'aiEffort.minimal'],
+	['low', 'aiEffort.low'],
+	['medium', 'aiEffort.medium'],
+	['high', 'aiEffort.high'],
+	['xhigh', 'aiEffort.xhigh'],
+	['max', 'aiEffort.max'],
+])
 
-/** Reasoning effort of the AI (`low` … `max`). */
-export function aiEffortLabel(value: AiEffort): string {
-	return t(AI_EFFORT_KEYS[value])
+/** Variant (reasoning effort) of an AI model; one without a label shows its id. */
+export function aiVariantLabel(value: string): string {
+	const key = AI_VARIANT_KEYS.get(value)
+	return key ? t(key) : value
 }

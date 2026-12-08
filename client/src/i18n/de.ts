@@ -287,19 +287,25 @@ export const de: Messages = {
 	'globalSettings.modelsFailed': 'Modelle konnten nicht geladen werden.',
 	'globalSettings.loadingModels': 'Modelle werden geladen…',
 	'globalSettings.sectionAi': 'KI',
-	'globalSettings.sectionAiHint': 'Standards und was Benutzer beim Generieren wählen können.',
+	'globalSettings.sectionAiHint':
+		'Kostenlose OpenCode-Modelle: Standard und was Benutzer beim Generieren wählen können.',
 	'globalSettings.aiNotConfigured':
-		'Die KI ist auf dem Server nicht konfiguriert ([ai] in der Serverkonfiguration). Die Einstellungen gelten, sobald sie es ist.',
-	'globalSettings.claudeModel': 'Standardmodell',
+		'Die KI ist auf dem Server nicht konfiguriert ([ai.opencode] in der Serverkonfiguration). Die Einstellungen gelten, sobald sie es ist.',
+	'globalSettings.model': 'Standardmodell',
+	'globalSettings.noModel': 'Keins (KI aus)',
+	'globalSettings.noFreeModels': 'OpenCode bietet derzeit keine kostenlosen Modelle an.',
 	'globalSettings.effort': 'Standardaufwand',
 	'globalSettings.choices': 'Wählbare Optionen',
 	'globalSettings.choicesHint':
 		'Modell und Aufwand, zusätzlich zum Standard. Keine: nur Standard.',
+	'globalSettings.modelHint':
+		'Prompts können zum Training genutzt werden. Nutzungslimits gelten.',
 	'globalSettings.addChoice': 'Option hinzufügen',
 	'globalSettings.choiceModel': 'Modell',
 	'globalSettings.choiceEffort': 'Aufwand',
 	'globalSettings.modelsUnavailable':
 		'Die Modellliste ist nicht verfügbar ({error}); Modell-ID eingeben.',
+	'globalSettings.notFree': '{model} (nicht mehr kostenlos)',
 	'account.changePassword': 'Passwort ändern',
 	'account.currentPassword': 'Aktuelles Passwort',
 	'account.passwordChanged': 'Ihr Passwort wurde geändert. Andere Sitzungen wurden abgemeldet.',
@@ -638,6 +644,8 @@ export const de: Messages = {
 	'aiUpdate.choice': '{model} · {effort}',
 	'aiUpdate.default': 'Standard ({value})',
 	'aiUpdate.modelDefault': 'Standard des Modells',
+	'aiEffort.none': 'Keiner',
+	'aiEffort.minimal': 'Minimal',
 	'aiEffort.low': 'Niedrig',
 	'aiEffort.medium': 'Mittel',
 	'aiEffort.high': 'Hoch',

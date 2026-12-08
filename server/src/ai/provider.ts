@@ -1,18 +1,16 @@
 import { Result } from 'better-result'
-import {
-	AI_DEFAULT_MODEL,
-	type AiChoiceJson,
-	type AiEffort,
-	type AiGenerate,
-	type AiModelJson,
-	type AiSourceJson,
-	type AiStatusJson,
+import type {
+	AiChoiceJson,
+	AiGenerate,
+	AiModelJson,
+	AiSourceJson,
+	AiStatusJson,
 } from 'shared/src/schemas'
 import { type AppConfig, getConfig } from '../config'
 import { ServiceUnavailableError, ValidationError } from '../db/errors'
 import { type GlobalSettings, getGlobalSettings } from '../db/global_settings'
-import { createClaudeProvider, listClaudeModels } from './claude'
 import { MOCK_MODELS, mockProvider } from './mock'
+import { createOpencodeProvider, listFreeModels } from './opencode'
 
 /** One stateless generation with web research: a single user prompt. */
 export interface AiRequest {
@@ -22,7 +20,7 @@ export interface AiRequest {
 
 export interface AiReply {
 	text: string
-	/** Model that answered (may differ from the configured one after a fallback). */
+	/** Model that answered. */
 	model: string
 	/** Cut off at the output token limit. */
 	truncated: boolean
@@ -34,23 +32,26 @@ export interface AiReply {
 export type AiSource = AiSourceJson
 
 /**
- * A backend that answers a prompt (Claude, or the mock).
+ * A backend that answers a prompt (opencode, or the mock).
  * Errors: `ExternalServiceError` (502) for provider failures,
+ * `RateLimitedError` (429) when the model's free quota is used up,
  * `ValidationError` (422) when the model declines the request.
  */
 export interface AiProvider {
-	/** Configured model. */
+	/** Chosen model. */
 	readonly model: string
 	generate(req: AiRequest, signal?: AbortSignal): Promise<Result<AiReply, Error>>
 }
 
-/** One model a provider offers (`AiModelJson`). */
+/** One free model (`AiModelJson`). */
 export type AiModel = AiModelJson
 
 type AiConfig = NonNullable<AppConfig['ai']>
 
-// Clients are built once per loaded config, model and effort (tests swap the config object).
-let cache: { config: AppConfig; key: string; provider: AiProvider } | null = null
+// Free models change often, so generations check the model is still free;
+// the list is kept this long (tests swap the config object).
+const FREE_MODELS_TTL_MS = 5 * 60_000
+let freeModels: { config: AppConfig; at: number; models: AiModel[] } | null = null
 
 /**
  * `[ai]` of the server config, unless no provider may be contacted: errs
@@ -76,43 +77,35 @@ function aiConfig(): Result<{ ai: AiConfig; mock: boolean }, Error> {
 	return Result.ok({ ai: config.ai, mock: mode === 'mock' })
 }
 
-/** Defaults and user choices (`AiStatusJson`). */
-interface AiChoices {
-	model: string
-	effort: AiEffort | null
-	choices: AiChoiceJson[]
-}
-
-/** Defaults and choices of the global settings. */
-function aiChoices(settings: GlobalSettings): AiChoices {
+/** Defaults and choices of the global settings (`AiStatusJson`). */
+function aiChoices(settings: GlobalSettings): Omit<AiStatusJson, 'enabled'> {
 	return {
-		model: settings.ai_claude_model ?? AI_DEFAULT_MODEL,
-		effort: settings.ai_effort,
+		model: settings.ai_model,
+		variant: settings.ai_variant,
 		choices: settings.ai_choices,
 	}
 }
 
-/** `GET /ai/status`; disabled with nothing to pick under the errors of {@link aiConfig}. */
+/** `GET /ai/status`; disabled under the errors of {@link aiConfig} and without a default model. */
 export async function getAiStatus(): Promise<AiStatusJson> {
-	const disabled: AiStatusJson = {
-		enabled: false,
-		model: null,
-		effort: null,
-		choices: [],
-	}
-	const ai = aiConfig()
-	if (Result.isError(ai)) {
+	const disabled: AiStatusJson = { enabled: false, model: null, variant: null, choices: [] }
+	if (Result.isError(aiConfig())) {
 		return disabled
 	}
 	const settings = await getGlobalSettings()
-	return Result.isError(settings) ? disabled : { enabled: true, ...aiChoices(settings.value) }
+	if (Result.isError(settings) || settings.value.ai_model === null) {
+		return disabled
+	}
+	return { enabled: true, ...aiChoices(settings.value) }
 }
 
 /**
- * The configured provider with the user's `choice` of model and effort, else
- * the defaults of the global settings (`/global-settings`). Errors as in {@link aiConfig}; `ValidationError` (422) for a
- * choice the global settings do not offer. `mock` mode answers with canned
- * replies instead of contacting anyone.
+ * A provider for the user's `choice` of model and variant, else the defaults
+ * of the global settings (`/global-settings`). Errors as in {@link aiConfig};
+ * `ServiceUnavailableError` (503) while no default model is chosen;
+ * `ValidationError` (422) for a choice the global settings do not offer, a
+ * model that is no longer free or a variant it does not have. `mock` mode
+ * answers with canned replies instead of contacting anyone.
  */
 export async function getAiProvider(choice: AiGenerate = {}): Promise<Result<AiProvider, Error>> {
 	const ai = aiConfig()
@@ -123,42 +116,67 @@ export async function getAiProvider(choice: AiGenerate = {}): Promise<Result<AiP
 	if (Result.isError(settings)) {
 		return settings
 	}
-	// Checked in mock mode too, so the choices can be tried without costs.
-	const choices = aiChoices(settings.value)
-	const model = choice.model ?? choices.model
-	const effort = choice.model === undefined ? choices.effort : (choice.effort ?? null)
+	const offer = aiChoices(settings.value)
+	if (offer.model === null) {
+		return Result.err(
+			new ServiceUnavailableError('No AI model is chosen (Administration → Global settings)'),
+		)
+	}
+	// Checked in mock mode too, so the choices can be tried without contacting anyone.
+	const model = choice.model ?? offer.model
+	const variant = choice.model === undefined ? offer.variant : (choice.variant ?? null)
 	const offered =
-		(model === choices.model && effort === choices.effort) ||
-		choices.choices.some((c) => c.id === model && c.effort === effort)
+		(model === offer.model && variant === offer.variant) ||
+		offer.choices.some((c: AiChoiceJson) => c.id === model && c.variant === variant)
 	if (!offered) {
 		return Result.err(
-			new ValidationError(`${model} with effort ${effort ?? 'default'} is not offered`),
+			new ValidationError(`${model} with variant ${variant ?? 'default'} is not offered`),
 		)
 	}
 	if (ai.value.mock) {
 		return Result.ok(mockProvider)
 	}
 
-	const config = getConfig()
-	const key = `${model}|${effort ?? ''}`
-	if (cache?.config === config && cache.key === key) {
-		return Result.ok(cache.provider)
+	const free = await cachedFreeModels(ai.value.ai)
+	if (Result.isError(free)) {
+		return free
 	}
-	const created = createClaudeProvider(ai.value.ai.claude, { model, effort })
-	if (Result.isOk(created)) {
-		cache = { config, key, provider: created.value }
+	const listed = free.value.find((m) => m.id === model)
+	if (!listed) {
+		return Result.err(
+			new ValidationError(
+				`${model} is no longer a free OpenCode model; choose another one under global settings`,
+			),
+		)
 	}
-	return created
+	if (variant !== null && !listed.variants.includes(variant)) {
+		return Result.err(new ValidationError(`${model} has no variant ${variant}`))
+	}
+	return Result.ok(createOpencodeProvider(ai.value.ai.opencode, { model, variant }))
 }
 
-/**
- * Models the credentials of the server config can use, for picking the
- * default model; errors as in {@link aiConfig}.
- */
+async function cachedFreeModels(ai: AiConfig): Promise<Result<AiModel[], Error>> {
+	const config = getConfig()
+	if (freeModels?.config === config && Date.now() - freeModels.at < FREE_MODELS_TTL_MS) {
+		return Result.ok(freeModels.models)
+	}
+	const listed = await listFreeModels(ai.opencode)
+	if (Result.isOk(listed)) {
+		freeModels = { config, at: Date.now(), models: listed.value }
+	}
+	return listed
+}
+
+/** The free models opencode offers, for the global settings; errors as in {@link aiConfig}. */
 export async function listAiModels(): Promise<Result<AiModel[], Error>> {
 	const ai = aiConfig()
 	if (Result.isError(ai)) {
 		return ai
 	}
-	return ai.value.mock ? Result.ok(MOCK_MODELS) : listClaudeModels(ai.value.ai.claude)
+	if (ai.value.mock) {
+		return Result.ok(MOCK_MODELS)
+	}
+	// The settings page shows the current list; generations reuse it.
+	freeModels = null
+	return cachedFreeModels(ai.value.ai)
 }

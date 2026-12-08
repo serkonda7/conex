@@ -246,6 +246,13 @@
       "when": 1796734931961,
       "tag": "0034_ai_choices",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796736373227,
+      "tag": "0035_ai_opencode",
+      "breakpoints": true
     }
   ]
 }

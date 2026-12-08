@@ -1,22 +1,22 @@
 /**
- * The user's pick of model and reasoning effort for an AI generation: one
+ * The user's pick of model and variant (reasoning effort) for an AI generation: one
  * option per pair the global settings offer. Empty = the default.
  */
-import type { AiChoiceJson, AiEffort, AiGenerate, AiStatusJson } from 'shared/src/types'
+import type { AiChoiceJson, AiGenerate, AiStatusJson } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
 import { t } from '../i18n'
-import { aiEffortLabel } from '../i18n/labels'
+import { aiVariantLabel } from '../i18n/labels'
 import type { Assistant } from '../lib/assistant'
 import { type FormOption, SelectField } from './form'
 
 /** Option value of a pair. */
-function keyOf(id: string, effort: AiEffort | null): string {
-	return `${id}|${effort ?? ''}`
+function keyOf(id: string, variant: string | null): string {
+	return `${id}|${variant ?? ''}`
 }
 
-/** `Model · Effort`; the effort is left out when it is the model's default. */
-export function aiChoiceLabel(name: string, effort: AiEffort | null): string {
-	return effort ? t('aiUpdate.choice', { model: name, effort: aiEffortLabel(effort) }) : name
+/** `Model · Effort`; the variant is left out when it is the model's default. */
+export function aiChoiceLabel(name: string, variant: string | null): string {
+	return variant ? t('aiUpdate.choice', { model: name, effort: aiVariantLabel(variant) }) : name
 }
 
 export interface AiChoice {
@@ -34,8 +34,8 @@ export function createAiChoice(assistant: Assistant): AiChoice {
 		body: (): AiGenerate => {
 			const picked = assistant
 				.status()
-				?.choices.find((c: AiChoiceJson) => keyOf(c.id, c.effort) === value())
-			return picked ? { model: picked.id, effort: picked.effort } : {}
+				?.choices.find((c: AiChoiceJson) => keyOf(c.id, c.variant) === value())
+			return picked ? { model: picked.id, variant: picked.variant } : {}
 		},
 	}
 }
@@ -56,10 +56,13 @@ export function AiChoiceField(props: {
 		if (!s) {
 			return []
 		}
-		const fallback = keyOf(s.model ?? '', s.effort)
+		const fallback = keyOf(s.model ?? '', s.variant)
 		return s.choices
-			.filter((c) => keyOf(c.id, c.effort) !== fallback)
-			.map((c) => ({ value: keyOf(c.id, c.effort), label: aiChoiceLabel(c.name, c.effort) }))
+			.filter((c) => keyOf(c.id, c.variant) !== fallback)
+			.map((c) => ({
+				value: keyOf(c.id, c.variant),
+				label: aiChoiceLabel(c.name, c.variant),
+			}))
 	}
 	const defaultLabel = (): string => {
 		const s = status()
@@ -67,7 +70,7 @@ export function AiChoiceField(props: {
 			return ''
 		}
 		const name = s.choices.find((c) => c.id === s.model)?.name ?? s.model
-		return aiChoiceLabel(name, s.effort)
+		return aiChoiceLabel(name, s.variant)
 	}
 
 	return (

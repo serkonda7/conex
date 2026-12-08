@@ -112,7 +112,7 @@ export async function delete_manufacturer(id: number): Promise<Result<unknown, E
 	return to_result<unknown>(res, failed.delete('noun.manufacturer'))
 }
 
-/** What the server's AI would change, with the `choice` of model and effort; writes nothing, may take minutes. */
+/** What the server's AI would change, with the `choice` of model and variant; writes nothing, may take minutes. */
 export async function generate_manufacturer_update(
 	id: number,
 	choice: AiGenerate,
@@ -199,7 +199,7 @@ export async function preview_device_type_update(
 	return to_result<DeviceTypeUpdatePreview>(res, t('deviceType.aiUpdate.previewFailed'))
 }
 
-/** YAML from the server's AI (`choice` of model and effort) with its preview; writes nothing, may take minutes. */
+/** YAML from the server's AI (`choice` of model and variant) with its preview; writes nothing, may take minutes. */
 export async function generate_device_type_update(
 	id: number,
 	choice: AiGenerate,

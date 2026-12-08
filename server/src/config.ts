@@ -21,20 +21,20 @@ const configSchema = v.strictObject({
 		),
 		secureCookies: v.optional(v.boolean(), true), // Only disable for plain-HTTP local development
 	}),
-	// AI (Claude); absent = disabled. Credentials prefer the environment
-	// (ANTHROPIC_API_KEY) over this file.
+	// AI through an `opencode serve` instance (free OpenCode Zen models);
+	// absent = disabled. Password: `password`, else OPENCODE_SERVER_PASSWORD (preferred).
 	ai: v.optional(
 		v.strictObject({
-			// Claude is the only provider; still accepted so older configs load.
-			provider: v.optional(v.literal('claude')),
-			claude: v.optional(
+			// Left over from the Claude integration; accepted (and ignored) so older configs load.
+			provider: v.optional(v.string()),
+			claude: v.optional(v.record(v.string(), v.unknown())),
+			opencode: v.optional(
 				v.strictObject({
-					// Model and effort moved to the global settings; still accepted
-					// (and ignored) so older configs load.
-					model: v.optional(v.string()),
-					effort: v.optional(v.string()),
-					maxTokens: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 64_000),
-					apiKey: v.optional(v.pipe(v.string(), v.minLength(1))),
+					// Base URL of `opencode serve`.
+					url: v.optional(v.pipe(v.string(), v.url()), 'http://127.0.0.1:4096'),
+					password: v.optional(v.pipe(v.string(), v.minLength(1))),
+					// Longest a generation (with its web research) may take.
+					timeoutSeconds: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)), 600),
 				}),
 				{},
 			),

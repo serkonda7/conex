@@ -10,7 +10,7 @@ import { sendResult } from '../util/result_response'
 
 /**
  * Global settings of the installation (`settings.manage`, global accounts
- * only): the default AI model, which overrides the server config while set.
+ * only): the default AI model and the models users may pick.
  */
 export const globalSettingsApp = new Hono()
 	.use(authMiddleware)
@@ -19,5 +19,5 @@ export const globalSettingsApp = new Hono()
 	.patch('/', vValidator('json', GlobalSettingsUpdateSchema, onValidationError), async (c) =>
 		sendResult(c, (await updateGlobalSettings(c.req.valid('json'))).map(globalSettingsJson)),
 	)
-	// Choices for the model picker, read from the Models API.
+	// Choices for the model pickers: the free models of opencode.
 	.get('/ai-models', async (c) => sendResult(c, await listAiModels()))

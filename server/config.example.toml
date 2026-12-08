@@ -24,14 +24,16 @@ mode = "live"   # live | offline | mock
 # Snapshots contain customer data and are never written by the server itself.
 mockDir = "integrations-mock"
 
-# AI updates of device types and manufacturers (`ai.use` permission). Leave
-# the section out to disable them. Prompts are not sent while
-# `[integrations] mode` is "offline"; in "mock" mode canned replies answer.
-# Model and effort are chosen under Administration → Global settings.
-# [ai.claude]
-# maxTokens = 64000
-# # Prefer ANTHROPIC_API_KEY in the environment over a key in this file.
-# # apiKey = "sk-ant-..."
+# AI updates of device types and manufacturers (`ai.use` permission) with the
+# free models of OpenCode Zen, through an `opencode serve` instance. Leave the
+# section out to disable them. Prompts are not sent while `[integrations] mode`
+# is "offline"; in "mock" mode canned replies answer. Model and variant are
+# chosen under Administration → Global settings.
+# [ai.opencode]
+# url = "http://127.0.0.1:4096"   # base URL of `opencode serve`
+# timeoutSeconds = 600            # longest one generation may take
+# # Prefer OPENCODE_SERVER_PASSWORD in the environment over a password here.
+# # password = "..."
 #
 # [ai.rateLimit]        # AI requests per user
 # maxRequests = 30

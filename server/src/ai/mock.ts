@@ -24,9 +24,13 @@ export const mockProvider: AiProvider = {
 	},
 }
 
-/** Model lists of the mock mode, so the settings page works without a provider. */
+/** Free models of the mock mode, so the settings page works without opencode. */
 export const MOCK_MODELS: AiModel[] = [
-	{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' },
-	{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' },
-	{ id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' },
+	{ id: 'big-pickle', name: 'Big Pickle', variants: [] },
+	{
+		id: 'deepseek-v4.1-flash-free',
+		name: 'DeepSeek V4.1 Flash Free',
+		variants: ['low', 'high', 'max'],
+	},
+	{ id: 'hy4-flash-free', name: 'Hy4 Flash Free', variants: [] },
 ]

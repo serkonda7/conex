@@ -1,14 +1,11 @@
 /**
  * /global-settings — installation-wide settings for global `settings.manage`
- * holders: the default AI model and effort, the model and effort pairs users may
- * pick instead, and the cutoff of the billing periods.
+ * holders: the default AI model (a free OpenCode model) and variant, the model
+ * and variant pairs users may pick instead, and the cutoff of the billing periods.
  */
 import { Result } from 'better-result'
 import {
-	AI_DEFAULT_MODEL,
-	AI_EFFORTS,
 	type AiChoiceJson,
-	type AiEffort,
 	BILLING_CUTOFF_LAST_FRIDAY,
 	type BillingCutoff,
 } from 'shared/src/schemas'
@@ -25,7 +22,7 @@ import { ContactListField, RowSelect } from '../../components/contacts'
 import { InlineError, Loading } from '../../components/feedback'
 import { type FormOption, Hint, SelectField, TextField } from '../../components/form'
 import { t } from '../../i18n'
-import { aiEffortLabel } from '../../i18n/labels'
+import { aiVariantLabel } from '../../i18n/labels'
 import { useAction } from '../../lib/resource'
 import { SettingsSection } from '../integrations/detail_parts'
 
@@ -56,8 +53,11 @@ function cutoffOf(value: string): BillingCutoff | null {
 	return value === BILLING_CUTOFF_LAST_FRIDAY ? BILLING_CUTOFF_LAST_FRIDAY : Number(value)
 }
 
-/** Picker options: the provider's models, plus a stored one it no longer lists. */
-function modelOptions(models: readonly AiModelJson[], current: AiModelJson): FormOption[] {
+/** Picker options: the free models, plus a stored one that is no longer listed. */
+function modelOptions(
+	models: readonly AiModelJson[],
+	current: { id: string; name: string },
+): FormOption[] {
 	const listed = models.map((m) => ({
 		value: m.id,
 		label: m.name,
@@ -65,16 +65,40 @@ function modelOptions(models: readonly AiModelJson[], current: AiModelJson): For
 	}))
 	return current.id === '' || models.some((m) => m.id === current.id)
 		? listed
-		: [{ value: current.id, label: current.name }, ...listed]
+		: [
+				{ value: current.id, label: t('globalSettings.notFree', { model: current.name }) },
+				...listed,
+			]
 }
 
-const EFFORT_OPTIONS = (): { value: string; label: string }[] =>
-	AI_EFFORTS.map((e) => ({ value: e, label: aiEffortLabel(e) }))
+/**
+ * Variants of `model` (none without the model list), plus the stored
+ * `current` one; `''` (the model's default) is the picker's empty option.
+ */
+function variantOptions(
+	models: readonly AiModelJson[] | null,
+	model: string,
+	current: string,
+): FormOption[] {
+	const variants = models?.find((m) => m.id === model)?.variants ?? []
+	const all = current === '' || variants.includes(current) ? variants : [current, ...variants]
+	return all.map((v) => ({ value: v, label: aiVariantLabel(v) }))
+}
 
-/** Effort of a picker value; `''` = the model's default. */
-const effortOf = (value: string): AiEffort | null => (value === '' ? null : (value as AiEffort))
+/** The variant kept after picking `model`: the current one if the model has it. */
+function keptVariant(
+	models: readonly AiModelJson[] | null,
+	model: string,
+	current: string,
+): string {
+	const variants = models?.find((m) => m.id === model)?.variants
+	return !variants || variants.includes(current) ? current : ''
+}
 
-/** One offered pair: a model and an effort picker, or a typed model id without the list. */
+/** Variant of a picker value; `''` = the model's default. */
+const variantOf = (value: string): string | null => (value === '' ? null : value)
+
+/** One offered pair: a model and a variant picker, or a typed model id without the list. */
 function ChoiceRow(props: {
 	id: string
 	entry: AiChoiceJson
@@ -90,7 +114,7 @@ function ChoiceRow(props: {
 						id={props.id}
 						aria-label={t('globalSettings.choiceModel')}
 						value={props.entry.id}
-						placeholder="claude-opus-5-5"
+						placeholder="big-pickle"
 						maxLength={200}
 						autocomplete="off"
 						onInput={(e: InputEventAndTarget) => {
@@ -112,6 +136,9 @@ function ChoiceRow(props: {
 							props.update({
 								id,
 								name: models().find((m) => m.id === id)?.name ?? id,
+								variant: variantOf(
+									keptVariant(models(), id, props.entry.variant ?? ''),
+								),
 							})
 						}
 					/>
@@ -119,29 +146,34 @@ function ChoiceRow(props: {
 			</Show>
 			<RowSelect
 				label={t('globalSettings.choiceEffort')}
-				value={props.entry.effort ?? ''}
-				options={[{ value: '', label: t('aiUpdate.modelDefault') }, ...EFFORT_OPTIONS()]}
-				onChange={(value: string) => props.update({ effort: effortOf(value) })}
+				value={props.entry.variant ?? ''}
+				options={[
+					{ value: '', label: t('aiUpdate.modelDefault') },
+					...variantOptions(props.models, props.entry.id, props.entry.variant ?? '').map(
+						(o) => ({ value: String(o.value), label: o.label }),
+					),
+				]}
+				onChange={(value: string) => props.update({ variant: variantOf(value) })}
 			/>
 		</>
 	)
 }
 
 /**
- * Default Claude model and effort, and the pairs users may pick instead:
- * pickers over the models the API reports. When the list cannot be loaded
- * (API not reachable or not configured), models are typed as ids.
+ * Default model and variant, and the pairs users may pick instead: pickers
+ * over the free models opencode reports. When the list cannot be loaded
+ * (opencode not reachable or not configured), models are typed as ids.
  */
 function AiFields(props: {
 	model: string
 	onModelChange: (value: string) => void
-	effort: string
-	onEffortChange: (value: string) => void
+	variant: string
+	onVariantChange: (value: string) => void
 	choices: AiChoiceJson[]
 	onChoicesChange: (choices: AiChoiceJson[]) => void
 }): JSX.Element {
 	const [models] = createResource(fetch_ai_models)
-	const id = 'global-settings-claude-model'
+	const id = 'global-settings-ai-model'
 	const loaded = (): AiModelJson[] | null => {
 		const res = models()
 		return res && Result.isOk(res) ? res.value : null
@@ -149,6 +181,10 @@ function AiFields(props: {
 	const loadError = (): string | null => {
 		const res = models()
 		return res && Result.isError(res) ? res.error.message : null
+	}
+	const pickModel = (model: string): void => {
+		props.onModelChange(model)
+		props.onVariantChange(keptVariant(loaded(), model, props.variant))
 	}
 
 	return (
@@ -161,10 +197,10 @@ function AiFields(props: {
 				fallback={
 					<TextField
 						id={id}
-						label={t('globalSettings.claudeModel')}
+						label={t('globalSettings.model')}
 						value={props.model}
 						onInput={props.onModelChange}
-						placeholder={AI_DEFAULT_MODEL}
+						placeholder="big-pickle"
 						maxLength={200}
 						autocomplete="off"
 						hint={
@@ -180,20 +216,27 @@ function AiFields(props: {
 				{(list: () => AiModelJson[]) => (
 					<SelectField
 						id={id}
-						label={t('globalSettings.claudeModel')}
+						label={t('globalSettings.model')}
 						value={props.model}
-						onChange={props.onModelChange}
+						onChange={pickModel}
 						options={modelOptions(list(), { id: props.model, name: props.model })}
-						emptyLabel={t('aiUpdate.default', { value: AI_DEFAULT_MODEL })}
+						emptyLabel={t('globalSettings.noModel')}
+						hint={
+							<Hint>
+								{list().length === 0
+									? t('globalSettings.noFreeModels')
+									: t('globalSettings.modelHint')}
+							</Hint>
+						}
 					/>
 				)}
 			</Show>
 			<SelectField
-				id="global-settings-effort"
+				id="global-settings-variant"
 				label={t('globalSettings.effort')}
-				value={props.effort}
-				onChange={props.onEffortChange}
-				options={EFFORT_OPTIONS()}
+				value={props.variant}
+				onChange={props.onVariantChange}
+				options={variantOptions(loaded(), props.model, props.variant)}
 				emptyLabel={t('aiUpdate.default', { value: t('aiUpdate.modelDefault') })}
 			/>
 			<ContactListField
@@ -204,7 +247,7 @@ function AiFields(props: {
 				onChange={props.onChoicesChange}
 				blank={(): AiChoiceJson => {
 					const first = loaded()?.[0]
-					return { id: first?.id ?? '', name: first?.name ?? '', effort: null }
+					return { id: first?.id ?? '', name: first?.name ?? '', variant: null }
 				}}
 				row={(
 					entry: () => AiChoiceJson,
@@ -229,8 +272,8 @@ function SettingsForm(props: {
 	settings: GlobalSettingsJson
 	onSaved: (settings: GlobalSettingsJson) => void
 }): JSX.Element {
-	const [claudeModel, setClaudeModel] = createSignal(props.settings.ai_claude_model ?? '')
-	const [effort, setEffort] = createSignal<string>(props.settings.ai_effort ?? '')
+	const [model, setModel] = createSignal(props.settings.ai_model ?? '')
+	const [variant, setVariant] = createSignal(props.settings.ai_variant ?? '')
 	const [choices, setChoices] = createSignal(props.settings.ai_choices)
 	const [cutoff, setCutoff] = createSignal(cutoffValue(props.settings.billing_cutoff))
 	const [error, setError] = createSignal<string | null>(null)
@@ -243,8 +286,8 @@ function SettingsForm(props: {
 		let next: GlobalSettingsJson | null = null
 		const ok = await action.run(async () => {
 			const res = await save_global_settings({
-				ai_claude_model: claudeModel().trim() || null,
-				ai_effort: effortOf(effort()),
+				ai_model: model().trim() || null,
+				ai_variant: variantOf(variant()),
 				// Rows without a model (typed ids left blank) are dropped.
 				ai_choices: choices().filter((c) => c.id !== ''),
 				billing_cutoff: cutoffOf(cutoff()),
@@ -272,10 +315,10 @@ function SettingsForm(props: {
 					}
 				>
 					<AiFields
-						model={claudeModel()}
-						onModelChange={setClaudeModel}
-						effort={effort()}
-						onEffortChange={setEffort}
+						model={model()}
+						onModelChange={setModel}
+						variant={variant()}
+						onVariantChange={setVariant}
 						choices={choices()}
 						onChoicesChange={setChoices}
 					/>

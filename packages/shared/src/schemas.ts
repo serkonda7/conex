@@ -4985,51 +4985,62 @@ export interface CalendarTechnicianJson {
 // AI (`routes/ai.ts`)
 // ---------------------------------------------------------------------------
 
-/** Model while the global settings name none. */
-export const AI_DEFAULT_MODEL = 'claude-opus-5-5'
-
-/** Reasoning efforts of Claude (`output_config.effort`), lowest first. */
-export const AI_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-
-export type AiEffort = (typeof AI_EFFORTS)[number]
-
-const ClaudeModelSchema = v.pipe(
+/**
+ * An OpenCode Zen model id (`big-pickle`, `deepseek-v4.1-flash-free`); conex
+ * only offers the free ones.
+ */
+const AiModelIdSchema = v.pipe(
 	v.string(),
 	v.trim(),
 	v.minLength(1),
 	v.maxLength(200),
-	v.regex(/^\S+$/, 'The model id must not contain spaces'),
+	v.regex(/^[\w.:-]+$/, 'Not a model id'),
+)
+
+/**
+ * A model variant (opencode's name for a reasoning effort, e.g. `low`,
+ * `high`, `max`); which ones exist depends on the model.
+ */
+const AiVariantSchema = v.pipe(
+	v.string(),
+	v.trim(),
+	v.minLength(1),
+	v.maxLength(50),
+	v.regex(/^[\w.-]+$/, 'Not a variant'),
 )
 
 /** `GET /ai/status`: whether the AI can be offered, and what users may pick. */
 export interface AiStatusJson {
-	/** An `[ai]` section is configured and integrations are not offline. */
+	/**
+	 * An `[ai]` section is configured, integrations are not offline and the
+	 * global settings name a default model.
+	 */
 	enabled: boolean
-	/** Default model (global settings, else `AI_DEFAULT_MODEL`); null when not configured. */
+	/** Default model (global settings); null while none is chosen. */
 	model: string | null
-	/** Default effort; null = the model's own default. */
-	effort: AiEffort | null
-	/** Model and effort pairs a user may pick instead of the default (global settings). */
+	/** Default variant; null = the model's own default. */
+	variant: string | null
+	/** Model and variant pairs a user may pick instead of the default (global settings). */
 	choices: AiChoiceJson[]
 }
 
-/** A model with an effort, offered to users as one option. */
+/** A model with a variant, offered to users as one option. */
 export interface AiChoiceJson {
-	/** Claude model id. */
+	/** OpenCode Zen model id. */
 	id: string
 	/** Display name of the model. */
 	name: string
 	/** Null = the model's own default. */
-	effort: AiEffort | null
+	variant: string | null
 }
 
 /**
  * Body of the AI generate endpoints: one of the `AiStatusJson` choices
- * (`effort` omitted = null); no model = the default.
+ * (`variant` omitted = null); no model = the default.
  */
 export const AiGenerateSchema = v.strictObject({
-	model: v.optional(ClaudeModelSchema),
-	effort: v.optional(v.nullable(v.picklist(AI_EFFORTS))),
+	model: v.optional(AiModelIdSchema),
+	variant: v.optional(v.nullable(AiVariantSchema)),
 })
 
 export type AiGenerate = v.InferOutput<typeof AiGenerateSchema>
@@ -5062,13 +5073,13 @@ export type BillingCutoff = v.InferOutput<typeof BillingCutoffSchema>
  * `PATCH /global-settings`: only the given fields change. `null` clears a
  * setting, so its default applies again.
  */
-/** Most model and effort pairs admins can offer users. */
+/** Most model and variant pairs admins can offer users. */
 export const AI_CHOICES_MAX = 20
 
 const AiChoiceSchema = v.strictObject({
-	id: ClaudeModelSchema,
+	id: AiModelIdSchema,
 	name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
-	effort: v.nullable(v.picklist(AI_EFFORTS)),
+	variant: v.nullable(AiVariantSchema),
 })
 
 /** Rejects a list that holds an entry twice, compared by `key`. */
@@ -5077,13 +5088,13 @@ function unique<T>(key: (item: T) => unknown): v.CheckAction<T[], 'Duplicate ent
 }
 
 export const GlobalSettingsUpdateSchema = v.strictObject({
-	ai_claude_model: v.optional(v.nullable(ClaudeModelSchema), undefined),
-	ai_effort: v.optional(v.nullable(v.picklist(AI_EFFORTS)), undefined),
+	ai_model: v.optional(v.nullable(AiModelIdSchema), undefined),
+	ai_variant: v.optional(v.nullable(AiVariantSchema), undefined),
 	ai_choices: v.optional(
 		v.pipe(
 			v.array(AiChoiceSchema),
 			v.maxLength(AI_CHOICES_MAX),
-			unique((c: AiChoiceJson) => `${c.id}|${c.effort ?? ''}`),
+			unique((c: AiChoiceJson) => `${c.id}|${c.variant ?? ''}`),
 		),
 	),
 	billing_cutoff: v.optional(v.nullable(BillingCutoffSchema), undefined),
@@ -5093,11 +5104,11 @@ export type GlobalSettingsUpdate = v.InferOutput<typeof GlobalSettingsUpdateSche
 
 /** `GET /global-settings`. */
 export interface GlobalSettingsJson {
-	/** Default Claude model; null = `AI_DEFAULT_MODEL`. */
-	ai_claude_model: string | null
-	/** Default effort; null = the model's default. */
-	ai_effort: AiEffort | null
-	/** Model and effort pairs users may pick instead of the default; empty = no choice. */
+	/** Default model; null = none chosen, the AI is not offered. */
+	ai_model: string | null
+	/** Default variant; null = the model's default. */
+	ai_variant: string | null
+	/** Model and variant pairs users may pick instead of the default; empty = no choice. */
 	ai_choices: AiChoiceJson[]
 	/** When the billing period ends; null = the last day of the month. */
 	billing_cutoff: BillingCutoff | null
@@ -5106,12 +5117,14 @@ export interface GlobalSettingsJson {
 	updated_at: number | null
 }
 
-/** A Claude model: from `GET /global-settings/ai-models` or a stored choice. */
+/** A free OpenCode Zen model (`GET /global-settings/ai-models`). */
 export interface AiModelJson {
-	/** A Claude model id. */
+	/** OpenCode Zen model id. */
 	id: string
-	/** Display name reported by the provider. */
+	/** Display name reported by opencode. */
 	name: string
+	/** Variants (reasoning efforts) the model offers; empty = none to pick. */
+	variants: string[]
 }
 
 // ---------------------------------------------------------------------------
