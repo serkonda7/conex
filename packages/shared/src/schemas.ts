@@ -4049,6 +4049,12 @@ export const LinkEntityTypeSchema = v.picklist(['tenant', 'site', 'device', 'emp
 
 export type LinkEntityType = v.InferOutput<typeof LinkEntityTypeSchema>
 
+/**
+ * Entity types of stored link rows: the API ones plus `virtual_machine`, set
+ * only when an external device is imported as a VM (no board or link API).
+ */
+export type StoredLinkEntityType = LinkEntityType | 'virtual_machine'
+
 const ExternalIdSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200))
 
 /** Links a conex tenant/site/device/employee to an external object (replaces its old link). */
@@ -4095,17 +4101,29 @@ export const ExternalDeviceCreateSchema = v.strictObject({
 })
 
 /**
- * Creates a conex device of a tenant from an external device of an external
+ * Creates a conex device (`kind: 'device'`) or a virtual machine on a host
+ * device of the tenant (`kind: 'vm'`) from an external device of an external
  * tenant linked to it (resolves `device_missing_in_conex`) and links the two.
- * Serial, asset tag and status come from the external device.
+ * Status (and for devices serial and asset tag) come from the external device.
  */
-export const ExternalDeviceImportSchema = v.strictObject({
-	tenant_id: IdSchema,
-	external_id: ExternalIdSchema,
-	name: NameSchema,
-	device_type_id: IdSchema,
-	device_role_id: IdSchema,
-})
+export const ExternalDeviceImportSchema = v.variant('kind', [
+	v.strictObject({
+		kind: v.literal('device'),
+		tenant_id: IdSchema,
+		external_id: ExternalIdSchema,
+		name: NameSchema,
+		device_type_id: IdSchema,
+		device_role_id: IdSchema,
+	}),
+	v.strictObject({
+		kind: v.literal('vm'),
+		tenant_id: IdSchema,
+		external_id: ExternalIdSchema,
+		name: NameSchema,
+		host_device_id: IdSchema,
+		device_role_id: IdSchema,
+	}),
+])
 
 /** Device fields whose conex value can overwrite the external one on a mismatch. */
 export const EXTERNAL_PUSH_FIELDS = ['name', 'manufacturer', 'model'] as const

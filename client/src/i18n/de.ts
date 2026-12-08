@@ -1635,6 +1635,7 @@ export const de: Messages = {
 	'integration.importToConex': 'Importieren',
 	'integration.importEmployeesFailed': 'Mitarbeiter konnten nicht in conex angelegt werden',
 	'integration.importDeviceTitle': '„{name}“ in conex anlegen',
+	'integration.importKind': 'Anlegen als',
 	'integration.importDeviceSource': 'In {provider}: {source}',
 	'integration.importDeviceFailed': 'Gerät konnte nicht in conex angelegt werden',
 	'integration.createExternalFailed': 'Gerät konnte extern nicht angelegt werden',

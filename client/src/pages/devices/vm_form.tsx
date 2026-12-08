@@ -40,17 +40,22 @@ import { EmployeeAssignmentField } from './employee_assignment'
 
 /**
  * Host device of a VM: picked with the device search (limited to devices
- * whose role can host VMs), cleared for a cloud VM.
+ * whose role can host VMs, and to `tenantId` when given), cleared for a
+ * cloud VM unless `required`.
  */
-function HostField(props: {
+export function HostField(props: {
 	id: string
 	host: DeviceRow | null | undefined
 	hostId: number | null
 	canHost: (device: DeviceRow) => boolean
 	onChange: (host: DeviceRow | null) => void
+	required?: boolean
+	tenantId?: number
 }): JSX.Element {
 	const [selecting, setSelecting] = createSignal(false)
-	const deviceSearch = useDeviceSearch()
+	const deviceSearch = useDeviceSearch(undefined, () =>
+		props.tenantId === undefined ? {} : { tenant: props.tenantId },
+	)
 	const loadHosts = async (search: string): ReturnType<typeof deviceSearch.load> => {
 		const res = await deviceSearch.load(search)
 		return Result.isError(res) ? res : Result.ok(res.value.filter(props.canHost))
@@ -59,8 +64,9 @@ function HostField(props: {
 		<Field
 			label={t('vm.host')}
 			for={props.id}
+			required={props.required}
 			hint={
-				<Show when={props.hostId === null}>
+				<Show when={props.hostId === null && props.required !== true}>
 					<Hint>{t('vm.hostHint')}</Hint>
 				</Show>
 			}
@@ -68,13 +74,19 @@ function HostField(props: {
 			<div class="vm-host-row">
 				<input
 					id={props.id}
-					value={props.hostId === null ? t('vm.noHost') : (props.host?.name ?? '')}
+					value={
+						props.hostId !== null
+							? (props.host?.name ?? '')
+							: props.required === true
+								? ''
+								: t('vm.noHost')
+					}
 					disabled
 				/>
 				<button type="button" onClick={() => setSelecting(true)}>
 					{t('vm.selectHost')}
 				</button>
-				<Show when={props.hostId !== null}>
+				<Show when={props.hostId !== null && props.required !== true}>
 					<button type="button" onClick={() => props.onChange(null)}>
 						{t('vm.clearHost')}
 					</button>

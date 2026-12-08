@@ -258,12 +258,18 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 		.filter((d) => linkByDevice.has(d.id) || inDeviceScope(roleScope, d.device_role_id))
 		.sort((a, b) => a.name.localeCompare(b.name))
 	const companies = await linkedExternalTenants(provider, tenantId)
+	// External devices imported as virtual machines are left off the board.
+	const vmLinked = new Set(
+		(await listLinks(provider, 'virtual_machine')).map((l) => l.external_id),
+	)
 	const externals = (
 		await readDevices(
 			provider,
 			companies.map((c) => c.external_id),
 		)
-	).sort((a, b) => a.name.localeCompare(b.name))
+	)
+		.filter((e) => !vmLinked.has(e.external_id))
+		.sort((a, b) => a.name.localeCompare(b.name))
 
 	const localName = new Map(locals.map((d) => [d.id, d.name]))
 	await addForeignNames(localName, externals, linkByExternal, (ids) =>

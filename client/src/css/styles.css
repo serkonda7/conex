@@ -3053,6 +3053,10 @@ tbody tr:last-child td {
 	--modal-width: 40rem;
 }
 
+.modal.import-device-dialog {
+	--modal-width: 34rem;
+}
+
 /* Device migration: the picked replacement with its change button, then the cable mapping. */
 .modal.migrate-dialog {
 	--modal-width: 40rem;

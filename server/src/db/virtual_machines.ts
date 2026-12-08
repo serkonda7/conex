@@ -3,10 +3,11 @@ import { eq, getTableColumns, type SQL } from 'drizzle-orm'
 import type { VirtualMachineCreate, VirtualMachineUpdate } from 'shared/src/schemas'
 import { device_roles, devices, virtual_machines } from '../schema'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
-import { getDb } from './connection'
+import { getDb, withTransaction } from './connection'
 import { checkDeviceRoleExists } from './device_roles'
 import { checkEmployeeAssignment } from './employees'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
+import { deleteExternalLinks } from './external_links'
 import {
 	checkTenantExists,
 	errOf,
@@ -215,7 +216,10 @@ export async function deleteVirtualMachine(id: number): Promise<Result<VirtualMa
 		return current
 	}
 	const deleted = await tryWrite(() =>
-		getDb().delete(virtual_machines).where(eq(virtual_machines.id, id)),
+		withTransaction(async () => {
+			await deleteExternalLinks('virtual_machine', id)
+			await getDb().delete(virtual_machines).where(eq(virtual_machines.id, id))
+		}),
 	)
 	if (Result.isError(deleted)) {
 		return deleted

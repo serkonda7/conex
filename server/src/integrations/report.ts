@@ -574,6 +574,10 @@ export async function buildReport(
 			ignoredLocalDevices.add(link.entity_id)
 		}
 	}
+	// External devices imported as virtual machines are not missing either.
+	for (const link of await listLinks(provider, 'virtual_machine')) {
+		takenExternal.add(link.external_id)
+	}
 	const externalDevices = await readDevices(provider)
 	const externalById = new Map(externalDevices.map((d) => [d.external_id, d]))
 

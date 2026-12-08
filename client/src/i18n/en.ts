@@ -1614,6 +1614,7 @@ export const en = {
 	'integration.importToConex': 'Create in conex',
 	'integration.importEmployeesFailed': 'Failed to create the employees in conex',
 	'integration.importDeviceTitle': 'Create "{name}" in conex',
+	'integration.importKind': 'Create as',
 	'integration.importDeviceSource': 'In {provider}: {source}',
 	'integration.importDeviceFailed': 'Failed to create the device in conex',
 	'integration.createExternalFailed': 'Failed to create the device externally',
