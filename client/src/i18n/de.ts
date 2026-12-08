@@ -1790,6 +1790,7 @@ export const de: Messages = {
 	'ticket.notLinked': 'Diese Firma ist nicht mit {provider} verknüpft.',
 	'ticket.files': 'Dateien',
 	'ticket.addFiles': 'Dateien hinzufügen',
+	'ticket.contentHint': 'Textformat: aufeinanderfolgende Leerzeichen werden zusammengefasst',
 	'ticket.filesHint': 'Ablegen oder einfügen; bis zu {count} Dateien, je {max}',
 	'ticket.fileTooLarge': '{name}: größer als {max}.',
 	'ticket.tooManyFiles': 'Höchstens {count} Dateien.',

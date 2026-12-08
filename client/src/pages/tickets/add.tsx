@@ -31,7 +31,6 @@ import {
 	FormPage,
 	FormSection,
 	Hint,
-	row_options,
 	SelectField,
 	TextAreaField,
 	TextField,
@@ -220,8 +219,20 @@ export function TicketAddPage(): JSX.Element {
 	const [ticketList] = createRecord(tenantId, fetchTenantTickets)
 	const notLinked = (): boolean => ticketList()?.linked === false
 	const [priorities] = createRows(() => fetch_priorities({ limit: 200 }), form.setError)
-	const deviceOptions = createMemo(() => row_options(devices() ?? []))
-	const employeeOptions = createMemo(() => row_options(employees() ?? []))
+	const deviceOptions = createMemo(() =>
+		(devices() ?? []).map((row) => ({
+			value: row.id,
+			label: row.name,
+			detail: [row.type, row.location ?? ''],
+		})),
+	)
+	const employeeOptions = createMemo(() =>
+		(employees() ?? []).map((row) => ({
+			value: row.id,
+			label: row.name,
+			detail: row.title ?? '',
+		})),
+	)
 	const priorityOptions = createMemo(() =>
 		(priorities() ?? []).map((row) => ({ value: row.id, label: priorityLabel(row) })),
 	)
@@ -380,6 +391,7 @@ export function TicketAddPage(): JSX.Element {
 					onInput={setContent}
 					rows={8}
 					maxLength={10000}
+					hint={<Hint>{t('ticket.contentHint')}</Hint>}
 				/>
 				<TicketFilesField files={files()} onChange={setFiles} onError={form.setError} />
 			</FormSection>

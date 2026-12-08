@@ -1765,6 +1765,7 @@ export const en = {
 	'ticket.notLinked': 'This tenant is not linked to a {provider} company.',
 	'ticket.files': 'Files',
 	'ticket.addFiles': 'Add files',
+	'ticket.contentHint': 'Plain text: consecutive spaces are collapsed',
 	'ticket.filesHint': 'Drop or paste; up to {count} files, {max} each',
 	'ticket.fileTooLarge': '{name}: larger than {max}.',
 	'ticket.tooManyFiles': 'At most {count} files.',

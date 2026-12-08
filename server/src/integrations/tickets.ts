@@ -21,10 +21,12 @@ import { getDb } from '../db/connection'
 import { NotFoundError, ValidationError } from '../db/errors'
 import { findOne } from '../db/list'
 import {
+	device_types,
 	devices,
 	employee_tenants,
 	employees,
 	external_links,
+	locations,
 	priorities,
 	tenants,
 } from '../schema'
@@ -155,13 +157,20 @@ export async function listTicketTargets(
 		)
 	// A conex entity has at most one link per provider, so the joins add no duplicates.
 	const deviceRows = await db
-		.select({ id: devices.id, name: devices.name })
+		.select({
+			id: devices.id,
+			name: devices.name,
+			type: device_types.model,
+			location: locations.name,
+		})
 		.from(devices)
+		.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
+		.leftJoin(locations, eq(locations.id, devices.location_id))
 		.innerJoin(external_links, linkedAs('device', devices.id))
 		.where(and(eq(devices.tenant_id, tenant.id), eq(devices.status, 'active')))
 		.orderBy(asc(devices.name), asc(devices.id))
 	const employeeRows = await db
-		.select({ id: employees.id, name: employees.name })
+		.select({ id: employees.id, name: employees.name, title: employees.title })
 		.from(employees)
 		.innerJoin(employee_tenants, eq(employee_tenants.employee_id, employees.id))
 		.innerJoin(external_links, linkedAs('employee', employees.id))

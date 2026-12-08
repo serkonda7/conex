@@ -160,9 +160,10 @@ export function TextAreaField(props: {
 	placeholder?: string
 	rows?: number
 	maxLength?: number
+	hint?: JSX.Element
 }): JSX.Element {
 	return (
-		<Field label={props.label} for={props.id}>
+		<Field label={props.label} for={props.id} hint={props.hint}>
 			<textarea
 				id={props.id}
 				placeholder={props.placeholder}
