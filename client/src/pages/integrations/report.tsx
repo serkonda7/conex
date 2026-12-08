@@ -1,10 +1,4 @@
-import {
-	IconBan,
-	IconDownload,
-	IconInfoCircle,
-	IconLinkPlus,
-	IconUnlink,
-} from '@tabler/icons-solidjs'
+import { IconArrowsJoin2, IconInfoCircle, IconLinkPlus, IconUnlink } from '@tabler/icons-solidjs'
 import type { Result } from 'better-result'
 import {
 	EMPLOYEE_PUSH_FIELDS,
@@ -14,6 +8,7 @@ import {
 	FINDING_KINDS,
 	type FindingKind,
 	type IntegrationFinding,
+	type IntegrationReport,
 } from 'shared/src/schemas'
 import type { Accessor, JSX } from 'solid-js'
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
@@ -27,8 +22,6 @@ import {
 	fetch_integrations,
 	type IntegrationJson,
 	type IntegrationProvider,
-	ignore_external,
-	ignore_local,
 	import_external_employees,
 	link_external,
 	unlink_external,
@@ -63,6 +56,7 @@ import {
 	contextTenantId,
 	contextTenantRows,
 	setTenantContext,
+	type TenantContextFilters,
 	tenantContext,
 	tenantContextFilters,
 } from '../../lib/tenant_context'
@@ -147,6 +141,25 @@ function details(f: IntegrationFinding): JSX.Element {
 	)
 }
 
+type ReportSource = { provider: IntegrationProvider } & TenantContextFilters
+
+/** Shared loader: the provider switch's counts reuse the cached report of the shown provider. */
+function loadReport(s: ReportSource): Promise<Result<IntegrationReport, Error>> {
+	return fetch_integration_report(s.provider, s)
+}
+
+/** Finding count of one provider, for its option in the provider switch. */
+function FindingCount(props: { source: ReportSource }): JSX.Element {
+	const [report] = createRecord(() => props.source, loadReport)
+	return (
+		<Show when={report()}>
+			{(r: Accessor<IntegrationReport>): JSX.Element => (
+				<span class="badge">{r().findings.length}</span>
+			)}
+		</Show>
+	)
+}
+
 /** `?kind=` preselects the finding filter (finding count links); unknown kinds show all. */
 function parseKind(raw: string): FindingKind | '' {
 	return (FINDING_KINDS as readonly string[]).includes(raw) ? (raw as FindingKind) : ''
@@ -158,8 +171,9 @@ function parseKind(raw: string): FindingKind | '' {
  * tenant selector; `?tenant=` (from a tenant's "Needs attention" list) wins
  * until the selector is switched, and `?kind=` preselects the finding filter.
  * Rows offer the fitting fix: link, confirm a suggestion, create the device
- * externally, ignore, or unlink. Linking objects in bulk happens on the
- * matching page; syncing and settings on the integration's detail page.
+ * externally, or unlink. Linking objects in bulk, importing devices and
+ * ignoring happen on the matching page; syncing and settings on the
+ * integration's detail page.
  */
 export function IntegrationReportPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -199,18 +213,16 @@ export function IntegrationReportPage(): JSX.Element {
 	// UniFi consoles link to sites: the report lists sites.
 	const tenantLevel = (): 'tenant' | 'site' => integration()?.capabilities.link_level ?? 'tenant'
 
+	const sourceOf = (provider: IntegrationProvider): ReportSource => ({
+		provider,
+		...tenantContextFilters(queryTenant() ?? undefined),
+	})
 	const source = createMemo(() => {
 		const row = integration()
-		if (!row) {
-			return null
-		}
-		return {
-			provider: row.provider,
-			...tenantContextFilters(queryTenant() ?? undefined),
-		}
+		return row ? sourceOf(row.provider) : null
 	})
 
-	const [report] = createRecord(source, (s) => fetch_integration_report(s.provider, s), setError)
+	const [report] = createRecord(source, loadReport, setError)
 
 	const counts = createMemo(() => {
 		const out = new Map<FindingKind, number>()
@@ -297,17 +309,6 @@ export function IntegrationReportPage(): JSX.Element {
 				{t('integration.deactivateEmployee', { provider: providerLabel(provider) })}
 			</button>
 		)
-		const ignoreButton = (request: () => Promise<Result<unknown, Error>>): JSX.Element => (
-			<button
-				type="button"
-				class="icon-btn"
-				title={t('integration.ignore')}
-				aria-label={t('integration.ignore')}
-				onClick={(): void => void run(request)}
-			>
-				<IconBan size={20} />
-			</button>
-		)
 		const confirmLinkButton = (request: () => Promise<Result<unknown, Error>>): JSX.Element => (
 			<button
 				type="button"
@@ -348,20 +349,9 @@ export function IntegrationReportPage(): JSX.Element {
 						>
 							<IconLinkPlus size={20} />
 						</button>
-						{/* Sites without UniFi gear are ignored right here. */}
-						{level === 'site' &&
-							ignoreButton(() => ignore_local(provider, 'site', id ?? 0))}
 					</Show>
 				)
 			}
-			case 'tenant_missing_in_conex':
-				return (
-					<Show when={canGlobal('integrations.write')}>
-						{ignoreButton(() =>
-							ignore_external(provider, tenantLevel(), f.external_id ?? ''),
-						)}
-					</Show>
-				)
 			case 'tenant_stale':
 				return <Show when={canGlobal('integrations.write')}>{unlink}</Show>
 			case 'device_suggestion':
@@ -384,21 +374,17 @@ export function IntegrationReportPage(): JSX.Element {
 						<Show when={can('edit') && f.tenant_id !== null}>
 							<button
 								type="button"
-								class="icon-btn"
+								class="btn-small"
 								title={t('integration.importInMatching')}
-								aria-label={t('integration.importInMatching')}
 								onClick={() => {
 									// Matching shows the devices of the selected tenant.
 									setTenantContext({ kind: 'tenant', id: f.tenant_id ?? 0 })
-									navigate('/integrations/matching#devices')
+									navigate('/integrations/matching#devices/external')
 								}}
 							>
-								<IconDownload size={20} />
+								<IconLabel icon={IconArrowsJoin2}>{t('matching.title')}</IconLabel>
 							</button>
 						</Show>
-						{ignoreButton(() =>
-							ignore_external(provider, 'device', f.external_id ?? ''),
-						)}
 					</Show>
 				)
 			case 'device_missing_in_external':
@@ -420,7 +406,6 @@ export function IntegrationReportPage(): JSX.Element {
 								})}
 							</button>
 						</Show>
-						{ignoreButton(() => ignore_local(provider, 'device', f.device_id ?? 0))}
 					</Show>
 				)
 			case 'device_stale':
@@ -497,9 +482,6 @@ export function IntegrationReportPage(): JSX.Element {
 								{t('integration.importToConex')}
 							</button>
 						</Show>
-						{ignoreButton(() =>
-							ignore_external(provider, 'employee', f.external_id ?? ''),
-						)}
 					</Show>
 				)
 			case 'employee_missing_in_external':
@@ -520,7 +502,6 @@ export function IntegrationReportPage(): JSX.Element {
 								})}
 							</button>
 						</Show>
-						{ignoreButton(() => ignore_local(provider, 'employee', f.employee_id ?? 0))}
 					</Show>
 				)
 			case 'employee_stale':
@@ -673,7 +654,8 @@ export function IntegrationReportPage(): JSX.Element {
 													aria-pressed={i.provider === row().provider}
 													onClick={(): void => switchProvider(i.provider)}
 												>
-													{providerLabel(i.provider)}
+													{providerLabel(i.provider)}{' '}
+													<FindingCount source={sourceOf(i.provider)} />
 												</button>
 											)}
 										</For>

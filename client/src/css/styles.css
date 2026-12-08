@@ -5479,6 +5479,8 @@ a.rack-shelf-plate:hover {
 /* External-only objects, grouped by integration: they have no row to match. */
 .matching-external {
 	margin-top: 1.5rem;
+	/* `#<level>/external` scrolls here: keep the heading below the top bar. */
+	scroll-margin-top: var(--topbar-height);
 }
 
 .matching-external h3 {

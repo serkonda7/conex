@@ -94,7 +94,11 @@ function kindAnchor(kind: Kind): string {
 	return `${kind}s`
 }
 
-function parseKind(raw: string): Kind {
+/** Anchor suffix that scrolls to the external objects section (`#devices/external`). */
+const EXTERNAL_ANCHOR = 'external'
+
+function parseKind(anchor: string): Kind {
+	const raw = anchor.split('/')[0]
 	return raw === 'devices'
 		? 'device'
 		: raw === 'employees'
@@ -229,7 +233,7 @@ function placeFocusedList(): void {
 }
 
 /**
- * /integrations/matching#<level> — every conex object of one level (tenants, sites
+ * /integrations/matching#<level>[/external] — every conex object of one level (tenants, sites
  * for integrations that link sites (UniFi), or the devices or employees of
  * one tenant) as a row, with one column per enabled integration. Each cell picks the object's counterpart in that system
  * (searchable; picking one linked to another row moves it there), shows an
@@ -240,11 +244,12 @@ function placeFocusedList(): void {
  * matched rows and the unsaved changes. External objects without a conex
  * counterpart stay visible below the table, where they can be ignored,
  * restored or imported into conex (employees all at once, devices one by
- * one: each needs a device type and role).
+ * one: each needs a device type and role); `/external` scrolls there.
  */
 export function MatchingPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const initialKind = parseKind(routeAnchor())
+	const initialAnchor = routeAnchor()
+	const initialKind = parseKind(initialAnchor)
 	const [kind, setKind] = createSignal<Kind>(
 		isScoped() && isTopLevel(initialKind) ? 'device' : initialKind,
 	)
@@ -615,6 +620,16 @@ export function MatchingPage(): JSX.Element {
 	const columnsWithExternal = createMemo(() =>
 		usableColumns().filter((c) => leftoverRows(c).length > 0 || ignoredExternal(c).length > 0),
 	)
+	// `#<level>/external`: scroll to the external objects once they are shown.
+	let scrollToExternal = initialAnchor.split('/')[1] === EXTERNAL_ANCHOR
+	createEffect(() => {
+		if (scrollToExternal && columnsWithExternal().length > 0) {
+			scrollToExternal = false
+			queueMicrotask(() =>
+				document.querySelector('#matching-external')?.scrollIntoView({ block: 'start' }),
+			)
+		}
+	})
 
 	// External-only objects have no cell to draft: these actions write at once.
 	async function ignoreExternal(column: Column, externalId: string): Promise<void> {
@@ -1020,7 +1035,11 @@ export function MatchingPage(): JSX.Element {
 	function externalSection(): JSX.Element {
 		return (
 			<Show when={columnsWithExternal().length > 0}>
-				<section class="matching-external" aria-labelledby="matching-external-title">
+				<section
+					id="matching-external"
+					class="matching-external"
+					aria-labelledby="matching-external-title"
+				>
 					<h3 id="matching-external-title">{t('matching.externalSection')}</h3>
 					<p class="link-board-hint">{t('matching.externalHint')}</p>
 					<div class="matching-external-grid">
