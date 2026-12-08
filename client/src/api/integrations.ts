@@ -32,6 +32,7 @@ import type {
 	TicketCreate,
 	TicketCreated,
 	TicketListJson,
+	TicketTargetsJson,
 } from 'shared/src/types'
 import { t } from '../i18n'
 import { invalidate_queries } from '../lib/query'
@@ -163,6 +164,18 @@ export async function fetch_tickets(
 		query: to_query({ tenant }),
 	})
 	return to_result<TicketListJson>(res, t('ticket.listFailed'))
+}
+
+/** Active devices and employees of `tenant` linked to the external system. */
+export async function fetch_ticket_targets(
+	provider: IntegrationProvider,
+	tenant: number,
+): Promise<Result<TicketTargetsJson, Error>> {
+	const res = await client.integrations[':provider'].tickets.targets.$get({
+		param: { provider },
+		query: to_query({ tenant }),
+	})
+	return to_result<TicketTargetsJson>(res, t('ticket.targetsFailed'))
 }
 
 async function fetch_sync_run(

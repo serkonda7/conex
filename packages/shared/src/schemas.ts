@@ -4296,6 +4296,21 @@ export interface TicketListJson {
 	tickets: ExternalTicketJson[]
 }
 
+/** Device or employee that can go on a new ticket. */
+export interface TicketTargetJson {
+	id: number
+	name: string
+}
+
+/**
+ * Devices and employees of a tenant that a new ticket can name: active and
+ * linked to the external system, by name.
+ */
+export interface TicketTargetsJson {
+	devices: TicketTargetJson[]
+	employees: TicketTargetJson[]
+}
+
 export type SyncRunState = 'running' | 'ok' | 'error'
 
 export interface SyncRunJson {

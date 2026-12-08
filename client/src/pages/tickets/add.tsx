@@ -7,7 +7,7 @@ import {
 	type TicketCreated,
 	type TicketWarning,
 } from 'shared/src/schemas'
-import type { TicketListJson } from 'shared/src/types'
+import type { TicketListJson, TicketTargetsJson } from 'shared/src/types'
 import {
 	createEffect,
 	createMemo,
@@ -18,9 +18,12 @@ import {
 	onCleanup,
 	Show,
 } from 'solid-js'
-import { fetch_devices } from '../../api/devices'
-import { fetch_all_employees } from '../../api/employees'
-import { create_ticket, fetch_tickets, type IntegrationProvider } from '../../api/integrations'
+import {
+	create_ticket,
+	fetch_ticket_targets,
+	fetch_tickets,
+	type IntegrationProvider,
+} from '../../api/integrations'
 import { fetch_priorities } from '../../api/service_catalog'
 import { formatSize } from '../../components/attachments'
 import {
@@ -37,7 +40,7 @@ import { IconLabel } from '../../components/icon_label'
 import { t, tp } from '../../i18n'
 import { providerLabel } from '../../i18n/labels'
 import { useFormState } from '../../lib/form'
-import { createRecord, createRows, createRowsFor } from '../../lib/resource'
+import { createRecord, createRows } from '../../lib/resource'
 import { parseId, queryParam, useOpenerPath } from '../../lib/router'
 import { sessionEmployeeId } from '../../lib/session'
 import { contextTenantRows, homePath, newObjectTenantId } from '../../lib/tenant_context'
@@ -48,6 +51,11 @@ export const TICKET_PROVIDER: IntegrationProvider = 'tanss'
 /** Shared loader: the add form, the tickets card and the company link reuse one query. */
 export function fetchTenantTickets(tenant: number): Promise<Result<TicketListJson, Error>> {
 	return fetch_tickets(TICKET_PROVIDER, tenant)
+}
+
+/** Devices and employees a ticket of `tenant` can name. */
+function fetchTicketTargets(tenant: number): Promise<Result<TicketTargetsJson, Error>> {
+	return fetch_ticket_targets(TICKET_PROVIDER, tenant)
 }
 
 /**
@@ -186,7 +194,8 @@ function TicketFilesField(props: {
  * /tickets/add?device=&employee= — new external ticket (`tickets.create`)
  * for the tenant selected in the top bar (scoped users: their own): title,
  * description, priority (preset to the lowest) and the optional device and
- * employee of that tenant, plus attached files. The query preselects device and employee; without
+ * employee of that tenant (only active ones linked to the ticket system, the
+ * others would not reach the ticket), plus attached files. The query preselects device and employee; without
  * one, the requester's own employee is the contact when it belongs to the tenant. A tenant without
  * a company link is flagged up front and blocks creating. On success the ticket
  * number is shown and the form clears for the next ticket.
@@ -204,16 +213,9 @@ export function TicketAddPage(): JSX.Element {
 	const tenantId = createMemo(newObjectTenantId)
 	const tenantName = (): string | undefined =>
 		contextTenantRows().find((row) => row.id === tenantId())?.name
-	const [devices] = createRowsFor(
-		tenantId,
-		(tenant: number) => fetch_devices({ tenant }),
-		form.setError,
-	)
-	const [employees] = createRowsFor(
-		tenantId,
-		(tenant: number) => fetch_all_employees({ tenant }),
-		form.setError,
-	)
+	const [targets] = createRecord(tenantId, fetchTicketTargets, form.setError)
+	const devices = (): TicketTargetsJson['devices'] | undefined => targets()?.devices
+	const employees = (): TicketTargetsJson['employees'] | undefined => targets()?.employees
 	// Same query as the tickets card; only its `linked` flag matters here.
 	const [ticketList] = createRecord(tenantId, fetchTenantTickets)
 	const notLinked = (): boolean => ticketList()?.linked === false
@@ -234,11 +236,23 @@ export function TicketAddPage(): JSX.Element {
 		}),
 	)
 
-	// The requester is the default contact.
+	// A preselected device or employee that cannot go on the ticket is dropped;
+	// the requester is the default contact.
 	createEffect(
-		on(employees, (rows) => {
+		on(targets, (loaded) => {
+			if (!loaded) {
+				return
+			}
+			const listed = (rows: { id: number }[], id: string): boolean =>
+				rows.some((row) => String(row.id) === id)
+			if (!listed(loaded.devices, deviceId())) {
+				setDeviceId('')
+			}
+			if (!listed(loaded.employees, employeeId())) {
+				setEmployeeId('')
+			}
 			const own = sessionEmployeeId()
-			if (employeeId() === '' && own !== null && rows?.some((row) => row.id === own)) {
+			if (employeeId() === '' && own !== null && listed(loaded.employees, String(own))) {
 				setEmployeeId(String(own))
 			}
 		}),
@@ -377,7 +391,7 @@ export function TicketAddPage(): JSX.Element {
 					onChange={setDeviceId}
 					options={deviceOptions()}
 					emptyLabel={t('common.selectPlaceholder')}
-					disabled={tenantId() === null}
+					disabled={tenantId() === null || targets.loading}
 				/>
 				<SelectField
 					id="ticket-employee"
@@ -386,7 +400,7 @@ export function TicketAddPage(): JSX.Element {
 					onChange={setEmployeeId}
 					options={employeeOptions()}
 					emptyLabel={t('common.selectPlaceholder')}
-					disabled={tenantId() === null || employees.loading}
+					disabled={tenantId() === null || targets.loading}
 				/>
 			</FormSection>
 		</FormPage>

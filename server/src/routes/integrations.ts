@@ -90,7 +90,7 @@ import {
 	updateIntegration,
 } from '../integrations/store'
 import { getSyncRun, startSync } from '../integrations/sync'
-import { createTicket, listTickets } from '../integrations/tickets'
+import { createTicket, listTickets, listTicketTargets } from '../integrations/tickets'
 import type { ExternalDevice, ExternalEmployee } from '../integrations/types'
 import { updateExternalDevice } from '../integrations/update_device'
 import { deactivateExternalEmployee, updateExternalEmployee } from '../integrations/update_employee'
@@ -362,7 +362,7 @@ async function scopeCompany(
  * tenant scope.
  * External company lists are global-only: scoped users must not see other
  * customers. `tickets.create` opens tickets for tenants in scope and lists
- * their open tickets.
+ * their open tickets and the devices and employees a ticket can name.
  * `integrations.write` may also create conex devices in the external system,
  * overwrite external device fields with conex values and (with `edit`)
  * import external employees into conex.
@@ -565,6 +565,24 @@ export const integrationsApp = new Hono()
 				return jsonError(c, 'tenant is required', 400)
 			}
 			return sendResult(c, await listTickets(c.req.valid('param').provider, tenant))
+		},
+	)
+	.get(
+		'/:provider/tickets/targets',
+		requirePermissionMiddleware('tickets.create'),
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('query', TicketListQuerySchema, onValidationError),
+		async (c) => {
+			const query = c.req.valid('query')
+			const denied = checkListTenantParam(c, query.tenant)
+			if (denied) {
+				return denied
+			}
+			const tenant = defaultTenant(c, query.tenant)
+			if (tenant === undefined) {
+				return jsonError(c, 'tenant is required', 400)
+			}
+			return sendResult(c, await listTicketTargets(c.req.valid('param').provider, tenant))
 		},
 	)
 	.get(

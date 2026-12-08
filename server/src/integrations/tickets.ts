@@ -1,12 +1,13 @@
 /**
  * Tickets in the external system. Creation: the tenant must be linked to an
- * external company; an optional device or employee must belong to that tenant
- * and is attached to the ticket when it is linked too. An optional priority
+ * external company; an optional device or employee must belong to that tenant,
+ * be active and be linked too, else the ticket would silently lack it
+ * (`listTicketTargets` lists the ones that qualify). An optional priority
  * is passed by its label (TANSS: the tag of the same name). Listing: the open
  * tickets of a linked tenant, cached per company for `TICKET_CACHE_SECONDS`.
  */
 import { Result } from 'better-result'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, type Column, eq } from 'drizzle-orm'
 import { priorityLabel } from 'shared/src/priority'
 import type {
 	ExternalTicketJson,
@@ -14,11 +15,19 @@ import type {
 	TicketCreate,
 	TicketCreated,
 	TicketListJson,
+	TicketTargetsJson,
 } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { NotFoundError, ValidationError } from '../db/errors'
 import { findOne } from '../db/list'
-import { devices, employee_tenants, employees, priorities, tenants } from '../schema'
+import {
+	devices,
+	employee_tenants,
+	employees,
+	external_links,
+	priorities,
+	tenants,
+} from '../schema'
 import { nowSeconds } from '../util/time'
 import { linkOf } from './links'
 import { normalizeName } from './match'
@@ -59,7 +68,14 @@ export async function createTicket(
 		if (device.tenant_id !== tenant.id) {
 			return Result.err(new ValidationError('Device does not belong to the tenant'))
 		}
-		externalDeviceId = (await linkOf(provider, 'device', device.id))?.external_id
+		if (device.status !== 'active') {
+			return Result.err(new ValidationError('Device is not active'))
+		}
+		const link = await linkOf(provider, 'device', device.id)
+		if (!link) {
+			return Result.err(new ValidationError('Device is not linked to the external system'))
+		}
+		externalDeviceId = link.external_id
 	}
 	let externalEmployeeId: string | undefined
 	if (input.employee_id !== undefined) {
@@ -77,7 +93,14 @@ export async function createTicket(
 		if (!membership) {
 			return Result.err(new ValidationError('Employee does not belong to the tenant'))
 		}
-		externalEmployeeId = (await linkOf(provider, 'employee', employee.id))?.external_id
+		if (!employee.active) {
+			return Result.err(new ValidationError('Employee is not active'))
+		}
+		const link = await linkOf(provider, 'employee', employee.id)
+		if (!link) {
+			return Result.err(new ValidationError('Employee is not linked to the external system'))
+		}
+		externalEmployeeId = link.external_id
 	}
 	let priority: string | undefined
 	if (input.priority_id !== undefined) {
@@ -111,6 +134,40 @@ export async function createTicket(
 	// The new ticket must show in the tenant's open-tickets list right away.
 	ticketCache.delete(ticketCacheKey(provider, company.external_id))
 	return created
+}
+
+/** Active devices and employees of a tenant that are linked to the external system. */
+export async function listTicketTargets(
+	provider: ProviderId,
+	tenantId: number,
+): Promise<Result<TicketTargetsJson, Error>> {
+	const tenant = await findOne(tenants, eq(tenants.id, tenantId))
+	if (!tenant) {
+		return Result.err(new NotFoundError('Tenant not found'))
+	}
+	const db = getDb()
+	const linkedAs = (entityType: 'device' | 'employee', id: Column) =>
+		and(
+			eq(external_links.provider, provider),
+			eq(external_links.entity_type, entityType),
+			eq(external_links.entity_id, id),
+			eq(external_links.state, 'linked'),
+		)
+	// A conex entity has at most one link per provider, so the joins add no duplicates.
+	const deviceRows = await db
+		.select({ id: devices.id, name: devices.name })
+		.from(devices)
+		.innerJoin(external_links, linkedAs('device', devices.id))
+		.where(and(eq(devices.tenant_id, tenant.id), eq(devices.status, 'active')))
+		.orderBy(asc(devices.name), asc(devices.id))
+	const employeeRows = await db
+		.select({ id: employees.id, name: employees.name })
+		.from(employees)
+		.innerJoin(employee_tenants, eq(employee_tenants.employee_id, employees.id))
+		.innerJoin(external_links, linkedAs('employee', employees.id))
+		.where(and(eq(employee_tenants.tenant_id, tenant.id), eq(employees.active, true)))
+		.orderBy(asc(employees.name), asc(employees.id))
+	return Result.ok({ devices: deviceRows, employees: employeeRows })
 }
 
 /** Adds the local priority whose label matches a ticket tag (most urgent wins). */

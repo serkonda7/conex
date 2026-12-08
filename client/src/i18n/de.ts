@@ -1781,6 +1781,7 @@ export const de: Messages = {
 	'ticket.missingFiles': 'Dateien nicht angehängt: {error}',
 	'ticket.createFailed': 'Ticket konnte nicht erstellt werden',
 	'ticket.listFailed': 'Tickets konnten nicht geladen werden',
+	'ticket.targetsFailed': 'Geräte und Mitarbeiter konnten nicht geladen werden',
 	'ticket.loading': 'Tickets werden geladen…',
 	'ticket.openTickets': 'Offene Tickets',
 	'ticket.priority': 'Priorität',

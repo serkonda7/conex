@@ -1756,6 +1756,7 @@ export const en = {
 	'ticket.missingFiles': 'Files not attached: {error}',
 	'ticket.createFailed': 'Failed to create ticket',
 	'ticket.listFailed': 'Failed to load tickets',
+	'ticket.targetsFailed': 'Failed to load devices and employees',
 	'ticket.loading': 'Loading tickets…',
 	'ticket.openTickets': 'Open tickets',
 	'ticket.priority': 'Priority',
