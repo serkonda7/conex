@@ -1,8 +1,6 @@
-import type { Result } from 'better-result'
 import { priorityLabel } from 'shared/src/priority'
-import type { ExternalTicketJson, TicketListJson } from 'shared/src/types'
+import type { ExternalTicketJson } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
-import { fetch_tickets } from '../../api/integrations'
 import { DataTable, type DataTableColumn } from '../../components/data_table'
 import { ExternalSystemLink, providerIcon } from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
@@ -13,7 +11,7 @@ import { providerLabel } from '../../i18n/labels'
 import { createRecord } from '../../lib/resource'
 import { can } from '../../lib/session'
 import { formatRelative, formatTime } from '../../lib/time'
-import { TICKET_PROVIDER } from './add'
+import { fetchTenantTickets, TICKET_PROVIDER } from './add'
 
 type TicketSort = 'id' | 'title' | 'status' | 'priority' | 'modified'
 
@@ -35,11 +33,6 @@ function sortValue(ticket: ExternalTicketJson, key: TicketSort): number | string
 
 /** Tickets listed before "Show all"; up to this many show without it. */
 const PREVIEW_ROWS = 10
-
-/** Shared loader: the tickets card and the company link reuse one query. */
-function fetchTenantTickets(tenant: number): Promise<Result<TicketListJson, Error>> {
-	return fetch_tickets(TICKET_PROVIDER, tenant)
-}
 
 /**
  * Link to the tenant's linked company in the ticket system, with that

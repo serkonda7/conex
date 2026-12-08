@@ -7,6 +7,7 @@ import {
 	type TicketCreated,
 	type TicketWarning,
 } from 'shared/src/schemas'
+import type { TicketListJson } from 'shared/src/types'
 import {
 	createEffect,
 	createMemo,
@@ -19,7 +20,7 @@ import {
 } from 'solid-js'
 import { fetch_devices } from '../../api/devices'
 import { fetch_all_employees } from '../../api/employees'
-import { create_ticket, type IntegrationProvider } from '../../api/integrations'
+import { create_ticket, fetch_tickets, type IntegrationProvider } from '../../api/integrations'
 import { fetch_priorities } from '../../api/service_catalog'
 import { formatSize } from '../../components/attachments'
 import {
@@ -36,13 +37,18 @@ import { IconLabel } from '../../components/icon_label'
 import { t, tp } from '../../i18n'
 import { providerLabel } from '../../i18n/labels'
 import { useFormState } from '../../lib/form'
-import { createRows, createRowsFor } from '../../lib/resource'
+import { createRecord, createRows, createRowsFor } from '../../lib/resource'
 import { parseId, queryParam, useOpenerPath } from '../../lib/router'
 import { sessionEmployeeId } from '../../lib/session'
 import { contextTenantRows, homePath, newObjectTenantId } from '../../lib/tenant_context'
 
 /** Ticket system; TANSS is the only one so far. */
 export const TICKET_PROVIDER: IntegrationProvider = 'tanss'
+
+/** Shared loader: the add form, the tickets card and the company link reuse one query. */
+export function fetchTenantTickets(tenant: number): Promise<Result<TicketListJson, Error>> {
+	return fetch_tickets(TICKET_PROVIDER, tenant)
+}
 
 /**
  * Files to attach to the new ticket: picked, dropped onto the field or pasted
@@ -181,8 +187,8 @@ function TicketFilesField(props: {
  * for the tenant selected in the top bar (scoped users: their own): title,
  * description, priority (preset to the lowest) and the optional device and
  * employee of that tenant, plus attached files. The query preselects device and employee; without
- * one, the requester's own employee is the contact when it belongs to the tenant. The server rejects tenants without a
- * company link. On success the ticket
+ * one, the requester's own employee is the contact when it belongs to the tenant. A tenant without
+ * a company link is flagged up front and blocks creating. On success the ticket
  * number is shown and the form clears for the next ticket.
  */
 export function TicketAddPage(): JSX.Element {
@@ -208,6 +214,9 @@ export function TicketAddPage(): JSX.Element {
 		(tenant: number) => fetch_all_employees({ tenant }),
 		form.setError,
 	)
+	// Same query as the tickets card; only its `linked` flag matters here.
+	const [ticketList] = createRecord(tenantId, fetchTenantTickets)
+	const notLinked = (): boolean => ticketList()?.linked === false
 	const [priorities] = createRows(() => fetch_priorities({ limit: 200 }), form.setError)
 	const deviceOptions = createMemo(() => row_options(devices() ?? []))
 	const employeeOptions = createMemo(() => row_options(employees() ?? []))
@@ -300,8 +309,14 @@ export function TicketAddPage(): JSX.Element {
 			cancelTo={openerPath() ?? homePath()}
 			singleton
 			tenant="required"
+			blocked={notLinked()}
 			onSubmit={handleSubmit}
 		>
+			<Show when={notLinked()}>
+				<p class="form-warning" role="status">
+					{t('ticket.notLinked', { provider: providerLabel(TICKET_PROVIDER) })}
+				</p>
+			</Show>
 			<Show when={created()}>
 				{(ticket: () => TicketCreated) => (
 					<>
