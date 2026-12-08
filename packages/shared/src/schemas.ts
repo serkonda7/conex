@@ -2427,6 +2427,8 @@ export type UserListQuery = v.InferOutput<typeof UserListQuerySchema>
  * `user.role_change`: an account got a role, on creation or by a change
  * (`AuditUserDetail` with the roles). `role.*`: a role was created, deleted,
  * renamed or had its permissions changed (`AuditRoleDetail`).
+ * `integration.ticket_create`: a ticket was opened in an external system
+ * (`AuditTicketDetail`).
  */
 export const AUDIT_EVENTS = [
 	'login.success',
@@ -2439,13 +2441,14 @@ export const AUDIT_EVENTS = [
 	'role.delete',
 	'integration.device_create',
 	'integration.device_update',
+	'integration.ticket_create',
 ] as const
 
 export const AuditEventSchema = v.picklist(AUDIT_EVENTS)
 
 export type AuditEvent = v.InferOutput<typeof AuditEventSchema>
 
-/** `search` matches username, target user, role name, device name, peer IP or forwarded-for. Defaults to newest first. */
+/** `search` matches username, target user, role name, device name, ticket title, tenant name, peer IP or forwarded-for. Defaults to newest first. */
 export const AuditLogListQuerySchema = v.object({
 	...ListQueryEntries,
 	event: v.optional(
@@ -2500,7 +2503,19 @@ export interface AuditRoleDetail {
 	removed?: Permission[]
 }
 
-export type AuditDetail = AuditDeviceDetail | AuditUserDetail | AuditRoleDetail
+/** Ticket opened by `integration.ticket_create`; names as of its creation. */
+export interface AuditTicketDetail {
+	provider: IntegrationProvider
+	/** Ticket id in the external system. */
+	ticket_id: number
+	title: string
+	tenant_id: number
+	tenant_name: string
+	device_id?: number
+	device_name?: string
+}
+
+export type AuditDetail = AuditDeviceDetail | AuditUserDetail | AuditRoleDetail | AuditTicketDetail
 
 export interface AuditLogEntryJson {
 	id: number

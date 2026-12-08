@@ -6,6 +6,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
 import {
 	type AuditDeviceDetail,
+	type AuditTicketDetail,
 	ExternalDeviceCreateSchema,
 	ExternalDeviceImportSchema,
 	ExternalDeviceUpdateSchema,
@@ -159,6 +160,44 @@ async function auditDeviceWrite(
 			username: actor.username,
 			user_id: actor.id,
 			detail: { ...detail, device_name: device?.name ?? '' },
+		},
+		ip,
+	)
+}
+
+/**
+ * Audit log entry for a ticket opened in an external system; `ip` is read
+ * before the provider call (see `auditDeviceWrite`).
+ */
+async function auditTicketCreate(
+	c: Context,
+	ip: string,
+	detail: Omit<AuditTicketDetail, 'tenant_name' | 'device_name'>,
+): Promise<void> {
+	const db = getDb()
+	const [tenant] = await db
+		.select({ name: tenants.name })
+		.from(tenants)
+		.where(eq(tenants.id, detail.tenant_id))
+	const [device] =
+		detail.device_id === undefined
+			? []
+			: await db
+					.select({ name: devices.name })
+					.from(devices)
+					.where(eq(devices.id, detail.device_id))
+	const actor = requestUser(c)
+	await auditRequest(
+		c,
+		{
+			event: 'integration.ticket_create',
+			username: actor.username,
+			user_id: actor.id,
+			detail: {
+				...detail,
+				tenant_name: tenant?.name ?? '',
+				...(device ? { device_name: device.name } : {}),
+			},
 		},
 		ip,
 	)
@@ -490,11 +529,24 @@ export const integrationsApp = new Hono()
 		ticketUploadLimit,
 		vValidator('form', TicketCreateSchema, onValidationError),
 		async (c) => {
+			const { provider } = c.req.valid('param')
 			const input = c.req.valid('form')
-			return (
-				checkTenant(c, input.tenant_id) ??
-				sendCreated(c, await createTicket(c.req.valid('param').provider, input))
-			)
+			const denied = checkTenant(c, input.tenant_id)
+			if (denied) {
+				return denied
+			}
+			const ip = peer_ip(c)
+			const res = await createTicket(provider, input)
+			if (Result.isOk(res)) {
+				await auditTicketCreate(c, ip, {
+					provider,
+					ticket_id: res.value.id,
+					title: input.title,
+					tenant_id: input.tenant_id,
+					...(input.device_id !== undefined ? { device_id: input.device_id } : {}),
+				})
+			}
+			return sendCreated(c, res)
 		},
 	)
 	.get(

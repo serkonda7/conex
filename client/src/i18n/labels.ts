@@ -411,6 +411,7 @@ const AUDIT_EVENT_KEYS: Record<AuditEvent, MessageKey> = {
 	'role.delete': 'auditEvent.roleDelete',
 	'integration.device_create': 'auditEvent.integrationDeviceCreate',
 	'integration.device_update': 'auditEvent.integrationDeviceUpdate',
+	'integration.ticket_create': 'auditEvent.integrationTicketCreate',
 }
 
 /** Audit log event (`login.success`, `password.reset`, …). */
