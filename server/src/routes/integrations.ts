@@ -2,6 +2,7 @@ import { vValidator } from '@hono/valibot-validator'
 import { Result } from 'better-result'
 import { eq } from 'drizzle-orm'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
 import {
 	type AuditDeviceDetail,
@@ -32,6 +33,8 @@ import {
 	M365ConsentLinkQuerySchema,
 	M365TenantParamsSchema,
 	type IntegrationProvider as ProviderId,
+	TICKET_FILE_MAX_BYTES,
+	TICKET_FILES_MAX,
 	TicketCreateSchema,
 	TicketListQuerySchema,
 } from 'shared/src/schemas'
@@ -98,6 +101,12 @@ import { auditRequest } from '../util/audit'
 import { peer_ip } from '../util/client_ip'
 import { jsonError } from '../util/http'
 import { sendCreated, sendResult } from '../util/result_response'
+
+/** Rejects oversized ticket uploads while reading; per-file limits are checked by the schema. */
+const ticketUploadLimit = bodyLimit({
+	maxSize: TICKET_FILES_MAX * TICKET_FILE_MAX_BYTES + 64 * 1024,
+	onError: (c: Context): Response => jsonError(c, 'Files are too large', 413),
+})
 
 /** 404 response when the provider has no integration row, else null. */
 async function requireConfigured(c: Context, provider: ProviderId): Promise<Response | null> {
@@ -478,9 +487,10 @@ export const integrationsApp = new Hono()
 		'/:provider/tickets',
 		requirePermissionMiddleware('tickets.create'),
 		vValidator('param', IntegrationParamsSchema, onValidationError),
-		vValidator('json', TicketCreateSchema, onValidationError),
+		ticketUploadLimit,
+		vValidator('form', TicketCreateSchema, onValidationError),
 		async (c) => {
-			const input = c.req.valid('json')
+			const input = c.req.valid('form')
 			return (
 				checkTenant(c, input.tenant_id) ??
 				sendCreated(c, await createTicket(c.req.valid('param').provider, input))

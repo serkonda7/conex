@@ -99,6 +99,7 @@ export async function createTicket(
 		...(priority !== undefined ? { priority } : {}),
 		title: input.title,
 		content: input.content,
+		...(input.files.length > 0 ? { files: input.files } : {}),
 	})
 	if (Result.isError(created)) {
 		return created

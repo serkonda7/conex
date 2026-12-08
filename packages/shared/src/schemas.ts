@@ -4192,11 +4192,23 @@ export const LinkBoardQuerySchema = v.object({
 	tenant: OptionalIdEntry,
 })
 
+/** Upload limit per ticket file. */
+export const TICKET_FILE_MAX_BYTES = 10 * 1024 * 1024
+
+/** Files per new ticket. */
+export const TICKET_FILES_MAX = 10
+
+const TicketFileSchema = v.pipe(
+	v.file(),
+	v.maxSize(TICKET_FILE_MAX_BYTES, 'File is larger than 10 MB'),
+)
+
 /**
  * New ticket in the external system for a linked tenant (company), optionally
  * attached to one of its linked devices and reported by one of its linked
  * employees. The priority is set as the external tag of the same name
- * (TANSS); the form preselects the lowest one.
+ * (TANSS); the form preselects the lowest one. Sent as multipart form (ids
+ * arrive as strings) so files can be attached; any file type.
  */
 export const TicketCreateSchema = v.strictObject({
 	tenant_id: IdSchema,
@@ -4205,6 +4217,15 @@ export const TicketCreateSchema = v.strictObject({
 	priority_id: v.optional(IdSchema, undefined),
 	title: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
 	content: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(10000)), ''),
+	files: v.optional(
+		v.pipe(
+			// One file arrives as a single value, several as an array.
+			v.union([TicketFileSchema, v.array(TicketFileSchema)]),
+			v.transform((files) => (Array.isArray(files) ? files : [files])),
+			v.maxLength(TICKET_FILES_MAX, `At most ${TICKET_FILES_MAX} files`),
+		),
+		[],
+	),
 })
 
 export type TicketCreate = v.InferOutput<typeof TicketCreateSchema>

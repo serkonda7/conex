@@ -139,7 +139,16 @@ export async function create_ticket(
 ): Promise<Result<TicketCreated, Error>> {
 	const res = await client.integrations[':provider'].tickets.$post({
 		param: { provider },
-		json: input,
+		// Multipart for the files; the ids travel as strings.
+		form: {
+			tenant_id: String(input.tenant_id),
+			...(input.device_id !== undefined ? { device_id: String(input.device_id) } : {}),
+			...(input.employee_id !== undefined ? { employee_id: String(input.employee_id) } : {}),
+			...(input.priority_id !== undefined ? { priority_id: String(input.priority_id) } : {}),
+			title: input.title,
+			content: input.content,
+			files: input.files,
+		},
 	})
 	return to_result<TicketCreated>(res, t('ticket.createFailed'))
 }

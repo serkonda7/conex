@@ -302,16 +302,26 @@ export class TanssProvider implements IntegrationProvider {
 			title: input.title,
 			content: input.content,
 		})
-		if (Result.isError(created) || tagId === undefined) {
+		if (Result.isError(created)) {
 			return created
 		}
-		const tagged = await this.session.tagTicket(tagId, created.value)
-		if (Result.isError(tagged)) {
-			return Result.err(
-				new Error(
-					`Ticket #${created.value} was created without priority: ${tagged.error.message}`,
-				),
-			)
+		const ticketId = created.value
+		// The ticket exists now: report what is missing instead of failing early.
+		const missing: string[] = []
+		if (tagId !== undefined) {
+			const tagged = await this.session.tagTicket(tagId, ticketId)
+			if (Result.isError(tagged)) {
+				missing.push(`without priority: ${tagged.error.message}`)
+			}
+		}
+		if (input.files !== undefined && input.files.length > 0) {
+			const uploaded = await this.session.uploadTicketFiles(ticketId, input.files)
+			if (Result.isError(uploaded)) {
+				missing.push(`without files: ${uploaded.error.message}`)
+			}
+		}
+		if (missing.length > 0) {
+			return Result.err(new Error(`Ticket #${ticketId} was created ${missing.join('; ')}`))
 		}
 		return created
 	}

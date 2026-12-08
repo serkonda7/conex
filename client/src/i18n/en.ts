@@ -1758,6 +1758,12 @@ export const en = {
 	'ticket.modified': 'Last change',
 	'ticket.noOpenTickets': 'No open tickets.',
 	'ticket.notLinked': 'This tenant is not linked to a {provider} company.',
+	'ticket.files': 'Files',
+	'ticket.addFiles': 'Add files',
+	'ticket.filesHint': 'Drop or paste; up to {count} files, {max} each',
+	'ticket.fileTooLarge': '{name}: larger than {max}.',
+	'ticket.tooManyFiles': 'At most {count} files.',
+	'ticket.dropFiles': 'Drop files to attach them',
 
 	'provider.tanss': 'TANSS',
 	'provider.tanss.description': 'Sync companies, devices and employees.',

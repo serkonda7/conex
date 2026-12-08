@@ -1783,6 +1783,12 @@ export const de: Messages = {
 	'ticket.modified': 'Letzte Änderung',
 	'ticket.noOpenTickets': 'Keine offenen Tickets.',
 	'ticket.notLinked': 'Diese Firma ist nicht mit {provider} verknüpft.',
+	'ticket.files': 'Dateien',
+	'ticket.addFiles': 'Dateien hinzufügen',
+	'ticket.filesHint': 'Ablegen oder einfügen; bis zu {count} Dateien, je {max}',
+	'ticket.fileTooLarge': '{name}: größer als {max}.',
+	'ticket.tooManyFiles': 'Höchstens {count} Dateien.',
+	'ticket.dropFiles': 'Dateien zum Anhängen ablegen',
 
 	'provider.tanss': 'TANSS',
 	'provider.tanss.description': 'Firmen, Geräte und Mitarbeiter abgleichen.',

@@ -8132,3 +8132,31 @@ span.bundle-rule-op {
 	stroke: var(--bg-surface);
 	stroke-width: 1.5;
 }
+
+/* New ticket: picked files above the add button, the whole field is a drop zone. */
+.ticket-files {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.4rem;
+}
+
+.ticket-file-list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	width: 100%;
+}
+
+.ticket-file-list li {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.ticket-file-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}

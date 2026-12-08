@@ -36,6 +36,7 @@ import {
 	postApiV1Pcs,
 	postApiV1TagsAssignment,
 	postApiV1Tickets,
+	postApiV1TicketsTicketIdUpload,
 	putApiV1Pcs,
 	putApiV1PcsPcId,
 	putApiV1Peripheries,
@@ -643,6 +644,14 @@ export class TanssSession {
 			return Result.err(new TanssApiError('TANSS ticket create returned no ticket id', null))
 		}
 		return Result.ok(parsed.output.content.id)
+	}
+
+	/** Attaches files to a ticket. */
+	async uploadTicketFiles(ticketId: number, files: File[]): Promise<Result<void, Error>> {
+		const res = await this.userCall('ticket upload', (client) =>
+			postApiV1TicketsTicketIdUpload({ client, path: { ticketId }, body: { files } }),
+		)
+		return res.map(() => undefined)
 	}
 
 	/** Open tickets of exactly one company (TANSS skips done tickets by default). */

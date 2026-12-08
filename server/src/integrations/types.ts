@@ -155,6 +155,8 @@ export interface TicketInput {
 	content: string
 	/** Priority label (`P<rank> - <name>`), set as the tag of the same name. */
 	priority?: string
+	/** Attached after the ticket is created. */
+	files?: File[]
 }
 
 /** Ticket tag of the external system. */

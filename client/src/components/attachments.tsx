@@ -31,7 +31,7 @@ import { createStageZoom, ZoomViewport } from './zoom_viewport'
 const ACCEPT = ATTACHMENT_MIMES.join(',')
 
 /** File size in KB below one MB, else MB with one decimal. */
-function formatSize(bytes: number): string {
+export function formatSize(bytes: number): string {
 	const fmt = (value: number): string =>
 		new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(value)
 	return bytes < 1024 * 1024
