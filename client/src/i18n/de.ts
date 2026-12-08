@@ -1654,6 +1654,7 @@ export const de: Messages = {
 	'integration.unlinkFailed': 'Verknüpfung konnte nicht gelöst werden',
 	'integration.createExternal': 'In {provider} anlegen',
 	'integration.importToConex': 'Importieren',
+	'integration.importInMatching': 'Über Zuordnung importieren',
 	'integration.importEmployeesFailed': 'Mitarbeiter konnten nicht in conex angelegt werden',
 	'integration.importDeviceTitle': '„{name}“ in conex anlegen',
 	'integration.importKind': 'Anlegen als',

@@ -1,4 +1,10 @@
-import { IconBan, IconInfoCircle, IconLinkPlus, IconUnlink } from '@tabler/icons-solidjs'
+import {
+	IconBan,
+	IconDownload,
+	IconInfoCircle,
+	IconLinkPlus,
+	IconUnlink,
+} from '@tabler/icons-solidjs'
 import type { Result } from 'better-result'
 import {
 	EMPLOYEE_PUSH_FIELDS,
@@ -43,12 +49,20 @@ import {
 	providerLabel,
 } from '../../i18n/labels'
 import { createRecord, createRows, useAction } from '../../lib/resource'
-import { parseId, queryParam, replaceAnchor, routeAnchor, usePageMeta } from '../../lib/router'
+import {
+	navigate,
+	parseId,
+	queryParam,
+	replaceAnchor,
+	routeAnchor,
+	usePageMeta,
+} from '../../lib/router'
 import { can, canGlobal } from '../../lib/session'
 import {
 	contextGroups,
 	contextTenantId,
 	contextTenantRows,
+	setTenantContext,
 	tenantContext,
 	tenantContextFilters,
 } from '../../lib/tenant_context'
@@ -366,6 +380,22 @@ export function IntegrationReportPage(): JSX.Element {
 			case 'device_missing_in_conex':
 				return (
 					<Show when={can('integrations.write')}>
+						{/* Importing needs a device type and role: done on the matching page. */}
+						<Show when={can('edit') && f.tenant_id !== null}>
+							<button
+								type="button"
+								class="icon-btn"
+								title={t('integration.importInMatching')}
+								aria-label={t('integration.importInMatching')}
+								onClick={() => {
+									// Matching shows the devices of the selected tenant.
+									setTenantContext({ kind: 'tenant', id: f.tenant_id ?? 0 })
+									navigate('/integrations/matching#devices')
+								}}
+							>
+								<IconDownload size={20} />
+							</button>
+						</Show>
 						{ignoreButton(() =>
 							ignore_external(provider, 'device', f.external_id ?? ''),
 						)}
