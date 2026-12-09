@@ -1647,6 +1647,7 @@ export const en = {
 	'integration.deactivateEmployee': 'Set inactive in {provider}',
 	'integration.confirmDeactivateEmployee':
 		'Set {name} inactive in {provider}? This affects all {tenants} this employee is assigned to.',
+	'integration.assignEmployee': 'Assign in {provider}',
 	'integration.pickTenant': 'Link {provider} {tenant}',
 	'integration.searchTenants': 'Search name or customer number…',
 	'integration.searchTenantNames': 'Search name…',

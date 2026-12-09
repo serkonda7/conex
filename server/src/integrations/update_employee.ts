@@ -59,6 +59,50 @@ export async function updateExternalEmployee(
 	return Result.ok(patched)
 }
 
+/**
+ * Assigns the linked external employee of a conex employee to
+ * `externalTenantId` as well (the caller checks it is linked to one of the
+ * employee's tenants) and
+ * patches the snapshot, so the tenant mismatch disappears without a sync.
+ */
+export async function assignExternalEmployee(
+	provider: ProviderId,
+	employeeId: number,
+	externalTenantId: string,
+): Promise<Result<ExternalEmployeeJson, Error>> {
+	const link = await linkOf(provider, 'employee', employeeId)
+	if (!link) {
+		return Result.err(new ValidationError('Employee is not linked'))
+	}
+	const external = await readEmployee(provider, link.external_id)
+	if (!external) {
+		return Result.err(new NotFoundError('External employee not found'))
+	}
+	const updateEmployee = await enabledProviderMethod(
+		provider,
+		'updateEmployee',
+		'updating employees',
+	)
+	if (Result.isError(updateEmployee)) {
+		return updateEmployee
+	}
+	const updated = await updateEmployee.value(link.external_id, {
+		add_external_tenant_id: externalTenantId,
+	})
+	if (Result.isError(updated)) {
+		return updated
+	}
+	const patched: ExternalEmployeeJson = {
+		...external,
+		external_tenant_id: external.external_tenant_id ?? externalTenantId,
+		external_tenant_ids: external.external_tenant_ids.includes(externalTenantId)
+			? external.external_tenant_ids
+			: [...external.external_tenant_ids, externalTenantId],
+	}
+	await mergeEmployees(provider, [patched], nowSeconds())
+	return Result.ok(patched)
+}
+
 /** Deactivates an external employee and updates the snapshot after TANSS accepts it. */
 export async function deactivateExternalEmployee(
 	provider: ProviderId,

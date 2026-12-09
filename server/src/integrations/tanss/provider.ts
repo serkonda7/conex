@@ -445,7 +445,7 @@ export class TanssProvider implements IntegrationProvider {
 		)
 	}
 
-	/** Partial update: TANSS keeps every field not sent. */
+	/** Partial update: TANSS keeps every field not sent; an added company is assigned besides the others. */
 	async updateEmployee(
 		externalId: string,
 		changes: EmployeeUpdate,
@@ -454,13 +454,24 @@ export class TanssProvider implements IntegrationProvider {
 		if (Result.isError(employee)) {
 			return employee
 		}
+		const { add_external_tenant_id: target, ...fields } = changes
+		if (target !== undefined) {
+			const company = tanssId(target, 'company')
+			if (Result.isError(company)) {
+				return company
+			}
+			const added = await this.session.addEmployeeCompany(employee.value, company.value)
+			if (Result.isError(added) || Object.keys(fields).length === 0) {
+				return added
+			}
+		}
 		return this.session.updateEmployee(employee.value, {
-			...(changes.active !== undefined ? { active: changes.active } : {}),
-			...(changes.first_name !== undefined ? { firstName: changes.first_name } : {}),
-			...(changes.last_name !== undefined ? { lastName: changes.last_name } : {}),
-			...(changes.email !== undefined ? { emailAddress: changes.email } : {}),
-			...(changes.phone !== undefined ? { telephoneNumber: changes.phone } : {}),
-			...(changes.mobile !== undefined ? { mobilePhone: changes.mobile } : {}),
+			...(fields.active !== undefined ? { active: fields.active } : {}),
+			...(fields.first_name !== undefined ? { firstName: fields.first_name } : {}),
+			...(fields.last_name !== undefined ? { lastName: fields.last_name } : {}),
+			...(fields.email !== undefined ? { emailAddress: fields.email } : {}),
+			...(fields.phone !== undefined ? { telephoneNumber: fields.phone } : {}),
+			...(fields.mobile !== undefined ? { mobilePhone: fields.mobile } : {}),
 		})
 	}
 }

@@ -44,6 +44,8 @@ import {
 	putApiV1SupportsList,
 	putApiV1Tickets,
 	type TicketList,
+	type TnsEmployeeCompanyAssignmentSettingsValue,
+	type TnsEmployeeSettingsUpdateResult,
 	type TnsPeripheryWithIpGuarantee,
 	type TnsPersonalComputer,
 	type TnsPersonalComputerWithDetails,
@@ -828,6 +830,61 @@ export class TanssSession {
 			data: await this.erp.employees.update(employeeId, changes),
 		}))
 		return res.map(() => undefined)
+	}
+
+	/**
+	 * Assigns an employee to `companyId` in addition to its other companies.
+	 * TANSS replaces the whole aspect, so the assignments and access flags
+	 * read first are sent back unchanged.
+	 */
+	async addEmployeeCompany(employeeId: number, companyId: number): Promise<Result<void, Error>> {
+		const current = await this.userCall('employee settings fetch', async () => ({
+			data: await this.tanss.employees.settings.get(employeeId),
+		}))
+		if (Result.isError(current)) {
+			return current
+		}
+		const settings = (
+			current.value as { content?: { aspects?: { COMPANY_ASSIGNMENT?: unknown } } } | null
+		)?.content?.aspects?.COMPANY_ASSIGNMENT as
+			| TnsEmployeeCompanyAssignmentSettingsValue
+			| undefined
+		const assignments = settings?.assignments ?? []
+		if (assignments.some((a) => a.companyId === companyId)) {
+			return Result.ok(undefined)
+		}
+		const value: TnsEmployeeCompanyAssignmentSettingsValue = {
+			assignments: [
+				...assignments,
+				{ companyId, standard: assignments.length === 0, accessToAllBranches: true },
+			],
+			accessToAllCompanies: settings?.accessToAllCompanies ?? false,
+			unrestrictedCompanyAccess: settings?.unrestrictedCompanyAccess ?? false,
+			freelancer: settings?.freelancer ?? false,
+			paidFreelancer: settings?.paidFreelancer ?? false,
+		}
+		const res = await this.userCall('employee company update', async () => ({
+			data: await this.tanss.employees.settings.update(employeeId, {
+				aspects: { COMPANY_ASSIGNMENT: value },
+			}),
+		}))
+		if (Result.isError(res)) {
+			return res
+		}
+		// HTTP 202 even when the aspect was not written.
+		const result = (res.value as { content?: TnsEmployeeSettingsUpdateResult } | null)?.content
+		const error = result?.errors?.COMPANY_ASSIGNMENT
+		if (error !== undefined) {
+			return Result.err(
+				new TanssApiError(`TANSS employee company update failed: ${error}`, null),
+			)
+		}
+		if (result?.skippedForbidden?.includes('COMPANY_ASSIGNMENT')) {
+			return Result.err(
+				new TanssApiError('TANSS employee company update failed: not permitted', 403),
+			)
+		}
+		return Result.ok(undefined)
 	}
 
 	/** Creates an employee (contact person) and returns its TANSS id. */

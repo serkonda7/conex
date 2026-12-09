@@ -118,6 +118,11 @@ Ist ein verknüpfter Mitarbeiter in conex inaktiv, aber in TANSS aktiv, kann er 
 Bericht auch in TANSS inaktiv gesetzt werden. Dies betrifft alle Firmen, denen er in
 TANSS zugeordnet ist.
 
+Gehört ein verknüpfter Mitarbeiter in TANSS zu einer anderen Firma als sein Mandant
+(Abweichung beim Mandanten), kann er mit **In TANSS zuordnen** zusätzlich der mit dem
+Mandanten verknüpften Firma zugeordnet werden, sofern der Mandant mit genau einer Firma
+verknüpft ist. Seine übrigen Firmenzuordnungen in TANSS bleiben erhalten.
+
 Ist er umgekehrt extern inaktiv, in conex aber noch aktiv, meldet der Bericht
 **Extern inaktiv, in conex noch aktiv** (bei Microsoft 365: Konto deaktiviert, also
 ein Offboarding). **In conex inaktiv setzen** behebt den Befund.

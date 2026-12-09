@@ -10,6 +10,7 @@ import {
 	ExternalDeviceCreateSchema,
 	ExternalDeviceImportSchema,
 	ExternalDeviceUpdateSchema,
+	ExternalEmployeeAssignSchema,
 	ExternalEmployeeCreateSchema,
 	ExternalEmployeeDeactivateSchema,
 	ExternalEmployeeImportSchema,
@@ -93,7 +94,11 @@ import { getSyncRun, startSync } from '../integrations/sync'
 import { createTicket, listTickets, listTicketTargets } from '../integrations/tickets'
 import type { ExternalDevice, ExternalEmployee } from '../integrations/types'
 import { updateExternalDevice } from '../integrations/update_device'
-import { deactivateExternalEmployee, updateExternalEmployee } from '../integrations/update_employee'
+import {
+	assignExternalEmployee,
+	deactivateExternalEmployee,
+	updateExternalEmployee,
+} from '../integrations/update_employee'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
@@ -1046,6 +1051,52 @@ export const integrationsApp = new Hono()
 			return sendResult(
 				c,
 				await updateExternalEmployee(provider, input.employee_id, input.field),
+			)
+		},
+	)
+	.put(
+		'/:provider/employees/assign',
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('json', ExternalEmployeeAssignSchema, onValidationError),
+		requirePermissionMiddleware('integrations.write'),
+		async (c) => {
+			const { provider } = c.req.valid('param')
+			const input = c.req.valid('json')
+			const tenant = await loadEmployeeTenant(c, input.employee_id)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			// The target must be a company of one of the employee's tenants the requester sees.
+			const scope = requestScope(c)
+			const visible = ((await employeeTenants(input.employee_id)) ?? []).filter(
+				(id) => scope === undefined || scope.includes(id),
+			)
+			const companies = new Set<string>()
+			for (const id of visible) {
+				for (const link of await tenantLinks(provider, id)) {
+					companies.add(link.external_id)
+				}
+			}
+			if (!companies.has(input.external_tenant_id)) {
+				return jsonError(c, "Target is not linked to the employee's tenant", 400)
+			}
+			const link = await linkOf(provider, 'employee', input.employee_id)
+			if (!link) {
+				return jsonError(c, 'Employee is not linked', 400)
+			}
+			const external = await readEmployee(provider, link.external_id)
+			const denied =
+				(await checkExternalWrite(
+					c,
+					provider,
+					external?.external_tenant_ids ?? link.external_tenant_id,
+				)) ?? (await checkExternalWrite(c, provider, input.external_tenant_id))
+			if (denied) {
+				return denied
+			}
+			return sendResult(
+				c,
+				await assignExternalEmployee(provider, input.employee_id, input.external_tenant_id),
 			)
 		},
 	)

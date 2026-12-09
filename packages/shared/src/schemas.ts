@@ -4168,6 +4168,16 @@ export const ExternalEmployeeUpdateSchema = v.strictObject({
 })
 
 /**
+ * Assigns a linked external employee to `external_tenant_id` as well, a
+ * company linked to one of the conex employee's tenants (resolves a tenant
+ * `employee_mismatch`).
+ */
+export const ExternalEmployeeAssignSchema = v.strictObject({
+	employee_id: IdSchema,
+	external_tenant_id: v.pipe(v.string(), v.minLength(1)),
+})
+
+/**
  * Creates a conex employee in the external system, under the company linked
  * to its tenant (resolves its `employee_missing_in_external` finding), and
  * links the two.

@@ -1671,6 +1671,7 @@ export const de: Messages = {
 	'integration.deactivateEmployee': 'In {provider} inaktiv setzen',
 	'integration.confirmDeactivateEmployee':
 		'{name} in {provider} inaktiv setzen? Dies betrifft alle {tenants}, denen dieser Mitarbeiter zugeordnet ist.',
+	'integration.assignEmployee': 'In {provider} zuordnen',
 	'integration.pickTenant': '{provider}-{tenant} verknüpfen',
 	'integration.searchTenants': 'Name oder Kundennummer suchen…',
 	'integration.searchTenantNames': 'Name suchen…',

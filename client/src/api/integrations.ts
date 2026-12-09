@@ -408,6 +408,19 @@ export async function update_external_employee(
 	return to_result<ExternalEmployeeJson>(res, t('integration.updateExternalEmployeeFailed'))
 }
 
+/** Assigns the linked external employee to a company linked to the employee's tenant as well. */
+export async function assign_external_employee(
+	provider: IntegrationProvider,
+	employee_id: number,
+	external_tenant_id: string,
+): Promise<Result<ExternalEmployeeJson, Error>> {
+	const res = await client.integrations[':provider'].employees.assign.$put({
+		param: { provider },
+		json: { employee_id, external_tenant_id },
+	})
+	return to_result<ExternalEmployeeJson>(res, t('integration.updateExternalEmployeeFailed'))
+}
+
 /** Deactivates an external employee, including one not linked to conex. */
 export async function deactivate_external_employee(
 	provider: IntegrationProvider,

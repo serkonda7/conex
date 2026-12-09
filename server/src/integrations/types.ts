@@ -125,7 +125,11 @@ export interface ExternalDirectory {
 /** Manufacturer is matched by name like on create. */
 export type DeviceUpdate = Partial<Record<ExternalPushField, string>>
 
-export type EmployeeUpdate = Partial<Record<EmployeePushField, string>> & { active?: boolean }
+export type EmployeeUpdate = Partial<Record<EmployeePushField, string>> & {
+	active?: boolean
+	/** Assigns the employee to this external tenant as well. */
+	add_external_tenant_id?: string
+}
 
 export interface DeviceInput {
 	externalTenantId: string

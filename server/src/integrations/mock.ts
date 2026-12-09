@@ -308,6 +308,11 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 			if (changes.active !== undefined) {
 				employee.active = changes.active
 			}
+			const added = changes.add_external_tenant_id
+			if (added !== undefined && !employee.external_tenant_ids.includes(added)) {
+				employee.external_tenant_ids = [...employee.external_tenant_ids, added]
+				employee.external_tenant_id ??= added
+			}
 			// Same derivation as `updateExternalEmployee`, so the next sync keeps the name.
 			employee.name = [employee.first_name, employee.last_name]
 				.filter((part) => part !== null)

@@ -15,6 +15,7 @@ import type { Accessor, JSX } from 'solid-js'
 import { createEffect, createMemo, createSignal, mapArray, on, Show } from 'solid-js'
 import { update_device } from '../../api/devices'
 import {
+	assign_external_employee,
 	create_external_device,
 	create_external_employee,
 	deactivate_external_employee,
@@ -94,6 +95,17 @@ function employeePushField(f: IntegrationFinding): EmployeePushField | null {
 		f.local !== null &&
 		(EMPLOYEE_PUSH_FIELDS as readonly string[]).includes(f.field ?? '')
 		? (f.field as EmployeePushField)
+		: null
+}
+
+/** Company a tenant mismatch can assign the external employee to: the tenant's only linked one. */
+function assignTarget(f: IntegrationFinding): string | null {
+	return f.kind === 'employee_mismatch' &&
+		f.field === 'tenant' &&
+		f.local !== null &&
+		!f.local.includes(',') &&
+		f.employee_id !== null
+		? f.local
 		: null
 }
 
@@ -513,6 +525,28 @@ export function IntegrationReportPage(): JSX.Element {
 				const field = employeePushField(f)
 				return (
 					<Show when={can('integrations.write')}>
+						{capabilities.push && assignTarget(f) !== null && (
+							<button
+								type="button"
+								class="btn-small"
+								disabled={action.pending()}
+								onClick={(): void =>
+									void runUpdateExternal(f, () =>
+										assign_external_employee(
+											provider,
+											f.employee_id ?? 0,
+											assignTarget(f) ?? '',
+										),
+									)
+								}
+							>
+								{updatingExternal() === f
+									? t('integration.updatingExternal')
+									: t('integration.assignEmployee', {
+											provider: providerLabel(provider),
+										})}
+							</button>
+						)}
 						<Show when={f.field === 'tenant'}>{unlink}</Show>
 						{capabilities.push &&
 							f.field === 'status' &&
