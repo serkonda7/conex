@@ -14,6 +14,12 @@ import {
 	update_tenant,
 } from '../../api/tenancy'
 import {
+	type ContactPersonRow,
+	ContactPersonsField,
+	contactPersonRows,
+	contactsOf,
+} from '../../components/contact_persons'
+import {
 	ContactListField,
 	EmailInput,
 	emailsOf,
@@ -54,6 +60,8 @@ function TenantForm(props: { id?: number }): JSX.Element {
 	const [website, setWebsite] = createSignal('')
 	const [emails, setEmails] = createSignal<TenantEmail[]>([blankEmail()])
 	const [phones, setPhones] = createSignal<PhoneRow<TenantPhone>[]>([blankPhone()])
+	// Edit only: a new tenant has no employees yet.
+	const [contactRows, setContactRows] = createSignal<ContactPersonRow[]>(contactPersonRows([]))
 	// Service level id per contracted bundle id; uncontracted bundles are absent.
 	const [contracts, setContracts] = createSignal<Record<number, string>>({})
 	const [billingIgnored, setBillingIgnored] = createSignal(false)
@@ -68,6 +76,7 @@ function TenantForm(props: { id?: number }): JSX.Element {
 			setWebsite(row.website ?? '')
 			setEmails(row.emails.length > 0 ? row.emails : [blankEmail()])
 			setPhones(row.phones.length > 0 ? row.phones.map(phoneRow) : [blankPhone()])
+			setContactRows(contactPersonRows(row.contacts))
 			setContracts(
 				Object.fromEntries(
 					row.bundles.map((b) => [b.managed_bundle_id, id_value(b.service_level_id)]),
@@ -91,6 +100,7 @@ function TenantForm(props: { id?: number }): JSX.Element {
 		// Rows left blank are dropped.
 		emails: emailsOf(emails()),
 		phones: phonesOf(phones()),
+		contacts: contactsOf(contactRows()),
 		bundles: Object.entries(contracts()).flatMap(([bundle, level]): TenantBundle[] => {
 			const serviceLevelId = parseId(level)
 			return serviceLevelId === null
@@ -200,6 +210,17 @@ function TenantForm(props: { id?: number }): JSX.Element {
 					<PhoneInputs id={`${prefix}-phone-${index}`} entry={entry} update={update} />
 				)}
 			/>
+			<Show when={props.id}>
+				{(tenantId: () => number): JSX.Element => (
+					<ContactPersonsField
+						id={`${prefix}-contact`}
+						tenantId={tenantId()}
+						rows={contactRows()}
+						onChange={setContactRows}
+						onError={form.setError}
+					/>
+				)}
+			</Show>
 			<FormSection title={t('entity.managedBundle.other')}>
 				<Show when={bundles() !== undefined && bundles()?.length === 0}>
 					<Hint>{t('tenant.noBundleCatalog')}</Hint>

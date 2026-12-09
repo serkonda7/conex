@@ -16,6 +16,7 @@ import {
 	requestScope,
 	requestUser,
 } from '../authz'
+import { listEmployeeContactRoles } from '../db/contacts'
 import { listEmployeeDesks } from '../db/desks'
 import {
 	createEmployee,
@@ -117,10 +118,16 @@ export const employeesApp = new Hono()
 	)
 	.get('/:id', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
 		const current = await loadEmployee(c, c.req.valid('param').id)
-		// Desks as {id, name} for the detail page (those in the requester's scope).
-		return current instanceof Response
-			? current
-			: c.json({ ...current, desks: await listEmployeeDesks(current.id, requestScope(c)) })
+		if (current instanceof Response) {
+			return current
+		}
+		// Desks as {id, name} and the tenants it is a contact person of, for the
+		// detail page (those in the requester's scope).
+		const [desks, contact_roles] = await Promise.all([
+			listEmployeeDesks(current.id, requestScope(c)),
+			listEmployeeContactRoles(current.id, requestScope(c)),
+		])
+		return c.json({ ...current, desks, contact_roles })
 	})
 	// Managed bundles whose rules match the employee and its primary tenant's SLA for them.
 	.patch(

@@ -11,6 +11,7 @@ import {
 import {
 	type FindingKind,
 	type LocationType,
+	primaryPhone,
 	type TenantBundleJson,
 	websiteUrl,
 } from 'shared/src/schemas'
@@ -23,9 +24,10 @@ import {
 	fetch_tenant,
 	fetch_tenant_group,
 	type SiteListItem,
-	type TenantDetail,
 	type TenantGroupRow,
+	type TenantPage,
 } from '../../api/tenancy'
+import { ContactPersonList } from '../../components/contact_persons'
 import { EmailList, PhoneList } from '../../components/contacts'
 import {
 	DetailHeader,
@@ -257,7 +259,7 @@ function externalTenantPages(integrations: TenantIntegration[]): ExternalPage[] 
  */
 function Subheading(props: {
 	tenantId: number
-	tenant: TenantDetail | null | undefined
+	tenant: TenantPage | null | undefined
 	integrations: TenantIntegration[]
 }): JSX.Element {
 	const hasBundles = (): boolean => (props.tenant?.bundles?.length ?? 0) > 0
@@ -347,9 +349,9 @@ function BundleLevelPill(props: { group: LevelGroup }): JSX.Element {
 	)
 }
 
-/** Tenant group (if any), sites, website, emails, phones and comments. */
+/** Tenant group (if any), sites, website, emails, phones, contact persons and comments. */
 function DetailsCard(props: {
-	tenant: TenantDetail | null | undefined
+	tenant: TenantPage | null | undefined
 	group: QueryResource<TenantGroupRow | null>
 	/** The {@link SiteList}. */
 	sites: JSX.Element
@@ -390,6 +392,13 @@ function DetailsCard(props: {
 				<dt>{t('employee.phones')}</dt>
 				<dd>
 					<PhoneList phones={props.tenant?.phones ?? []} />
+				</dd>
+				<dt>{t('tenant.contacts')}</dt>
+				<dd>
+					<ContactPersonList
+						contacts={props.tenant?.contacts ?? []}
+						mainNumber={primaryPhone(props.tenant?.phones ?? [], 'phone')}
+					/>
 				</dd>
 			</dl>
 			<Show when={props.tenant?.comments}>

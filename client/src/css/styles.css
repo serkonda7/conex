@@ -2185,6 +2185,20 @@ tbody tr:last-child td {
 	grid-template-columns: subgrid;
 }
 
+/* Tenant contact persons (and an employee's contact roles): one per line,
+   name, role and contact details wrapping on narrow screens. */
+.contact-persons {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.contact-persons > li {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 0.75rem;
+}
+
 /* Employee / tenant mail and phone rows: drag handle, the value input
    joined with its selects into one control, and a quiet remove button. */
 .contact-rows {
@@ -2216,6 +2230,13 @@ tbody tr:last-child td {
 
 .app-content .form-stacked .field .contact-inputs input {
 	flex: 1 1 auto;
+	width: auto;
+	min-width: 0;
+}
+
+/* Contact person rows: the employee and role selects share the width. */
+.app-content .form-stacked .field .contact-inputs select.contact-grow {
+	flex: 1 1 0;
 	width: auto;
 	min-width: 0;
 }

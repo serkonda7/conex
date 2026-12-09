@@ -380,6 +380,47 @@ export const employee_tenants = pgTable(
 	],
 )
 
+// Roles of contact persons (`IT contact`, `Managing director`, …). Shared
+// catalog data like device roles; deletes are blocked while assigned
+// (service layer).
+export const contact_roles = pgTable('contact_roles', {
+	id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+	name: text('name').notNull().unique(),
+	description: text('description'),
+})
+
+// Contact persons of a tenant: employees designated for it, each with an
+// optional role, in display order (`position` 0 = primary). One employee may
+// hold several roles. The (employee_id, tenant_id) FK requires a membership
+// in the tenant, so a membership removal is refused while the employee is a
+// contact (service layer checks first). Deleting the tenant drops them; the
+// service removes them before the tenant's memberships.
+export const tenant_contacts = pgTable(
+	'tenant_contacts',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id, { onDelete: 'cascade' }),
+		employee_id: integer('employee_id').notNull(),
+		contact_role_id: integer('contact_role_id').references(() => contact_roles.id),
+		position: integer('position').notNull().default(0),
+	},
+	(table) => [
+		// No plain index on `tenant_id`: the unique constraint leads with it.
+		index('tenant_contacts_employee_id_idx').on(table.employee_id),
+		index('tenant_contacts_contact_role_id_idx').on(table.contact_role_id),
+		unique('tenant_contacts_tenant_employee_role_unique')
+			.on(table.tenant_id, table.employee_id, table.contact_role_id)
+			.nullsNotDistinct(),
+		foreignKey({
+			name: 'tenant_contacts_employee_tenant_fk',
+			columns: [table.employee_id, table.tenant_id],
+			foreignColumns: [employee_tenants.employee_id, employee_tenants.tenant_id],
+		}),
+	],
+)
+
 // ---------------------------------------------------------------------------
 // P2: racks. Occupancy is enforced in the service layer so the math stays
 // unit-testable without a database.

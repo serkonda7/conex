@@ -28,6 +28,7 @@ import {
 	type SiteUpdate,
 	type TenantBundle,
 	type TenantBundleJson,
+	type TenantContactJson,
 	type TenantCreate,
 	type TenantGroupCreate,
 	type TenantGroupUpdate,
@@ -48,6 +49,7 @@ import {
 	site_groups,
 	sites,
 	tenant_bundles,
+	tenant_contacts,
 	tenant_groups,
 	tenants,
 	user_tenants,
@@ -66,6 +68,14 @@ import { removeAttachmentFiles } from '../storage'
 import { type AttachmentRow, deleteOwnerAttachments } from './attachments'
 import { logCreate, logDelete, logDeletes, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
+import {
+	checkNewTenantContacts,
+	checkTenantContacts,
+	type TenantContactPersonJson,
+	tenantContactPersonsOf,
+	tenantContactsOf,
+	writeTenantContacts,
+} from './contacts'
 import {
 	checkDeskEmployees,
 	hasDeskEmployees,
@@ -118,8 +128,14 @@ import { siteTenant } from './owners'
 
 export type TenantGroupRow = typeof tenant_groups.$inferSelect
 export type TenantRow = typeof tenants.$inferSelect
-/** A tenant with its contracted bundles, sorted by bundle name. */
-export type TenantDetail = TenantRow & { bundles: TenantBundleJson[] }
+/**
+ * A tenant with its contracted bundles, sorted by bundle name, and its
+ * contact persons in display order.
+ */
+export type TenantDetail = TenantRow & {
+	bundles: TenantBundleJson[]
+	contacts: TenantContactJson[]
+}
 
 /**
  * Objects of a tenant, counted for the stat strip of its detail page. The
@@ -142,8 +158,11 @@ export interface TenantCounts {
 	site_groups: number
 }
 
-/** Tenant detail page: the tenant and its object counts. */
-export type TenantPage = TenantDetail & { counts: TenantCounts }
+/** Tenant detail page: the tenant, its object counts and its contact persons' details. */
+export type TenantPage = Omit<TenantDetail, 'contacts'> & {
+	contacts: TenantContactPersonJson[]
+	counts: TenantCounts
+}
 export type SiteRow = typeof sites.$inferSelect
 
 /** Objects of a site, counted for the stat strip of its detail page. */
@@ -545,7 +564,7 @@ export async function getTenantPage(id: number): Promise<Result<TenantPage, Erro
 	if (Result.isError(tenant)) {
 		return tenant
 	}
-	const [roleGroups, physical, virtual, [counts]] = await Promise.all([
+	const [roleGroups, physical, virtual, [counts], contacts] = await Promise.all([
 		deviceRoleGroups(),
 		// Devices and VMs: the device list without a kind filter shows both.
 		activeByRole(devices, eq(devices.tenant_id, id)),
@@ -568,12 +587,14 @@ export async function getTenantPage(id: number): Promise<Result<TenantPage, Erro
 			})
 			.from(tenants)
 			.where(eq(tenants.id, id)),
+		tenantContactPersonsOf(id),
 	])
 	if (counts === undefined) {
 		return Result.err(new NotFoundError('Tenant not found'))
 	}
 	return Result.ok({
 		...tenant.value,
+		contacts,
 		counts: { ...counts, ...deviceCounts(roleGroups, [...physical, ...virtual]) },
 	})
 }
@@ -583,7 +604,8 @@ export async function getTenant(id: number): Promise<Result<TenantDetail, Error>
 	if (Result.isError(row)) {
 		return row
 	}
-	return Result.ok({ ...row.value, bundles: await bundlesOf(id) })
+	const [bundles, contacts] = await Promise.all([bundlesOf(id), tenantContactsOf(id)])
+	return Result.ok({ ...row.value, bundles, contacts })
 }
 
 /** The contract of `tenantId` for a bundle, if it has one. */
@@ -668,6 +690,10 @@ export async function createTenant(input: TenantCreate): Promise<Result<TenantDe
 	if (Result.isError(valid)) {
 		return valid
 	}
+	const members = await checkNewTenantContacts(input.contacts, input.tenant_group_id ?? null)
+	if (Result.isError(members)) {
+		return members
+	}
 	const row: Omit<TenantRow, 'id'> = {
 		tenant_group_id: input.tenant_group_id ?? null,
 		name: input.name,
@@ -688,6 +714,8 @@ export async function createTenant(input: TenantCreate): Promise<Result<TenantDe
 				if (row.tenant_group_id !== null) {
 					await syncGroupMemberships()
 				}
+				// After the memberships they reference.
+				await writeTenantContacts(newId, input.contacts)
 				return newId
 			}),
 		duplicateTenantError,
@@ -710,6 +738,11 @@ export async function updateTenant(
 	if (Result.isError(valid)) {
 		return valid
 	}
+	const contacts = input.contacts
+	const members = await checkTenantContacts(contacts, id)
+	if (Result.isError(members)) {
+		return members
+	}
 	const patch = pickDefined(input, [
 		'tenant_group_id',
 		'name',
@@ -721,7 +754,7 @@ export async function updateTenant(
 		'billing_ignored',
 	])
 	const bundles = input.bundles
-	if (!isPatchEmpty(patch) || bundles !== undefined) {
+	if (!isPatchEmpty(patch) || bundles !== undefined || contacts !== undefined) {
 		const written = await tryWrite(
 			() =>
 				withTransaction(async () => {
@@ -736,6 +769,9 @@ export async function updateTenant(
 					}
 					if (bundles !== undefined) {
 						await writeBundles(id, bundles)
+					}
+					if (contacts !== undefined) {
+						await writeTenantContacts(id, contacts)
 					}
 				}),
 			duplicateTenantError,
@@ -826,6 +862,8 @@ export async function deleteTenant(
 				.where(inArray(site_groups.id, ids(ownGroups)))
 			await logDeletes('site_group', ownGroups)
 			await deleteExternalLinks('tenant', id)
+			// Contact persons reference the memberships, which go next.
+			await getDb().delete(tenant_contacts).where(eq(tenant_contacts.tenant_id, id))
 			// Memberships of employees covering the tenant's group.
 			await getDb().delete(employee_tenants).where(eq(employee_tenants.tenant_id, id))
 			await getDb().delete(tenants).where(eq(tenants.id, id))

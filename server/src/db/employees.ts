@@ -20,6 +20,7 @@ import {
 	employee_tenants,
 	employees,
 	role_permissions,
+	tenant_contacts,
 	tenants,
 	users,
 	virtual_machines,
@@ -447,7 +448,7 @@ export async function updateEmployee(
 		if (removed.length > 0 && (await hasAssignments(id, removed))) {
 			return Result.err(
 				new ConflictError(
-					'Employee still has assigned devices or virtual machines in a removed tenant; unassign them first',
+					'Employee still has assigned devices or virtual machines, or is a contact person, in a removed tenant; unassign them first',
 				),
 			)
 		}
@@ -521,9 +522,19 @@ export async function updateEmployee(
 	return await logUpdate('employee', current.value, await getEmployee(id))
 }
 
-/** Whether a device or virtual machine is assigned to the employee (in one of `tenantIds`). */
+/**
+ * Whether a device or virtual machine is assigned to the employee, or it is a
+ * contact person of a tenant (in one of `tenantIds`).
+ */
 async function hasAssignments(id: number, tenantIds?: number[]): Promise<boolean> {
 	return (
+		(await findOne(
+			tenant_contacts,
+			and(
+				eq(tenant_contacts.employee_id, id),
+				tenantIds ? inArray(tenant_contacts.tenant_id, tenantIds) : undefined,
+			),
+		)) !== undefined ||
 		(await findOne(
 			device_employees,
 			and(
@@ -563,7 +574,7 @@ export async function deleteEmployee(id: number): Promise<Result<EmployeeRow, Er
 	if (await hasAssignments(id)) {
 		return Result.err(
 			new ConflictError(
-				'Employee still has assigned devices or virtual machines; unassign them first',
+				'Employee still has assigned devices or virtual machines, or is a contact person of a tenant; unassign them first',
 			),
 		)
 	}

@@ -287,6 +287,37 @@ export interface TenantBundleJson {
 	service_level_name: string
 }
 
+/**
+ * A contact person of a tenant: an employee of the tenant with an optional
+ * role (`contact_role_id` null = general contact).
+ */
+export const TenantContactSchema = v.strictObject({
+	employee_id: IdSchema,
+	contact_role_id: v.nullable(IdSchema),
+})
+
+export type TenantContact = v.InferOutput<typeof TenantContactSchema>
+
+/** Contact persons in display order (first = primary); each role once per employee. */
+const TenantContactsSchema = v.pipe(
+	v.array(TenantContactSchema),
+	v.maxLength(50),
+	v.check(
+		(contacts) =>
+			new Set(contacts.map((c) => `${c.employee_id}:${c.contact_role_id}`)).size ===
+			contacts.length,
+		'Each employee may hold a role only once',
+	),
+)
+
+/** A stored contact person with its names, as returned by the API. */
+export interface TenantContactJson {
+	employee_id: number
+	employee_name: string
+	contact_role_id: number | null
+	contact_role_name: string | null
+}
+
 export const TenantCreateSchema = v.strictObject({
 	name: NameSchema,
 	tenant_group_id: NullableIdSchema,
@@ -295,6 +326,8 @@ export const TenantCreateSchema = v.strictObject({
 	emails: v.optional(TenantEmailsSchema, []),
 	phones: v.optional(TenantPhonesSchema, []),
 	bundles: v.optional(TenantBundlesSchema, []),
+	/** Employees of the tenant: only members through a whole-group employee exist yet. */
+	contacts: v.optional(TenantContactsSchema, []),
 	/** Not billed: objects without a contract raise no billing finding. */
 	billing_ignored: v.optional(v.boolean(), false),
 	comments: CommentsSchema,
@@ -312,6 +345,8 @@ export const TenantUpdateSchema = v.strictObject({
 	phones: v.optional(TenantPhonesSchema, undefined),
 	/** Replaces the stored contracts when present. */
 	bundles: v.optional(TenantBundlesSchema, undefined),
+	/** Replaces the contact persons when present; only employees of the tenant. */
+	contacts: v.optional(TenantContactsSchema, undefined),
 	billing_ignored: v.optional(v.boolean(), undefined),
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
 })
@@ -1232,6 +1267,31 @@ export const PriorityListQuerySchema = v.object({
 })
 
 export type PriorityListQuery = v.InferOutput<typeof PriorityListQuerySchema>
+
+// ---------------------------------------------------------------------------
+// Contact roles: shared catalog data, the roles of tenant contact persons.
+// ---------------------------------------------------------------------------
+
+export const ContactRoleCreateSchema = v.strictObject({
+	name: NameSchema,
+	description: DescriptionSchema,
+})
+
+export const ContactRoleUpdateSchema = v.strictObject({
+	name: v.optional(NameSchema, undefined),
+	description: NullableDescriptionSchema,
+})
+
+export type ContactRoleCreate = v.InferOutput<typeof ContactRoleCreateSchema>
+export type ContactRoleUpdate = v.InferOutput<typeof ContactRoleUpdateSchema>
+
+export const ContactRoleListQuerySchema = v.object({
+	...ListQueryEntries,
+	sort: v.optional(v.picklist(['name', 'description']), 'name'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type ContactRoleListQuery = v.InferOutput<typeof ContactRoleListQuerySchema>
 
 /** ISO weekdays: 1 = Monday … 7 = Sunday. */
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const
@@ -3555,6 +3615,7 @@ export const CHANGE_OBJECT_TYPES = [
 	'rack_type',
 	'interface_template',
 	'device_role',
+	'contact_role',
 	'attachment',
 	'floorplan_drawing',
 	'priority',
