@@ -2262,7 +2262,8 @@ export const TraceQuerySchema = v.object({
  * edits the global settings (`/global-settings`), e.g. the default AI models.
  * `billing.manage` reads, snapshots and finalizes the monthly lot counts
  * (`/billing`). `external_links.view` shows links into the external systems'
- * web UIs (TANSS, Octoja, UniFi, …).
+ * web UIs (TANSS, Octoja, UniFi, …); it only hides them in the UI, the API
+ * still returns the external URLs.
  */
 export const PERMISSIONS = [
 	'view',

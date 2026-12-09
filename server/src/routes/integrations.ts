@@ -116,6 +116,18 @@ import { peer_ip } from '../util/client_ip'
 import { contentDisposition, jsonError } from '../util/http'
 import { sendCreated, sendResult } from '../util/result_response'
 
+/**
+ * Tenant a ticket read acts on (`?tenant=`, else the scoped requester's only
+ * one): 403 outside the scope, 400 when none can be chosen.
+ */
+function ticketTenant(c: Context, param: number | undefined): number | Response {
+	const denied = checkListTenantParam(c, param)
+	if (denied) {
+		return denied
+	}
+	return defaultTenant(c, param) ?? jsonError(c, 'tenant is required', 400)
+}
+
 /** Rejects oversized ticket uploads while reading; per-file limits are checked by the schema. */
 const ticketUploadLimit = bodyLimit({
 	maxSize: TICKET_FILES_MAX * TICKET_FILE_MAX_BYTES + 64 * 1024,
@@ -568,14 +580,9 @@ export const integrationsApp = new Hono()
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
-			const query = c.req.valid('query')
-			const denied = checkListTenantParam(c, query.tenant)
-			if (denied) {
-				return denied
-			}
-			const tenant = defaultTenant(c, query.tenant)
-			if (tenant === undefined) {
-				return jsonError(c, 'tenant is required', 400)
+			const tenant = ticketTenant(c, c.req.valid('query').tenant)
+			if (tenant instanceof Response) {
+				return tenant
 			}
 			return sendResult(c, await listTickets(c.req.valid('param').provider, tenant))
 		},
@@ -586,14 +593,9 @@ export const integrationsApp = new Hono()
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
-			const query = c.req.valid('query')
-			const denied = checkListTenantParam(c, query.tenant)
-			if (denied) {
-				return denied
-			}
-			const tenant = defaultTenant(c, query.tenant)
-			if (tenant === undefined) {
-				return jsonError(c, 'tenant is required', 400)
+			const tenant = ticketTenant(c, c.req.valid('query').tenant)
+			if (tenant instanceof Response) {
+				return tenant
 			}
 			return sendResult(c, await listTicketTargets(c.req.valid('param').provider, tenant))
 		},
@@ -604,14 +606,9 @@ export const integrationsApp = new Hono()
 		vValidator('param', TicketParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
-			const query = c.req.valid('query')
-			const denied = checkListTenantParam(c, query.tenant)
-			if (denied) {
-				return denied
-			}
-			const tenant = defaultTenant(c, query.tenant)
-			if (tenant === undefined) {
-				return jsonError(c, 'tenant is required', 400)
+			const tenant = ticketTenant(c, c.req.valid('query').tenant)
+			if (tenant instanceof Response) {
+				return tenant
 			}
 			const { provider, ticket } = c.req.valid('param')
 			return sendResult(c, await getTicket(provider, tenant, ticket))
@@ -623,14 +620,9 @@ export const integrationsApp = new Hono()
 		vValidator('param', TicketFileParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
-			const query = c.req.valid('query')
-			const denied = checkListTenantParam(c, query.tenant)
-			if (denied) {
-				return denied
-			}
-			const tenant = defaultTenant(c, query.tenant)
-			if (tenant === undefined) {
-				return jsonError(c, 'tenant is required', 400)
+			const tenant = ticketTenant(c, c.req.valid('query').tenant)
+			if (tenant instanceof Response) {
+				return tenant
 			}
 			const { provider, ticket, kind, file } = c.req.valid('param')
 			const res = await downloadTicketFile(provider, tenant, ticket, kind, file)
