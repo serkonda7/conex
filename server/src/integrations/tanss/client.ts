@@ -12,8 +12,8 @@
  * errors stay `{ data, error }` values instead of thrown exceptions.
  */
 
-import { randomUUID } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { Result } from 'better-result'
 import {
@@ -238,29 +238,85 @@ function linkedNames(data: unknown, kind: string): Map<number, string> {
 	return names
 }
 
-/** Saves successful, unmodified API response bodies outside the database. */
-async function saveRawResponse(endpoint: string, payload: unknown): Promise<Result<void, Error>> {
-	const outputDir = resolve(process.env.CONEX_TANSS_DUMP_DIR ?? 'data/inegrations')
-	const timestamp = new Date().toISOString().replaceAll(':', '-')
+const DUMP_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
+const DUMP_PRUNE_INTERVAL_MS = 60 * 60 * 1000
+/** Misspelled default dump dir of earlier versions; pruned until it is empty. */
+const LEGACY_DUMP_DIR = resolve('data/inegrations')
+
+/** Hash and save time of the newest body saved per endpoint (this process). */
+const lastDumps = new Map<string, { hash: string; savedAt: number }>()
+let dumpsPrunedAt = 0
+
+/**
+ * Saves successful, unmodified API response bodies outside the database:
+ * only when the body differs from the last one saved for the endpoint, and
+ * files older than 7 days are deleted. Failures are logged, never returned,
+ * so they cannot stop a sync.
+ */
+async function saveRawResponse(endpoint: string, payload: unknown): Promise<void> {
+	const outputDir = resolve(process.env.CONEX_TANSS_DUMP_DIR ?? 'data/integrations')
+	const body = `${JSON.stringify(payload) ?? 'null'}\n`
+	const hash = createHash('sha256').update(body).digest('hex')
+	const now = Date.now()
+	if (now - dumpsPrunedAt >= DUMP_PRUNE_INTERVAL_MS) {
+		dumpsPrunedAt = now
+		await pruneRawResponses(outputDir, now - DUMP_RETENTION_MS)
+		if (outputDir !== LEGACY_DUMP_DIR) {
+			await pruneRawResponses(LEGACY_DUMP_DIR, now - DUMP_RETENTION_MS)
+		}
+	}
+	if (lastDumps.get(endpoint)?.hash === hash) {
+		return
+	}
+	const timestamp = new Date(now).toISOString().replaceAll(':', '-')
 	const filename = `${timestamp}-${endpoint}-${randomUUID()}.json`
 	const saved = await Result.tryPromise({
 		try: async () => {
 			await mkdir(outputDir, { recursive: true, mode: 0o700 })
-			await writeFile(
-				resolve(outputDir, filename),
-				`${JSON.stringify(payload, null, 2) ?? 'null'}\n`,
-				{
-					encoding: 'utf8',
-					mode: 0o600,
-				},
-			)
+			await writeFile(resolve(outputDir, filename), body, { encoding: 'utf8', mode: 0o600 })
 		},
-		catch: (e: unknown) =>
-			new Error(
-				`Failed to save TANSS ${endpoint} response: ${e instanceof Error ? e.message : String(e)}`,
-			),
+		catch: (e: unknown) => e,
 	})
-	return saved.map(() => undefined)
+	if (Result.isError(saved)) {
+		console.error(`Failed to save TANSS ${endpoint} response:`, saved.error)
+		return
+	}
+	lastDumps.set(endpoint, { hash, savedAt: now })
+}
+
+/**
+ * Deletes saved responses last modified before `cutoff`; endpoints whose last
+ * save is that old are forgotten, so their next body is saved again.
+ */
+async function pruneRawResponses(outputDir: string, cutoff: number): Promise<void> {
+	for (const [endpoint, last] of lastDumps) {
+		if (last.savedAt < cutoff) {
+			lastDumps.delete(endpoint)
+		}
+	}
+	const pruned = await Result.tryPromise({
+		try: async () => {
+			const names = await readdir(outputDir).catch((e: NodeJS.ErrnoException) => {
+				if (e.code === 'ENOENT') {
+					return []
+				}
+				throw e
+			})
+			for (const name of names) {
+				if (!name.endsWith('.json')) {
+					continue
+				}
+				const path = resolve(outputDir, name)
+				if ((await stat(path)).mtimeMs < cutoff) {
+					await unlink(path)
+				}
+			}
+		},
+		catch: (e: unknown) => e,
+	})
+	if (Result.isError(pruned)) {
+		console.error('Failed to delete old TANSS responses:', pruned.error)
+	}
 }
 
 /** TANSS answers errors as `{ error: { text } }` or `{ meta: { text } }`. */
@@ -518,15 +574,12 @@ export class TanssSession {
 		if (Result.isError(res)) {
 			return res
 		}
-		const dump = await saveRawResponse(
+		await saveRawResponse(
 			modifiedSince === undefined
 				? 'customers-listAll'
 				: `customers-listModified-${modifiedSince}`,
 			res.value,
 		)
-		if (Result.isError(dump)) {
-			return dump
-		}
 		const data = res.value as CustomersCombine
 		const companies: TanssCompany[] = []
 		for (const raw of data.customers ?? []) {
@@ -561,10 +614,7 @@ export class TanssSession {
 		if (Result.isError(res)) {
 			return res
 		}
-		const dump = await saveRawResponse(`pcs-company-${companyId}`, res.value)
-		if (Result.isError(dump)) {
-			return dump
-		}
+		await saveRawResponse(`pcs-company-${companyId}`, res.value)
 		return res.map((data) => listContent(data) as TanssPc[])
 	}
 
@@ -579,10 +629,7 @@ export class TanssSession {
 		if (Result.isError(res)) {
 			return res
 		}
-		const dump = await saveRawResponse(`peripheries-company-${companyId}`, res.value)
-		if (Result.isError(dump)) {
-			return dump
-		}
+		await saveRawResponse(`peripheries-company-${companyId}`, res.value)
 		return res.map((data) => listContent(data) as TanssPeriphery[])
 	}
 
@@ -594,10 +641,7 @@ export class TanssSession {
 		if (Result.isError(res)) {
 			return res
 		}
-		const dump = await saveRawResponse('manufacturers', res.value)
-		if (Result.isError(dump)) {
-			return dump
-		}
+		await saveRawResponse('manufacturers', res.value)
 		return res.map(idNames)
 	}
 
@@ -662,10 +706,7 @@ export class TanssSession {
 		if (Result.isError(res)) {
 			return res
 		}
-		const dump = await saveRawResponse(`tickets-company-${companyId}`, res.value)
-		if (Result.isError(dump)) {
-			return dump
-		}
+		await saveRawResponse(`tickets-company-${companyId}`, res.value)
 		const states = linkedNames(res.value, 'ticketStates')
 		return Result.ok(
 			(listContent(res.value) as TicketList[]).map((ticket) => ({
@@ -769,10 +810,7 @@ export class TanssSession {
 		}
 		if (!appointmentsDumped) {
 			appointmentsDumped = true
-			const dump = await saveRawResponse(`supports-list-${from}-${to}`, res.value)
-			if (Result.isError(dump)) {
-				return dump
-			}
+			await saveRawResponse(`supports-list-${from}-${to}`, res.value)
 		}
 		return Result.ok({
 			supports: listContent(res.value) as TnsSupportList[],
