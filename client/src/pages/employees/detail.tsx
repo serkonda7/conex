@@ -1,3 +1,4 @@
+import { IconMail, IconPhone } from '@tabler/icons-solidjs'
 import { primaryPhone } from 'shared/src/schemas'
 import { createSignal, For, type JSX, Show } from 'solid-js'
 import { type DeviceRow, fetch_devices } from '../../api/devices'
@@ -6,17 +7,17 @@ import { fetch_tenant, fetch_tenants, type TenantRow } from '../../api/tenancy'
 import { fetch_users, type UserJson } from '../../api/users'
 import { ContactTenantLinks } from '../../components/contact_persons'
 import { EmailList, PhoneList } from '../../components/contacts'
-import { nameColumn } from '../../components/data_table'
+import { type DataTableColumn, nameColumn } from '../../components/data_table'
 import {
-	DetailCard,
 	DetailHeader,
 	DetailShell,
 	DetailSubtitle,
-	RelatedSection,
+	RelatedPreview,
+	SpecSheetComments,
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
-import { Markdown } from '../../components/markdown'
+import { ScrollLink } from '../../components/scroll_link'
 import { t } from '../../i18n'
 import { employeeSalutationLabel } from '../../i18n/labels'
 import { createRecord, createRows, createRowsFor } from '../../lib/resource'
@@ -27,8 +28,8 @@ import { EmployeeStatus } from './list'
 
 /**
  * /employees/:id — employee detail: tenant breadcrumb, header with
- * description, the contact details and, for user managers, the employee's
- * conex account.
+ * description, a flat spec sheet (contact, workplace with, for user managers,
+ * the conex account, organization), then the personal and desk devices.
  */
 export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -75,6 +76,15 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 		listRoute: '/employees',
 	})
 
+	const deviceColumns: DataTableColumn<DeviceRow>[] = [
+		nameColumn<DeviceRow>(t('common.name'), '/devices'),
+		{
+			key: 'device_id',
+			label: t('device.deviceId'),
+			getValue: (device: DeviceRow): string => device.device_id ?? '—',
+		},
+	]
+
 	return (
 		<div>
 			<DetailShell
@@ -86,136 +96,180 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 			>
 				<DetailHeader
 					name={employee()?.name}
+					extra={
+						<Show when={employee()}>
+							<EmployeeStatus active={employee()?.active ?? 1} />
+						</Show>
+					}
 					editHref={`/employees/${props.id}/edit`}
 					onDelete={handleDelete}
 				/>
 				<DetailSubtitle
+					lead={employee()?.title ? [employee()?.title ?? ''] : []}
 					description={employee()?.description}
 					externalPages={externalPages()}
 				/>
 
-				<DetailCard label={t('employee.details')}>
-					<dt>{t('common.status')}</dt>
-					<dd>
-						<EmployeeStatus active={employee()?.active ?? 1} />
-					</dd>
-					<dt>{t('employee.tenants')}</dt>
-					<dd>
-						<Show when={memberTenants().length > 0} fallback="—">
-							<For each={memberTenants()}>
-								{(row: TenantRow, index: () => number): JSX.Element => (
-									<>
-										{index() > 0 ? ', ' : ''}
-										<a href={`/tenants/${row.id}`}>{row.name}</a>
-									</>
-								)}
-							</For>
-						</Show>
-					</dd>
-					<dt>{t('employee.desks')}</dt>
-					<dd>
-						<Show when={(employee()?.desks ?? []).length > 0} fallback="—">
-							<For each={employee()?.desks}>
-								{(desk: { id: number; name: string }, index: () => number) => (
-									<>
-										{index() > 0 ? ', ' : ''}
-										<a href={`/locations/${desk.id}`}>{desk.name}</a>
-									</>
-								)}
-							</For>
-						</Show>
-					</dd>
-					<dt>{t('employee.contactFor')}</dt>
-					<dd>
-						<ContactTenantLinks tenants={employee()?.contact_tenants ?? []} />
-					</dd>
-					<dt>{t('employee.salutation')}</dt>
-					<dd>
-						{employee()?.salutation
-							? employeeSalutationLabel(employee()?.salutation ?? '')
-							: '—'}
-					</dd>
-					<dt>{t('employee.title')}</dt>
-					<dd>{employee()?.title || '—'}</dd>
-					<dt>{t('employee.emails')}</dt>
-					<dd>
-						<EmailList emails={employee()?.emails ?? []} login={employee()?.login} />
-					</dd>
-					<dt>{t('employee.phones')}</dt>
-					<dd>
-						<PhoneList
-							phones={employee()?.phones ?? []}
-							mainNumber={primaryPhone(tenant()?.phones ?? [], 'phone')}
-						/>
-					</dd>
-					<Show when={can('users.manage')}>
-						<dt>{account() ? t('employee.loginRole') : t('employee.account')}</dt>
-						<dd>
-							<Show
-								when={account()}
-								fallback={
-									<Show when={!accounts.loading}>
-										<Show
-											when={(employee()?.emails.length ?? 0) > 0}
-											fallback={t('employee.noAccountNoMail')}
-										>
-											{t('employee.noAccount')}{' '}
-											<a href={`/users/add?employee=${props.id}`}>
-												{t('employee.createAccount')}
-											</a>
-										</Show>
+				<section class="spec-sheet" aria-label={t('employee.details')}>
+					<section>
+						<h4>{t('employee.section.contact')}</h4>
+						<dl>
+							<dt>{t('employee.salutation')}</dt>
+							<dd>
+								{employee()?.salutation
+									? employeeSalutationLabel(employee()?.salutation ?? '')
+									: '—'}
+							</dd>
+							<dt class="spec-icon" title={t('employee.emails')}>
+								<IconMail size={16} aria-hidden="true" />
+								<span class="visually-hidden">{t('employee.emails')}</span>
+							</dt>
+							<dd>
+								<EmailList
+									emails={employee()?.emails ?? []}
+									login={employee()?.login}
+								/>
+							</dd>
+							<dt class="spec-icon" title={t('employee.phones')}>
+								<IconPhone size={16} aria-hidden="true" />
+								<span class="visually-hidden">{t('employee.phones')}</span>
+							</dt>
+							<dd>
+								<PhoneList
+									phones={employee()?.phones ?? []}
+									mainNumber={primaryPhone(tenant()?.phones ?? [], 'phone')}
+								/>
+							</dd>
+						</dl>
+					</section>
+					<section>
+						<h4>{t('employee.section.workplace')}</h4>
+						<dl>
+							<dt>{t('employee.desks')}</dt>
+							<dd>
+								<Show when={(employee()?.desks ?? []).length > 0} fallback="—">
+									<For each={employee()?.desks}>
+										{(
+											desk: { id: number; name: string },
+											index: () => number,
+										) => (
+											<>
+												{index() > 0 ? ', ' : ''}
+												<a href={`/locations/${desk.id}`}>{desk.name}</a>
+											</>
+										)}
+									</For>
+								</Show>
+							</dd>
+							<dt>{t('employee.personalDevices')}</dt>
+							<dd>
+								<ScrollLink target="employee-devices">
+									{(devices() ?? []).length}
+								</ScrollLink>
+							</dd>
+							<Show when={can('users.manage')}>
+								<dt>
+									{account() ? t('employee.loginRole') : t('employee.account')}
+								</dt>
+								<dd>
+									<Show
+										when={account()}
+										fallback={
+											<Show when={!accounts.loading}>
+												<Show
+													when={(employee()?.emails.length ?? 0) > 0}
+													fallback={t('employee.noAccountNoMail')}
+												>
+													{t('employee.noAccount')}{' '}
+													<a href={`/users/add?employee=${props.id}`}>
+														{t('employee.createAccount')}
+													</a>
+												</Show>
+											</Show>
+										}
+									>
+										{(row: () => UserJson) => (
+											<>
+												<a href={`/users/${row().id}/edit`}>
+													{row().role_name}
+												</a>
+												<Show when={!row().active}>
+													{' '}
+													({t('user.inactive')})
+												</Show>
+											</>
+										)}
 									</Show>
-								}
-							>
-								{(row: () => UserJson) => (
-									<>
-										<a href={`/users/${row().id}/edit`}>{row().role_name}</a>
-										<Show when={!row().active}> ({t('user.inactive')})</Show>
-									</>
-								)}
+								</dd>
 							</Show>
-						</dd>
-					</Show>
-					<dt>{t('common.comments')}</dt>
-					<dd>
-						<Markdown text={employee()?.comments} />
-					</dd>
-				</DetailCard>
+						</dl>
+					</section>
+					<section>
+						<h4>{t('employee.section.organization')}</h4>
+						<dl>
+							<dt>{t('employee.tenants')}</dt>
+							<dd>
+								<Show when={memberTenants().length > 0} fallback="—">
+									<For each={memberTenants()}>
+										{(row: TenantRow, index: () => number): JSX.Element => (
+											<>
+												{index() > 0 ? ', ' : ''}
+												<a href={`/tenants/${row.id}`}>{row.name}</a>
+											</>
+										)}
+									</For>
+								</Show>
+							</dd>
+							<dt>{t('employee.contactFor')}</dt>
+							<dd>
+								<ContactTenantLinks tenants={employee()?.contact_tenants ?? []} />
+							</dd>
+						</dl>
+					</section>
+					<SpecSheetComments text={employee()?.comments} />
+				</section>
 			</DetailShell>
-			<RelatedSection
-				id="employee-devices"
-				title={t('employee.personalDevices')}
-				noun="noun.device"
-				rows={devices}
-				emptyText={t('employee.noDevices')}
-				viewAllHref={`/devices?employee=${props.id}`}
-				columns={[
-					nameColumn<DeviceRow>(t('common.name'), '/devices'),
-					{
-						key: 'device_id',
-						label: t('device.deviceId'),
-						getValue: (device: DeviceRow): string => device.device_id ?? '—',
-					},
-				]}
-			/>
-
-			<Show when={(employee()?.desk_ids.length ?? 0) > 0}>
-				<RelatedSection
-					id="employee-desk-devices"
-					title={t('employee.deskDevices')}
-					noun="noun.device"
-					rows={deskDevices}
-					emptyText={t('employee.noDeskDevices')}
-					columns={[
-						nameColumn<DeviceRow>(t('common.name'), '/devices'),
-						{
-							key: 'device_id',
-							label: t('device.deviceId'),
-							getValue: (device: DeviceRow): string => device.device_id ?? '—',
-						},
-					]}
-				/>
-			</Show>
+			<div class="detail-sections">
+				<section class="component-section flat-table" id="employee-devices">
+					<div class="card-header">
+						<h3>
+							{t('employee.personalDevices')}{' '}
+							<span class="badge">{(devices() ?? []).length}</span>
+						</h3>
+						<a href={`/devices?employee=${props.id}`}>
+							{t('common.viewIn', { target: t('employee.personalDevices') })}
+						</a>
+					</div>
+					<RelatedPreview
+						rows={devices() ?? []}
+						loading={devices.loading}
+						all
+						columnLines
+						noun="noun.device"
+						emptyText={t('employee.noDevices')}
+						columns={deviceColumns}
+					/>
+				</section>
+				<Show when={(employee()?.desk_ids.length ?? 0) > 0}>
+					<section class="component-section flat-table" id="employee-desk-devices">
+						<div class="card-header">
+							<h3>
+								{t('employee.deskDevices')}{' '}
+								<span class="badge">{(deskDevices() ?? []).length}</span>
+							</h3>
+						</div>
+						<RelatedPreview
+							rows={deskDevices() ?? []}
+							loading={deskDevices.loading}
+							all
+							columnLines
+							noun="noun.device"
+							emptyText={t('employee.noDeskDevices')}
+							columns={deviceColumns}
+						/>
+					</section>
+				</Show>
+			</div>
 
 			<InlineError message={error()} />
 		</div>

@@ -1,6 +1,6 @@
 import { IconLock, IconMenu2, IconPlus, IconTrash } from '@tabler/icons-solidjs'
 import { normalizeLogin } from 'shared/src/login'
-import { extensionNumber, inferPhoneType, normalizePhone } from 'shared/src/phone'
+import { extensionDisplay, extensionNumber, inferPhoneType, normalizePhone } from 'shared/src/phone'
 import type {
 	ContactScope,
 	InputEventAndTarget,
@@ -335,7 +335,8 @@ export function isUndialableExtension(p: TenantPhone, mainNumber: string | null)
 
 /**
  * Phone numbers, one per line with their kind and scope (if any) in own
- * columns. Extensions dial via `mainNumber`; without one they are marked.
+ * columns. Extensions show and dial as full numbers via `mainNumber`;
+ * without one they are marked.
  */
 export function PhoneList(props: {
 	phones: (TenantPhone & { scope?: ContactScope })[]
@@ -345,6 +346,10 @@ export function PhoneList(props: {
 		p.type === 'extension'
 			? extensionNumber(p.number, props.mainNumber ?? null)
 			: normalizePhone(p.number)
+	const shown = (p: TenantPhone): string =>
+		p.type === 'extension'
+			? (extensionDisplay(p.number, props.mainNumber ?? null) ?? p.number)
+			: p.number
 	return (
 		<Show when={props.phones.length > 0} fallback="—">
 			<ul
@@ -369,8 +374,8 @@ export function PhoneList(props: {
 								}
 							>
 								{(tel: () => string): JSX.Element => (
-									<CopyValue value={p.number}>
-										<a href={`tel:${tel()}`}>{p.number}</a>
+									<CopyValue value={shown(p)}>
+										<a href={`tel:${tel()}`}>{shown(p)}</a>
 									</CopyValue>
 								)}
 							</Show>

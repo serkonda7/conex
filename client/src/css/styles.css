@@ -1091,6 +1091,12 @@ tbody tr:last-child td {
 	margin: 0;
 }
 
+/* Each part centers its leading dot on its content (e.g. a favicon link). */
+.detail-subheading > * {
+	display: inline-flex;
+	align-items: center;
+}
+
 /* Dot between the subheading's parts, whichever of them are shown. */
 .detail-subheading > :not(:empty) ~ :not(:empty)::before {
 	content: "·";
@@ -1127,6 +1133,13 @@ tbody tr:last-child td {
 	padding-bottom: 0;
 	border-top: 1px solid var(--border);
 	padding-top: 0.6rem;
+}
+
+/* Status badge after the name: the pill centered on the name, not on its x-height. */
+.app-content .detail-header h2:has(> .badge) {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
 }
 
 /* Service level pill of the tenant subheading: level, then its bundles. */
@@ -3648,6 +3661,13 @@ del.diff-removed {
 	margin: 0;
 	min-width: 0;
 	overflow-wrap: anywhere;
+}
+
+/* Icon in place of a label (e.g. mail, phone): centered on the value's first line. */
+.spec-sheet dt.spec-icon {
+	display: flex;
+	align-items: center;
+	height: 1lh;
 }
 
 @media (max-width: 48rem) {
