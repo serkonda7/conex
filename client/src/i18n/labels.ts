@@ -493,6 +493,7 @@ const PERMISSION_KEYS: Record<Permission, MessageKey> = {
 	'ai.use': 'permission.aiUse',
 	'settings.manage': 'permission.settingsManage',
 	'billing.manage': 'permission.billingManage',
+	'external_links.view': 'permission.externalLinksView',
 }
 
 /** Role permission (`view`, `users.manage`, …). */
@@ -515,6 +516,7 @@ const PERMISSION_SHORT_KEYS: Record<Permission, MessageKey> = {
 	'ai.use': 'permissionShort.aiUse',
 	'settings.manage': 'permissionShort.settingsManage',
 	'billing.manage': 'permissionShort.billingManage',
+	'external_links.view': 'permissionShort.externalLinksView',
 }
 
 /** Compact permission label for badges; pair with `permissionLabel` as tooltip. */

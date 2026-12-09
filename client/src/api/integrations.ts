@@ -31,6 +31,8 @@ import type {
 	TenantIntegrationStatus,
 	TicketCreate,
 	TicketCreated,
+	TicketDetailJson,
+	TicketFileJson,
 	TicketListJson,
 	TicketTargetsJson,
 } from 'shared/src/types'
@@ -53,6 +55,8 @@ export type {
 	M365TenantJson,
 	SyncRunJson,
 	TenantIntegrationStatus,
+	TicketDetailJson,
+	TicketFileJson,
 	TicketListJson,
 }
 
@@ -92,16 +96,22 @@ export async function update_integration(
 	return to_result<IntegrationJson>(res, failed.update('noun.integration'))
 }
 
-/** Replaces the device roles the integration matches devices of (empty: every device). */
+export interface IntegrationDeviceRoles {
+	role_ids: number[]
+	/** Matched too, but created as peripheries (`periphery_roles` capability). */
+	periphery_role_ids: number[]
+}
+
+/** Replaces the device roles the integration matches devices of (both empty: no device). */
 export async function update_integration_device_roles(
 	provider: IntegrationProvider,
-	role_ids: number[],
-): Promise<Result<{ role_ids: number[] }, Error>> {
+	roles: IntegrationDeviceRoles,
+): Promise<Result<IntegrationDeviceRoles, Error>> {
 	const res = await client.integrations[':provider']['device-roles'].$put({
 		param: { provider },
-		json: { role_ids },
+		json: roles,
 	})
-	return to_result<{ role_ids: number[] }>(res, failed.update('noun.integration'))
+	return to_result<IntegrationDeviceRoles>(res, failed.update('noun.integration'))
 }
 
 export async function delete_integration(
@@ -164,6 +174,30 @@ export async function fetch_tickets(
 		query: to_query({ tenant }),
 	})
 	return to_result<TicketListJson>(res, t('ticket.listFailed'))
+}
+
+/** One ticket of `tenant` (scoped users: always their own tenant) with its files. */
+export async function fetch_ticket(
+	provider: IntegrationProvider,
+	ticket: number,
+	tenant?: number,
+): Promise<Result<TicketDetailJson, Error>> {
+	const res = await client.integrations[':provider'].tickets[':ticket'].$get({
+		param: { provider, ticket: String(ticket) },
+		query: to_query({ tenant }),
+	})
+	return to_result<TicketDetailJson>(res, t('ticket.loadFailed'))
+}
+
+/** Download URL of a ticket file (same-origin, the session cookie authorizes it). */
+export function ticket_file_url(
+	provider: IntegrationProvider,
+	ticket: number,
+	file: TicketFileJson,
+	tenant?: number,
+): string {
+	const query = tenant === undefined ? '' : `?tenant=${tenant}`
+	return `/api/integrations/${provider}/tickets/${ticket}/files/${file.kind}/${file.id}${query}`
 }
 
 /** Active devices and employees of `tenant` linked to the external system. */
@@ -404,6 +438,19 @@ export async function update_external_employee(
 	const res = await client.integrations[':provider'].employees.$put({
 		param: { provider },
 		json: { employee_id, field },
+	})
+	return to_result<ExternalEmployeeJson>(res, t('integration.updateExternalEmployeeFailed'))
+}
+
+/** Assigns the linked external employee to a company linked to the employee's tenant as well. */
+export async function assign_external_employee(
+	provider: IntegrationProvider,
+	employee_id: number,
+	external_tenant_id: string,
+): Promise<Result<ExternalEmployeeJson, Error>> {
+	const res = await client.integrations[':provider'].employees.assign.$put({
+		param: { provider },
+		json: { employee_id, external_tenant_id },
 	})
 	return to_result<ExternalEmployeeJson>(res, t('integration.updateExternalEmployeeFailed'))
 }

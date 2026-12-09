@@ -1,4 +1,5 @@
 import { Result } from 'better-result'
+import type { TicketFileJson, TicketFileKind } from 'shared/src/schemas'
 import { trimmedText } from '../external_call'
 import type {
 	DeviceInput,
@@ -11,6 +12,7 @@ import type {
 	ExternalTag,
 	ExternalTenant,
 	ExternalTicket,
+	ExternalTicketDetail,
 	IntegrationProvider,
 	TicketCreated,
 	TicketInput,
@@ -26,6 +28,7 @@ import {
 	type TanssPeriphery,
 	TanssSession,
 	type TanssTicket,
+	type TanssTicketFile,
 } from './client'
 
 function toTenant(company: TanssCompany): ExternalTenant {
@@ -133,6 +136,21 @@ function toTicket({ ticket, statusName }: TanssTicket): ExternalTicket {
 	}
 }
 
+/** Customer-visible files only: TANSS hides internal ones from customers too. */
+function toFiles(rows: TanssTicketFile[], kind: TicketFileKind): TicketFileJson[] {
+	return rows
+		.filter((row) => row.id !== undefined && row.internal !== true)
+		.map((row) => ({
+			id: row.id ?? 0,
+			kind,
+			name: trimmedText(row.fileName) ?? `#${row.id}`,
+			mime_type:
+				trimmedText(row.mimeType) ?? (row.type ? `image/${row.type.toLowerCase()}` : null),
+			description: trimmedText(row.description),
+			created_at: row.date || null,
+		}))
+}
+
 /** Device ids are `pc:<id>` or `periphery:<id>` (see `toDevice`). */
 function parseDeviceId(
 	externalId: string,
@@ -235,7 +253,10 @@ export class TanssProvider implements IntegrationProvider {
 		return Result.ok(this.manufacturers)
 	}
 
-	/** Creates a PC; the manufacturer is matched by name (case-insensitive). */
+	/**
+	 * Creates a PC/server or a periphery (`input.kind`); the manufacturer is
+	 * matched by name (case-insensitive). A periphery's model is its `type`.
+	 */
 	async createDevice(input: DeviceInput): Promise<Result<ExternalDevice, Error>> {
 		const parsedCompany = tanssId(input.externalTenantId, 'company')
 		if (Result.isError(parsedCompany)) {
@@ -247,15 +268,27 @@ export class TanssProvider implements IntegrationProvider {
 			return manufacturers
 		}
 		const manufacturerId = idByName(manufacturers.value, input.manufacturer)
-		const created = await this.session.createPc({
+		const common = {
 			companyId,
 			name: input.name,
 			active: input.active,
-			server: input.server,
 			...(input.serial !== null ? { serialNumber: input.serial } : {}),
 			...(input.asset_tag !== null ? { inventoryNumber: input.asset_tag } : {}),
-			...(input.model !== null ? { model: input.model } : {}),
 			...(manufacturerId !== undefined ? { manufacturerId } : {}),
+		}
+		if (input.kind === 'periphery') {
+			const created = await this.session.createPeriphery({
+				...common,
+				...(input.model !== null ? { type: input.model } : {}),
+			})
+			return created.map((periphery) =>
+				peripheryToDevice(periphery, input.externalTenantId, manufacturers.value),
+			)
+		}
+		const created = await this.session.createPc({
+			...common,
+			server: input.kind === 'server',
+			...(input.model !== null ? { model: input.model } : {}),
 		})
 		return created.map((pc) => toDevice(pc, input.externalTenantId, manufacturers.value))
 	}
@@ -341,6 +374,35 @@ export class TanssProvider implements IntegrationProvider {
 		const companyId = parsedCompany.value
 		const res = await this.session.listOpenTickets(companyId)
 		return res.map((tickets) => tickets.filter((t) => t.ticket.id !== undefined).map(toTicket))
+	}
+
+	async getTicket(ticketId: number): Promise<Result<ExternalTicketDetail, Error>> {
+		const res = await this.session.getTicket(ticketId)
+		if (Result.isError(res)) {
+			return res
+		}
+		const files = await this.session.ticketFiles(ticketId)
+		if (Result.isError(files)) {
+			return files
+		}
+		const { ticket, employeeNames } = res.value
+		const employeeName = (id: number | undefined): string | null =>
+			id ? (employeeNames.get(id) ?? null) : null
+		return Result.ok({
+			...toTicket(res.value),
+			external_tenant_id: String(ticket.companyId ?? ''),
+			content: trimmedText(ticket.content),
+			remitter: employeeName(ticket.remitterId),
+			assignment: trimmedText(ticket.assignmentName),
+			files: [
+				...toFiles(files.value.documents, 'document'),
+				...toFiles(files.value.images, 'image'),
+			],
+		})
+	}
+
+	downloadTicketFile(ticketId: number, file: TicketFileJson): Promise<Result<Blob, Error>> {
+		return this.session.downloadTicketFile(ticketId, file.kind, file.id)
 	}
 
 	/**
@@ -445,7 +507,7 @@ export class TanssProvider implements IntegrationProvider {
 		)
 	}
 
-	/** Partial update: TANSS keeps every field not sent. */
+	/** Partial update: TANSS keeps every field not sent; an added company is assigned besides the others. */
 	async updateEmployee(
 		externalId: string,
 		changes: EmployeeUpdate,
@@ -454,13 +516,24 @@ export class TanssProvider implements IntegrationProvider {
 		if (Result.isError(employee)) {
 			return employee
 		}
+		const { add_external_tenant_id: target, ...fields } = changes
+		if (target !== undefined) {
+			const company = tanssId(target, 'company')
+			if (Result.isError(company)) {
+				return company
+			}
+			const added = await this.session.addEmployeeCompany(employee.value, company.value)
+			if (Result.isError(added) || Object.keys(fields).length === 0) {
+				return added
+			}
+		}
 		return this.session.updateEmployee(employee.value, {
-			...(changes.active !== undefined ? { active: changes.active } : {}),
-			...(changes.first_name !== undefined ? { firstName: changes.first_name } : {}),
-			...(changes.last_name !== undefined ? { lastName: changes.last_name } : {}),
-			...(changes.email !== undefined ? { emailAddress: changes.email } : {}),
-			...(changes.phone !== undefined ? { telephoneNumber: changes.phone } : {}),
-			...(changes.mobile !== undefined ? { mobilePhone: changes.mobile } : {}),
+			...(fields.active !== undefined ? { active: fields.active } : {}),
+			...(fields.first_name !== undefined ? { firstName: fields.first_name } : {}),
+			...(fields.last_name !== undefined ? { lastName: fields.last_name } : {}),
+			...(fields.email !== undefined ? { emailAddress: fields.email } : {}),
+			...(fields.phone !== undefined ? { telephoneNumber: fields.phone } : {}),
+			...(fields.mobile !== undefined ? { mobilePhone: fields.mobile } : {}),
 		})
 	}
 }

@@ -1,4 +1,9 @@
-import { Combobox, type ComboboxOption } from '@serkonda7/solid-components'
+import {
+	Combobox,
+	type ComboboxOption,
+	SegmentedControl,
+	type SegmentedControlOption,
+} from '@serkonda7/solid-components'
 import {
 	IconAlertCircle,
 	IconBan,
@@ -94,7 +99,11 @@ function kindAnchor(kind: Kind): string {
 	return `${kind}s`
 }
 
-function parseKind(raw: string): Kind {
+/** Anchor suffix that scrolls to the external objects section (`#devices/external`). */
+const EXTERNAL_ANCHOR = 'external'
+
+function parseKind(anchor: string): Kind {
+	const raw = anchor.split('/')[0]
 	return raw === 'devices'
 		? 'device'
 		: raw === 'employees'
@@ -229,7 +238,7 @@ function placeFocusedList(): void {
 }
 
 /**
- * /integrations/matching#<level> — every conex object of one level (tenants, sites
+ * /integrations/matching#<level>[/external] — every conex object of one level (tenants, sites
  * for integrations that link sites (UniFi), or the devices or employees of
  * one tenant) as a row, with one column per enabled integration. Each cell picks the object's counterpart in that system
  * (searchable; picking one linked to another row moves it there), shows an
@@ -240,11 +249,12 @@ function placeFocusedList(): void {
  * matched rows and the unsaved changes. External objects without a conex
  * counterpart stay visible below the table, where they can be ignored,
  * restored or imported into conex (employees all at once, devices one by
- * one: each needs a device type and role).
+ * one: each needs a device type and role); `/external` scrolls there.
  */
 export function MatchingPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const initialKind = parseKind(routeAnchor())
+	const initialAnchor = routeAnchor()
+	const initialKind = parseKind(initialAnchor)
 	const [kind, setKind] = createSignal<Kind>(
 		isScoped() && isTopLevel(initialKind) ? 'device' : initialKind,
 	)
@@ -316,8 +326,7 @@ export function MatchingPage(): JSX.Element {
 					provider: board.provider,
 					board,
 					usable: isTopLevel(board.entity_type) || board.external_tenants.length > 0,
-					scoped:
-						board.entity_type === 'device' && integration.device_role_ids.length > 0,
+					scoped: board.entity_type === 'device',
 					local: new Map(board.local.map((r) => [r.id, r])),
 					external: new Map(board.external.map((r) => [r.external_id, r])),
 					options: externalOptions(board),
@@ -615,6 +624,16 @@ export function MatchingPage(): JSX.Element {
 	const columnsWithExternal = createMemo(() =>
 		usableColumns().filter((c) => leftoverRows(c).length > 0 || ignoredExternal(c).length > 0),
 	)
+	// `#<level>/external`: scroll to the external objects once they are shown.
+	let scrollToExternal = initialAnchor.split('/')[1] === EXTERNAL_ANCHOR
+	createEffect(() => {
+		if (scrollToExternal && columnsWithExternal().length > 0) {
+			scrollToExternal = false
+			queueMicrotask(() =>
+				document.querySelector('#matching-external')?.scrollIntoView({ block: 'start' }),
+			)
+		}
+	})
 
 	// External-only objects have no cell to draft: these actions write at once.
 	async function ignoreExternal(column: Column, externalId: string): Promise<void> {
@@ -749,34 +768,24 @@ export function MatchingPage(): JSX.Element {
 
 	// Rendering -------------------------------------------------------------------
 
-	function kindOption(option: Kind): JSX.Element {
-		return (
-			<button
-				type="button"
-				class="link-board-filter-option"
-				aria-pressed={kind() === option}
-				onClick={(): void => switchKind(option)}
-			>
-				{kindNoun(option, 2)}
-			</button>
-		)
-	}
+	const kindOptions = createMemo((): SegmentedControlOption<Kind>[] =>
+		[
+			...(isScoped() ? [] : (['tenant'] as const)),
+			...(!isScoped() && hasSiteLevel() ? (['site'] as const) : []),
+			'device' as const,
+			'employee' as const,
+		].map((k: Kind) => ({ value: k, label: kindNoun(k, 2) })),
+	)
 
-	function filterOption(option: Filter, label: string, count: number): JSX.Element {
-		return (
-			<button
-				type="button"
-				class="link-board-filter-option"
-				aria-pressed={filter() === option}
-				onClick={(): void => {
-					setFilter(option)
-					setFilterChosen(true)
-				}}
-			>
-				{label} <span class="badge">{count}</span>
-			</button>
-		)
-	}
+	const filterOptions = createMemo((): SegmentedControlOption<Filter>[] => {
+		const shown = searchedRows()
+		const done = shown.filter((r) => rowDone(r.id)).length
+		return [
+			{ value: 'all', label: t('matching.filterAll'), badge: shown.length },
+			{ value: 'open', label: t('matching.filterOpen'), badge: shown.length - done },
+			{ value: 'done', label: t('matching.filterDone'), badge: done },
+		]
+	})
 
 	function columnHead(column: Column): JSX.Element {
 		const progress = (): { done: number; total: number } => columnProgress(column)
@@ -1020,7 +1029,11 @@ export function MatchingPage(): JSX.Element {
 	function externalSection(): JSX.Element {
 		return (
 			<Show when={columnsWithExternal().length > 0}>
-				<section class="matching-external" aria-labelledby="matching-external-title">
+				<section
+					id="matching-external"
+					class="matching-external"
+					aria-labelledby="matching-external-title"
+				>
 					<h3 id="matching-external-title">{t('matching.externalSection')}</h3>
 					<p class="link-board-hint">{t('matching.externalHint')}</p>
 					<div class="matching-external-grid">
@@ -1141,12 +1154,12 @@ export function MatchingPage(): JSX.Element {
 			</div>
 
 			<div class="toolbar-row matching-toolbar">
-				<fieldset class="link-board-filter" aria-label={t('matching.kind')}>
-					<Show when={!isScoped()}>{kindOption('tenant')}</Show>
-					<Show when={!isScoped() && hasSiteLevel()}>{kindOption('site')}</Show>
-					{kindOption('device')}
-					{kindOption('employee')}
-				</fieldset>
+				<SegmentedControl
+					ariaLabel={t('matching.kind')}
+					options={kindOptions()}
+					value={kind()}
+					onChange={switchKind}
+				/>
 				<input
 					type="search"
 					class="toolbar-search-input link-board-search"
@@ -1157,19 +1170,15 @@ export function MatchingPage(): JSX.Element {
 						setSearch(e.currentTarget.value)
 					}}
 				/>
-				<fieldset class="link-board-filter" aria-label={t('integration.boardFilter')}>
-					{filterOption('all', t('matching.filterAll'), searchedRows().length)}
-					{filterOption(
-						'open',
-						t('matching.filterOpen'),
-						searchedRows().filter((r) => !rowDone(r.id)).length,
-					)}
-					{filterOption(
-						'done',
-						t('matching.filterDone'),
-						searchedRows().filter((r) => rowDone(r.id)).length,
-					)}
-				</fieldset>
+				<SegmentedControl
+					ariaLabel={t('integration.boardFilter')}
+					options={filterOptions()}
+					value={filter()}
+					onChange={(next: Filter): void => {
+						setFilter(next)
+						setFilterChosen(true)
+					}}
+				/>
 				<Show when={editable() && totalSuggestions() > 0}>
 					<button
 						type="button"

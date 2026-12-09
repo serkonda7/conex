@@ -1,4 +1,5 @@
-import { IconBan, IconInfoCircle, IconLinkPlus, IconUnlink } from '@tabler/icons-solidjs'
+import { SegmentedControl, type SegmentedControlOption } from '@serkonda7/solid-components'
+import { IconArrowsJoin2, IconInfoCircle, IconLinkPlus, IconUnlink } from '@tabler/icons-solidjs'
 import type { Result } from 'better-result'
 import {
 	EMPLOYEE_PUSH_FIELDS,
@@ -8,11 +9,13 @@ import {
 	FINDING_KINDS,
 	type FindingKind,
 	type IntegrationFinding,
+	type IntegrationReport,
 } from 'shared/src/schemas'
 import type { Accessor, JSX } from 'solid-js'
-import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, mapArray, on, Show } from 'solid-js'
 import { update_device } from '../../api/devices'
 import {
+	assign_external_employee,
 	create_external_device,
 	create_external_employee,
 	deactivate_external_employee,
@@ -21,8 +24,6 @@ import {
 	fetch_integrations,
 	type IntegrationJson,
 	type IntegrationProvider,
-	ignore_external,
-	ignore_local,
 	import_external_employees,
 	link_external,
 	unlink_external,
@@ -43,12 +44,21 @@ import {
 	providerLabel,
 } from '../../i18n/labels'
 import { createRecord, createRows, useAction } from '../../lib/resource'
-import { parseId, queryParam, replaceAnchor, routeAnchor, usePageMeta } from '../../lib/router'
+import {
+	navigate,
+	parseId,
+	queryParam,
+	replaceAnchor,
+	routeAnchor,
+	usePageMeta,
+} from '../../lib/router'
 import { can, canGlobal } from '../../lib/session'
 import {
 	contextGroups,
 	contextTenantId,
 	contextTenantRows,
+	setTenantContext,
+	type TenantContextFilters,
 	tenantContext,
 	tenantContextFilters,
 } from '../../lib/tenant_context'
@@ -85,6 +95,17 @@ function employeePushField(f: IntegrationFinding): EmployeePushField | null {
 		f.local !== null &&
 		(EMPLOYEE_PUSH_FIELDS as readonly string[]).includes(f.field ?? '')
 		? (f.field as EmployeePushField)
+		: null
+}
+
+/** Company a tenant mismatch can assign the external employee to: the tenant's only linked one. */
+function assignTarget(f: IntegrationFinding): string | null {
+	return f.kind === 'employee_mismatch' &&
+		f.field === 'tenant' &&
+		f.local !== null &&
+		!f.local.includes(',') &&
+		f.employee_id !== null
+		? f.local
 		: null
 }
 
@@ -133,6 +154,14 @@ function details(f: IntegrationFinding): JSX.Element {
 	)
 }
 
+type ReportSource = { provider: IntegrationProvider } & TenantContextFilters
+
+/** Shared loader: the provider switch's counts reuse the cached report of the shown provider. */
+function loadReport(s: ReportSource): Promise<Result<IntegrationReport, Error>> {
+	return fetch_integration_report(s.provider, s)
+}
+
+/** Finding count of one provider, for its option in the provider switch. */
 /** `?kind=` preselects the finding filter (finding count links); unknown kinds show all. */
 function parseKind(raw: string): FindingKind | '' {
 	return (FINDING_KINDS as readonly string[]).includes(raw) ? (raw as FindingKind) : ''
@@ -144,8 +173,9 @@ function parseKind(raw: string): FindingKind | '' {
  * tenant selector; `?tenant=` (from a tenant's "Needs attention" list) wins
  * until the selector is switched, and `?kind=` preselects the finding filter.
  * Rows offer the fitting fix: link, confirm a suggestion, create the device
- * externally, ignore, or unlink. Linking objects in bulk happens on the
- * matching page; syncing and settings on the integration's detail page.
+ * externally, or unlink. Linking objects in bulk, importing devices and
+ * ignoring happen on the matching page; syncing and settings on the
+ * integration's detail page.
  */
 export function IntegrationReportPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -185,18 +215,29 @@ export function IntegrationReportPage(): JSX.Element {
 	// UniFi consoles link to sites: the report lists sites.
 	const tenantLevel = (): 'tenant' | 'site' => integration()?.capabilities.link_level ?? 'tenant'
 
+	const sourceOf = (provider: IntegrationProvider): ReportSource => ({
+		provider,
+		...tenantContextFilters(queryTenant() ?? undefined),
+	})
 	const source = createMemo(() => {
 		const row = integration()
-		if (!row) {
-			return null
-		}
-		return {
-			provider: row.provider,
-			...tenantContextFilters(queryTenant() ?? undefined),
-		}
+		return row ? sourceOf(row.provider) : null
 	})
 
-	const [report] = createRecord(source, (s) => fetch_integration_report(s.provider, s), setError)
+	const [report] = createRecord(source, loadReport, setError)
+
+	// Each enabled provider's finding count, shown on its segment once loaded.
+	const providerReports = mapArray(enabled, (i: IntegrationJson) => {
+		const [r] = createRecord(() => sourceOf(i.provider), loadReport)
+		return { provider: i.provider, count: (): number | undefined => r()?.findings.length }
+	})
+	const providerOptions = createMemo((): SegmentedControlOption<IntegrationProvider>[] =>
+		providerReports().map((p) => ({
+			value: p.provider,
+			label: providerLabel(p.provider),
+			badge: p.count(),
+		})),
+	)
 
 	const counts = createMemo(() => {
 		const out = new Map<FindingKind, number>()
@@ -283,17 +324,6 @@ export function IntegrationReportPage(): JSX.Element {
 				{t('integration.deactivateEmployee', { provider: providerLabel(provider) })}
 			</button>
 		)
-		const ignoreButton = (request: () => Promise<Result<unknown, Error>>): JSX.Element => (
-			<button
-				type="button"
-				class="icon-btn"
-				title={t('integration.ignore')}
-				aria-label={t('integration.ignore')}
-				onClick={(): void => void run(request)}
-			>
-				<IconBan size={20} />
-			</button>
-		)
 		const confirmLinkButton = (request: () => Promise<Result<unknown, Error>>): JSX.Element => (
 			<button
 				type="button"
@@ -334,20 +364,9 @@ export function IntegrationReportPage(): JSX.Element {
 						>
 							<IconLinkPlus size={20} />
 						</button>
-						{/* Sites without UniFi gear are ignored right here. */}
-						{level === 'site' &&
-							ignoreButton(() => ignore_local(provider, 'site', id ?? 0))}
 					</Show>
 				)
 			}
-			case 'tenant_missing_in_conex':
-				return (
-					<Show when={canGlobal('integrations.write')}>
-						{ignoreButton(() =>
-							ignore_external(provider, tenantLevel(), f.external_id ?? ''),
-						)}
-					</Show>
-				)
 			case 'tenant_stale':
 				return <Show when={canGlobal('integrations.write')}>{unlink}</Show>
 			case 'device_suggestion':
@@ -366,9 +385,21 @@ export function IntegrationReportPage(): JSX.Element {
 			case 'device_missing_in_conex':
 				return (
 					<Show when={can('integrations.write')}>
-						{ignoreButton(() =>
-							ignore_external(provider, 'device', f.external_id ?? ''),
-						)}
+						{/* Importing needs a device type and role: done on the matching page. */}
+						<Show when={can('edit') && f.tenant_id !== null}>
+							<button
+								type="button"
+								class="btn-small"
+								title={t('integration.importInMatching')}
+								onClick={() => {
+									// Matching shows the devices of the selected tenant.
+									setTenantContext({ kind: 'tenant', id: f.tenant_id ?? 0 })
+									navigate('/integrations/matching#devices/external')
+								}}
+							>
+								<IconLabel icon={IconArrowsJoin2}>{t('matching.title')}</IconLabel>
+							</button>
+						</Show>
 					</Show>
 				)
 			case 'device_missing_in_external':
@@ -390,7 +421,6 @@ export function IntegrationReportPage(): JSX.Element {
 								})}
 							</button>
 						</Show>
-						{ignoreButton(() => ignore_local(provider, 'device', f.device_id ?? 0))}
 					</Show>
 				)
 			case 'device_stale':
@@ -467,9 +497,6 @@ export function IntegrationReportPage(): JSX.Element {
 								{t('integration.importToConex')}
 							</button>
 						</Show>
-						{ignoreButton(() =>
-							ignore_external(provider, 'employee', f.external_id ?? ''),
-						)}
 					</Show>
 				)
 			case 'employee_missing_in_external':
@@ -490,7 +517,6 @@ export function IntegrationReportPage(): JSX.Element {
 								})}
 							</button>
 						</Show>
-						{ignoreButton(() => ignore_local(provider, 'employee', f.employee_id ?? 0))}
 					</Show>
 				)
 			case 'employee_stale':
@@ -499,6 +525,28 @@ export function IntegrationReportPage(): JSX.Element {
 				const field = employeePushField(f)
 				return (
 					<Show when={can('integrations.write')}>
+						{capabilities.push && assignTarget(f) !== null && (
+							<button
+								type="button"
+								class="btn-small"
+								disabled={action.pending()}
+								onClick={(): void =>
+									void runUpdateExternal(f, () =>
+										assign_external_employee(
+											provider,
+											f.employee_id ?? 0,
+											assignTarget(f) ?? '',
+										),
+									)
+								}
+							>
+								{updatingExternal() === f
+									? t('integration.updatingExternal')
+									: t('integration.assignEmployee', {
+											provider: providerLabel(provider),
+										})}
+							</button>
+						)}
 						<Show when={f.field === 'tenant'}>{unlink}</Show>
 						{capabilities.push &&
 							f.field === 'status' &&
@@ -631,23 +679,12 @@ export function IntegrationReportPage(): JSX.Element {
 						<>
 							<div class="toolbar-row">
 								<Show when={enabled().length > 1}>
-									<fieldset
-										class="link-board-filter"
-										aria-label={tp('entity.integration', 1)}
-									>
-										<For each={enabled()}>
-											{(i: IntegrationJson): JSX.Element => (
-												<button
-													type="button"
-													class="link-board-filter-option"
-													aria-pressed={i.provider === row().provider}
-													onClick={(): void => switchProvider(i.provider)}
-												>
-													{providerLabel(i.provider)}
-												</button>
-											)}
-										</For>
-									</fieldset>
+									<SegmentedControl
+										ariaLabel={tp('entity.integration', 1)}
+										options={providerOptions()}
+										value={row().provider}
+										onChange={switchProvider}
+									/>
 								</Show>
 								<SelectField
 									id="integration-finding-filter"

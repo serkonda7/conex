@@ -2261,7 +2261,9 @@ export const TraceQuerySchema = v.object({
  * configured AI provider (`[ai]` in the server config). `settings.manage`
  * edits the global settings (`/global-settings`), e.g. the default AI models.
  * `billing.manage` reads, snapshots and finalizes the monthly lot counts
- * (`/billing`).
+ * (`/billing`). `external_links.view` shows links into the external systems'
+ * web UIs (TANSS, Octoja, UniFi, …); it only hides them in the UI, the API
+ * still returns the external URLs.
  */
 export const PERMISSIONS = [
 	'view',
@@ -2278,6 +2280,7 @@ export const PERMISSIONS = [
 	'ai.use',
 	'settings.manage',
 	'billing.manage',
+	'external_links.view',
 ] as const
 
 export const PermissionSchema = v.picklist(PERMISSIONS)
@@ -4001,11 +4004,13 @@ export const IntegrationUpdateSchema = v.variant('provider', [
 
 /**
  * `PUT /integrations/:provider/device-roles`: the device roles whose devices
- * (and those of their descendant roles) the integration matches. Empty
- * matches every device.
+ * (and those of their descendant roles) the integration matches. Both empty
+ * matches no device. `periphery_role_ids` (providers with
+ * `periphery_roles` only) are matched too, but created as peripheries.
  */
 export const IntegrationDeviceRolesSchema = v.strictObject({
 	role_ids: v.pipe(v.array(IdSchema), v.maxLength(500)),
+	periphery_role_ids: v.optional(v.pipe(v.array(IdSchema), v.maxLength(500)), []),
 })
 
 export type IntegrationDeviceRolesInput = v.InferOutput<typeof IntegrationDeviceRolesSchema>
@@ -4168,6 +4173,16 @@ export const ExternalEmployeeUpdateSchema = v.strictObject({
 })
 
 /**
+ * Assigns a linked external employee to `external_tenant_id` as well, a
+ * company linked to one of the conex employee's tenants (resolves a tenant
+ * `employee_mismatch`).
+ */
+export const ExternalEmployeeAssignSchema = v.strictObject({
+	employee_id: IdSchema,
+	external_tenant_id: v.pipe(v.string(), v.minLength(1)),
+})
+
+/**
  * Creates a conex employee in the external system, under the company linked
  * to its tenant (resolves its `employee_missing_in_external` finding), and
  * links the two.
@@ -4296,6 +4311,46 @@ export interface TicketListJson {
 	tickets: ExternalTicketJson[]
 }
 
+/** Ticket and file id in the path of a ticket's detail and file download. */
+export const TicketParamsSchema = v.object({
+	provider: IntegrationProviderSchema,
+	ticket: IdSchema,
+})
+
+/** File of a ticket; `image` covers the external system's screenshots. */
+export const TicketFileParamsSchema = v.object({
+	provider: IntegrationProviderSchema,
+	ticket: IdSchema,
+	kind: v.picklist(['document', 'image']),
+	file: IdSchema,
+})
+
+export type TicketFileKind = v.InferOutput<typeof TicketFileParamsSchema>['kind']
+
+/** File attached to a ticket that customers may see (internal ones are left out). */
+export interface TicketFileJson {
+	id: number
+	kind: TicketFileKind
+	name: string
+	mime_type: string | null
+	description: string | null
+	/** Upload time, unix seconds. */
+	created_at: number | null
+}
+
+/**
+ * One ticket of a tenant, open or closed; 404 when it belongs to another
+ * company. Not cached: each request reads the external system.
+ */
+export interface TicketDetailJson extends ExternalTicketJson {
+	content: string | null
+	/** Contact person who reported the ticket. */
+	remitter: string | null
+	/** Device (or employee) the ticket is about, by name. */
+	assignment: string | null
+	files: TicketFileJson[]
+}
+
 /** Device that can go on a new ticket. */
 export interface TicketDeviceTargetJson {
 	id: number
@@ -4359,6 +4414,11 @@ export interface IntegrationCapabilities {
 	device_pull: readonly ExternalPullField[]
 	/** Creates conex devices in the external system. */
 	create_device: boolean
+	/**
+	 * Splits the device-role scope into PC/server and periphery roles; devices
+	 * of periphery roles are created as peripheries (TANSS).
+	 */
+	periphery_roles: boolean
 	/** Creates conex employees in the external system. */
 	create_employee: boolean
 	/** External tenants carry a customer number that is compared with the conex one. */
@@ -4386,9 +4446,11 @@ export interface IntegrationJson {
 	capabilities: IntegrationCapabilities
 	/**
 	 * Device roles the integration matches devices of (descendant roles
-	 * included); empty matches every device.
+	 * included); empty together with `periphery_role_ids` matches no device.
 	 */
 	device_role_ids: number[]
+	/** Matched device roles whose devices are created as peripheries (`periphery_roles`). */
+	periphery_role_ids: number[]
 	enabled: boolean
 	created_at: number
 	updated_at: number

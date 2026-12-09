@@ -10,6 +10,7 @@ import {
 	ExternalDeviceCreateSchema,
 	ExternalDeviceImportSchema,
 	ExternalDeviceUpdateSchema,
+	ExternalEmployeeAssignSchema,
 	ExternalEmployeeCreateSchema,
 	ExternalEmployeeDeactivateSchema,
 	ExternalEmployeeImportSchema,
@@ -37,7 +38,9 @@ import {
 	TICKET_FILE_MAX_BYTES,
 	TICKET_FILES_MAX,
 	TicketCreateSchema,
+	TicketFileParamsSchema,
 	TicketListQuerySchema,
+	TicketParamsSchema,
 } from 'shared/src/schemas'
 import {
 	checkListTenantParam,
@@ -90,18 +93,40 @@ import {
 	updateIntegration,
 } from '../integrations/store'
 import { getSyncRun, startSync } from '../integrations/sync'
-import { createTicket, listTickets, listTicketTargets } from '../integrations/tickets'
+import {
+	createTicket,
+	downloadTicketFile,
+	getTicket,
+	listTickets,
+	listTicketTargets,
+} from '../integrations/tickets'
 import type { ExternalDevice, ExternalEmployee } from '../integrations/types'
 import { updateExternalDevice } from '../integrations/update_device'
-import { deactivateExternalEmployee, updateExternalEmployee } from '../integrations/update_employee'
+import {
+	assignExternalEmployee,
+	deactivateExternalEmployee,
+	updateExternalEmployee,
+} from '../integrations/update_employee'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
 import { devices, sites, tenants } from '../schema'
 import { auditRequest } from '../util/audit'
 import { peer_ip } from '../util/client_ip'
-import { jsonError } from '../util/http'
+import { contentDisposition, jsonError } from '../util/http'
 import { sendCreated, sendResult } from '../util/result_response'
+
+/**
+ * Tenant a ticket read acts on (`?tenant=`, else the scoped requester's only
+ * one): 403 outside the scope, 400 when none can be chosen.
+ */
+function ticketTenant(c: Context, param: number | undefined): number | Response {
+	const denied = checkListTenantParam(c, param)
+	if (denied) {
+		return denied
+	}
+	return defaultTenant(c, param) ?? jsonError(c, 'tenant is required', 400)
+}
 
 /** Rejects oversized ticket uploads while reading; per-file limits are checked by the schema. */
 const ticketUploadLimit = bodyLimit({
@@ -362,7 +387,8 @@ async function scopeCompany(
  * tenant scope.
  * External company lists are global-only: scoped users must not see other
  * customers. `tickets.create` opens tickets for tenants in scope and lists
- * their open tickets and the devices and employees a ticket can name.
+ * their open tickets, shows one with its files and lists the devices and
+ * employees a ticket can name.
  * `integrations.write` may also create conex devices in the external system,
  * overwrite external device fields with conex values and (with `edit`)
  * import external employees into conex.
@@ -468,14 +494,13 @@ export const integrationsApp = new Hono()
 			if (denied) {
 				return denied
 			}
+			const body = c.req.valid('json')
 			const res = await setDeviceRoleIds(
 				c.req.valid('param').provider,
-				c.req.valid('json').role_ids,
+				body.role_ids,
+				body.periphery_role_ids,
 			)
-			return sendResult(
-				c,
-				res.map((role_ids) => ({ role_ids })),
-			)
+			return sendResult(c, res)
 		},
 	)
 	.post(
@@ -555,14 +580,9 @@ export const integrationsApp = new Hono()
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
-			const query = c.req.valid('query')
-			const denied = checkListTenantParam(c, query.tenant)
-			if (denied) {
-				return denied
-			}
-			const tenant = defaultTenant(c, query.tenant)
-			if (tenant === undefined) {
-				return jsonError(c, 'tenant is required', 400)
+			const tenant = ticketTenant(c, c.req.valid('query').tenant)
+			if (tenant instanceof Response) {
+				return tenant
 			}
 			return sendResult(c, await listTickets(c.req.valid('param').provider, tenant))
 		},
@@ -573,16 +593,51 @@ export const integrationsApp = new Hono()
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
-			const query = c.req.valid('query')
-			const denied = checkListTenantParam(c, query.tenant)
-			if (denied) {
-				return denied
-			}
-			const tenant = defaultTenant(c, query.tenant)
-			if (tenant === undefined) {
-				return jsonError(c, 'tenant is required', 400)
+			const tenant = ticketTenant(c, c.req.valid('query').tenant)
+			if (tenant instanceof Response) {
+				return tenant
 			}
 			return sendResult(c, await listTicketTargets(c.req.valid('param').provider, tenant))
+		},
+	)
+	.get(
+		'/:provider/tickets/:ticket',
+		requirePermissionMiddleware('tickets.create'),
+		vValidator('param', TicketParamsSchema, onValidationError),
+		vValidator('query', TicketListQuerySchema, onValidationError),
+		async (c) => {
+			const tenant = ticketTenant(c, c.req.valid('query').tenant)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			const { provider, ticket } = c.req.valid('param')
+			return sendResult(c, await getTicket(provider, tenant, ticket))
+		},
+	)
+	.get(
+		'/:provider/tickets/:ticket/files/:kind/:file',
+		requirePermissionMiddleware('tickets.create'),
+		vValidator('param', TicketFileParamsSchema, onValidationError),
+		vValidator('query', TicketListQuerySchema, onValidationError),
+		async (c) => {
+			const tenant = ticketTenant(c, c.req.valid('query').tenant)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			const { provider, ticket, kind, file } = c.req.valid('param')
+			const res = await downloadTicketFile(provider, tenant, ticket, kind, file)
+			if (Result.isError(res)) {
+				return sendResult(c, res)
+			}
+			// Always a download: the content comes from outside and must not run on this origin.
+			return new Response(res.value.content, {
+				headers: {
+					'Content-Type': res.value.file.mime_type ?? 'application/octet-stream',
+					'Content-Disposition': contentDisposition('attachment', res.value.file.name),
+					'Cache-Control': 'private, no-store',
+					'X-Content-Type-Options': 'nosniff',
+				},
+			})
 		},
 	)
 	.get(
@@ -1046,6 +1101,52 @@ export const integrationsApp = new Hono()
 			return sendResult(
 				c,
 				await updateExternalEmployee(provider, input.employee_id, input.field),
+			)
+		},
+	)
+	.put(
+		'/:provider/employees/assign',
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('json', ExternalEmployeeAssignSchema, onValidationError),
+		requirePermissionMiddleware('integrations.write'),
+		async (c) => {
+			const { provider } = c.req.valid('param')
+			const input = c.req.valid('json')
+			const tenant = await loadEmployeeTenant(c, input.employee_id)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			// The target must be a company of one of the employee's tenants the requester sees.
+			const scope = requestScope(c)
+			const visible = ((await employeeTenants(input.employee_id)) ?? []).filter(
+				(id) => scope === undefined || scope.includes(id),
+			)
+			const companies = new Set<string>()
+			for (const id of visible) {
+				for (const link of await tenantLinks(provider, id)) {
+					companies.add(link.external_id)
+				}
+			}
+			if (!companies.has(input.external_tenant_id)) {
+				return jsonError(c, "Target is not linked to the employee's tenant", 400)
+			}
+			const link = await linkOf(provider, 'employee', input.employee_id)
+			if (!link) {
+				return jsonError(c, 'Employee is not linked', 400)
+			}
+			const external = await readEmployee(provider, link.external_id)
+			const denied =
+				(await checkExternalWrite(
+					c,
+					provider,
+					external?.external_tenant_ids ?? link.external_tenant_id,
+				)) ?? (await checkExternalWrite(c, provider, input.external_tenant_id))
+			if (denied) {
+				return denied
+			}
+			return sendResult(
+				c,
+				await assignExternalEmployee(provider, input.employee_id, input.external_tenant_id),
 			)
 		},
 	)

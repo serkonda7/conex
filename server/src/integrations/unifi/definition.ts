@@ -20,14 +20,15 @@ export const unifiDefinition: ProviderDefinition<'unifi'> = {
 		device_pull: ['serial'],
 		create_device: false,
 		create_employee: false,
+		periphery_roles: false,
 		customer_numbers: false,
 		link_level: 'site',
 	},
 	incremental: false,
 	secretLabels: { password: 'API key' },
 	// The base URL is the Site Manager API; consoles open in its web UI: on
-	// the dashboard of their Network site when there is exactly one, else on
-	// the console. Host ids (`<hex>:<number>`) keep their colon, as
+	// the dashboard of their Network site when there is exactly one (empty
+	// sites aside), else on the console. Host ids (`<hex>:<number>`) keep their colon, as
 	// unifi.ui.com prints them.
 	tenantUrl(_baseUrl: string, externalTenantId: string, tenant: ExternalTenant | null): string {
 		const host = encodeURIComponent(externalTenantId).replaceAll('%3A', ':')

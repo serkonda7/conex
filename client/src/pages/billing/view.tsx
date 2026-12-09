@@ -6,7 +6,7 @@
  * it with their changes against the previous snapshot. Stored backup data
  * is typed into its cell while the period is not final.
  */
-import { Pill } from '@serkonda7/solid-components'
+import { Pill, SegmentedControl } from '@serkonda7/solid-components'
 import {
 	IconAlertTriangle,
 	IconChevronLeft,
@@ -917,33 +917,22 @@ export function BillingPage(): JSX.Element {
 						</Show>
 
 						<div class="billing-toolbar">
-							<nav class="billing-tabs" aria-label={t('billing.title')}>
-								<For
-									each={
-										[
-											['tenants', t('billing.tabTenants')],
-											['bundles', t('billing.tabBundles')],
-											[
-												'changes',
-												t('billing.tabChanges', {
-													added: r().added,
-													removed: r().removed,
-												}),
-											],
-										] as [Tab, string][]
-									}
-								>
-									{([key, label]: [Tab, string]) => (
-										<button
-											type="button"
-											aria-pressed={tab() === key}
-											onClick={() => setTab(key)}
-										>
-											{label}
-										</button>
-									)}
-								</For>
-							</nav>
+							<SegmentedControl
+								ariaLabel={t('billing.title')}
+								options={[
+									{ value: 'tenants', label: t('billing.tabTenants') },
+									{ value: 'bundles', label: t('billing.tabBundles') },
+									{
+										value: 'changes',
+										label: t('billing.tabChanges', {
+											added: r().added,
+											removed: r().removed,
+										}),
+									},
+								]}
+								value={tab()}
+								onChange={setTab}
+							/>
 							<Show when={tab() === 'tenants'}>
 								<input
 									type="search"

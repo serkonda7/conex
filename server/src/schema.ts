@@ -1248,7 +1248,9 @@ export const integrations = pgTable('integrations', {
 
 // Device roles an integration matches (each with its descendant roles):
 // devices of other roles are left off its matching board, report and auto
-// links, unless already linked. No rows: every device is matched.
+// links, unless already linked. No rows: no device is matched.
+// `periphery`: devices of the role are created as peripheries (TANSS), not
+// as PCs/servers; they are matched like the others.
 export const integration_device_roles = pgTable(
 	'integration_device_roles',
 	{
@@ -1258,6 +1260,7 @@ export const integration_device_roles = pgTable(
 		device_role_id: integer('device_role_id')
 			.notNull()
 			.references(() => device_roles.id, { onDelete: 'cascade' }),
+		periphery: boolean('periphery').notNull().default(false),
 	},
 	(table) => [
 		primaryKey({ columns: [table.integration_id, table.device_role_id] }),

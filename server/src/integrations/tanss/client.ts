@@ -12,8 +12,8 @@
  * errors stay `{ data, error }` values instead of thrown exceptions.
  */
 
-import { randomUUID } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { Result } from 'better-result'
 import {
@@ -31,9 +31,14 @@ import {
 	getApiV1PeripheriesPeripheryId,
 	getApiV1Tags,
 	getApiV1TicketsTicketId,
+	getApiV1TicketsTicketIdDocuments,
+	getApiV1TicketsTicketIdDocumentsDocumentId,
+	getApiV1TicketsTicketIdScreenshots,
+	getApiV1TicketsTicketIdScreenshotsImageId,
 	type PutApiErpV1EmployeesIdData,
 	postApiV1Login,
 	postApiV1Pcs,
+	postApiV1Peripheries,
 	postApiV1TagsAssignment,
 	postApiV1Tickets,
 	postApiV1TicketsTicketIdUpload,
@@ -44,12 +49,17 @@ import {
 	putApiV1SupportsList,
 	putApiV1Tickets,
 	type TicketList,
+	type TnsEmployeeCompanyAssignmentSettingsValue,
+	type TnsEmployeeSettingsUpdateResult,
 	type TnsPeripheryWithIpGuarantee,
+	type TnsPeripheryWithIpGuaranteeWritable,
 	type TnsPersonalComputer,
 	type TnsPersonalComputerWithDetails,
 	type TnsPersonalComputerWithIpGuarantee,
 	type TnsPlanningType,
 	type TnsSupportList,
+	type TnsTicketFile,
+	type TnsTicketImage,
 } from 'tanss-api'
 import * as v from 'valibot'
 import { ensureIntegrationsLive } from '../../config'
@@ -108,6 +118,15 @@ export interface TanssTicket {
 	ticket: TicketList
 	statusName: string | null
 }
+
+/** One ticket with the names `meta.linkedEntities` resolves for it. */
+export interface TanssTicketDetail extends TanssTicket {
+	/** Employee id → name (remitter). */
+	employeeNames: Map<number, string>
+}
+
+/** Ticket file metadata; images are the ticket's screenshots. */
+export type TanssTicketFile = Omit<TnsTicketFile & TnsTicketImage, 'image'>
 
 /** Technician of the own company (planning resource). */
 export interface TanssTechnician {
@@ -168,6 +187,16 @@ export interface TanssTicketInput {
 	title: string
 	content: string
 }
+
+/** Single ticket (user API). */
+const TicketDetailResponseSchema = v.object({
+	content: v.looseObject({ id: v.pipe(v.number(), v.integer()) }),
+})
+
+/** One-time download link of a ticket file (valid 15 minutes). */
+const FilePassResponseSchema = v.object({
+	content: v.object({ url: v.pipe(v.string(), v.minLength(1)) }),
+})
 
 /** Single ticket (user API); only the title is read. */
 const TicketTitleResponseSchema = v.object({
@@ -238,29 +267,85 @@ function linkedNames(data: unknown, kind: string): Map<number, string> {
 	return names
 }
 
-/** Saves successful, unmodified API response bodies outside the database. */
-async function saveRawResponse(endpoint: string, payload: unknown): Promise<Result<void, Error>> {
-	const outputDir = resolve(process.env.CONEX_TANSS_DUMP_DIR ?? 'data/inegrations')
-	const timestamp = new Date().toISOString().replaceAll(':', '-')
+const DUMP_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
+const DUMP_PRUNE_INTERVAL_MS = 60 * 60 * 1000
+/** Misspelled default dump dir of earlier versions; pruned until it is empty. */
+const LEGACY_DUMP_DIR = resolve('data/inegrations')
+
+/** Hash and save time of the newest body saved per endpoint (this process). */
+const lastDumps = new Map<string, { hash: string; savedAt: number }>()
+let dumpsPrunedAt = 0
+
+/**
+ * Saves successful, unmodified API response bodies outside the database:
+ * only when the body differs from the last one saved for the endpoint, and
+ * files older than 7 days are deleted. Failures are logged, never returned,
+ * so they cannot stop a sync.
+ */
+async function saveRawResponse(endpoint: string, payload: unknown): Promise<void> {
+	const outputDir = resolve(process.env.CONEX_TANSS_DUMP_DIR ?? 'data/integrations')
+	const body = `${JSON.stringify(payload) ?? 'null'}\n`
+	const hash = createHash('sha256').update(body).digest('hex')
+	const now = Date.now()
+	if (now - dumpsPrunedAt >= DUMP_PRUNE_INTERVAL_MS) {
+		dumpsPrunedAt = now
+		await pruneRawResponses(outputDir, now - DUMP_RETENTION_MS)
+		if (outputDir !== LEGACY_DUMP_DIR) {
+			await pruneRawResponses(LEGACY_DUMP_DIR, now - DUMP_RETENTION_MS)
+		}
+	}
+	if (lastDumps.get(endpoint)?.hash === hash) {
+		return
+	}
+	const timestamp = new Date(now).toISOString().replaceAll(':', '-')
 	const filename = `${timestamp}-${endpoint}-${randomUUID()}.json`
 	const saved = await Result.tryPromise({
 		try: async () => {
 			await mkdir(outputDir, { recursive: true, mode: 0o700 })
-			await writeFile(
-				resolve(outputDir, filename),
-				`${JSON.stringify(payload, null, 2) ?? 'null'}\n`,
-				{
-					encoding: 'utf8',
-					mode: 0o600,
-				},
-			)
+			await writeFile(resolve(outputDir, filename), body, { encoding: 'utf8', mode: 0o600 })
 		},
-		catch: (e: unknown) =>
-			new Error(
-				`Failed to save TANSS ${endpoint} response: ${e instanceof Error ? e.message : String(e)}`,
-			),
+		catch: (e: unknown) => e,
 	})
-	return saved.map(() => undefined)
+	if (Result.isError(saved)) {
+		console.error(`Failed to save TANSS ${endpoint} response:`, saved.error)
+		return
+	}
+	lastDumps.set(endpoint, { hash, savedAt: now })
+}
+
+/**
+ * Deletes saved responses last modified before `cutoff`; endpoints whose last
+ * save is that old are forgotten, so their next body is saved again.
+ */
+async function pruneRawResponses(outputDir: string, cutoff: number): Promise<void> {
+	for (const [endpoint, last] of lastDumps) {
+		if (last.savedAt < cutoff) {
+			lastDumps.delete(endpoint)
+		}
+	}
+	const pruned = await Result.tryPromise({
+		try: async () => {
+			const names = await readdir(outputDir).catch((e: NodeJS.ErrnoException) => {
+				if (e.code === 'ENOENT') {
+					return []
+				}
+				throw e
+			})
+			for (const name of names) {
+				if (!name.endsWith('.json')) {
+					continue
+				}
+				const path = resolve(outputDir, name)
+				if ((await stat(path)).mtimeMs < cutoff) {
+					await unlink(path)
+				}
+			}
+		},
+		catch: (e: unknown) => e,
+	})
+	if (Result.isError(pruned)) {
+		console.error('Failed to delete old TANSS responses:', pruned.error)
+	}
 }
 
 /** TANSS answers errors as `{ error: { text } }` or `{ meta: { text } }`. */
@@ -518,15 +603,12 @@ export class TanssSession {
 		if (Result.isError(res)) {
 			return res
 		}
-		const dump = await saveRawResponse(
+		await saveRawResponse(
 			modifiedSince === undefined
 				? 'customers-listAll'
 				: `customers-listModified-${modifiedSince}`,
 			res.value,
 		)
-		if (Result.isError(dump)) {
-			return dump
-		}
 		const data = res.value as CustomersCombine
 		const companies: TanssCompany[] = []
 		for (const raw of data.customers ?? []) {
@@ -561,10 +643,7 @@ export class TanssSession {
 		if (Result.isError(res)) {
 			return res
 		}
-		const dump = await saveRawResponse(`pcs-company-${companyId}`, res.value)
-		if (Result.isError(dump)) {
-			return dump
-		}
+		await saveRawResponse(`pcs-company-${companyId}`, res.value)
 		return res.map((data) => listContent(data) as TanssPc[])
 	}
 
@@ -579,10 +658,7 @@ export class TanssSession {
 		if (Result.isError(res)) {
 			return res
 		}
-		const dump = await saveRawResponse(`peripheries-company-${companyId}`, res.value)
-		if (Result.isError(dump)) {
-			return dump
-		}
+		await saveRawResponse(`peripheries-company-${companyId}`, res.value)
 		return res.map((data) => listContent(data) as TanssPeriphery[])
 	}
 
@@ -594,10 +670,7 @@ export class TanssSession {
 		if (Result.isError(res)) {
 			return res
 		}
-		const dump = await saveRawResponse('manufacturers', res.value)
-		if (Result.isError(dump)) {
-			return dump
-		}
+		await saveRawResponse('manufacturers', res.value)
 		return res.map(idNames)
 	}
 
@@ -662,10 +735,7 @@ export class TanssSession {
 		if (Result.isError(res)) {
 			return res
 		}
-		const dump = await saveRawResponse(`tickets-company-${companyId}`, res.value)
-		if (Result.isError(dump)) {
-			return dump
-		}
+		await saveRawResponse(`tickets-company-${companyId}`, res.value)
 		const states = linkedNames(res.value, 'ticketStates')
 		return Result.ok(
 			(listContent(res.value) as TicketList[]).map((ticket) => ({
@@ -674,6 +744,89 @@ export class TanssSession {
 					ticket.statusId !== undefined ? (states.get(ticket.statusId) ?? null) : null,
 			})),
 		)
+	}
+
+	/** One ticket of any company, open or closed. */
+	async getTicket(ticketId: number): Promise<Result<TanssTicketDetail, Error>> {
+		const res = await this.userCall('ticket fetch', (client) =>
+			getApiV1TicketsTicketId({ client, path: { ticketId } }),
+		)
+		if (Result.isError(res)) {
+			return res
+		}
+		const parsed = v.safeParse(TicketDetailResponseSchema, res.value)
+		if (!parsed.success) {
+			return Result.err(new TanssApiError(`TANSS ticket ${ticketId} not found`, 404))
+		}
+		const ticket = parsed.output.content as TicketList
+		const states = linkedNames(res.value, 'ticketStates')
+		return Result.ok({
+			ticket,
+			statusName:
+				ticket.statusId !== undefined ? (states.get(ticket.statusId) ?? null) : null,
+			employeeNames: linkedNames(res.value, 'employees'),
+		})
+	}
+
+	/** Documents and images of a ticket, internal ones included. */
+	async ticketFiles(
+		ticketId: number,
+	): Promise<Result<{ documents: TanssTicketFile[]; images: TanssTicketFile[] }, Error>> {
+		const documents = await this.userCall('ticket documents', (client) =>
+			getApiV1TicketsTicketIdDocuments({ client, path: { ticketId } }),
+		)
+		if (Result.isError(documents)) {
+			return documents
+		}
+		const images = await this.userCall('ticket images', (client) =>
+			getApiV1TicketsTicketIdScreenshots({ client, path: { ticketId } }),
+		)
+		if (Result.isError(images)) {
+			return images
+		}
+		// The image list carries base64 data; only the metadata is kept.
+		const meta = (raw: unknown): TanssTicketFile => {
+			const { image: _image, ...rest } = raw as TnsTicketImage
+			return rest
+		}
+		return Result.ok({
+			documents: listContent(documents.value).map(meta),
+			images: listContent(images.value).map(meta),
+		})
+	}
+
+	/** Content of a ticket document or image, via its one-time download link. */
+	async downloadTicketFile(
+		ticketId: number,
+		kind: 'document' | 'image',
+		fileId: number,
+	): Promise<Result<Blob, Error>> {
+		const res = await this.userCall('ticket file link', (client) =>
+			kind === 'document'
+				? getApiV1TicketsTicketIdDocumentsDocumentId({
+						client,
+						path: { ticketId, documentId: fileId },
+					})
+				: getApiV1TicketsTicketIdScreenshotsImageId({
+						client,
+						path: { ticketId, imageId: fileId },
+					}),
+		)
+		if (Result.isError(res)) {
+			return res
+		}
+		const parsed = v.safeParse(FilePassResponseSchema, res.value)
+		if (!parsed.success) {
+			return Result.err(new TanssApiError('TANSS ticket file link missing', null))
+		}
+		const url = new URL(parsed.output.content.url, this.creds.base_url)
+		const downloaded = await call('ticket file download', async () => {
+			const response = await fetch(url)
+			return response.ok
+				? { data: await response.blob(), response }
+				: { error: `HTTP ${response.status}`, response }
+		})
+		return downloaded.map((data) => data as Blob)
 	}
 
 	/** Technicians of the own company with their email (one detail call each). */
@@ -769,10 +922,7 @@ export class TanssSession {
 		}
 		if (!appointmentsDumped) {
 			appointmentsDumped = true
-			const dump = await saveRawResponse(`supports-list-${from}-${to}`, res.value)
-			if (Result.isError(dump)) {
-				return dump
-			}
+			await saveRawResponse(`supports-list-${from}-${to}`, res.value)
 		}
 		return Result.ok({
 			supports: listContent(res.value) as TnsSupportList[],
@@ -790,6 +940,61 @@ export class TanssSession {
 			data: await this.erp.employees.update(employeeId, changes),
 		}))
 		return res.map(() => undefined)
+	}
+
+	/**
+	 * Assigns an employee to `companyId` in addition to its other companies.
+	 * TANSS replaces the whole aspect, so the assignments and access flags
+	 * read first are sent back unchanged.
+	 */
+	async addEmployeeCompany(employeeId: number, companyId: number): Promise<Result<void, Error>> {
+		const current = await this.userCall('employee settings fetch', async () => ({
+			data: await this.tanss.employees.settings.get(employeeId),
+		}))
+		if (Result.isError(current)) {
+			return current
+		}
+		const settings = (
+			current.value as { content?: { aspects?: { COMPANY_ASSIGNMENT?: unknown } } } | null
+		)?.content?.aspects?.COMPANY_ASSIGNMENT as
+			| TnsEmployeeCompanyAssignmentSettingsValue
+			| undefined
+		const assignments = settings?.assignments ?? []
+		if (assignments.some((a) => a.companyId === companyId)) {
+			return Result.ok(undefined)
+		}
+		const value: TnsEmployeeCompanyAssignmentSettingsValue = {
+			assignments: [
+				...assignments,
+				{ companyId, standard: assignments.length === 0, accessToAllBranches: true },
+			],
+			accessToAllCompanies: settings?.accessToAllCompanies ?? false,
+			unrestrictedCompanyAccess: settings?.unrestrictedCompanyAccess ?? false,
+			freelancer: settings?.freelancer ?? false,
+			paidFreelancer: settings?.paidFreelancer ?? false,
+		}
+		const res = await this.userCall('employee company update', async () => ({
+			data: await this.tanss.employees.settings.update(employeeId, {
+				aspects: { COMPANY_ASSIGNMENT: value },
+			}),
+		}))
+		if (Result.isError(res)) {
+			return res
+		}
+		// HTTP 202 even when the aspect was not written.
+		const result = (res.value as { content?: TnsEmployeeSettingsUpdateResult } | null)?.content
+		const error = result?.errors?.COMPANY_ASSIGNMENT
+		if (error !== undefined) {
+			return Result.err(
+				new TanssApiError(`TANSS employee company update failed: ${error}`, null),
+			)
+		}
+		if (result?.skippedForbidden?.includes('COMPANY_ASSIGNMENT')) {
+			return Result.err(
+				new TanssApiError('TANSS employee company update failed: not permitted', 403),
+			)
+		}
+		return Result.ok(undefined)
 	}
 
 	/** Creates an employee (contact person) and returns its TANSS id. */
@@ -843,6 +1048,16 @@ export class TanssSession {
 			putApiV1PcsPcId({ client, path: { pcId }, body: pc }),
 		)
 		return parseDevice<TanssPc>('PC update', res)
+	}
+
+	/** Creates a periphery and returns it as stored by TANSS. */
+	async createPeriphery(
+		periphery: TnsPeripheryWithIpGuaranteeWritable,
+	): Promise<Result<TanssPeriphery, Error>> {
+		const res = await this.userCall('periphery create', (client) =>
+			postApiV1Peripheries({ client, body: periphery }),
+		)
+		return parseDevice<TanssPeriphery>('periphery create', res)
 	}
 
 	async getPeriphery(peripheryId: number): Promise<Result<TanssPeriphery, Error>> {

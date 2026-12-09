@@ -2,13 +2,18 @@ import { priorityLabel } from 'shared/src/priority'
 import type { ExternalTicketJson } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
 import { DataTable, type DataTableColumn } from '../../components/data_table'
-import { ExternalSystemLink, providerIcon } from '../../components/external_system_link'
+import {
+	canSeeExternalLinks,
+	ExternalSystemLink,
+	providerIcon,
+} from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { useSort } from '../../components/list_page'
 import { PriorityPill } from '../../components/priority_pill'
 import { t } from '../../i18n'
 import { providerLabel } from '../../i18n/labels'
 import { createRecord } from '../../lib/resource'
+import { goTo } from '../../lib/router'
 import { can } from '../../lib/session'
 import { formatRelative, formatTime } from '../../lib/time'
 import { fetchTenantTickets, TICKET_PROVIDER } from './add'
@@ -59,7 +64,8 @@ export function TenantCompanyLink(props: { tenantId: number }): JSX.Element {
 
 /**
  * Card with the open external tickets of a tenant on its detail page
- * (`tickets.create`); the first few rows until "Show all".
+ * (`tickets.create`); the first few rows until "Show all". A title opens the
+ * ticket's detail page.
  * The server caches the list for up to 30 minutes, so each page load
  * refreshes it at most that often.
  */
@@ -79,7 +85,7 @@ export function TenantTickets(props: { tenantId: number }): JSX.Element {
 			label: '#',
 			getValue: (ticket: ExternalTicketJson): JSX.Element => {
 				const base = list()?.base_url
-				return base ? (
+				return base && canSeeExternalLinks() ? (
 					<a
 						href={`${base}/index.php?section=bug&sub=view&bugID=${ticket.id}`}
 						target="_blank"
@@ -96,7 +102,14 @@ export function TenantTickets(props: { tenantId: number }): JSX.Element {
 			key: 'title',
 			sortable: true,
 			label: t('ticket.title'),
-			getValue: (ticket: ExternalTicketJson): string => ticket.title,
+			getValue: (ticket: ExternalTicketJson): JSX.Element => {
+				const href = `/tickets/${ticket.id}?tenant=${props.tenantId}`
+				return (
+					<a href={href} onClick={(e: MouseEvent) => goTo(e, href)}>
+						{ticket.title}
+					</a>
+				)
+			},
 		},
 		{
 			key: 'status',

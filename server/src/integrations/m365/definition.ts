@@ -29,6 +29,7 @@ export const m365Definition: ProviderDefinition<'m365'> = {
 		device_pull: [],
 		create_device: false,
 		create_employee: false,
+		periphery_roles: false,
 		customer_numbers: false,
 		link_level: 'tenant',
 	},

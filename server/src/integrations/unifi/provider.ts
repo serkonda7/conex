@@ -103,22 +103,49 @@ function siteSlug(site: Site): string | null {
 	return trimmedText(typeof name === 'string' ? name : undefined)
 }
 
-/** Network site slugs per console id. */
+/** Adopted devices of a Network site (`statistics.counts.totalDevice`); null when unreported. */
+function siteDeviceCount(site: Site): number | null {
+	const stats = site.statistics
+	if (typeof stats !== 'object' || stats === null) {
+		return null
+	}
+	const counts = (stats as Record<string, unknown>).counts
+	if (typeof counts !== 'object' || counts === null) {
+		return null
+	}
+	const total = (counts as Record<string, unknown>).totalDevice
+	return typeof total === 'number' ? total : null
+}
+
+/**
+ * Network site slugs per console id. Sites reporting no devices are left
+ * out (e.g. an unused `default` next to the site in use), unless all of a
+ * console's sites are empty.
+ */
 export function siteSlugsByHost(sites: Site[]): Map<string, string[]> {
-	const byHost = new Map<string, string[]>()
+	const all = new Map<string, { slug: string; empty: boolean }[]>()
 	for (const site of sites) {
 		const host = trimmedText(site.hostId)
 		const slug = siteSlug(site)
 		if (host !== null && slug !== null) {
-			byHost.set(host, [...(byHost.get(host) ?? []), slug])
+			const entry = { slug, empty: siteDeviceCount(site) === 0 }
+			all.set(host, [...(all.get(host) ?? []), entry])
 		}
+	}
+	const byHost = new Map<string, string[]>()
+	for (const [host, entries] of all) {
+		const used = entries.filter((entry) => !entry.empty)
+		byHost.set(
+			host,
+			(used.length > 0 ? used : entries).map((entry) => entry.slug),
+		)
 	}
 	return byHost
 }
 
 /**
  * Consoles without an id cannot be linked and are skipped. `siteSlugs`:
- * the console's Network sites; only a single one is kept for its web link.
+ * the console's Network sites in use; only a single one is kept for its web link.
  */
 export function toTenant(host: Host, siteSlugs: readonly string[] = []): ExternalTenant | null {
 	const id = trimmedText(host.id)

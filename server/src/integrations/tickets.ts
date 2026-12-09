@@ -5,6 +5,8 @@
  * (`listTicketTargets` lists the ones that qualify). An optional priority
  * is passed by its label (TANSS: the tag of the same name). Listing: the open
  * tickets of a linked tenant, cached per company for `TICKET_CACHE_SECONDS`.
+ * Detail and file download: one ticket of the tenant's company, uncached; a
+ * ticket of another company is reported as not found.
  */
 import { Result } from 'better-result'
 import { and, asc, type Column, eq, type SQL } from 'drizzle-orm'
@@ -14,6 +16,9 @@ import type {
 	IntegrationProvider as ProviderId,
 	TicketCreate,
 	TicketCreated,
+	TicketDetailJson,
+	TicketFileJson,
+	TicketFileKind,
 	TicketListJson,
 	TicketTargetsJson,
 } from 'shared/src/schemas'
@@ -41,7 +46,7 @@ import {
 	providerMethod,
 	webBaseUrl,
 } from './store'
-import type { ExternalTicket } from './types'
+import type { ExternalTicket, ExternalTicketDetail } from './types'
 
 /** Ticket lists are fetched from the external system at most this often. */
 const TICKET_CACHE_SECONDS = 30 * 60
@@ -263,4 +268,71 @@ export async function listTickets(
 		fetched_at: entry.fetched_at,
 		tickets: await withPriorities(entry.tickets),
 	})
+}
+
+/** Ticket `ticketId` with its company checked against the tenant's link. */
+async function tenantTicket(
+	provider: ProviderId,
+	tenantId: number,
+	ticketId: number,
+): Promise<Result<ExternalTicketDetail, Error>> {
+	const tenant = await findOne(tenants, eq(tenants.id, tenantId))
+	if (!tenant) {
+		return Result.err(new NotFoundError('Tenant not found'))
+	}
+	const company = await linkOf(provider, 'tenant', tenant.id)
+	if (!company) {
+		return Result.err(new ValidationError('Tenant is not linked to an external company'))
+	}
+	const getTicketMethod = await enabledProviderMethod(provider, 'getTicket', 'tickets')
+	if (Result.isError(getTicketMethod)) {
+		return getTicketMethod
+	}
+	const ticket = await getTicketMethod.value(ticketId)
+	if (Result.isError(ticket)) {
+		return ticket
+	}
+	if (ticket.value.external_tenant_id !== company.external_id) {
+		return Result.err(new NotFoundError('Ticket not found'))
+	}
+	return ticket
+}
+
+/** One ticket of a tenant, open or closed, with its customer-visible files. */
+export async function getTicket(
+	provider: ProviderId,
+	tenantId: number,
+	ticketId: number,
+): Promise<Result<TicketDetailJson, Error>> {
+	const ticket = await tenantTicket(provider, tenantId, ticketId)
+	if (Result.isError(ticket)) {
+		return ticket
+	}
+	const { external_tenant_id: _company, ...detail } = ticket.value
+	const [withPriority] = await withPriorities([detail])
+	return Result.ok({ ...detail, priority: withPriority?.priority ?? null })
+}
+
+/** File of a tenant's ticket; only files `getTicket` lists can be fetched. */
+export async function downloadTicketFile(
+	provider: ProviderId,
+	tenantId: number,
+	ticketId: number,
+	kind: TicketFileKind,
+	fileId: number,
+): Promise<Result<{ file: TicketFileJson; content: Blob }, Error>> {
+	const ticket = await tenantTicket(provider, tenantId, ticketId)
+	if (Result.isError(ticket)) {
+		return ticket
+	}
+	const file = ticket.value.files.find((row) => row.kind === kind && row.id === fileId)
+	if (!file) {
+		return Result.err(new NotFoundError('File not found'))
+	}
+	const downloadMethod = await enabledProviderMethod(provider, 'downloadTicketFile', 'tickets')
+	if (Result.isError(downloadMethod)) {
+		return downloadMethod
+	}
+	const content = await downloadMethod.value(ticketId, file)
+	return content.map((blob) => ({ file, content: blob }))
 }
