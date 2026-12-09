@@ -34,6 +34,7 @@ import {
 	type PutApiErpV1EmployeesIdData,
 	postApiV1Login,
 	postApiV1Pcs,
+	postApiV1Peripheries,
 	postApiV1TagsAssignment,
 	postApiV1Tickets,
 	postApiV1TicketsTicketIdUpload,
@@ -47,6 +48,7 @@ import {
 	type TnsEmployeeCompanyAssignmentSettingsValue,
 	type TnsEmployeeSettingsUpdateResult,
 	type TnsPeripheryWithIpGuarantee,
+	type TnsPeripheryWithIpGuaranteeWritable,
 	type TnsPersonalComputer,
 	type TnsPersonalComputerWithDetails,
 	type TnsPersonalComputerWithIpGuarantee,
@@ -938,6 +940,16 @@ export class TanssSession {
 			putApiV1PcsPcId({ client, path: { pcId }, body: pc }),
 		)
 		return parseDevice<TanssPc>('PC update', res)
+	}
+
+	/** Creates a periphery and returns it as stored by TANSS. */
+	async createPeriphery(
+		periphery: TnsPeripheryWithIpGuaranteeWritable,
+	): Promise<Result<TanssPeriphery, Error>> {
+		const res = await this.userCall('periphery create', (client) =>
+			postApiV1Peripheries({ client, body: periphery }),
+		)
+		return parseDevice<TanssPeriphery>('periphery create', res)
 	}
 
 	async getPeriphery(peripheryId: number): Promise<Result<TanssPeriphery, Error>> {

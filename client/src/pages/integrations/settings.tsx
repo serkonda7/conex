@@ -1,8 +1,8 @@
 /**
- * Settings tab of a provider's detail page (design decision 0006): the connection
- * form with its test, the device roles it matches, then the danger zone. Blank secrets keep the stored
- * ones; a changed URL or credentials log in again before saving. The
- * Enabled switch lives in the page header, not here.
+ * Settings tab of a provider's detail page (design decision 0006): the device
+ * roles it matches, the connection form with its test, then the danger zone.
+ * Blank secrets keep the stored ones; a changed URL or credentials log in
+ * again before saving. The Enabled switch lives in the page header, not here.
  */
 import { createSignal, type JSX, Show } from 'solid-js'
 import {
@@ -62,6 +62,9 @@ export function ProviderSettings(props: { integration: IntegrationJson }): JSX.E
 
 	return (
 		<div class="integration-settings">
+			<Show when={props.integration.capabilities.devices}>
+				<DeviceScopeSection integration={props.integration} />
+			</Show>
 			<SettingsSection title={t('integration.connection')}>
 				<form class="form-stacked" onSubmit={(e: SubmitEvent) => void handleSave(e)}>
 					<IntegrationFormFields
@@ -82,9 +85,6 @@ export function ProviderSettings(props: { integration: IntegrationJson }): JSX.E
 				</form>
 			</SettingsSection>
 			<InlineError message={error()} />
-			<Show when={props.integration.capabilities.devices}>
-				<DeviceScopeSection integration={props.integration} />
-			</Show>
 			<Show when={canGlobal('integrations.manage')}>
 				<DangerZone
 					name={name()}

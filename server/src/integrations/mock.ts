@@ -349,11 +349,11 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 		): Promise<Result<ExternalDeviceJson, Error>> =>
 			loadSnapshot(provider).map((state) => {
 				// Type-prefixed like real ids (`pc:123`), so code splitting them keeps working.
-				const kind = input.server ? 'server' : 'pc'
+				const prefix = input.kind === 'periphery' ? 'periphery' : 'pc'
 				const device: ExternalDeviceJson = {
-					external_id: `pc:mock-${state.nextDevice++}`,
+					external_id: `${prefix}:mock-${state.nextDevice++}`,
 					external_tenant_id: input.externalTenantId,
-					kind,
+					kind: input.kind,
 					name: input.name,
 					serial: input.serial,
 					asset_tag: input.asset_tag,

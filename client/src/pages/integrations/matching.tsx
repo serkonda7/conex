@@ -326,8 +326,7 @@ export function MatchingPage(): JSX.Element {
 					provider: board.provider,
 					board,
 					usable: isTopLevel(board.entity_type) || board.external_tenants.length > 0,
-					scoped:
-						board.entity_type === 'device' && integration.device_role_ids.length > 0,
+					scoped: board.entity_type === 'device',
 					local: new Map(board.local.map((r) => [r.id, r])),
 					external: new Map(board.external.map((r) => [r.external_id, r])),
 					options: externalOptions(board),

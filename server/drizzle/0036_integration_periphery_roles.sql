@@ -1,0 +1,1 @@
+ALTER TABLE "integration_device_roles" ADD COLUMN "periphery" boolean DEFAULT false NOT NULL;

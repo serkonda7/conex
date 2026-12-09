@@ -139,8 +139,11 @@ export interface DeviceInput {
 	/** Matched by name; omitted when the external system does not know it. */
 	manufacturer: string | null
 	model: string | null
-	/** Device role is the built-in `server` role. */
-	server: boolean
+	/**
+	 * `periphery`: the role is one of the integration's periphery roles;
+	 * `server`: the built-in `server` role; else `pc`.
+	 */
+	kind: 'pc' | 'server' | 'periphery'
 	active: boolean
 }
 

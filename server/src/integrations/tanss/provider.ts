@@ -235,7 +235,10 @@ export class TanssProvider implements IntegrationProvider {
 		return Result.ok(this.manufacturers)
 	}
 
-	/** Creates a PC; the manufacturer is matched by name (case-insensitive). */
+	/**
+	 * Creates a PC/server or a periphery (`input.kind`); the manufacturer is
+	 * matched by name (case-insensitive). A periphery's model is its `type`.
+	 */
 	async createDevice(input: DeviceInput): Promise<Result<ExternalDevice, Error>> {
 		const parsedCompany = tanssId(input.externalTenantId, 'company')
 		if (Result.isError(parsedCompany)) {
@@ -247,15 +250,27 @@ export class TanssProvider implements IntegrationProvider {
 			return manufacturers
 		}
 		const manufacturerId = idByName(manufacturers.value, input.manufacturer)
-		const created = await this.session.createPc({
+		const common = {
 			companyId,
 			name: input.name,
 			active: input.active,
-			server: input.server,
 			...(input.serial !== null ? { serialNumber: input.serial } : {}),
 			...(input.asset_tag !== null ? { inventoryNumber: input.asset_tag } : {}),
-			...(input.model !== null ? { model: input.model } : {}),
 			...(manufacturerId !== undefined ? { manufacturerId } : {}),
+		}
+		if (input.kind === 'periphery') {
+			const created = await this.session.createPeriphery({
+				...common,
+				...(input.model !== null ? { type: input.model } : {}),
+			})
+			return created.map((periphery) =>
+				peripheryToDevice(periphery, input.externalTenantId, manufacturers.value),
+			)
+		}
+		const created = await this.session.createPc({
+			...common,
+			server: input.kind === 'server',
+			...(input.model !== null ? { model: input.model } : {}),
 		})
 		return created.map((pc) => toDevice(pc, input.externalTenantId, manufacturers.value))
 	}

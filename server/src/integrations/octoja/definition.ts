@@ -15,6 +15,7 @@ export const octojaDefinition: ProviderDefinition<'octoja'> = {
 		device_pull: [],
 		create_device: false,
 		create_employee: false,
+		periphery_roles: false,
 		customer_numbers: true,
 		link_level: 'tenant',
 	},

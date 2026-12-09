@@ -2,7 +2,8 @@
  * Creates a conex device in the external system: the device's tenant must be
  * linked to an external company and the device itself must not be linked
  * yet. The new external device is added to the snapshot and linked right
- * away, so the report no longer lists it as missing.
+ * away, so the report no longer lists it as missing. Devices of the
+ * integration's periphery roles become peripheries (TANSS), others PCs/servers.
  */
 import { Result } from 'better-result'
 import { eq } from 'drizzle-orm'
@@ -11,6 +12,7 @@ import { getDb } from '../db/connection'
 import { DuplicateError, NotFoundError, ValidationError } from '../db/errors'
 import { device_roles, devices } from '../schema'
 import { nowSeconds } from '../util/time'
+import { peripheryRoleScope } from './device_scope'
 import { deviceScopeLinks, linkJson, linkOf, setLink, tenantLevel } from './links'
 import { localDevices } from './report'
 import { upsertDevice } from './snapshot'
@@ -35,10 +37,16 @@ export async function createExternalDevice(
 		)
 	}
 	const [role] = await getDb()
-		.select({ key: device_roles.key })
+		.select({ id: device_roles.id, key: device_roles.key })
 		.from(devices)
 		.innerJoin(device_roles, eq(devices.device_role_id, device_roles.id))
 		.where(eq(devices.id, device.id))
+	const kind =
+		role && (await peripheryRoleScope(provider)).has(role.id)
+			? 'periphery'
+			: role?.key === 'server'
+				? 'server'
+				: 'pc'
 	const createDevice = await enabledProviderMethod(provider, 'createDevice', 'creating devices')
 	if (Result.isError(createDevice)) {
 		return createDevice
@@ -50,7 +58,7 @@ export async function createExternalDevice(
 		asset_tag: device.asset_tag,
 		manufacturer: device.manufacturer,
 		model: device.model,
-		server: role?.key === 'server',
+		kind,
 		active: device.status === 'active',
 	})
 	if (Result.isError(created)) {

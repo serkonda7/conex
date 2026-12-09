@@ -27,6 +27,7 @@ export const tanssDefinition: ProviderDefinition<'tanss'> = {
 		device_pull: [],
 		create_device: true,
 		create_employee: true,
+		periphery_roles: true,
 		customer_numbers: true,
 		link_level: 'tenant',
 	},

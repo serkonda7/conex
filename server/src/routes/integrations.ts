@@ -473,14 +473,13 @@ export const integrationsApp = new Hono()
 			if (denied) {
 				return denied
 			}
+			const body = c.req.valid('json')
 			const res = await setDeviceRoleIds(
 				c.req.valid('param').provider,
-				c.req.valid('json').role_ids,
+				body.role_ids,
+				body.periphery_role_ids,
 			)
-			return sendResult(
-				c,
-				res.map((role_ids) => ({ role_ids })),
-			)
+			return sendResult(c, res)
 		},
 	)
 	.post(

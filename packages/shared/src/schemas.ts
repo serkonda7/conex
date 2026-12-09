@@ -4001,11 +4001,13 @@ export const IntegrationUpdateSchema = v.variant('provider', [
 
 /**
  * `PUT /integrations/:provider/device-roles`: the device roles whose devices
- * (and those of their descendant roles) the integration matches. Empty
- * matches every device.
+ * (and those of their descendant roles) the integration matches. Both empty
+ * matches no device. `periphery_role_ids` (providers with
+ * `periphery_roles` only) are matched too, but created as peripheries.
  */
 export const IntegrationDeviceRolesSchema = v.strictObject({
 	role_ids: v.pipe(v.array(IdSchema), v.maxLength(500)),
+	periphery_role_ids: v.optional(v.pipe(v.array(IdSchema), v.maxLength(500)), []),
 })
 
 export type IntegrationDeviceRolesInput = v.InferOutput<typeof IntegrationDeviceRolesSchema>
@@ -4369,6 +4371,11 @@ export interface IntegrationCapabilities {
 	device_pull: readonly ExternalPullField[]
 	/** Creates conex devices in the external system. */
 	create_device: boolean
+	/**
+	 * Splits the device-role scope into PC/server and periphery roles; devices
+	 * of periphery roles are created as peripheries (TANSS).
+	 */
+	periphery_roles: boolean
 	/** Creates conex employees in the external system. */
 	create_employee: boolean
 	/** External tenants carry a customer number that is compared with the conex one. */
@@ -4396,9 +4403,11 @@ export interface IntegrationJson {
 	capabilities: IntegrationCapabilities
 	/**
 	 * Device roles the integration matches devices of (descendant roles
-	 * included); empty matches every device.
+	 * included); empty together with `periphery_role_ids` matches no device.
 	 */
 	device_role_ids: number[]
+	/** Matched device roles whose devices are created as peripheries (`periphery_roles`). */
+	periphery_role_ids: number[]
 	enabled: boolean
 	created_at: number
 	updated_at: number

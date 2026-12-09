@@ -81,7 +81,7 @@ async function toJson(row: IntegrationRow, last?: SyncRunJson | null): Promise<I
 		settings: row.settings,
 		secrets_set,
 		capabilities: providerDefinition(provider).capabilities,
-		device_role_ids: await deviceRoleIds(row.id),
+		...(await roleScopeJson(row.id)),
 		enabled: row.enabled,
 		created_at: row.created_at,
 		updated_at: row.updated_at,
@@ -89,6 +89,13 @@ async function toJson(row: IntegrationRow, last?: SyncRunJson | null): Promise<I
 		last_error: Result.isError(secrets) ? secrets.error.message : row.last_error,
 		last_sync: last === undefined ? await lastSync(row.provider) : last,
 	}
+}
+
+async function roleScopeJson(
+	integrationId: number,
+): Promise<Pick<IntegrationJson, 'device_role_ids' | 'periphery_role_ids'>> {
+	const ids = await deviceRoleIds(integrationId)
+	return { device_role_ids: ids.role_ids, periphery_role_ids: ids.periphery_role_ids }
 }
 
 export async function listIntegrations(): Promise<IntegrationJson[]> {
