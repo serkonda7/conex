@@ -35,7 +35,11 @@ import {
 	RecordLink,
 	useDetailDelete,
 } from '../../components/detail_page'
-import { ExternalSystemLink, providerIcon } from '../../components/external_system_link'
+import {
+	canSeeExternalLinks,
+	ExternalSystemLink,
+	providerIcon,
+} from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { Markdown } from '../../components/markdown'
 import { PlanButton } from '../../components/plan_tree'
@@ -262,10 +266,12 @@ function Subheading(props: {
 			<Show when={props.tenant?.customer_number}>
 				<span class="page-subtitle">#{props.tenant?.customer_number}</span>
 			</Show>
-			<span>
-				<TenantCompanyLink tenantId={props.tenantId} />
-			</span>
-			<For each={externalTenantPages(props.integrations)}>
+			<Show when={canSeeExternalLinks()}>
+				<span>
+					<TenantCompanyLink tenantId={props.tenantId} />
+				</span>
+			</Show>
+			<For each={canSeeExternalLinks() ? externalTenantPages(props.integrations) : []}>
 				{(page: ExternalPage): JSX.Element => (
 					<span>
 						<ExternalSystemLink

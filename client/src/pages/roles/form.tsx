@@ -42,6 +42,7 @@ const CHECKBOX_GROUP: Record<CheckboxPermission, PermissionGroupKey> = {
 	'contacts.directory': 'contacts',
 	'tickets.create': 'features',
 	'ai.use': 'features',
+	'external_links.view': 'features',
 }
 
 /** Group titles in display order: everyday data first, admin areas last. */

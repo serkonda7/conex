@@ -2261,7 +2261,8 @@ export const TraceQuerySchema = v.object({
  * configured AI provider (`[ai]` in the server config). `settings.manage`
  * edits the global settings (`/global-settings`), e.g. the default AI models.
  * `billing.manage` reads, snapshots and finalizes the monthly lot counts
- * (`/billing`).
+ * (`/billing`). `external_links.view` shows links into the external systems'
+ * web UIs (TANSS, Octoja, UniFi, …).
  */
 export const PERMISSIONS = [
 	'view',
@@ -2278,6 +2279,7 @@ export const PERMISSIONS = [
 	'ai.use',
 	'settings.manage',
 	'billing.manage',
+	'external_links.view',
 ] as const
 
 export const PermissionSchema = v.picklist(PERMISSIONS)

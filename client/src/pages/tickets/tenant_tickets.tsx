@@ -2,7 +2,11 @@ import { priorityLabel } from 'shared/src/priority'
 import type { ExternalTicketJson } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
 import { DataTable, type DataTableColumn } from '../../components/data_table'
-import { ExternalSystemLink, providerIcon } from '../../components/external_system_link'
+import {
+	canSeeExternalLinks,
+	ExternalSystemLink,
+	providerIcon,
+} from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { useSort } from '../../components/list_page'
 import { PriorityPill } from '../../components/priority_pill'
@@ -81,7 +85,7 @@ export function TenantTickets(props: { tenantId: number }): JSX.Element {
 			label: '#',
 			getValue: (ticket: ExternalTicketJson): JSX.Element => {
 				const base = list()?.base_url
-				return base ? (
+				return base && canSeeExternalLinks() ? (
 					<a
 						href={`${base}/index.php?section=bug&sub=view&bugID=${ticket.id}`}
 						target="_blank"
