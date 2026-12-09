@@ -138,7 +138,9 @@ function describeGraphError(what: string, e: unknown): GraphApiError {
 			error || null,
 		)
 	}
-	if (e instanceof Error) {
+	// Kiota throws the deserialized ODataError as a plain object (not an
+	// `Error`); `DefaultApiError` and network failures are real `Error`s.
+	if (typeof e === 'object' && e !== null) {
 		const status =
 			'responseStatusCode' in e && typeof e.responseStatusCode === 'number'
 				? e.responseStatusCode
@@ -146,14 +148,20 @@ function describeGraphError(what: string, e: unknown): GraphApiError {
 		// ODataError carries Graph's `{ error: { code, message } }` as `errorEscaped`.
 		const main =
 			'errorEscaped' in e && typeof e.errorEscaped === 'object' && e.errorEscaped !== null
-				? (e.errorEscaped as { code?: string | null; message?: string | null })
+				? (e.errorEscaped as { code?: unknown; message?: unknown })
 				: null
+		const message = 'message' in e && typeof e.message === 'string' ? e.message : ''
+		const name = e instanceof Error ? e.name : 'unknown error'
+		const code = typeof main?.code === 'string' && main.code ? main.code : null
 		const detail =
-			main?.message || main?.code || e.message || (status ? `HTTP ${status}` : e.name)
+			(typeof main?.message === 'string' && main.message) ||
+			code ||
+			message ||
+			(status ? `HTTP ${status}` : name)
 		return new GraphApiError(
 			`Microsoft Graph ${what} failed: ${firstLine(detail)}`,
 			status,
-			main?.code ?? null,
+			code,
 		)
 	}
 	return new GraphApiError(`Microsoft Graph ${what} failed: ${safeString(e)}`, null)
