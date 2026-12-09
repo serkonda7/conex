@@ -29,7 +29,6 @@ const OBJECT_ROUTES: Partial<Record<ChangeObjectType, string>> = {
 	device_type: 'device-types',
 	rack_type: 'rack-types',
 	device_role: 'device-roles',
-	contact_role: 'contact-roles',
 	priority: 'priorities',
 	service_level: 'service-levels',
 	managed_bundle: 'managed-bundles',

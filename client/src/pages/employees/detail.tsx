@@ -4,7 +4,7 @@ import { type DeviceRow, fetch_devices } from '../../api/devices'
 import { delete_employee, fetch_employee } from '../../api/employees'
 import { fetch_tenant, fetch_tenants, type TenantRow } from '../../api/tenancy'
 import { fetch_users, type UserJson } from '../../api/users'
-import { ContactRoleLinks } from '../../components/contact_persons'
+import { ContactTenantLinks } from '../../components/contact_persons'
 import { EmailList, PhoneList } from '../../components/contacts'
 import { nameColumn } from '../../components/data_table'
 import {
@@ -127,7 +127,7 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 					</dd>
 					<dt>{t('employee.contactFor')}</dt>
 					<dd>
-						<ContactRoleLinks roles={employee()?.contact_roles ?? []} />
+						<ContactTenantLinks tenants={employee()?.contact_tenants ?? []} />
 					</dd>
 					<dt>{t('employee.salutation')}</dt>
 					<dd>

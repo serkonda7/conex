@@ -13,12 +13,7 @@ import {
 	sql,
 } from 'drizzle-orm'
 import { alias, unionAll } from 'drizzle-orm/pg-core'
-import type {
-	EmployeeContact,
-	EmployeeCreate,
-	EmployeeListQuery,
-	EmployeeUpdate,
-} from 'shared/src/schemas'
+import type { EmployeeCreate, EmployeeListQuery, EmployeeUpdate } from 'shared/src/schemas'
 import {
 	device_employees,
 	employee_desks,
@@ -34,7 +29,7 @@ import { getDb, withTransaction } from './connection'
 import {
 	checkEmployeeContacts,
 	clearEmployeeContacts,
-	employeeContacts,
+	employeeContactTenantIds,
 	insertEmployeeContacts,
 } from './contacts'
 import { checkEmployeeDesks, employeeDeskIds, writeEmployeeDesks } from './desks'
@@ -62,7 +57,7 @@ import { nextLogin } from './users'
 
 /**
  * Employee with its tenants in membership order (first = home tenant), its
- * contact roles and the username of its account (`login`, its primary mail
+ * contact tenants and the username of its account (`login`, its primary mail
  * address), if any.
  */
 export type EmployeeRow = Omit<typeof employees.$inferSelect, 'active'> & {
@@ -71,8 +66,8 @@ export type EmployeeRow = Omit<typeof employees.$inferSelect, 'active'> & {
 	tenant_ids: number[]
 	/** Desks the employee sits at (locations of type `desk`), ascending. */
 	desk_ids: number[]
-	/** Tenants it is a contact person of, with the role. */
-	contacts: EmployeeContact[]
+	/** Tenants it is a contact person of, ascending. */
+	contact_tenant_ids: number[]
 	login: string | null
 }
 
@@ -95,14 +90,14 @@ const employeeColumns: Omit<ReturnType<typeof getTableColumns<typeof employees>>
 	active: SQL<number>
 	tenant_ids: SQL<number[]>
 	desk_ids: SQL<number[]>
-	contacts: SQL<EmployeeContact[]>
+	contact_tenant_ids: SQL<number[]>
 	login: SQL<string | null>
 } = {
 	...getTableColumns(employees),
 	active: wireFlag(employees.active),
 	tenant_ids: employeeTenantIds,
 	desk_ids: employeeDeskIds,
-	contacts: employeeContacts,
+	contact_tenant_ids: employeeContactTenantIds,
 	login: employeeLogin,
 }
 
@@ -394,7 +389,7 @@ export async function createEmployee(input: EmployeeCreate): Promise<Result<Empl
 	if (Result.isError(desks)) {
 		return desks
 	}
-	const contacts = await checkEmployeeContacts(input.contacts, tenantIds)
+	const contacts = checkEmployeeContacts(input.contact_tenant_ids, tenantIds)
 	if (Result.isError(contacts)) {
 		return contacts
 	}
@@ -419,7 +414,7 @@ export async function createEmployee(input: EmployeeCreate): Promise<Result<Empl
 			)
 			await writeMemberships(created, tenantIds)
 			await writeEmployeeDesks(getDb(), created, input.desk_ids)
-			await insertEmployeeContacts(created, input.contacts)
+			await insertEmployeeContacts(created, input.contact_tenant_ids)
 			return created
 		}),
 	)
@@ -473,9 +468,9 @@ export async function updateEmployee(
 			)
 		}
 	}
-	// Contact roles must stay in tenants of the employee; replacing them frees removed tenants.
-	const contacts = await checkEmployeeContacts(
-		input.contacts ?? current.value.contacts,
+	// Contact tenants must stay tenants of the employee; replacing them frees removed tenants.
+	const contacts = checkEmployeeContacts(
+		input.contact_tenant_ids ?? current.value.contact_tenant_ids,
 		tenantIds ?? current.value.tenant_ids,
 	)
 	if (Result.isError(contacts)) {
@@ -512,7 +507,7 @@ export async function updateEmployee(
 		JSON.stringify(tenantIds) !== JSON.stringify(current.value.tenant_ids)
 	const nextAccount = login.value
 	const nextDesks = input.desk_ids
-	const nextContacts = input.contacts
+	const nextContacts = input.contact_tenant_ids
 	if (
 		!isPatchEmpty(patch) ||
 		membershipsChanged ||
@@ -532,7 +527,7 @@ export async function updateEmployee(
 							.where(eq(employee_desks.employee_id, id))
 					}
 					if (nextContacts !== undefined) {
-						// Likewise for its contact roles.
+						// Likewise for its contact tenants.
 						await clearEmployeeContacts(id)
 					}
 					if (membershipsChanged) {

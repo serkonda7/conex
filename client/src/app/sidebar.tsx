@@ -69,7 +69,6 @@ const NAV_PARENT: Record<string, string> = {
 	'site-groups': 'sites',
 	'service-levels': 'managed-bundles',
 	priorities: 'managed-bundles',
-	'contact-roles': 'employees',
 	roles: 'users',
 	'devices/vm': 'devices',
 }

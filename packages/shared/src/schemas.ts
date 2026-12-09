@@ -435,28 +435,11 @@ const EmployeeDeskIdsSchema = v.pipe(
 	v.check((ids) => new Set(ids).size === ids.length, 'Desks must be unique'),
 )
 
-/**
- * A tenant the employee is a contact person of, with an optional role
- * (`contact_role_id` null = general contact). The tenant must be one of the
- * employee's.
- */
-export const EmployeeContactSchema = v.strictObject({
-	tenant_id: IdSchema,
-	contact_role_id: v.nullable(IdSchema),
-})
-
-export type EmployeeContact = v.InferOutput<typeof EmployeeContactSchema>
-
-/** Contact roles of an employee: each role once per tenant. */
-const EmployeeContactsSchema = v.pipe(
-	v.array(EmployeeContactSchema),
+/** Tenants (of its own) the employee is a contact person of, without duplicates. */
+const EmployeeContactTenantIdsSchema = v.pipe(
+	v.array(IdSchema),
 	v.maxLength(100),
-	v.check(
-		(contacts) =>
-			new Set(contacts.map((c) => `${c.tenant_id}:${c.contact_role_id}`)).size ===
-			contacts.length,
-		'Each role may be held only once per tenant',
-	),
+	v.check((ids) => new Set(ids).size === ids.length, 'Contact tenants must be unique'),
 )
 
 /**
@@ -470,7 +453,7 @@ export const EmployeeCreateSchema = v.strictObject({
 	tenant_id: IdSchema,
 	whole_group: v.optional(v.boolean(), false),
 	desk_ids: v.optional(EmployeeDeskIdsSchema, []),
-	contacts: v.optional(EmployeeContactsSchema, []),
+	contact_tenant_ids: v.optional(EmployeeContactTenantIdsSchema, []),
 	title: v.optional(ContactFieldSchema, undefined),
 	emails: v.optional(EmployeeEmailsSchema, []),
 	phones: v.optional(EmployeePhonesSchema, []),
@@ -487,8 +470,8 @@ export const EmployeeUpdateSchema = v.strictObject({
 	whole_group: v.optional(v.boolean(), undefined),
 	/** Replaces the desks; omitted keeps them. */
 	desk_ids: v.optional(EmployeeDeskIdsSchema, undefined),
-	/** Replaces the contact roles; omitted keeps them. */
-	contacts: v.optional(EmployeeContactsSchema, undefined),
+	/** Replaces the contact tenants; omitted keeps them. */
+	contact_tenant_ids: v.optional(EmployeeContactTenantIdsSchema, undefined),
 	title: v.optional(v.nullable(ContactFieldSchema), undefined),
 	emails: v.optional(EmployeeEmailsSchema, undefined),
 	phones: v.optional(EmployeePhonesSchema, undefined),
@@ -1260,31 +1243,6 @@ export const PriorityListQuerySchema = v.object({
 })
 
 export type PriorityListQuery = v.InferOutput<typeof PriorityListQuerySchema>
-
-// ---------------------------------------------------------------------------
-// Contact roles: shared catalog data, the roles of tenant contact persons.
-// ---------------------------------------------------------------------------
-
-export const ContactRoleCreateSchema = v.strictObject({
-	name: NameSchema,
-	description: DescriptionSchema,
-})
-
-export const ContactRoleUpdateSchema = v.strictObject({
-	name: v.optional(NameSchema, undefined),
-	description: NullableDescriptionSchema,
-})
-
-export type ContactRoleCreate = v.InferOutput<typeof ContactRoleCreateSchema>
-export type ContactRoleUpdate = v.InferOutput<typeof ContactRoleUpdateSchema>
-
-export const ContactRoleListQuerySchema = v.object({
-	...ListQueryEntries,
-	sort: v.optional(v.picklist(['name', 'description']), 'name'),
-	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
-})
-
-export type ContactRoleListQuery = v.InferOutput<typeof ContactRoleListQuerySchema>
 
 /** ISO weekdays: 1 = Monday … 7 = Sunday. */
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const
@@ -3608,7 +3566,6 @@ export const CHANGE_OBJECT_TYPES = [
 	'rack_type',
 	'interface_template',
 	'device_role',
-	'contact_role',
 	'attachment',
 	'floorplan_drawing',
 	'priority',

@@ -16,7 +16,6 @@ import { billingApp } from './routes/billing'
 import { cablesApp } from './routes/cables'
 import { calendarSyncApp } from './routes/calendar_sync'
 import { changelogApp } from './routes/changelog'
-import { contactRolesApp } from './routes/contact_roles'
 import { deviceRolesApp } from './routes/device_roles'
 import { deviceTypesApp } from './routes/device_types'
 import { devicesApp } from './routes/devices'
@@ -88,7 +87,6 @@ export function createApp() {
 			.route('/tenants', tenantsApp)
 			.route('/tenant-groups', tenantGroupsApp)
 			.route('/employees', employeesApp)
-			.route('/contact-roles', contactRolesApp)
 			.route('/sites', sitesApp)
 			.route('/site-groups', siteGroupsApp)
 			.route('/locations', locationsApp)

@@ -9,7 +9,6 @@
  * (`devices/vm`); the longest matching section wins.
  */
 import {
-	IconAddressBook,
 	IconArrowsJoin2,
 	IconBuildingFactory2,
 	IconBuildingSkyscraper,
@@ -112,18 +111,6 @@ const EmployeeEditPage = lazyPage(() =>
 	import('../pages/employees/form').then((m) => m.EmployeeEditPage),
 )
 const EmployeesPage = lazyPage(() => import('../pages/employees/list').then((m) => m.EmployeesPage))
-const ContactRoleDetailPage = lazyPage(() =>
-	import('../pages/contact-roles/detail').then((m) => m.ContactRoleDetailPage),
-)
-const ContactRoleAddPage = lazyPage(() =>
-	import('../pages/contact-roles/form').then((m) => m.ContactRoleAddPage),
-)
-const ContactRoleEditPage = lazyPage(() =>
-	import('../pages/contact-roles/form').then((m) => m.ContactRoleEditPage),
-)
-const ContactRolesPage = lazyPage(() =>
-	import('../pages/contact-roles/list').then((m) => m.ContactRolesPage),
-)
 const FloorplanDetailPage = lazyPage(() =>
 	import('../pages/floorplans/detail').then((m) => m.FloorplanDetailPage),
 )
@@ -345,17 +332,6 @@ export const SECTIONS: readonly Section[] = [
 		add: EmployeeAddPage,
 		detail: EmployeeDetailPage,
 		edit: EmployeeEditPage,
-	},
-	{
-		path: 'contact-roles',
-		noun: (n: number): string => tp('entity.contactRole', n),
-		permission: 'view',
-		icon: IconAddressBook,
-		hideInNav: true,
-		list: ContactRolesPage,
-		add: ContactRoleAddPage,
-		detail: ContactRoleDetailPage,
-		edit: ContactRoleEditPage,
 	},
 	{
 		path: 'sites',

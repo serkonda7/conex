@@ -459,7 +459,6 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	rack_type: 'entity.rackType.one',
 	interface_template: 'changeObject.interfaceTemplate',
 	device_role: 'entity.deviceRole.one',
-	contact_role: 'entity.contactRole.one',
 	attachment: 'changeObject.attachment',
 	floorplan_drawing: 'changeObject.floorplanDrawing',
 	priority: 'entity.priority.one',

@@ -1,12 +1,6 @@
 import type { Result } from 'better-result'
 import { emailDomain, primaryPhone, withEmailDomain } from 'shared/src/schemas'
-import type {
-	ContactScope,
-	EmployeeContact,
-	EmployeeCreate,
-	EmployeeEmail,
-	EmployeePhone,
-} from 'shared/src/types'
+import type { ContactScope, EmployeeCreate, EmployeeEmail, EmployeePhone } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
 import { fetch_all_pages } from '../../api/client'
 import {
@@ -22,12 +16,7 @@ import {
 	fetch_tenants,
 	type LocationListRow,
 } from '../../api/tenancy'
-import {
-	type EmployeeContactRow,
-	EmployeeContactsField,
-	employeeContactRows,
-	employeeContactsOf,
-} from '../../components/contact_persons'
+import { EmployeeContactsField } from '../../components/contact_persons'
 import {
 	ContactListField,
 	EmailInput,
@@ -76,7 +65,10 @@ const fetch_desks = (): Promise<Result<LocationListRow[], Error>> =>
 	fetch_all_pages((page) => fetch_locations({ type: ['desk'], ...page }))
 
 /** Saved employee fields; the memberships go separately. */
-type EmployeeBody = Omit<EmployeeCreate, 'tenant_id' | 'whole_group' | 'desk_ids' | 'contacts'>
+type EmployeeBody = Omit<
+	EmployeeCreate,
+	'tenant_id' | 'whole_group' | 'desk_ids' | 'contact_tenant_ids'
+>
 
 /** Employee create (`id` omitted) or edit form. */
 function EmployeeForm(props: { id?: number }): JSX.Element {
@@ -87,9 +79,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 	const [homeTenant, setHomeTenant] = createSignal('')
 	const [wholeGroup, setWholeGroup] = createSignal(false)
 	const [deskValues, setDeskValues] = createSignal<string[]>([])
-	const [contactRows, setContactRows] = createSignal<EmployeeContactRow[]>(
-		employeeContactRows([]),
-	)
+	const [contactTenants, setContactTenants] = createSignal<number[]>([])
 	const [title, setTitle] = createSignal('')
 	const [emails, setEmails] = createSignal<EmployeeEmail[]>([blankEmail()])
 	const [phones, setPhones] = createSignal<PhoneRow<EmployeePhone>[]>([blankPhone()])
@@ -107,10 +97,8 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 			setWholeGroup(row.whole_group)
 			setDeskValues(row.desk_ids.map(String))
 			const scope = sessionTenantIds()
-			setContactRows(
-				employeeContactRows(
-					row.contacts.filter((c) => scope === null || scope.includes(c.tenant_id)),
-				),
+			setContactTenants(
+				row.contact_tenant_ids.filter((id) => scope === null || scope.includes(id)),
 			)
 			setTitle(row.title ?? '')
 			setEmails(row.emails.length > 0 ? row.emails : [blankEmail()])
@@ -123,7 +111,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 	const [tenants] = createRows(fetch_tenants, form.setError)
 	const [titles] = createRows(fetch_employee_titles, form.setError)
 	const [deskRows] = createRows(fetch_desks, form.setError)
-	/** Tenants the employee ends up in (that the user can see): desks and contact roles lie there. */
+	/** Tenants the employee ends up in (that the user can see): desks and contact tenants lie there. */
 	const memberTenants = (): number[] => {
 		const home = tenant()
 		if (home === null) {
@@ -150,13 +138,13 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 			...hidden,
 		]
 	}
-	/** Contact roles to save: the edited ones, plus those in tenants outside the user's scope. */
-	const savedContacts = (): EmployeeContact[] => {
+	/** Contact tenants to save: the picked member tenants, plus those outside the user's scope. */
+	const savedContactTenants = (): number[] => {
 		const scope = sessionTenantIds()
-		const hidden = (form.record()?.contacts ?? []).filter(
-			(c) => scope !== null && !scope.includes(c.tenant_id),
+		const hidden = (form.record()?.contact_tenant_ids ?? []).filter(
+			(id) => scope !== null && !scope.includes(id),
 		)
-		return [...employeeContactsOf(contactRows(), memberTenants()), ...hidden]
+		return [...contactTenants().filter((id) => memberTenants().includes(id)), ...hidden]
 	}
 	// Memberships also scope the employee's account: `employees.tenants` only,
 	// and not for a home tenant outside a scoped user's tenants.
@@ -247,7 +235,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 					tenant_id: tenantId,
 					whole_group: savedWholeGroup(),
 					desk_ids: savedDeskIds(),
-					contacts: savedContacts(),
+					contact_tenant_ids: savedContactTenants(),
 				}),
 			update: (id: number, patch: Cleared<EmployeeBody>) =>
 				update_employee(id, {
@@ -257,8 +245,8 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 						: {}),
 					// Not before the desks are known: the list replaces them.
 					...(deskRows.loading ? {} : { desk_ids: savedDeskIds() }),
-					// Likewise the tenants, which the contact roles are checked against.
-					...(tenants.loading ? {} : { contacts: savedContacts() }),
+					// Likewise the tenants, which the contact tenants are checked against.
+					...(tenants.loading ? {} : { contact_tenant_ids: savedContactTenants() }),
 				}),
 			navigateTo: backTo(),
 			reset: () => {
@@ -267,7 +255,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 				setSalutation('')
 				setTitle('')
 				setDeskValues([])
-				setContactRows(employeeContactRows([]))
+				setContactTenants([])
 				setWholeGroup(false)
 				setEmails([blankEmail()])
 				setPhones([blankPhone()])
@@ -348,9 +336,9 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 			<EmployeeContactsField
 				id={`${prefix}-contact`}
 				tenants={(tenants() ?? []).filter((row) => memberTenants().includes(row.id))}
-				rows={contactRows()}
-				onChange={setContactRows}
-				onError={form.setError}
+				values={contactTenants()}
+				onChange={setContactTenants}
+				disabled={tenants.loading}
 			/>
 			<SuggestTextField
 				id={`${prefix}-title`}

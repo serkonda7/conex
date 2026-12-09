@@ -2,7 +2,6 @@ import { vValidator } from '@hono/valibot-validator'
 import { type Context, Hono } from 'hono'
 import {
 	DeleteQuerySchema,
-	type EmployeeContact,
 	EmployeeCreateSchema,
 	EmployeeListQuerySchema,
 	EmployeeUpdateSchema,
@@ -17,7 +16,7 @@ import {
 	requestScope,
 	requestUser,
 } from '../authz'
-import { listEmployeeContactRoles } from '../db/contacts'
+import { listEmployeeContactTenants } from '../db/contacts'
 import { listEmployeeDesks } from '../db/desks'
 import {
 	createEmployee,
@@ -38,8 +37,8 @@ import { listQueryParams } from './crud'
 const OTHER_TENANTS = 'Forbidden: the employee also belongs to tenants outside your scope'
 const TENANTS_PERMISSION = 'Forbidden: employees.tenants permission required to change tenants'
 
-/** Same items (tenants, contact keys) in the same order. */
-function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
+/** Same tenants in the same order. */
+function sameTenants(a: readonly number[], b: readonly number[]): boolean {
 	return a.length === b.length && a.every((id, i) => id === b[i])
 }
 
@@ -58,7 +57,7 @@ function checkTenantChange(
 	current: readonly number[],
 	next: readonly number[],
 ): Response | null {
-	if (sameItems(current, next)) {
+	if (sameTenants(current, next)) {
 		return null
 	}
 	if (!can(requestUser(c), 'employees.tenants')) {
@@ -69,29 +68,23 @@ function checkTenantChange(
 		return null
 	}
 	const outside = (ids: readonly number[]): number[] => ids.filter((id) => !scope.includes(id))
-	return sameItems(outside(current), outside(next)) ? null : forbidden(c, OTHER_TENANTS)
+	return sameTenants(outside(current), outside(next)) ? null : forbidden(c, OTHER_TENANTS)
 }
 
-/** `tenant:role` keys of the contact roles outside `scope`, sorted. */
-function outsideContacts(contacts: readonly EmployeeContact[], scope: readonly number[]): string[] {
-	return contacts
-		.filter((c) => !scope.includes(c.tenant_id))
-		.map((c) => `${c.tenant_id}:${c.contact_role_id}`)
-		.sort()
-}
-
-/** Scoped requesters change contact roles in their own tenants only. */
+/** Scoped requesters change contact tenants in their own tenants only. */
 function checkContactChange(
 	c: Context,
-	current: readonly EmployeeContact[],
-	next: readonly EmployeeContact[] | undefined,
+	current: readonly number[],
+	next: readonly number[] | undefined,
 ): Response | null {
 	const scope = requestScope(c)
 	if (next === undefined || scope === undefined) {
 		return null
 	}
-	const [before, after] = [outsideContacts(current, scope), outsideContacts(next, scope)]
-	return sameItems(before, after) ? null : forbidden(c, OTHER_TENANTS)
+	const outside = (ids: readonly number[]): number[] =>
+		ids.filter((id) => !scope.includes(id)).sort((x, y) => x - y)
+	const [before, after] = [outside(current), outside(next)]
+	return sameTenants(before, after) ? null : forbidden(c, OTHER_TENANTS)
 }
 
 /** Loads an employee the requester may access: 404 when missing, 403 when out of scope. */
@@ -146,11 +139,11 @@ export const employeesApp = new Hono()
 		}
 		// Desks as {id, name} and the tenants it is a contact person of, for the
 		// detail page (those in the requester's scope).
-		const [desks, contact_roles] = await Promise.all([
+		const [desks, contact_tenants] = await Promise.all([
 			listEmployeeDesks(current.id, requestScope(c)),
-			listEmployeeContactRoles(current.id, requestScope(c)),
+			listEmployeeContactTenants(current.id, requestScope(c)),
 		])
-		return c.json({ ...current, desks, contact_roles })
+		return c.json({ ...current, desks, contact_tenants })
 	})
 	// Managed bundles whose rules match the employee and its primary tenant's SLA for them.
 	.patch(
@@ -179,7 +172,11 @@ export const employeesApp = new Hono()
 			if (denied) {
 				return denied
 			}
-			const contactsDenied = checkContactChange(c, current.contacts, body.contacts)
+			const contactsDenied = checkContactChange(
+				c,
+				current.contact_tenant_ids,
+				body.contact_tenant_ids,
+			)
 			if (contactsDenied) {
 				return contactsDenied
 			}

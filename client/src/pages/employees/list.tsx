@@ -22,7 +22,6 @@ import { useNameOf } from '../../lib/lookup'
 import { createRows } from '../../lib/resource'
 import { parseId } from '../../lib/router'
 import { tenantContext, tenantContextFilters } from '../../lib/tenant_context'
-import { employeeTabs } from '../contact-roles/list'
 
 /** Status pill of an employee (active / inactive). */
 export function EmployeeStatus(props: { active: number }): JSX.Element {
@@ -194,7 +193,6 @@ export function EmployeesPage(): JSX.Element {
 		<EntityListPage
 			list={list}
 			title={tp('entity.employee', 2)}
-			tabs={employeeTabs('employees')}
 			// The filtered tenant is preselected in the add form.
 			addHref={filterTenant() ? `/employees/add?tenant=${filterTenant()}` : '/employees/add'}
 			filters={[

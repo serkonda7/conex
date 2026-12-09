@@ -4,7 +4,7 @@
  * `{ error }` message.
  */
 import type { Result } from 'better-result'
-import type { EmployeeContactRoleJson } from 'server/src/db/contacts'
+import type { EmployeeContactTenantJson } from 'server/src/db/contacts'
 import type { EmployeeRow } from 'server/src/db/employees'
 import type { EmployeeCreate, EmployeeListQuery, EmployeeUpdate, Page } from 'shared/src/types'
 import {
@@ -18,7 +18,7 @@ import {
 	to_result,
 } from './client'
 
-export type { EmployeeContactRoleJson, EmployeeRow }
+export type { EmployeeContactTenantJson, EmployeeRow }
 
 /**
  * An employee with the desks it sits at (`{id, name}`) and the tenants it is
@@ -26,7 +26,7 @@ export type { EmployeeContactRoleJson, EmployeeRow }
  */
 export type EmployeeDetail = EmployeeRow & {
 	desks: { id: number; name: string }[]
-	contact_roles: EmployeeContactRoleJson[]
+	contact_tenants: EmployeeContactTenantJson[]
 }
 
 export type EmployeeSort = EmployeeListQuery['sort']

@@ -380,18 +380,8 @@ export const employee_tenants = pgTable(
 	],
 )
 
-// Roles of contact persons (`IT contact`, `Managing director`, …). Shared
-// catalog data like device roles; deletes are blocked while assigned
-// (service layer).
-export const contact_roles = pgTable('contact_roles', {
-	id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
-	name: text('name').notNull().unique(),
-	description: text('description'),
-})
-
-// Contact persons of a tenant: employees designated for it, each with an
-// optional role (null = general contact), edited on the employee. One
-// employee may hold several roles. The (employee_id, tenant_id) FK requires a
+// Contact persons of a tenant: employees designated for it, edited on the
+// employee (its title says what for). The (employee_id, tenant_id) FK requires a
 // membership in the tenant, so the employee form drops them with the
 // membership. Deleting the tenant or employee drops them; the service removes
 // them before the memberships.
@@ -403,15 +393,11 @@ export const tenant_contacts = pgTable(
 			.notNull()
 			.references(() => tenants.id, { onDelete: 'cascade' }),
 		employee_id: integer('employee_id').notNull(),
-		contact_role_id: integer('contact_role_id').references(() => contact_roles.id),
 	},
 	(table) => [
 		// No plain index on `tenant_id`: the unique constraint leads with it.
 		index('tenant_contacts_employee_id_idx').on(table.employee_id),
-		index('tenant_contacts_contact_role_id_idx').on(table.contact_role_id),
-		unique('tenant_contacts_tenant_employee_role_unique')
-			.on(table.tenant_id, table.employee_id, table.contact_role_id)
-			.nullsNotDistinct(),
+		unique('tenant_contacts_tenant_employee_unique').on(table.tenant_id, table.employee_id),
 		foreignKey({
 			name: 'tenant_contacts_employee_tenant_fk',
 			columns: [table.employee_id, table.tenant_id],

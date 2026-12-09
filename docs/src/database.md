@@ -26,25 +26,12 @@ Allgemeine Kundendaten.
 | `comments`        |              | Hinweise zum Kunden o.ä.                                                 |
 
 ## `tenant_contacts`
-Ansprechpartner einer Firma: Mitarbeiter der Firma, je mit optionaler Rolle,
-gepflegt am Mitarbeiter. Ein Mitarbeiter kann mehrere Rollen haben. Wird er
-gelöscht, fallen seine Rollen weg; aus einer Firma entfernen lässt er sich nur
-zusammen mit seinen Rollen dort.
+Ansprechpartner einer Firma: Mitarbeiter der Firma, gepflegt am Mitarbeiter;
+wofür, sagt seine Funktion (`title`). Wird er gelöscht, fällt der Eintrag weg;
+aus einer Firma entfernen lässt er sich nur zusammen mit dem Eintrag dort.
 
-| Spalte            | Erforderlich | Zweck                                                |
-| ----------------- | ------------ | ---------------------------------------------------- |
-| `id`              | ✔            | Primärschlüssel                                      |
-| `tenant_id`       | ✔            | Firma                                                |
-| `employee_id`     | ✔            | Mitarbeiter, muss zur Firma gehören                  |
-| `contact_role_id` |              | Rolle aus `contact_roles` (leer = allgemein)         |
-
-## `contact_roles`
-Rollen der Ansprechpartner (`IT-Ansprechpartner`, `Geschäftsführung`, …),
-gepflegt unter Mitarbeiter → Ansprechpartnerrollen. Nur löschbar, solange
-niemand die Rolle hat.
-
-| Spalte        | Erforderlich | Zweck              |
-| ------------- | ------------ | ------------------ |
-| `id`          | ✔            | Primärschlüssel    |
-| `name`        | ✔            | eindeutiger Name   |
-| `description` |              | Beschreibung       |
+| Spalte        | Erforderlich | Zweck                               |
+| ------------- | ------------ | ----------------------------------- |
+| `id`          | ✔            | Primärschlüssel                     |
+| `tenant_id`   | ✔            | Firma                               |
+| `employee_id` | ✔            | Mitarbeiter, muss zur Firma gehören |
