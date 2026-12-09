@@ -26,9 +26,10 @@ Allgemeine Kundendaten.
 | `comments`        |              | Hinweise zum Kunden o.ä.                                                 |
 
 ## `tenant_contacts`
-Ansprechpartner einer Firma: Mitarbeiter der Firma, je mit optionaler Rolle, in
-Anzeigereihenfolge. Ein Mitarbeiter kann mehrere Rollen haben. Solange er
-Ansprechpartner ist, kann er weder gelöscht noch aus der Firma entfernt werden.
+Ansprechpartner einer Firma: Mitarbeiter der Firma, je mit optionaler Rolle,
+gepflegt am Mitarbeiter. Ein Mitarbeiter kann mehrere Rollen haben. Wird er
+gelöscht, fallen seine Rollen weg; aus einer Firma entfernen lässt er sich nur
+zusammen mit seinen Rollen dort.
 
 | Spalte            | Erforderlich | Zweck                                                |
 | ----------------- | ------------ | ---------------------------------------------------- |
@@ -36,7 +37,6 @@ Ansprechpartner ist, kann er weder gelöscht noch aus der Firma entfernt werden.
 | `tenant_id`       | ✔            | Firma                                                |
 | `employee_id`     | ✔            | Mitarbeiter, muss zur Firma gehören                  |
 | `contact_role_id` |              | Rolle aus `contact_roles` (leer = allgemein)         |
-| `position`        | ✔            | Reihenfolge, 0 = Hauptansprechpartner                |
 
 ## `contact_roles`
 Rollen der Ansprechpartner (`IT-Ansprechpartner`, `Geschäftsführung`, …),

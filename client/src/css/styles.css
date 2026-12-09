@@ -2234,7 +2234,7 @@ tbody tr:last-child td {
 	min-width: 0;
 }
 
-/* Contact person rows: the employee and role selects share the width. */
+/* Contact role rows: the tenant and role selects share the width. */
 .app-content .form-stacked .field .contact-inputs select.contact-grow {
 	flex: 1 1 0;
 	width: auto;

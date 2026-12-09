@@ -84,7 +84,10 @@ export function ContactListField<T>(props: {
 	hint?: JSX.Element
 	/** Why a row cannot be removed (shown on its lock), undefined when it can. */
 	locked?: (entry: () => T) => string | undefined
+	/** Rows can be reordered (drag handle); default true. Off when order carries no meaning. */
+	sortable?: boolean
 }): JSX.Element {
+	const sortable = (): boolean => props.sortable !== false && props.rows.length > 1
 	/** Row whose handle is pressed; only that row is draggable, not its inputs. */
 	const [grabbed, setGrabbed] = createSignal<number | null>(null)
 	const [dragging, setDragging] = createSignal<number | null>(null)
@@ -110,7 +113,7 @@ export function ContactListField<T>(props: {
 		<Field label={props.label} for={`${props.id}-0`} hint={props.hint}>
 			<div
 				class="contact-rows"
-				classList={{ 'contact-rows-sortable': props.rows.length > 1 }}
+				classList={{ 'contact-rows-sortable': sortable() }}
 				ref={list}
 			>
 				<Index each={props.rows}>
@@ -142,7 +145,7 @@ export function ContactListField<T>(props: {
 								}}
 								onDrop={(e: DragEvent) => e.preventDefault()}
 							>
-								<Show when={props.rows.length > 1}>
+								<Show when={sortable()}>
 									<button
 										type="button"
 										class="contact-handle"

@@ -390,11 +390,11 @@ export const contact_roles = pgTable('contact_roles', {
 })
 
 // Contact persons of a tenant: employees designated for it, each with an
-// optional role, in display order (`position` 0 = primary). One employee may
-// hold several roles. The (employee_id, tenant_id) FK requires a membership
-// in the tenant, so a membership removal is refused while the employee is a
-// contact (service layer checks first). Deleting the tenant drops them; the
-// service removes them before the tenant's memberships.
+// optional role (null = general contact), edited on the employee. One
+// employee may hold several roles. The (employee_id, tenant_id) FK requires a
+// membership in the tenant, so the employee form drops them with the
+// membership. Deleting the tenant or employee drops them; the service removes
+// them before the memberships.
 export const tenant_contacts = pgTable(
 	'tenant_contacts',
 	{
@@ -404,7 +404,6 @@ export const tenant_contacts = pgTable(
 			.references(() => tenants.id, { onDelete: 'cascade' }),
 		employee_id: integer('employee_id').notNull(),
 		contact_role_id: integer('contact_role_id').references(() => contact_roles.id),
-		position: integer('position').notNull().default(0),
 	},
 	(table) => [
 		// No plain index on `tenant_id`: the unique constraint leads with it.

@@ -1,16 +1,10 @@
 import { Result } from 'better-result'
-import { and, asc, eq, inArray } from 'drizzle-orm'
-import type {
-	ContactRoleCreate,
-	ContactRoleUpdate,
-	TenantContact,
-	TenantContactJson,
-} from 'shared/src/schemas'
+import { and, asc, eq, type SQL, sql } from 'drizzle-orm'
+import type { ContactRoleCreate, ContactRoleUpdate, EmployeeContact } from 'shared/src/schemas'
 import { contact_roles, employees, tenant_contacts, tenants } from '../schema'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb } from './connection'
-import { checkEmployeeAssignments } from './employees'
-import { DuplicateError, NotFoundError } from './errors'
+import { ConflictError, DuplicateError } from './errors'
 import {
 	allIdsExist,
 	checkNoDependents,
@@ -118,7 +112,7 @@ export async function deleteContactRole(id: number): Promise<Result<ContactRoleR
 		[
 			tenant_contacts,
 			eq(tenant_contacts.contact_role_id, id),
-			'Contact role is still assigned to contact persons; remove it from the tenants first',
+			'Contact role is still assigned to contact persons; remove it from the employees first',
 		],
 	])
 	if (Result.isError(blocked)) {
@@ -138,24 +132,21 @@ export async function deleteContactRole(id: number): Promise<Result<ContactRoleR
 // ---------------------------------------------------------------------------
 
 /** A contact person with what the tenant page shows of the employee. */
-export interface TenantContactPersonJson extends TenantContactJson {
+export interface TenantContactPersonJson {
+	employee_id: number
+	employee_name: string
+	contact_role_id: number | null
+	contact_role_name: string | null
 	active: boolean
 	title: string | null
 	emails: (typeof employees.$inferSelect)['emails']
 	phones: (typeof employees.$inferSelect)['phones']
 }
 
-/** Contact persons of a tenant in display order, with names (changelog snapshots). */
-export async function tenantContactsOf(tenantId: number): Promise<TenantContactJson[]> {
-	return (await tenantContactPersonsOf(tenantId)).map((c) => ({
-		employee_id: c.employee_id,
-		employee_name: c.employee_name,
-		contact_role_id: c.contact_role_id,
-		contact_role_name: c.contact_role_name,
-	}))
-}
-
-/** Contact persons of a tenant in display order, with the employee's contact details. */
+/**
+ * Contact persons of a tenant with the employee's contact details, by role
+ * (general contacts last), then by name.
+ */
 export async function tenantContactPersonsOf(tenantId: number): Promise<TenantContactPersonJson[]> {
 	return await getDb()
 		.select({
@@ -172,60 +163,36 @@ export async function tenantContactPersonsOf(tenantId: number): Promise<TenantCo
 		.innerJoin(employees, eq(employees.id, tenant_contacts.employee_id))
 		.leftJoin(contact_roles, eq(contact_roles.id, tenant_contacts.contact_role_id))
 		.where(eq(tenant_contacts.tenant_id, tenantId))
-		.orderBy(asc(tenant_contacts.position), asc(tenant_contacts.id))
+		.orderBy(
+			sql`${contact_roles.name} asc nulls last`,
+			asc(employees.name),
+			asc(tenant_contacts.id),
+		)
 }
 
-/** Contact persons must be employees of the tenant; their roles must exist. */
-export async function checkTenantContacts(
-	contacts: readonly TenantContact[] | undefined,
-	tenantId: number,
+/** Contact roles of the selected employee, by tenant and role id (change-log snapshots). */
+// jsonb, not a row array: the column list of `EmployeeRow` takes one SQL value.
+// Qualified by hand: interpolated columns render unqualified, and `id` would
+// bind to `tenant_contacts`.
+export const employeeContacts: SQL<EmployeeContact[]> = sql<EmployeeContact[]>`coalesce((
+	select jsonb_agg(jsonb_build_object(
+		'tenant_id', "tc"."tenant_id",
+		'contact_role_id', "tc"."contact_role_id"
+	) order by "tc"."tenant_id", "tc"."contact_role_id" nulls first)
+	from ${tenant_contacts} as "tc"
+	where "tc"."employee_id" = ${employees}."id"
+), '[]'::jsonb)`
+
+/** Contact roles must lie in the employee's tenants (`tenantIds`); their roles must exist. */
+export function checkEmployeeContacts(
+	contacts: readonly EmployeeContact[],
+	tenantIds: readonly number[],
 ): Promise<Result<undefined, Error>> {
-	if (contacts === undefined || contacts.length === 0) {
-		return Result.ok(undefined)
+	if (contacts.some((c) => !tenantIds.includes(c.tenant_id))) {
+		return Promise.resolve(
+			Result.err(new ConflictError("Contact roles must be in the employee's tenants")),
+		)
 	}
-	const members = await checkEmployeeAssignments(
-		contacts.map((c) => c.employee_id),
-		tenantId,
-	)
-	if (Result.isError(members)) {
-		return members
-	}
-	return await checkContactRoles(contacts)
-}
-
-/**
- * Like {@link checkTenantContacts}, for a tenant about to be created in group
- * `groupId`: its only members are the employees covering that whole group.
- */
-export async function checkNewTenantContacts(
-	contacts: readonly TenantContact[],
-	groupId: number | null,
-): Promise<Result<undefined, Error>> {
-	if (contacts.length === 0) {
-		return Result.ok(undefined)
-	}
-	const ids = [...new Set(contacts.map((c) => c.employee_id))]
-	const members =
-		groupId === null
-			? []
-			: await getDb()
-					.select({ id: employees.id })
-					.from(employees)
-					.innerJoin(tenants, eq(tenants.id, employees.tenant_id))
-					.where(
-						and(
-							inArray(employees.id, ids),
-							eq(employees.whole_group, true),
-							eq(tenants.tenant_group_id, groupId),
-						),
-					)
-	if (members.length !== ids.length) {
-		return Result.err(new NotFoundError('Employee not found in this tenant'))
-	}
-	return await checkContactRoles(contacts)
-}
-
-function checkContactRoles(contacts: readonly TenantContact[]): Promise<Result<undefined, Error>> {
 	return allIdsExist(
 		contact_roles,
 		contact_roles.id,
@@ -234,16 +201,20 @@ function checkContactRoles(contacts: readonly TenantContact[]): Promise<Result<u
 	)
 }
 
-/** Replaces the contact persons of a tenant (caller runs it in a transaction). */
-export async function writeTenantContacts(
-	tenantId: number,
-	contacts: readonly TenantContact[],
+/** Removes the contact roles of an employee (caller runs it in a transaction). */
+export async function clearEmployeeContacts(employeeId: number): Promise<void> {
+	await getDb().delete(tenant_contacts).where(eq(tenant_contacts.employee_id, employeeId))
+}
+
+/** Adds contact roles of an employee, after {@link clearEmployeeContacts} and its memberships. */
+export async function insertEmployeeContacts(
+	employeeId: number,
+	contacts: readonly EmployeeContact[],
 ): Promise<void> {
-	await getDb().delete(tenant_contacts).where(eq(tenant_contacts.tenant_id, tenantId))
 	if (contacts.length > 0) {
 		await getDb()
 			.insert(tenant_contacts)
-			.values(contacts.map((c, position) => ({ tenant_id: tenantId, ...c, position })))
+			.values(contacts.map((c) => ({ employee_id: employeeId, ...c })))
 	}
 }
 
@@ -276,5 +247,9 @@ export async function listEmployeeContactRoles(
 				scopeCondition(tenant_contacts.tenant_id, scope),
 			),
 		)
-		.orderBy(asc(tenants.name), asc(tenant_contacts.position))
+		.orderBy(
+			asc(tenants.name),
+			sql`${contact_roles.name} asc nulls last`,
+			asc(tenant_contacts.id),
+		)
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "tenant_contacts" DROP COLUMN "position";

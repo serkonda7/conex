@@ -274,6 +274,13 @@
       "when": 1796826449536,
       "tag": "0038_tenant_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796827623495,
+      "tag": "0039_tenant_contacts_drop_position",
+      "breakpoints": true
     }
   ]
 }

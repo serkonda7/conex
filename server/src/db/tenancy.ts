@@ -28,7 +28,6 @@ import {
 	type SiteUpdate,
 	type TenantBundle,
 	type TenantBundleJson,
-	type TenantContactJson,
 	type TenantCreate,
 	type TenantGroupCreate,
 	type TenantGroupUpdate,
@@ -68,14 +67,7 @@ import { removeAttachmentFiles } from '../storage'
 import { type AttachmentRow, deleteOwnerAttachments } from './attachments'
 import { logCreate, logDelete, logDeletes, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
-import {
-	checkNewTenantContacts,
-	checkTenantContacts,
-	type TenantContactPersonJson,
-	tenantContactPersonsOf,
-	tenantContactsOf,
-	writeTenantContacts,
-} from './contacts'
+import { type TenantContactPersonJson, tenantContactPersonsOf } from './contacts'
 import {
 	checkDeskEmployees,
 	hasDeskEmployees,
@@ -128,13 +120,9 @@ import { siteTenant } from './owners'
 
 export type TenantGroupRow = typeof tenant_groups.$inferSelect
 export type TenantRow = typeof tenants.$inferSelect
-/**
- * A tenant with its contracted bundles, sorted by bundle name, and its
- * contact persons in display order.
- */
+/** A tenant with its contracted bundles, sorted by bundle name. */
 export type TenantDetail = TenantRow & {
 	bundles: TenantBundleJson[]
-	contacts: TenantContactJson[]
 }
 
 /**
@@ -159,7 +147,7 @@ export interface TenantCounts {
 }
 
 /** Tenant detail page: the tenant, its object counts and its contact persons' details. */
-export type TenantPage = Omit<TenantDetail, 'contacts'> & {
+export type TenantPage = TenantDetail & {
 	contacts: TenantContactPersonJson[]
 	counts: TenantCounts
 }
@@ -604,8 +592,7 @@ export async function getTenant(id: number): Promise<Result<TenantDetail, Error>
 	if (Result.isError(row)) {
 		return row
 	}
-	const [bundles, contacts] = await Promise.all([bundlesOf(id), tenantContactsOf(id)])
-	return Result.ok({ ...row.value, bundles, contacts })
+	return Result.ok({ ...row.value, bundles: await bundlesOf(id) })
 }
 
 /** The contract of `tenantId` for a bundle, if it has one. */
@@ -690,10 +677,6 @@ export async function createTenant(input: TenantCreate): Promise<Result<TenantDe
 	if (Result.isError(valid)) {
 		return valid
 	}
-	const members = await checkNewTenantContacts(input.contacts, input.tenant_group_id ?? null)
-	if (Result.isError(members)) {
-		return members
-	}
 	const row: Omit<TenantRow, 'id'> = {
 		tenant_group_id: input.tenant_group_id ?? null,
 		name: input.name,
@@ -714,8 +697,6 @@ export async function createTenant(input: TenantCreate): Promise<Result<TenantDe
 				if (row.tenant_group_id !== null) {
 					await syncGroupMemberships()
 				}
-				// After the memberships they reference.
-				await writeTenantContacts(newId, input.contacts)
 				return newId
 			}),
 		duplicateTenantError,
@@ -738,11 +719,6 @@ export async function updateTenant(
 	if (Result.isError(valid)) {
 		return valid
 	}
-	const contacts = input.contacts
-	const members = await checkTenantContacts(contacts, id)
-	if (Result.isError(members)) {
-		return members
-	}
 	const patch = pickDefined(input, [
 		'tenant_group_id',
 		'name',
@@ -754,7 +730,7 @@ export async function updateTenant(
 		'billing_ignored',
 	])
 	const bundles = input.bundles
-	if (!isPatchEmpty(patch) || bundles !== undefined || contacts !== undefined) {
+	if (!isPatchEmpty(patch) || bundles !== undefined) {
 		const written = await tryWrite(
 			() =>
 				withTransaction(async () => {
@@ -769,9 +745,6 @@ export async function updateTenant(
 					}
 					if (bundles !== undefined) {
 						await writeBundles(id, bundles)
-					}
-					if (contacts !== undefined) {
-						await writeTenantContacts(id, contacts)
 					}
 				}),
 			duplicateTenantError,

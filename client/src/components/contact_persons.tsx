@@ -1,52 +1,71 @@
 import type { EmployeeContactRoleJson, TenantContactPersonJson } from 'server/src/db/contacts'
 import { extensionNumber, normalizePhone } from 'shared/src/phone'
-import type { TenantContact, TenantContactJson } from 'shared/src/types'
+import type { EmployeeContact } from 'shared/src/types'
 import { For, type JSX, Show } from 'solid-js'
 import { type ContactRoleRow, fetch_all_contact_roles } from '../api/contact_roles'
 import { t, tp } from '../i18n'
 import type { ErrorSink } from '../lib/resource'
 import { createRows } from '../lib/resource'
-import { createEmployeeOptions } from '../pages/devices/employee_assignment'
 import { EmailLink } from '../pages/employees/list'
 import { ContactListField } from './contacts'
 import { CopyValue } from './copy_value'
-import { type FormOption, Hint } from './form'
 
 // ---------------------------------------------------------------------------
-// Contact persons of a tenant: employees of the tenant with an optional role,
-// in display order (first = primary).
+// Contact roles of an employee: tenants of the employee it is a contact
+// person of, each with a role or as general contact.
 // ---------------------------------------------------------------------------
 
-/** Contact person row being edited: select values, `''` for none. */
-export interface ContactPersonRow {
-	employee_id: string
+/** Role select value of a general contact (no role). */
+const GENERAL = 'general'
+
+/** Contact role row being edited: select values, `''` for none. */
+export interface EmployeeContactRow {
+	tenant_id: string
 	contact_role_id: string
 }
 
-const blankRow = (): ContactPersonRow => ({ employee_id: '', contact_role_id: '' })
+const blankRow = (): EmployeeContactRow => ({ tenant_id: '', contact_role_id: '' })
 
-/** Rows of the stored contact persons, or one blank row without any. */
-export function contactPersonRows(contacts: readonly TenantContactJson[]): ContactPersonRow[] {
+/** Rows of the stored contact roles, or one blank row without any. */
+export function employeeContactRows(contacts: readonly EmployeeContact[]): EmployeeContactRow[] {
 	return contacts.length === 0
 		? [blankRow()]
 		: contacts.map((c) => ({
-				employee_id: String(c.employee_id),
-				contact_role_id: c.contact_role_id === null ? '' : String(c.contact_role_id),
+				tenant_id: String(c.tenant_id),
+				contact_role_id: c.contact_role_id === null ? GENERAL : String(c.contact_role_id),
 			}))
 }
 
-/** Payload of edited rows: rows without an employee are dropped. */
-export function contactsOf(rows: readonly ContactPersonRow[]): TenantContact[] {
-	return rows
-		.filter((r) => r.employee_id !== '')
-		.map((r) => ({
-			employee_id: Number(r.employee_id),
-			contact_role_id: r.contact_role_id === '' ? null : Number(r.contact_role_id),
-		}))
+/**
+ * Payload of edited rows in the employee's tenants `tenantIds`: with a single
+ * tenant every row is for it; rows without a role or (valid) tenant and
+ * repeated ones are dropped.
+ */
+export function employeeContactsOf(
+	rows: readonly EmployeeContactRow[],
+	tenantIds: readonly number[],
+): EmployeeContact[] {
+	const seen = new Set<string>()
+	return rows.flatMap((r): EmployeeContact[] => {
+		const tenant = tenantIds.length === 1 ? tenantIds[0] : Number(r.tenant_id)
+		if (r.contact_role_id === '' || tenant === undefined || !tenantIds.includes(tenant)) {
+			return []
+		}
+		const contact = {
+			tenant_id: tenant,
+			contact_role_id: r.contact_role_id === GENERAL ? null : Number(r.contact_role_id),
+		}
+		const key = `${contact.tenant_id}:${contact.contact_role_id}`
+		if (seen.has(key)) {
+			return []
+		}
+		seen.add(key)
+		return [contact]
+	})
 }
 
-/** Native `<select>` of a contact person row; `options` carry string values. */
-function PersonSelect(props: {
+/** Native `<select>` of a contact role row; `options` carry string values. */
+function ContactSelect(props: {
 	id?: string
 	label: string
 	value: string
@@ -77,54 +96,54 @@ function PersonSelect(props: {
 	)
 }
 
-/** Editable contact persons of tenant `tenantId`: only its employees can be picked. */
-export function ContactPersonsField(props: {
+/**
+ * Editable contact roles of an employee in its `tenants`; the tenant select
+ * shows only when there is more than one.
+ */
+export function EmployeeContactsField(props: {
 	id: string
-	tenantId: number
-	rows: ContactPersonRow[]
-	onChange: (rows: ContactPersonRow[]) => void
+	tenants: readonly { id: number; name: string }[]
+	rows: EmployeeContactRow[]
+	onChange: (rows: EmployeeContactRow[]) => void
 	onError: ErrorSink
 }): JSX.Element {
-	const employees = createEmployeeOptions(
-		() => props.tenantId,
-		() => props.rows.flatMap((r) => (r.employee_id === '' ? [] : [Number(r.employee_id)])),
-		props.onError,
-	)
 	const [roles] = createRows(fetch_all_contact_roles, props.onError)
-	const employeeOptions = (): { value: string; label: string }[] =>
-		employees.options().map((o: FormOption) => ({
-			value: String(o.value),
-			label: o.detail ? `${o.label} (${o.detail})` : o.label,
-		}))
-	const roleOptions = (): { value: string; label: string }[] =>
-		(roles() ?? []).map((r: ContactRoleRow) => ({ value: String(r.id), label: r.name }))
+	const tenantOptions = (): { value: string; label: string }[] =>
+		props.tenants.map((row) => ({ value: String(row.id), label: row.name }))
+	const roleOptions = (): { value: string; label: string }[] => [
+		{ value: GENERAL, label: t('employee.generalContact') },
+		...(roles() ?? []).map((r: ContactRoleRow) => ({ value: String(r.id), label: r.name })),
+	]
 	return (
 		<ContactListField
 			id={props.id}
-			label={t('tenant.contacts')}
-			addLabel={t('tenant.addContact')}
+			label={t('employee.contactFor')}
+			addLabel={t('employee.addContactRole')}
 			rows={props.rows}
 			onChange={props.onChange}
 			blank={blankRow}
-			hint={<Hint>{t('tenant.contactsHint')}</Hint>}
+			sortable={false}
 			row={(
-				entry: () => ContactPersonRow,
-				update: (patch: Partial<ContactPersonRow>) => void,
+				entry: () => EmployeeContactRow,
+				update: (patch: Partial<EmployeeContactRow>) => void,
 				index: number,
 			): JSX.Element => (
 				<>
-					<PersonSelect
-						id={`${props.id}-${index}`}
-						label={tp('entity.employee', 1)}
-						value={entry().employee_id}
-						emptyLabel={t('tenant.pickContact')}
-						options={employeeOptions()}
-						onChange={(employee_id: string) => update({ employee_id })}
-					/>
-					<PersonSelect
+					<Show when={props.tenants.length > 1}>
+						<ContactSelect
+							id={`${props.id}-${index}`}
+							label={tp('entity.tenant', 1)}
+							value={entry().tenant_id}
+							emptyLabel={t('employee.pickTenant')}
+							options={tenantOptions()}
+							onChange={(tenant_id: string) => update({ tenant_id })}
+						/>
+					</Show>
+					<ContactSelect
+						id={props.tenants.length > 1 ? undefined : `${props.id}-${index}`}
 						label={tp('entity.contactRole', 1)}
 						value={entry().contact_role_id}
-						emptyLabel={t('tenant.noContactRole')}
+						emptyLabel={t('employee.pickContactRole')}
 						options={roleOptions()}
 						onChange={(contact_role_id: string) => update({ contact_role_id })}
 					/>
@@ -133,6 +152,10 @@ export function ContactPersonsField(props: {
 		/>
 	)
 }
+
+// ---------------------------------------------------------------------------
+// Display
+// ---------------------------------------------------------------------------
 
 /** Number to call a contact person on: its first phone; extensions dial via `mainNumber`. */
 function contactPhone(

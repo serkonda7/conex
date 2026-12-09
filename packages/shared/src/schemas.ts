@@ -287,37 +287,6 @@ export interface TenantBundleJson {
 	service_level_name: string
 }
 
-/**
- * A contact person of a tenant: an employee of the tenant with an optional
- * role (`contact_role_id` null = general contact).
- */
-export const TenantContactSchema = v.strictObject({
-	employee_id: IdSchema,
-	contact_role_id: v.nullable(IdSchema),
-})
-
-export type TenantContact = v.InferOutput<typeof TenantContactSchema>
-
-/** Contact persons in display order (first = primary); each role once per employee. */
-const TenantContactsSchema = v.pipe(
-	v.array(TenantContactSchema),
-	v.maxLength(50),
-	v.check(
-		(contacts) =>
-			new Set(contacts.map((c) => `${c.employee_id}:${c.contact_role_id}`)).size ===
-			contacts.length,
-		'Each employee may hold a role only once',
-	),
-)
-
-/** A stored contact person with its names, as returned by the API. */
-export interface TenantContactJson {
-	employee_id: number
-	employee_name: string
-	contact_role_id: number | null
-	contact_role_name: string | null
-}
-
 export const TenantCreateSchema = v.strictObject({
 	name: NameSchema,
 	tenant_group_id: NullableIdSchema,
@@ -327,7 +296,6 @@ export const TenantCreateSchema = v.strictObject({
 	phones: v.optional(TenantPhonesSchema, []),
 	bundles: v.optional(TenantBundlesSchema, []),
 	/** Employees of the tenant: only members through a whole-group employee exist yet. */
-	contacts: v.optional(TenantContactsSchema, []),
 	/** Not billed: objects without a contract raise no billing finding. */
 	billing_ignored: v.optional(v.boolean(), false),
 	comments: CommentsSchema,
@@ -345,8 +313,6 @@ export const TenantUpdateSchema = v.strictObject({
 	phones: v.optional(TenantPhonesSchema, undefined),
 	/** Replaces the stored contracts when present. */
 	bundles: v.optional(TenantBundlesSchema, undefined),
-	/** Replaces the contact persons when present; only employees of the tenant. */
-	contacts: v.optional(TenantContactsSchema, undefined),
 	billing_ignored: v.optional(v.boolean(), undefined),
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
 })
@@ -470,6 +436,30 @@ const EmployeeDeskIdsSchema = v.pipe(
 )
 
 /**
+ * A tenant the employee is a contact person of, with an optional role
+ * (`contact_role_id` null = general contact). The tenant must be one of the
+ * employee's.
+ */
+export const EmployeeContactSchema = v.strictObject({
+	tenant_id: IdSchema,
+	contact_role_id: v.nullable(IdSchema),
+})
+
+export type EmployeeContact = v.InferOutput<typeof EmployeeContactSchema>
+
+/** Contact roles of an employee: each role once per tenant. */
+const EmployeeContactsSchema = v.pipe(
+	v.array(EmployeeContactSchema),
+	v.maxLength(100),
+	v.check(
+		(contacts) =>
+			new Set(contacts.map((c) => `${c.tenant_id}:${c.contact_role_id}`)).size ===
+			contacts.length,
+		'Each role may be held only once per tenant',
+	),
+)
+
+/**
  * Employees belong to a home tenant (contact persons of customers; its mail
  * domain and main number apply); `whole_group` adds the other tenants of its group.
  */
@@ -480,6 +470,7 @@ export const EmployeeCreateSchema = v.strictObject({
 	tenant_id: IdSchema,
 	whole_group: v.optional(v.boolean(), false),
 	desk_ids: v.optional(EmployeeDeskIdsSchema, []),
+	contacts: v.optional(EmployeeContactsSchema, []),
 	title: v.optional(ContactFieldSchema, undefined),
 	emails: v.optional(EmployeeEmailsSchema, []),
 	phones: v.optional(EmployeePhonesSchema, []),
@@ -496,6 +487,8 @@ export const EmployeeUpdateSchema = v.strictObject({
 	whole_group: v.optional(v.boolean(), undefined),
 	/** Replaces the desks; omitted keeps them. */
 	desk_ids: v.optional(EmployeeDeskIdsSchema, undefined),
+	/** Replaces the contact roles; omitted keeps them. */
+	contacts: v.optional(EmployeeContactsSchema, undefined),
 	title: v.optional(v.nullable(ContactFieldSchema), undefined),
 	emails: v.optional(EmployeeEmailsSchema, undefined),
 	phones: v.optional(EmployeePhonesSchema, undefined),

@@ -2,6 +2,7 @@ import { vValidator } from '@hono/valibot-validator'
 import { type Context, Hono } from 'hono'
 import {
 	DeleteQuerySchema,
+	type EmployeeContact,
 	EmployeeCreateSchema,
 	EmployeeListQuerySchema,
 	EmployeeUpdateSchema,
@@ -37,8 +38,8 @@ import { listQueryParams } from './crud'
 const OTHER_TENANTS = 'Forbidden: the employee also belongs to tenants outside your scope'
 const TENANTS_PERMISSION = 'Forbidden: employees.tenants permission required to change tenants'
 
-/** Same tenants in the same order. */
-function sameTenants(a: readonly number[], b: readonly number[]): boolean {
+/** Same items (tenants, contact keys) in the same order. */
+function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
 	return a.length === b.length && a.every((id, i) => id === b[i])
 }
 
@@ -57,7 +58,7 @@ function checkTenantChange(
 	current: readonly number[],
 	next: readonly number[],
 ): Response | null {
-	if (sameTenants(current, next)) {
+	if (sameItems(current, next)) {
 		return null
 	}
 	if (!can(requestUser(c), 'employees.tenants')) {
@@ -68,7 +69,29 @@ function checkTenantChange(
 		return null
 	}
 	const outside = (ids: readonly number[]): number[] => ids.filter((id) => !scope.includes(id))
-	return sameTenants(outside(current), outside(next)) ? null : forbidden(c, OTHER_TENANTS)
+	return sameItems(outside(current), outside(next)) ? null : forbidden(c, OTHER_TENANTS)
+}
+
+/** `tenant:role` keys of the contact roles outside `scope`, sorted. */
+function outsideContacts(contacts: readonly EmployeeContact[], scope: readonly number[]): string[] {
+	return contacts
+		.filter((c) => !scope.includes(c.tenant_id))
+		.map((c) => `${c.tenant_id}:${c.contact_role_id}`)
+		.sort()
+}
+
+/** Scoped requesters change contact roles in their own tenants only. */
+function checkContactChange(
+	c: Context,
+	current: readonly EmployeeContact[],
+	next: readonly EmployeeContact[] | undefined,
+): Response | null {
+	const scope = requestScope(c)
+	if (next === undefined || scope === undefined) {
+		return null
+	}
+	const [before, after] = [outsideContacts(current, scope), outsideContacts(next, scope)]
+	return sameItems(before, after) ? null : forbidden(c, OTHER_TENANTS)
 }
 
 /** Loads an employee the requester may access: 404 when missing, 403 when out of scope. */
@@ -155,6 +178,10 @@ export const employeesApp = new Hono()
 						)
 			if (denied) {
 				return denied
+			}
+			const contactsDenied = checkContactChange(c, current.contacts, body.contacts)
+			if (contactsDenied) {
+				return contactsDenied
 			}
 			return sendResult(
 				c,

@@ -95,6 +95,10 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 				/>
 
 				<DetailCard label={t('employee.details')}>
+					<dt>{t('common.status')}</dt>
+					<dd>
+						<EmployeeStatus active={employee()?.active ?? 1} />
+					</dd>
 					<dt>{t('employee.tenants')}</dt>
 					<dd>
 						<Show when={memberTenants().length > 0} fallback="—">
@@ -143,10 +147,6 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 							phones={employee()?.phones ?? []}
 							mainNumber={primaryPhone(tenant()?.phones ?? [], 'phone')}
 						/>
-					</dd>
-					<dt>{t('common.status')}</dt>
-					<dd>
-						<EmployeeStatus active={employee()?.active ?? 1} />
 					</dd>
 					<Show when={can('users.manage')}>
 						<dt>{account() ? t('employee.loginRole') : t('employee.account')}</dt>
