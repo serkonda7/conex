@@ -1,8 +1,8 @@
+import { SegmentedControl } from '@serkonda7/solid-components'
 import { IconLayoutGrid, IconList, IconPlus } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { INTEGRATION_PROVIDERS } from 'shared/src/schemas'
 import { createSignal, For, type JSX, Show } from 'solid-js'
-import { Dynamic } from 'solid-js/web'
 import { fetch_calendar_sync_config } from '../../api/calendar_sync'
 import {
 	fetch_integrations,
@@ -21,7 +21,6 @@ import { can, canGlobal } from '../../lib/session'
 import { CalendarSyncCard, calendarNeedsAttention } from './calendar_sync'
 import {
 	IntegrationCard,
-	type IntegrationLayout,
 	IntegrationModeBanner,
 	type IntegrationStatus,
 	integrationLayout,
@@ -164,27 +163,26 @@ function ProviderCard(props: {
 
 /** Grid / list switch of the integrations page. */
 function LayoutToggle(): JSX.Element {
-	const option = (
-		value: IntegrationLayout,
-		label: string,
-		icon: typeof IconList,
-	): JSX.Element => (
-		<button
-			type="button"
-			class="integrations-layout-option"
-			aria-label={label}
-			title={label}
-			aria-pressed={integrationLayout() === value}
-			onClick={(): void => setIntegrationLayout(value)}
-		>
-			<Dynamic component={icon} size={16} />
-		</button>
-	)
 	return (
-		<fieldset class="integrations-layout-toggle" aria-label={t('integration.layout')}>
-			{option('grid', t('integration.layoutGrid'), IconLayoutGrid)}
-			{option('list', t('integration.layoutList'), IconList)}
-		</fieldset>
+		<SegmentedControl
+			ariaLabel={t('integration.layout')}
+			options={[
+				{
+					value: 'grid',
+					label: t('integration.layoutGrid'),
+					icon: IconLayoutGrid,
+					iconOnly: true,
+				},
+				{
+					value: 'list',
+					label: t('integration.layoutList'),
+					icon: IconList,
+					iconOnly: true,
+				},
+			]}
+			value={integrationLayout()}
+			onChange={setIntegrationLayout}
+		/>
 	)
 }
 

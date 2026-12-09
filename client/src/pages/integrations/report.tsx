@@ -1,3 +1,4 @@
+import { SegmentedControl, type SegmentedControlOption } from '@serkonda7/solid-components'
 import { IconArrowsJoin2, IconInfoCircle, IconLinkPlus, IconUnlink } from '@tabler/icons-solidjs'
 import type { Result } from 'better-result'
 import {
@@ -11,7 +12,7 @@ import {
 	type IntegrationReport,
 } from 'shared/src/schemas'
 import type { Accessor, JSX } from 'solid-js'
-import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, mapArray, on, Show } from 'solid-js'
 import { update_device } from '../../api/devices'
 import {
 	create_external_device,
@@ -149,17 +150,6 @@ function loadReport(s: ReportSource): Promise<Result<IntegrationReport, Error>> 
 }
 
 /** Finding count of one provider, for its option in the provider switch. */
-function FindingCount(props: { source: ReportSource }): JSX.Element {
-	const [report] = createRecord(() => props.source, loadReport)
-	return (
-		<Show when={report()}>
-			{(r: Accessor<IntegrationReport>): JSX.Element => (
-				<span class="badge">{r().findings.length}</span>
-			)}
-		</Show>
-	)
-}
-
 /** `?kind=` preselects the finding filter (finding count links); unknown kinds show all. */
 function parseKind(raw: string): FindingKind | '' {
 	return (FINDING_KINDS as readonly string[]).includes(raw) ? (raw as FindingKind) : ''
@@ -223,6 +213,19 @@ export function IntegrationReportPage(): JSX.Element {
 	})
 
 	const [report] = createRecord(source, loadReport, setError)
+
+	// Each enabled provider's finding count, shown on its segment once loaded.
+	const providerReports = mapArray(enabled, (i: IntegrationJson) => {
+		const [r] = createRecord(() => sourceOf(i.provider), loadReport)
+		return { provider: i.provider, count: (): number | undefined => r()?.findings.length }
+	})
+	const providerOptions = createMemo((): SegmentedControlOption<IntegrationProvider>[] =>
+		providerReports().map((p) => ({
+			value: p.provider,
+			label: providerLabel(p.provider),
+			badge: p.count(),
+		})),
+	)
 
 	const counts = createMemo(() => {
 		const out = new Map<FindingKind, number>()
@@ -642,24 +645,12 @@ export function IntegrationReportPage(): JSX.Element {
 						<>
 							<div class="toolbar-row">
 								<Show when={enabled().length > 1}>
-									<fieldset
-										class="link-board-filter"
-										aria-label={tp('entity.integration', 1)}
-									>
-										<For each={enabled()}>
-											{(i: IntegrationJson): JSX.Element => (
-												<button
-													type="button"
-													class="link-board-filter-option"
-													aria-pressed={i.provider === row().provider}
-													onClick={(): void => switchProvider(i.provider)}
-												>
-													{providerLabel(i.provider)}{' '}
-													<FindingCount source={sourceOf(i.provider)} />
-												</button>
-											)}
-										</For>
-									</fieldset>
+									<SegmentedControl
+										ariaLabel={tp('entity.integration', 1)}
+										options={providerOptions()}
+										value={row().provider}
+										onChange={switchProvider}
+									/>
 								</Show>
 								<SelectField
 									id="integration-finding-filter"

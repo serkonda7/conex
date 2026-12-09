@@ -2394,6 +2394,8 @@ tbody tr:last-child td {
 	--segmented-control-muted: var(--text-secondary);
 	--segmented-control-selected-bg: var(--primary);
 	--segmented-control-accent: var(--link);
+	--segmented-control-badge-bg: var(--bg-raised);
+	--segmented-control-badge-color: var(--text-secondary);
 	align-self: flex-start;
 	justify-self: start;
 }
@@ -5085,37 +5087,6 @@ a.rack-shelf-plate:hover {
 }
 
 /* Shared controls of the cross-integration matching page. */
-.link-board-filter {
-	display: inline-flex;
-	min-width: 0;
-	margin: 0;
-	gap: 0.15rem;
-	padding: 0.15rem;
-	border: 1px solid var(--border);
-	border-radius: 0.4rem;
-}
-
-.link-board-filter-option {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.4rem;
-	padding: 0.25rem 0.6rem;
-	border-color: transparent;
-	background-color: transparent;
-	color: var(--text-secondary);
-}
-
-.link-board-filter-option:hover {
-	border-color: transparent;
-	background-color: transparent;
-	color: var(--text);
-}
-
-.link-board-filter-option[aria-pressed="true"] {
-	background-color: var(--bg-hover);
-	color: var(--text);
-}
-
 .link-board-hint {
 	margin: 0 0 0.5rem;
 	color: var(--text-muted);
@@ -5866,37 +5837,6 @@ a.rack-shelf-plate:hover {
 	color: var(--error);
 	font-size: var(--font-size-sm);
 	overflow-wrap: anywhere;
-}
-
-.integrations-layout-toggle {
-	display: inline-flex;
-	min-width: 0;
-	margin: 0;
-	gap: 0.15rem;
-	padding: 0.15rem;
-	border: 1px solid var(--border);
-	border-radius: 0.4rem;
-}
-
-.integrations-layout-option {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	padding: 0.3rem;
-	border-color: transparent;
-	background-color: transparent;
-	color: var(--text-muted);
-}
-
-.integrations-layout-option:hover {
-	border-color: transparent;
-	background-color: transparent;
-	color: var(--text);
-}
-
-.integrations-layout-option[aria-pressed="true"] {
-	background-color: var(--bg-hover);
-	color: var(--text);
 }
 
 /* List layout: one row per integration in one shared box. The rows share
@@ -7630,24 +7570,6 @@ button.billing-primary:hover {
 	justify-content: space-between;
 	gap: 0.75rem;
 	margin: 0.75rem 0 0.25rem;
-}
-
-.billing-tabs {
-	display: flex;
-	gap: 0.25rem;
-}
-
-.billing-tabs button {
-	background: none;
-	border-color: transparent;
-	color: var(--text-muted);
-	font-weight: 600;
-}
-
-.billing-tabs button[aria-pressed="true"] {
-	color: var(--text);
-	border-color: var(--border-strong);
-	background-color: var(--bg-raised);
 }
 
 .billing-search {
