@@ -31,6 +31,8 @@ import type {
 	TenantIntegrationStatus,
 	TicketCreate,
 	TicketCreated,
+	TicketDetailJson,
+	TicketFileJson,
 	TicketListJson,
 	TicketTargetsJson,
 } from 'shared/src/types'
@@ -53,6 +55,8 @@ export type {
 	M365TenantJson,
 	SyncRunJson,
 	TenantIntegrationStatus,
+	TicketDetailJson,
+	TicketFileJson,
 	TicketListJson,
 }
 
@@ -170,6 +174,30 @@ export async function fetch_tickets(
 		query: to_query({ tenant }),
 	})
 	return to_result<TicketListJson>(res, t('ticket.listFailed'))
+}
+
+/** One ticket of `tenant` (scoped users: always their own tenant) with its files. */
+export async function fetch_ticket(
+	provider: IntegrationProvider,
+	ticket: number,
+	tenant?: number,
+): Promise<Result<TicketDetailJson, Error>> {
+	const res = await client.integrations[':provider'].tickets[':ticket'].$get({
+		param: { provider, ticket: String(ticket) },
+		query: to_query({ tenant }),
+	})
+	return to_result<TicketDetailJson>(res, t('ticket.loadFailed'))
+}
+
+/** Download URL of a ticket file (same-origin, the session cookie authorizes it). */
+export function ticket_file_url(
+	provider: IntegrationProvider,
+	ticket: number,
+	file: TicketFileJson,
+	tenant?: number,
+): string {
+	const query = tenant === undefined ? '' : `?tenant=${tenant}`
+	return `/api/integrations/${provider}/tickets/${ticket}/files/${file.kind}/${file.id}${query}`
 }
 
 /** Active devices and employees of `tenant` linked to the external system. */

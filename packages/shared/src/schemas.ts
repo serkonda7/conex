@@ -4308,6 +4308,46 @@ export interface TicketListJson {
 	tickets: ExternalTicketJson[]
 }
 
+/** Ticket and file id in the path of a ticket's detail and file download. */
+export const TicketParamsSchema = v.object({
+	provider: IntegrationProviderSchema,
+	ticket: IdSchema,
+})
+
+/** File of a ticket; `image` covers the external system's screenshots. */
+export const TicketFileParamsSchema = v.object({
+	provider: IntegrationProviderSchema,
+	ticket: IdSchema,
+	kind: v.picklist(['document', 'image']),
+	file: IdSchema,
+})
+
+export type TicketFileKind = v.InferOutput<typeof TicketFileParamsSchema>['kind']
+
+/** File attached to a ticket that customers may see (internal ones are left out). */
+export interface TicketFileJson {
+	id: number
+	kind: TicketFileKind
+	name: string
+	mime_type: string | null
+	description: string | null
+	/** Upload time, unix seconds. */
+	created_at: number | null
+}
+
+/**
+ * One ticket of a tenant, open or closed; 404 when it belongs to another
+ * company. Not cached: each request reads the external system.
+ */
+export interface TicketDetailJson extends ExternalTicketJson {
+	content: string | null
+	/** Contact person who reported the ticket. */
+	remitter: string | null
+	/** Device (or employee) the ticket is about, by name. */
+	assignment: string | null
+	files: TicketFileJson[]
+}
+
 /** Device that can go on a new ticket. */
 export interface TicketDeviceTargetJson {
 	id: number

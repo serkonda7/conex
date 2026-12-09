@@ -8084,3 +8084,16 @@ span.bundle-rule-op {
 	white-space: nowrap;
 	min-width: 0;
 }
+
+/* Ticket detail: description as sent, files one per row. */
+.ticket-content {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.ticket-file-downloads {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+}

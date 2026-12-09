@@ -18,6 +18,7 @@ import {
 	IntegrationProviderSchema,
 	type IntegrationProvider as ProviderId,
 	type TicketCreated,
+	type TicketFileJson,
 } from 'shared/src/schemas'
 import * as v from 'valibot'
 import { getConfig, isMockMode } from '../config'
@@ -33,6 +34,7 @@ import type {
 	ExternalDirectory,
 	ExternalTag,
 	ExternalTicket,
+	ExternalTicketDetail,
 	IntegrationConfig,
 	IntegrationProvider,
 	TicketInput,
@@ -115,6 +117,8 @@ export type Snapshot = v.InferOutput<typeof SnapshotSchema>
 interface MockState {
 	snapshot: Snapshot
 	nextTicketId: number
+	/** Description and files of tickets created in this process (snapshots have none). */
+	ticketBodies: Map<number, { content: string; files: File[] }>
 	nextDevice: number
 	nextEmployee: number
 }
@@ -193,6 +197,7 @@ function loadSnapshot(provider: ProviderId): Result<MockState, Error> {
 	const state: MockState = {
 		snapshot,
 		nextTicketId: maxTicketId + 1,
+		ticketBodies: new Map(),
 		nextDevice: 1,
 		nextEmployee: 1,
 	}
@@ -243,7 +248,50 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 					ticket,
 				]
 				state.snapshot.tickets = tickets
+				state.ticketBodies.set(id, { content: input.content, files: input.files ?? [] })
 				return { id, warnings: [] }
+			})
+		instance.getTicket = async (
+			ticketId: number,
+		): Promise<Result<ExternalTicketDetail, Error>> => {
+			const state = loadSnapshot(provider)
+			if (Result.isError(state)) {
+				return state
+			}
+			for (const [tenant, list] of Object.entries(state.value.snapshot.tickets ?? {})) {
+				const ticket = list.find((row) => row.id === ticketId)
+				if (ticket) {
+					const body = state.value.ticketBodies.get(ticketId)
+					return Result.ok({
+						...ticket,
+						external_tenant_id: tenant,
+						content: body?.content || null,
+						remitter: null,
+						assignment: null,
+						files: (body?.files ?? []).map(
+							(file, index): TicketFileJson => ({
+								id: index + 1,
+								kind: 'document',
+								name: file.name,
+								mime_type: file.type || null,
+								description: null,
+								created_at: ticket.created_at,
+							}),
+						),
+					})
+				}
+			}
+			return Result.err(new Error(`Ticket ${ticketId} does not exist`))
+		}
+		instance.downloadTicketFile = async (
+			ticketId: number,
+			file: TicketFileJson,
+		): Promise<Result<Blob, Error>> =>
+			loadSnapshot(provider).andThen((state) => {
+				const content = state.ticketBodies.get(ticketId)?.files[file.id - 1]
+				return content
+					? Result.ok(content)
+					: Result.err(new Error(`File ${file.id} of ticket ${ticketId} does not exist`))
 			})
 	}
 	if (capabilities.device_push.length > 0) {

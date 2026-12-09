@@ -257,6 +257,9 @@ const TenantAddPage = lazyPage(() => import('../pages/tenants/form').then((m) =>
 const TenantEditPage = lazyPage(() => import('../pages/tenants/form').then((m) => m.TenantEditPage))
 const TenantsPage = lazyPage(() => import('../pages/tenants/list').then((m) => m.TenantsPage))
 const TicketAddPage = lazyPage(() => import('../pages/tickets/add').then((m) => m.TicketAddPage))
+const TicketDetailPage = lazyPage(() =>
+	import('../pages/tickets/detail').then((m) => m.TicketDetailPage),
+)
 const UserAddPage = lazyPage(() => import('../pages/users/add').then((m) => m.UserAddPage))
 const UserEditPage = lazyPage(() => import('../pages/users/edit').then((m) => m.UserEditPage))
 const UsersPage = lazyPage(() => import('../pages/users/list').then((m) => m.UsersPage))
@@ -536,12 +539,13 @@ export const SECTIONS: readonly Section[] = [
 		list: IntegrationReportPage,
 	},
 	{
-		// Reached from the top-bar ticket button.
+		// Reached from the top-bar ticket button and a tenant's open tickets.
 		path: 'tickets',
 		noun: (n: number): string => tp('entity.ticket', n),
 		permission: 'tickets.create',
 		hideInNav: true,
 		add: TicketAddPage,
+		detail: TicketDetailPage,
 	},
 	{
 		path: 'users',

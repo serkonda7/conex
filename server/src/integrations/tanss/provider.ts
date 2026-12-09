@@ -1,4 +1,5 @@
 import { Result } from 'better-result'
+import type { TicketFileJson, TicketFileKind } from 'shared/src/schemas'
 import { trimmedText } from '../external_call'
 import type {
 	DeviceInput,
@@ -11,6 +12,7 @@ import type {
 	ExternalTag,
 	ExternalTenant,
 	ExternalTicket,
+	ExternalTicketDetail,
 	IntegrationProvider,
 	TicketCreated,
 	TicketInput,
@@ -26,6 +28,7 @@ import {
 	type TanssPeriphery,
 	TanssSession,
 	type TanssTicket,
+	type TanssTicketFile,
 } from './client'
 
 function toTenant(company: TanssCompany): ExternalTenant {
@@ -131,6 +134,21 @@ function toTicket({ ticket, statusName }: TanssTicket): ExternalTicket {
 			.map((tag) => trimmedText(tag.name as string | undefined))
 			.filter((name): name is string => name !== null),
 	}
+}
+
+/** Customer-visible files only: TANSS hides internal ones from customers too. */
+function toFiles(rows: TanssTicketFile[], kind: TicketFileKind): TicketFileJson[] {
+	return rows
+		.filter((row) => row.id !== undefined && row.internal !== true)
+		.map((row) => ({
+			id: row.id ?? 0,
+			kind,
+			name: trimmedText(row.fileName) ?? `#${row.id}`,
+			mime_type:
+				trimmedText(row.mimeType) ?? (row.type ? `image/${row.type.toLowerCase()}` : null),
+			description: trimmedText(row.description),
+			created_at: row.date || null,
+		}))
 }
 
 /** Device ids are `pc:<id>` or `periphery:<id>` (see `toDevice`). */
@@ -356,6 +374,35 @@ export class TanssProvider implements IntegrationProvider {
 		const companyId = parsedCompany.value
 		const res = await this.session.listOpenTickets(companyId)
 		return res.map((tickets) => tickets.filter((t) => t.ticket.id !== undefined).map(toTicket))
+	}
+
+	async getTicket(ticketId: number): Promise<Result<ExternalTicketDetail, Error>> {
+		const res = await this.session.getTicket(ticketId)
+		if (Result.isError(res)) {
+			return res
+		}
+		const files = await this.session.ticketFiles(ticketId)
+		if (Result.isError(files)) {
+			return files
+		}
+		const { ticket, employeeNames } = res.value
+		const employeeName = (id: number | undefined): string | null =>
+			id ? (employeeNames.get(id) ?? null) : null
+		return Result.ok({
+			...toTicket(res.value),
+			external_tenant_id: String(ticket.companyId ?? ''),
+			content: trimmedText(ticket.content),
+			remitter: employeeName(ticket.remitterId),
+			assignment: trimmedText(ticket.assignmentName),
+			files: [
+				...toFiles(files.value.documents, 'document'),
+				...toFiles(files.value.images, 'image'),
+			],
+		})
+	}
+
+	downloadTicketFile(ticketId: number, file: TicketFileJson): Promise<Result<Blob, Error>> {
+		return this.session.downloadTicketFile(ticketId, file.kind, file.id)
 	}
 
 	/**

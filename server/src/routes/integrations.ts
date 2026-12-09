@@ -38,7 +38,9 @@ import {
 	TICKET_FILE_MAX_BYTES,
 	TICKET_FILES_MAX,
 	TicketCreateSchema,
+	TicketFileParamsSchema,
 	TicketListQuerySchema,
+	TicketParamsSchema,
 } from 'shared/src/schemas'
 import {
 	checkListTenantParam,
@@ -91,7 +93,13 @@ import {
 	updateIntegration,
 } from '../integrations/store'
 import { getSyncRun, startSync } from '../integrations/sync'
-import { createTicket, listTickets, listTicketTargets } from '../integrations/tickets'
+import {
+	createTicket,
+	downloadTicketFile,
+	getTicket,
+	listTickets,
+	listTicketTargets,
+} from '../integrations/tickets'
 import type { ExternalDevice, ExternalEmployee } from '../integrations/types'
 import { updateExternalDevice } from '../integrations/update_device'
 import {
@@ -105,7 +113,7 @@ import { onValidationError } from '../middleware/validation'
 import { devices, sites, tenants } from '../schema'
 import { auditRequest } from '../util/audit'
 import { peer_ip } from '../util/client_ip'
-import { jsonError } from '../util/http'
+import { contentDisposition, jsonError } from '../util/http'
 import { sendCreated, sendResult } from '../util/result_response'
 
 /** Rejects oversized ticket uploads while reading; per-file limits are checked by the schema. */
@@ -367,7 +375,8 @@ async function scopeCompany(
  * tenant scope.
  * External company lists are global-only: scoped users must not see other
  * customers. `tickets.create` opens tickets for tenants in scope and lists
- * their open tickets and the devices and employees a ticket can name.
+ * their open tickets, shows one with its files and lists the devices and
+ * employees a ticket can name.
  * `integrations.write` may also create conex devices in the external system,
  * overwrite external device fields with conex values and (with `edit`)
  * import external employees into conex.
@@ -587,6 +596,56 @@ export const integrationsApp = new Hono()
 				return jsonError(c, 'tenant is required', 400)
 			}
 			return sendResult(c, await listTicketTargets(c.req.valid('param').provider, tenant))
+		},
+	)
+	.get(
+		'/:provider/tickets/:ticket',
+		requirePermissionMiddleware('tickets.create'),
+		vValidator('param', TicketParamsSchema, onValidationError),
+		vValidator('query', TicketListQuerySchema, onValidationError),
+		async (c) => {
+			const query = c.req.valid('query')
+			const denied = checkListTenantParam(c, query.tenant)
+			if (denied) {
+				return denied
+			}
+			const tenant = defaultTenant(c, query.tenant)
+			if (tenant === undefined) {
+				return jsonError(c, 'tenant is required', 400)
+			}
+			const { provider, ticket } = c.req.valid('param')
+			return sendResult(c, await getTicket(provider, tenant, ticket))
+		},
+	)
+	.get(
+		'/:provider/tickets/:ticket/files/:kind/:file',
+		requirePermissionMiddleware('tickets.create'),
+		vValidator('param', TicketFileParamsSchema, onValidationError),
+		vValidator('query', TicketListQuerySchema, onValidationError),
+		async (c) => {
+			const query = c.req.valid('query')
+			const denied = checkListTenantParam(c, query.tenant)
+			if (denied) {
+				return denied
+			}
+			const tenant = defaultTenant(c, query.tenant)
+			if (tenant === undefined) {
+				return jsonError(c, 'tenant is required', 400)
+			}
+			const { provider, ticket, kind, file } = c.req.valid('param')
+			const res = await downloadTicketFile(provider, tenant, ticket, kind, file)
+			if (Result.isError(res)) {
+				return sendResult(c, res)
+			}
+			// Always a download: the content comes from outside and must not run on this origin.
+			return new Response(res.value.content, {
+				headers: {
+					'Content-Type': res.value.file.mime_type ?? 'application/octet-stream',
+					'Content-Disposition': contentDisposition('attachment', res.value.file.name),
+					'Cache-Control': 'private, no-store',
+					'X-Content-Type-Options': 'nosniff',
+				},
+			})
 		},
 	)
 	.get(

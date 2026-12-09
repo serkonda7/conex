@@ -498,6 +498,8 @@ type OptionalMethod =
 	| 'updateEmployee'
 	| 'createTicket'
 	| 'listTickets'
+	| 'getTicket'
+	| 'downloadTicketFile'
 	| 'listTags'
 
 /**

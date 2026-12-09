@@ -31,6 +31,10 @@ import {
 	getApiV1PeripheriesPeripheryId,
 	getApiV1Tags,
 	getApiV1TicketsTicketId,
+	getApiV1TicketsTicketIdDocuments,
+	getApiV1TicketsTicketIdDocumentsDocumentId,
+	getApiV1TicketsTicketIdScreenshots,
+	getApiV1TicketsTicketIdScreenshotsImageId,
 	type PutApiErpV1EmployeesIdData,
 	postApiV1Login,
 	postApiV1Pcs,
@@ -54,6 +58,8 @@ import {
 	type TnsPersonalComputerWithIpGuarantee,
 	type TnsPlanningType,
 	type TnsSupportList,
+	type TnsTicketFile,
+	type TnsTicketImage,
 } from 'tanss-api'
 import * as v from 'valibot'
 import { ensureIntegrationsLive } from '../../config'
@@ -112,6 +118,15 @@ export interface TanssTicket {
 	ticket: TicketList
 	statusName: string | null
 }
+
+/** One ticket with the names `meta.linkedEntities` resolves for it. */
+export interface TanssTicketDetail extends TanssTicket {
+	/** Employee id → name (remitter). */
+	employeeNames: Map<number, string>
+}
+
+/** Ticket file metadata; images are the ticket's screenshots. */
+export type TanssTicketFile = Omit<TnsTicketFile & TnsTicketImage, 'image'>
 
 /** Technician of the own company (planning resource). */
 export interface TanssTechnician {
@@ -172,6 +187,16 @@ export interface TanssTicketInput {
 	title: string
 	content: string
 }
+
+/** Single ticket (user API). */
+const TicketDetailResponseSchema = v.object({
+	content: v.looseObject({ id: v.pipe(v.number(), v.integer()) }),
+})
+
+/** One-time download link of a ticket file (valid 15 minutes). */
+const FilePassResponseSchema = v.object({
+	content: v.object({ url: v.pipe(v.string(), v.minLength(1)) }),
+})
 
 /** Single ticket (user API); only the title is read. */
 const TicketTitleResponseSchema = v.object({
@@ -719,6 +744,89 @@ export class TanssSession {
 					ticket.statusId !== undefined ? (states.get(ticket.statusId) ?? null) : null,
 			})),
 		)
+	}
+
+	/** One ticket of any company, open or closed. */
+	async getTicket(ticketId: number): Promise<Result<TanssTicketDetail, Error>> {
+		const res = await this.userCall('ticket fetch', (client) =>
+			getApiV1TicketsTicketId({ client, path: { ticketId } }),
+		)
+		if (Result.isError(res)) {
+			return res
+		}
+		const parsed = v.safeParse(TicketDetailResponseSchema, res.value)
+		if (!parsed.success) {
+			return Result.err(new TanssApiError(`TANSS ticket ${ticketId} not found`, 404))
+		}
+		const ticket = parsed.output.content as TicketList
+		const states = linkedNames(res.value, 'ticketStates')
+		return Result.ok({
+			ticket,
+			statusName:
+				ticket.statusId !== undefined ? (states.get(ticket.statusId) ?? null) : null,
+			employeeNames: linkedNames(res.value, 'employees'),
+		})
+	}
+
+	/** Documents and images of a ticket, internal ones included. */
+	async ticketFiles(
+		ticketId: number,
+	): Promise<Result<{ documents: TanssTicketFile[]; images: TanssTicketFile[] }, Error>> {
+		const documents = await this.userCall('ticket documents', (client) =>
+			getApiV1TicketsTicketIdDocuments({ client, path: { ticketId } }),
+		)
+		if (Result.isError(documents)) {
+			return documents
+		}
+		const images = await this.userCall('ticket images', (client) =>
+			getApiV1TicketsTicketIdScreenshots({ client, path: { ticketId } }),
+		)
+		if (Result.isError(images)) {
+			return images
+		}
+		// The image list carries base64 data; only the metadata is kept.
+		const meta = (raw: unknown): TanssTicketFile => {
+			const { image: _image, ...rest } = raw as TnsTicketImage
+			return rest
+		}
+		return Result.ok({
+			documents: listContent(documents.value).map(meta),
+			images: listContent(images.value).map(meta),
+		})
+	}
+
+	/** Content of a ticket document or image, via its one-time download link. */
+	async downloadTicketFile(
+		ticketId: number,
+		kind: 'document' | 'image',
+		fileId: number,
+	): Promise<Result<Blob, Error>> {
+		const res = await this.userCall('ticket file link', (client) =>
+			kind === 'document'
+				? getApiV1TicketsTicketIdDocumentsDocumentId({
+						client,
+						path: { ticketId, documentId: fileId },
+					})
+				: getApiV1TicketsTicketIdScreenshotsImageId({
+						client,
+						path: { ticketId, imageId: fileId },
+					}),
+		)
+		if (Result.isError(res)) {
+			return res
+		}
+		const parsed = v.safeParse(FilePassResponseSchema, res.value)
+		if (!parsed.success) {
+			return Result.err(new TanssApiError('TANSS ticket file link missing', null))
+		}
+		const url = new URL(parsed.output.content.url, this.creds.base_url)
+		const downloaded = await call('ticket file download', async () => {
+			const response = await fetch(url)
+			return response.ok
+				? { data: await response.blob(), response }
+				: { error: `HTTP ${response.status}`, response }
+		})
+		return downloaded.map((data) => data as Blob)
 	}
 
 	/** Technicians of the own company with their email (one detail call each). */

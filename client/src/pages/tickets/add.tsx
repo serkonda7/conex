@@ -1,12 +1,7 @@
 import { IconPaperclip, IconX } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { priorityLabel } from 'shared/src/priority'
-import {
-	TICKET_FILE_MAX_BYTES,
-	TICKET_FILES_MAX,
-	type TicketCreated,
-	type TicketWarning,
-} from 'shared/src/schemas'
+import { TICKET_FILE_MAX_BYTES, TICKET_FILES_MAX } from 'shared/src/schemas'
 import type { TicketListJson, TicketTargetsJson } from 'shared/src/types'
 import {
 	createEffect,
@@ -41,10 +36,11 @@ import { providerLabel } from '../../i18n/labels'
 import { useFormState } from '../../lib/form'
 import { userStorageKey } from '../../lib/preferences'
 import { createRecord, createRows } from '../../lib/resource'
-import { parseId, queryParam, useLeaveGuard, useOpenerPath } from '../../lib/router'
+import { navigate, parseId, queryParam, useLeaveGuard, useOpenerPath } from '../../lib/router'
 import { sessionEmployeeId } from '../../lib/session'
 import { readStoredJson, removeStored, writeStoredJson } from '../../lib/storage'
 import { contextTenantRows, homePath, newObjectTenantId } from '../../lib/tenant_context'
+import { rememberCreatedTicket } from './created'
 
 /** Ticket system; TANSS is the only one so far. */
 export const TICKET_PROVIDER: IntegrationProvider = 'tanss'
@@ -206,8 +202,8 @@ function TicketFilesField(props: {
  * employee of that tenant (only active ones linked to the ticket system, the
  * others would not reach the ticket), plus attached files. The query preselects device and employee; without
  * one, the requester's own employee is the contact when it belongs to the tenant. A tenant without
- * a company link is flagged up front and blocks creating. On success the ticket
- * number is shown and the form clears for the next ticket. Title and
+ * a company link is flagged up front and blocks creating. On success the
+ * ticket's detail page opens, confirming it and naming what failed. Title and
  * description are kept as a per-user draft across reloads; leaving the page
  * with anything entered asks first and, when confirmed, drops the draft.
  */
@@ -224,7 +220,6 @@ export function TicketAddPage(): JSX.Element {
 		typeof draft?.content === 'string' ? draft.content : '',
 	)
 	const [files, setFiles] = createSignal<File[]>([])
-	const [created, setCreated] = createSignal<TicketCreated | null>(null)
 	const tenantId = createMemo(newObjectTenantId)
 	const tenantName = (): string | undefined =>
 		contextTenantRows().find((row) => row.id === tenantId())?.name
@@ -336,7 +331,6 @@ export function TicketAddPage(): JSX.Element {
 		const employee = parseId(employeeId())
 		const priority = parseId(priorityId())
 		form.setError(null)
-		setCreated(null)
 		form.setSaving(true)
 		const res = await create_ticket(TICKET_PROVIDER, {
 			tenant_id: tenant,
@@ -352,12 +346,15 @@ export function TicketAddPage(): JSX.Element {
 			form.setError(res.error.message)
 			return
 		}
-		// Cleared even with warnings: the ticket exists, saving again would duplicate it.
-		setCreated(res.value)
+		// Left even with warnings: the ticket exists, saving again would duplicate it.
 		setTitle('')
 		setContent('')
 		setFiles([])
-		setPriorityId(lowestPriority())
+		if (draftKey !== null) {
+			removeStored(draftKey)
+		}
+		rememberCreatedTicket(res.value)
+		navigate(`/tickets/${res.value.id}?tenant=${tenant}`)
 	}
 
 	const pageTitle = (): string => {
@@ -381,30 +378,6 @@ export function TicketAddPage(): JSX.Element {
 				<p class="form-warning" role="status">
 					{t('ticket.notLinked', { provider: providerLabel(TICKET_PROVIDER) })}
 				</p>
-			</Show>
-			<Show when={created()}>
-				{(ticket: () => TicketCreated) => (
-					<>
-						<p class="text-success" role="status">
-							{t('ticket.created', {
-								provider: providerLabel(TICKET_PROVIDER),
-								id: ticket().id,
-							})}
-						</p>
-						<For each={ticket().warnings}>
-							{(warning: TicketWarning) => (
-								<p class="form-warning" role="alert">
-									{t(
-										warning.part === 'priority'
-											? 'ticket.missingPriority'
-											: 'ticket.missingFiles',
-										{ error: warning.message },
-									)}
-								</p>
-							)}
-						</For>
-					</>
-				)}
 			</Show>
 			<FormSection title={t('ticket.details')}>
 				<TextField

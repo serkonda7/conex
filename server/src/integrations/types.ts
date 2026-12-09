@@ -9,6 +9,8 @@ import type {
 	IntegrationCapabilities,
 	IntegrationProvider as ProviderId,
 	TicketCreated,
+	TicketDetailJson,
+	TicketFileJson,
 } from 'shared/src/schemas'
 import type { IntegrationSecrets } from './secrets'
 
@@ -21,6 +23,11 @@ export type {
 
 /** Ticket as fetched from the external system; the priority is resolved locally. */
 export type ExternalTicket = Omit<ExternalTicketJson, 'priority'>
+
+/** One ticket with its customer-visible files; `external_tenant_id` is its company. */
+export type ExternalTicketDetail = Omit<TicketDetailJson, 'priority'> & {
+	external_tenant_id: string
+}
 
 /**
  * One external system mapped onto normalized records, so linking, matching
@@ -46,6 +53,13 @@ export interface IntegrationProvider {
 	createTicket?(input: TicketInput): Promise<Result<TicketCreated, Error>>
 	/** Open tickets of one external tenant; absent without a ticket system. */
 	listTickets?(externalTenantId: string): Promise<Result<ExternalTicket[], Error>>
+	/**
+	 * One ticket of any company, open or closed, without internal files; the
+	 * caller checks `external_tenant_id`. Absent without a ticket system.
+	 */
+	getTicket?(ticketId: number): Promise<Result<ExternalTicketDetail, Error>>
+	/** Content of one file listed by `getTicket`; absent without a ticket system. */
+	downloadTicketFile?(ticketId: number, file: TicketFileJson): Promise<Result<Blob, Error>>
 	/** Tags that tickets can carry (priorities map to them by label); absent without tags. */
 	listTags?(): Promise<Result<ExternalTag[], Error>>
 	/** Creates a device and returns it as fetched by a sync; absent when unsupported. */
