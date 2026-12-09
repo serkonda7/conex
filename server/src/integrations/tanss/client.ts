@@ -8,8 +8,8 @@
  *   logs in lazily and re-logs in once on 401.
  * - ERP API (`/api/erp/v1/...`, company list): the ERP role token.
  * Both are sent verbatim in the `apiToken` header (already `Bearer ...`).
- * The raw generated functions are used with each facade's `instance`, so
- * errors stay `{ data, error }` values instead of thrown exceptions.
+ * Requests go through the facades (`TanssResult`, never throwing); only login
+ * and the file download, which no facade covers, are made raw.
  */
 
 import { createHash, randomUUID } from 'node:crypto'
@@ -24,30 +24,10 @@ import {
 	createTanssClient,
 	type EmployeeCreate,
 	TanssApiError as FacadeError,
-	getApiV1EmployeesId,
-	getApiV1EmployeesTechnicians,
-	getApiV1Manufacturers,
-	getApiV1PcsPcId,
-	getApiV1PeripheriesPeripheryId,
-	getApiV1Tags,
-	getApiV1TicketsTicketId,
-	getApiV1TicketsTicketIdDocuments,
-	getApiV1TicketsTicketIdDocumentsDocumentId,
-	getApiV1TicketsTicketIdScreenshots,
-	getApiV1TicketsTicketIdScreenshotsImageId,
 	type PutApiErpV1EmployeesIdData,
 	postApiV1Login,
-	postApiV1Pcs,
-	postApiV1Peripheries,
-	postApiV1TagsAssignment,
-	postApiV1Tickets,
-	postApiV1TicketsTicketIdUpload,
-	putApiV1Pcs,
-	putApiV1PcsPcId,
-	putApiV1Peripheries,
-	putApiV1PeripheriesPeripheryId,
-	putApiV1SupportsList,
-	putApiV1Tickets,
+	type TanssClient,
+	type TanssResult,
 	type TicketList,
 	type TnsEmployeeCompanyAssignmentSettingsValue,
 	type TnsEmployeeSettingsUpdateResult,
@@ -366,31 +346,47 @@ function errorText(error: unknown): string | null {
 	return typeof record.message === 'string' ? record.message : null
 }
 
-async function call(
+/** Runs a facade call; its error becomes a `TanssApiError` with TANSS' own text. */
+async function call<T>(
 	what: string,
-	run: () => Promise<HeyApiResult>,
-): Promise<Result<unknown, Error>> {
+	run: () => Promise<TanssResult<T>>,
+): Promise<Result<T, Error>> {
 	const live = ensureIntegrationsLive('TANSS')
 	if (Result.isError(live)) {
 		return live
 	}
+	const res = await run()
+	if (Result.isError(res)) {
+		const status = res.error.status ?? null
+		const detail =
+			errorText(res.error.body) ?? (status !== null ? `HTTP ${status}` : res.error.message)
+		return Result.err(new TanssApiError(`TANSS ${what} failed: ${detail}`, status))
+	}
+	return Result.ok(res.value)
+}
+
+/** Raw request (no facade covers it) as a `TanssResult`, like the facades return. */
+async function rawCall(run: () => Promise<HeyApiResult>): Promise<TanssResult<unknown>> {
 	const res = await Result.tryPromise({
 		try: run,
-		// Facade methods (ERP client) throw instead of returning `error`.
 		catch: (e: unknown) =>
-			new TanssApiError(
-				`TANSS ${what} failed: ${e instanceof Error ? e.message : String(e)}`,
-				e instanceof FacadeError ? (e.status ?? null) : null,
-			),
+			new FacadeError(e instanceof Error ? e.message : String(e), {
+				body: undefined,
+				cause: e,
+			}),
 	})
 	if (Result.isError(res)) {
 		return res
 	}
 	const { data, error, response } = res.value
-	const status = response?.status ?? null
-	if (error !== undefined || (status !== null && status >= 400)) {
-		const detail = errorText(error) ?? (status !== null ? `HTTP ${status}` : 'no response')
-		return Result.err(new TanssApiError(`TANSS ${what} failed: ${detail}`, status))
+	const status = response?.status
+	if (error !== undefined || (status !== undefined && status >= 400)) {
+		return Result.err(
+			new FacadeError(status !== undefined ? `HTTP ${status}` : 'no response', {
+				status,
+				body: error,
+			}),
+		)
 	}
 	return Result.ok(data)
 }
@@ -402,7 +398,9 @@ async function tanssLogin(
 	password: string,
 ): Promise<Result<string, Error>> {
 	const client = createTanssClient({ baseUrl, token: '' }).instance
-	const res = await call('login', () => postApiV1Login({ client, body: { username, password } }))
+	const res = await call('login', () =>
+		rawCall(() => postApiV1Login({ client, body: { username, password } })),
+	)
 	if (Result.isError(res)) {
 		return res
 	}
@@ -545,7 +543,7 @@ function listContent(data: unknown): unknown[] {
 export class TanssSession {
 	private apiKey: string | null = null
 	private readonly erp: ReturnType<typeof createErpClient>
-	private readonly tanss: ReturnType<typeof createTanssClient>
+	private readonly tanss: TanssClient
 
 	constructor(private readonly creds: TanssCredentials) {
 		this.erp = createErpClient({ baseUrl: creds.base_url, token: creds.erp_token })
@@ -563,10 +561,10 @@ export class TanssSession {
 	}
 
 	/** User-API call with lazy login and one re-login on 401. */
-	private async userCall(
+	private async userCall<T>(
 		what: string,
-		run: (client: ReturnType<typeof createTanssClient>['instance']) => Promise<HeyApiResult>,
-	): Promise<Result<unknown, Error>> {
+		run: (tanss: TanssClient) => Promise<TanssResult<T>>,
+	): Promise<Result<T, Error>> {
 		for (let attempt = 0; attempt < 2; attempt++) {
 			if (this.apiKey === null) {
 				const login = await this.login()
@@ -574,7 +572,7 @@ export class TanssSession {
 					return login
 				}
 			}
-			const res = await call(what, () => run(this.tanss.instance))
+			const res = await call(what, () => run(this.tanss))
 			if (
 				Result.isError(res) &&
 				res.error instanceof TanssApiError &&
@@ -594,12 +592,11 @@ export class TanssSession {
 	 * syncs.
 	 */
 	async listCustomers(modifiedSince?: number): Promise<Result<TanssCustomers, Error>> {
-		const res = await call('customer list', async () => ({
-			data:
-				modifiedSince === undefined
-					? await this.erp.customers.listAll()
-					: await this.erp.customers.listModified(modifiedSince),
-		}))
+		const res = await call('customer list', () =>
+			modifiedSince === undefined
+				? this.erp.customers.listAll()
+				: this.erp.customers.listModified(modifiedSince),
+		)
 		if (Result.isError(res)) {
 			return res
 		}
@@ -629,15 +626,12 @@ export class TanssSession {
 
 	/** PCs and servers of exactly one company (branches are their own tenants). */
 	async listPcs(companyId: number): Promise<Result<TanssPc[], Error>> {
-		const res = await this.userCall('PC list', (client) =>
-			putApiV1Pcs({
-				client,
-				body: {
-					companyId,
-					branches: 'COMPANY_ONLY',
-					active: 'ACTIVE_AND_INACTIVE',
-					servers: 'SERVERS_AND_PCS',
-				},
+		const res = await this.userCall('PC list', (tanss) =>
+			tanss.devices.pcs.list({
+				companyId,
+				branches: 'COMPANY_ONLY',
+				active: 'ACTIVE_AND_INACTIVE',
+				servers: 'SERVERS_AND_PCS',
 			}),
 		)
 		if (Result.isError(res)) {
@@ -649,10 +643,11 @@ export class TanssSession {
 
 	/** Peripheries of exactly one company (branches are their own tenants). */
 	async listPeripheries(companyId: number): Promise<Result<TanssPeriphery[], Error>> {
-		const res = await this.userCall('periphery list', (client) =>
-			putApiV1Peripheries({
-				client,
-				body: { companyId, branches: 'COMPANY_ONLY', active: 'ACTIVE_AND_INACTIVE' },
+		const res = await this.userCall('periphery list', (tanss) =>
+			tanss.devices.peripheries.list({
+				companyId,
+				branches: 'COMPANY_ONLY',
+				active: 'ACTIVE_AND_INACTIVE',
 			}),
 		)
 		if (Result.isError(res)) {
@@ -664,9 +659,7 @@ export class TanssSession {
 
 	/** Manufacturer id → name. */
 	async manufacturerNames(): Promise<Result<Map<number, string>, Error>> {
-		const res = await this.userCall('manufacturer list', (client) =>
-			getApiV1Manufacturers({ client }),
-		)
+		const res = await this.userCall('manufacturer list', (tanss) => tanss.manufacturers.list())
 		if (Result.isError(res)) {
 			return res
 		}
@@ -676,29 +669,23 @@ export class TanssSession {
 
 	/** Tag id → name. */
 	async tagNames(): Promise<Result<Map<number, string>, Error>> {
-		const res = await this.userCall('tag list', (client) => getApiV1Tags({ client }))
+		const res = await this.userCall('tag list', (tanss) => tanss.tags.list())
 		return res.map(idNames)
 	}
 
 	/** Adds a tag to a ticket. */
 	async tagTicket(tagId: number, ticketId: number): Promise<Result<void, Error>> {
-		const res = await this.userCall('ticket tag', (client) =>
-			postApiV1TagsAssignment({
-				client,
-				body: { tagId, linkTypeId: TICKET_LINK_TYPE, linkId: ticketId },
-			}),
+		const res = await this.userCall('ticket tag', (tanss) =>
+			tanss.tags.assign({ tagId, linkTypeId: TICKET_LINK_TYPE, linkId: ticketId }),
 		)
 		return res.map(() => undefined)
 	}
 
 	/** Creates a ticket and returns its TANSS id. */
 	async createTicket(input: TanssTicketInput): Promise<Result<number, Error>> {
-		const res = await this.userCall('ticket create', (client) =>
-			postApiV1Tickets({
-				client,
-				// Without a remitter tickets are opened by the integration user.
-				query: { remitterCheck: false },
-				body: {
+		const res = await this.userCall('ticket create', (tanss) =>
+			tanss.tickets.create(
+				{
 					companyId: input.companyId,
 					title: input.title,
 					content: input.content,
@@ -707,7 +694,9 @@ export class TanssSession {
 						? { linkTypeId: input.link.typeId, linkId: input.link.id }
 						: {}),
 				},
-			}),
+				// Without a remitter tickets are opened by the integration user.
+				{ remitterCheck: false },
+			),
 		)
 		if (Result.isError(res)) {
 			return res
@@ -721,16 +710,16 @@ export class TanssSession {
 
 	/** Attaches files to a ticket. */
 	async uploadTicketFiles(ticketId: number, files: File[]): Promise<Result<void, Error>> {
-		const res = await this.userCall('ticket upload', (client) =>
-			postApiV1TicketsTicketIdUpload({ client, path: { ticketId }, body: { files } }),
+		const res = await this.userCall('ticket upload', (tanss) =>
+			tanss.tickets.upload(ticketId, files),
 		)
 		return res.map(() => undefined)
 	}
 
 	/** Open tickets of exactly one company (TANSS skips done tickets by default). */
 	async listOpenTickets(companyId: number): Promise<Result<TanssTicket[], Error>> {
-		const res = await this.userCall('ticket list', (client) =>
-			putApiV1Tickets({ client, body: { companies: [companyId] } }),
+		const res = await this.userCall('ticket list', (tanss) =>
+			tanss.tickets.list({ companies: [companyId] }),
 		)
 		if (Result.isError(res)) {
 			return res
@@ -748,9 +737,7 @@ export class TanssSession {
 
 	/** One ticket of any company, open or closed. */
 	async getTicket(ticketId: number): Promise<Result<TanssTicketDetail, Error>> {
-		const res = await this.userCall('ticket fetch', (client) =>
-			getApiV1TicketsTicketId({ client, path: { ticketId } }),
-		)
+		const res = await this.userCall('ticket fetch', (tanss) => tanss.tickets.get(ticketId))
 		if (Result.isError(res)) {
 			return res
 		}
@@ -772,14 +759,14 @@ export class TanssSession {
 	async ticketFiles(
 		ticketId: number,
 	): Promise<Result<{ documents: TanssTicketFile[]; images: TanssTicketFile[] }, Error>> {
-		const documents = await this.userCall('ticket documents', (client) =>
-			getApiV1TicketsTicketIdDocuments({ client, path: { ticketId } }),
+		const documents = await this.userCall('ticket documents', (tanss) =>
+			tanss.tickets.documents.list(ticketId),
 		)
 		if (Result.isError(documents)) {
 			return documents
 		}
-		const images = await this.userCall('ticket images', (client) =>
-			getApiV1TicketsTicketIdScreenshots({ client, path: { ticketId } }),
+		const images = await this.userCall('ticket images', (tanss) =>
+			tanss.tickets.screenshots.list(ticketId),
 		)
 		if (Result.isError(images)) {
 			return images
@@ -801,16 +788,10 @@ export class TanssSession {
 		kind: 'document' | 'image',
 		fileId: number,
 	): Promise<Result<Blob, Error>> {
-		const res = await this.userCall('ticket file link', (client) =>
+		const res = await this.userCall<unknown>('ticket file link', (tanss) =>
 			kind === 'document'
-				? getApiV1TicketsTicketIdDocumentsDocumentId({
-						client,
-						path: { ticketId, documentId: fileId },
-					})
-				: getApiV1TicketsTicketIdScreenshotsImageId({
-						client,
-						path: { ticketId, imageId: fileId },
-					}),
+				? tanss.tickets.documents.downloadLink(ticketId, fileId)
+				: tanss.tickets.screenshots.downloadLink(ticketId, fileId),
 		)
 		if (Result.isError(res)) {
 			return res
@@ -820,20 +801,20 @@ export class TanssSession {
 			return Result.err(new TanssApiError('TANSS ticket file link missing', null))
 		}
 		const url = new URL(parsed.output.content.url, this.creds.base_url)
-		const downloaded = await call('ticket file download', async () => {
-			const response = await fetch(url)
-			return response.ok
-				? { data: await response.blob(), response }
-				: { error: `HTTP ${response.status}`, response }
-		})
+		const downloaded = await call('ticket file download', () =>
+			rawCall(async () => {
+				const response = await fetch(url)
+				return response.ok
+					? { data: await response.blob(), response }
+					: { error: `HTTP ${response.status}`, response }
+			}),
+		)
 		return downloaded.map((data) => data as Blob)
 	}
 
 	/** Technicians of the own company with their email (one detail call each). */
 	async listTechnicians(): Promise<Result<TanssTechnician[], Error>> {
-		const res = await this.userCall('technician list', (client) =>
-			getApiV1EmployeesTechnicians({ client }),
-		)
+		const res = await this.userCall('technician list', (tanss) => tanss.employees.technicians())
 		if (Result.isError(res)) {
 			return res
 		}
@@ -855,8 +836,8 @@ export class TanssSession {
 
 	/** `emailAddress` of a user-API employee (technician), if set. */
 	private async employeeEmail(employeeId: number): Promise<Result<string | null, Error>> {
-		const res = await this.userCall('employee fetch', (client) =>
-			getApiV1EmployeesId({ client, path: { id: employeeId } }),
+		const res = await this.userCall('employee fetch', (tanss) =>
+			tanss.employees.get(employeeId),
 		)
 		if (Result.isError(res)) {
 			return res
@@ -867,9 +848,7 @@ export class TanssSession {
 
 	/** Title of a ticket; null when it has none. */
 	async ticketTitle(ticketId: number): Promise<Result<string | null, Error>> {
-		const res = await this.userCall('ticket fetch', (client) =>
-			getApiV1TicketsTicketId({ client, path: { ticketId } }),
-		)
+		const res = await this.userCall('ticket fetch', (tanss) => tanss.tickets.get(ticketId))
 		if (Result.isError(res)) {
 			return res
 		}
@@ -879,9 +858,7 @@ export class TanssSession {
 
 	/** Postal address of a company (`street, postcode city`); null when it has none. */
 	async companyAddress(companyId: number): Promise<Result<string | null, Error>> {
-		const res = await call('company fetch', async () => ({
-			data: await this.erp.companies.get(companyId),
-		}))
+		const res = await call('company fetch', () => this.erp.companies.get(companyId))
 		if (Result.isError(res)) {
 			return res
 		}
@@ -906,15 +883,12 @@ export class TanssSession {
 		employeeIds: number[],
 		planningTypes: TnsPlanningType[],
 	): Promise<Result<TanssAppointments, Error>> {
-		const res = await this.userCall('appointment list', (client) =>
-			putApiV1SupportsList({
-				client,
-				body: {
-					timeframe: { from, to },
-					employees: employeeIds,
-					planningTypes,
-					fetchRecurring: true,
-				},
+		const res = await this.userCall('appointment list', (tanss) =>
+			tanss.supports.list({
+				timeframe: { from, to },
+				employees: employeeIds,
+				planningTypes,
+				fetchRecurring: true,
 			}),
 		)
 		if (Result.isError(res)) {
@@ -936,9 +910,9 @@ export class TanssSession {
 		employeeId: number,
 		changes: TanssEmployeeUpdate,
 	): Promise<Result<void, Error>> {
-		const res = await call('employee update', async () => ({
-			data: await this.erp.employees.update(employeeId, changes),
-		}))
+		const res = await call('employee update', () =>
+			this.erp.employees.update(employeeId, changes),
+		)
 		return res.map(() => undefined)
 	}
 
@@ -948,9 +922,9 @@ export class TanssSession {
 	 * read first are sent back unchanged.
 	 */
 	async addEmployeeCompany(employeeId: number, companyId: number): Promise<Result<void, Error>> {
-		const current = await this.userCall('employee settings fetch', async () => ({
-			data: await this.tanss.employees.settings.get(employeeId),
-		}))
+		const current = await this.userCall('employee settings fetch', (tanss) =>
+			tanss.employees.settings.get(employeeId),
+		)
 		if (Result.isError(current)) {
 			return current
 		}
@@ -973,11 +947,11 @@ export class TanssSession {
 			freelancer: settings?.freelancer ?? false,
 			paidFreelancer: settings?.paidFreelancer ?? false,
 		}
-		const res = await this.userCall('employee company update', async () => ({
-			data: await this.tanss.employees.settings.update(employeeId, {
+		const res = await this.userCall('employee company update', (tanss) =>
+			tanss.employees.settings.update(employeeId, {
 				aspects: { COMPANY_ASSIGNMENT: value },
 			}),
-		}))
+		)
 		if (Result.isError(res)) {
 			return res
 		}
@@ -999,10 +973,9 @@ export class TanssSession {
 
 	/** Creates an employee (contact person) and returns its TANSS id. */
 	async createEmployee(employee: TanssEmployeeCreate): Promise<Result<number, Error>> {
-		// The facade throws on errors; `call` turns that into a Result (401 included).
-		const res = await this.userCall('employee create', async () => ({
-			data: await this.tanss.employees.create(employee),
-		}))
+		const res = await this.userCall('employee create', (tanss) =>
+			tanss.employees.create(employee),
+		)
 		if (Result.isError(res)) {
 			return res
 		}
@@ -1017,7 +990,7 @@ export class TanssSession {
 
 	/** Creates a PC/server and returns it as stored by TANSS. */
 	async createPc(pc: TnsPersonalComputer): Promise<Result<TanssPc, Error>> {
-		const res = await this.userCall('PC create', (client) => postApiV1Pcs({ client, body: pc }))
+		const res = await this.userCall('PC create', (tanss) => tanss.devices.pcs.create(pc))
 		if (Result.isError(res)) {
 			return res
 		}
@@ -1030,9 +1003,7 @@ export class TanssSession {
 
 	/** One PC/server, as needed for a read-modify-write update. */
 	async getPc(pcId: number): Promise<Result<TanssPc, Error>> {
-		const res = await this.userCall('PC fetch', (client) =>
-			getApiV1PcsPcId({ client, path: { pcId } }),
-		)
+		const res = await this.userCall('PC fetch', (tanss) => tanss.devices.pcs.get(pcId))
 		return parseDevice<TanssPc>('PC fetch', res)
 	}
 
@@ -1044,9 +1015,7 @@ export class TanssSession {
 		pcId: number,
 		pc: TnsPersonalComputerWithIpGuarantee,
 	): Promise<Result<TanssPc, Error>> {
-		const res = await this.userCall('PC update', (client) =>
-			putApiV1PcsPcId({ client, path: { pcId }, body: pc }),
-		)
+		const res = await this.userCall('PC update', (tanss) => tanss.devices.pcs.update(pcId, pc))
 		return parseDevice<TanssPc>('PC update', res)
 	}
 
@@ -1054,15 +1023,15 @@ export class TanssSession {
 	async createPeriphery(
 		periphery: TnsPeripheryWithIpGuaranteeWritable,
 	): Promise<Result<TanssPeriphery, Error>> {
-		const res = await this.userCall('periphery create', (client) =>
-			postApiV1Peripheries({ client, body: periphery }),
+		const res = await this.userCall('periphery create', (tanss) =>
+			tanss.devices.peripheries.create(periphery),
 		)
 		return parseDevice<TanssPeriphery>('periphery create', res)
 	}
 
 	async getPeriphery(peripheryId: number): Promise<Result<TanssPeriphery, Error>> {
-		const res = await this.userCall('periphery fetch', (client) =>
-			getApiV1PeripheriesPeripheryId({ client, path: { peripheryId } }),
+		const res = await this.userCall('periphery fetch', (tanss) =>
+			tanss.devices.peripheries.get(peripheryId),
 		)
 		return parseDevice<TanssPeriphery>('periphery fetch', res)
 	}
@@ -1072,8 +1041,8 @@ export class TanssSession {
 		peripheryId: number,
 		periphery: TanssPeriphery,
 	): Promise<Result<TanssPeriphery, Error>> {
-		const res = await this.userCall('periphery update', (client) =>
-			putApiV1PeripheriesPeripheryId({ client, path: { peripheryId }, body: periphery }),
+		const res = await this.userCall('periphery update', (tanss) =>
+			tanss.devices.peripheries.update(peripheryId, periphery),
 		)
 		return parseDevice<TanssPeriphery>('periphery update', res)
 	}

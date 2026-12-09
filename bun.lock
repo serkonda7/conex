@@ -68,7 +68,7 @@
         "hono": "catalog:",
         "octoja-api": "~0.1.2",
         "shared": "workspace:*",
-        "tanss-api": "~0.5.0",
+        "tanss-api": "~0.6.0",
         "valibot": "catalog:",
       },
       "devDependencies": {
@@ -583,7 +583,7 @@
 
     "source-map-support": ["source-map-support@0.5.21", "", { "dependencies": { "buffer-from": "^1.0.0", "source-map": "^0.6.0" } }, "sha512-uBHU3L3czsIyYXKX88fdrGovxdSCoTGDRZ6SYXtSRxLZUzHg5P/66Ht6uoUlHu9EZod+inXhKo3qQgwXUT/y1w=="],
 
-    "tanss-api": ["tanss-api@0.5.0", "", {}, "sha512-qWbcbjfwuqp7BlXj8gSy/Rk56o8gp/NYqi08vjQuaKFfd8UW2E/UiASFTleM46fyki91ln5tQluQ2LQ35SXVQw=="],
+    "tanss-api": ["tanss-api@0.6.0", "", { "dependencies": { "better-result": "^3.0.1" } }, "sha512-H7Q+BxxTB6GoXrEH1IMPfl+sJIwayqennJYRmI0vCxtvnZkl3LPcLYs6XKRZ+NPtH2WSL7bnmJ5ymqlx8QNhEQ=="],
 
     "three": ["three@0.187.0", "", {}, "sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA=="],
 
