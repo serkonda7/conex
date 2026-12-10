@@ -1923,6 +1923,34 @@ tbody tr:last-child td {
 	color: var(--text);
 }
 
+/* Flat sectioned form (`FormPage` `flat`), like a detail page's spec sheet:
+   small uppercase headings, sections split by rules, no cards. The floated
+   legend leaves the fieldset's top border unbroken. */
+.form-flat .form-section {
+	padding-top: 0.75rem;
+	border-top: 1px solid var(--border);
+}
+
+.form-flat .form-section + .form-section {
+	margin-top: 0.4rem;
+}
+
+/* The page heading's rule already sits above the first section. */
+.form-flat .form-section:first-child {
+	padding-top: 0;
+	border-top: 0;
+}
+
+.form-flat .form-section-title {
+	float: left;
+	width: 100%;
+	margin: 0;
+	font-size: var(--font-size-sm);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--text-secondary);
+}
+
 .app-content .import-prompt-controls .field input,
 .app-content .form-stacked .field input,
 .app-content .form-stacked .field select,
@@ -2322,6 +2350,46 @@ tbody tr:last-child td {
 .contact-inputs > :focus-visible {
 	position: relative;
 	z-index: 1;
+}
+
+/* Employee form: salutation, first and last name on one row. */
+.employee-name {
+	flex-wrap: wrap;
+}
+
+.app-content .form-stacked .field .employee-name input {
+	flex: 1 1 8rem;
+	width: auto;
+}
+
+.app-content .form-stacked .field .employee-name select {
+	flex: none;
+	width: auto;
+}
+
+/* Employee form: the employee's tenants, each with its contact person checkbox. */
+.employee-tenant-rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--border);
+	border-radius: 0.3rem;
+}
+
+.employee-tenant-rows > li {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.4rem 0.6rem;
+}
+
+.employee-tenant-rows > li + li {
+	border-top: 1px solid var(--border);
+}
+
+.employee-tenant-rows .field-checkbox-label {
+	color: var(--text-secondary);
 }
 
 /* Handle and remove button span the row height and stay unframed at rest. */

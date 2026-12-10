@@ -560,6 +560,8 @@ export function FormPage(props: {
 	onDelete?: () => void
 	/** Content of a column beside the form, outside the `<form>`. */
 	aside?: JSX.Element
+	/** `FormSection`s as flat groups split by rules, like a detail page's spec sheet. */
+	flat?: boolean
 	children: JSX.Element
 }): JSX.Element {
 	usePageMeta(() => ({ name: props.name, crumbs: props.crumbs }))
@@ -573,7 +575,7 @@ export function FormPage(props: {
 	const form = (): JSX.Element => (
 		<form
 			class="form-stacked"
-			classList={{ card: hasAside() }}
+			classList={{ card: hasAside(), 'form-flat': props.flat === true }}
 			onSubmit={props.onSubmit}
 			onKeyDown={(e: KeyboardEvent & { currentTarget: HTMLFormElement }): void => {
 				// Shift+Enter = Create & Add Another (newline in a textarea).

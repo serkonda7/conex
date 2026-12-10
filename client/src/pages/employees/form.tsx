@@ -1,7 +1,7 @@
 import type { Result } from 'better-result'
 import { emailDomain, primaryPhone, withEmailDomain } from 'shared/src/schemas'
 import type { ContactScope, EmployeeCreate, EmployeeEmail, EmployeePhone } from 'shared/src/types'
-import { createSignal, type JSX, Show } from 'solid-js'
+import { createSignal, For, type JSX, Show } from 'solid-js'
 import { fetch_all_pages } from '../../api/client'
 import {
 	create_employee,
@@ -33,13 +33,14 @@ import {
 	CheckboxField,
 	CommentsField,
 	DescriptionField,
+	Field,
 	FormPage,
+	FormSection,
 	Hint,
 	MultiSelectField,
 	row_options,
 	SelectField,
 	SuggestTextField,
-	TextField,
 	ToggleField,
 } from '../../components/form'
 import { t, tp } from '../../i18n'
@@ -272,160 +273,192 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 			cancelTo={backTo()}
 			tenant="required"
 			onSubmit={handleSubmit}
+			flat
 		>
-			<ToggleField
-				id={`${prefix}-active`}
-				label={t('common.status')}
-				checked={active()}
-				onChange={setActive}
-				on_text={t('employee.active')}
-				off_text={t('employee.inactive')}
-			/>
-			<SelectField
-				id={`${prefix}-salutation`}
-				label={t('employee.salutation')}
-				value={salutation()}
-				onChange={setSalutation}
-				options={employeeSalutationOptions()}
-				emptyLabel={t('employee.noSalutation')}
-			/>
-			<TextField
-				id={`${prefix}-first-name`}
-				label={t('employee.firstName')}
-				placeholder={t('employee.firstNamePlaceholder')}
-				maxLength={100}
-				value={firstName()}
-				onInput={setFirstName}
-				autofocus
-			/>
-			<TextField
-				id={`${prefix}-last-name`}
-				label={t('employee.lastName')}
-				placeholder={t('employee.lastNamePlaceholder')}
-				maxLength={100}
-				required
-				value={lastName()}
-				onInput={setLastName}
-			/>
-			<Show when={editsTenants()}>
-				<SelectField
-					id={`${prefix}-tenant`}
-					label={tp('entity.tenant', 1)}
-					value={homeTenant()}
-					onChange={setHomeTenant}
-					options={row_options(tenants() ?? [])}
-					required
+			<FormSection title={t('employee.section.person')}>
+				<ToggleField
+					id={`${prefix}-active`}
+					label={t('common.status')}
+					checked={active()}
+					onChange={setActive}
+					on_text={t('employee.active')}
+					off_text={t('employee.inactive')}
 				/>
-			</Show>
-			<Show when={choosesGroup()}>
-				<CheckboxField
-					id={`${prefix}-whole-group`}
-					label={t('employee.wholeGroup', { group: groupName() ?? '' })}
-					checked={wholeGroup()}
-					onChange={setWholeGroup}
+				<Field label={t('common.name')} for={`${prefix}-first-name`} required>
+					<div class="field-inline employee-name">
+						<select
+							id={`${prefix}-salutation`}
+							aria-label={t('employee.salutation')}
+							value={salutation()}
+							onChange={(e: Event & { currentTarget: HTMLSelectElement }) =>
+								setSalutation(e.currentTarget.value)
+							}
+						>
+							<option value="">{t('employee.noSalutation')}</option>
+							<For each={employeeSalutationOptions()}>
+								{(o: { value: string; label: string }): JSX.Element => (
+									<option value={o.value}>{o.label}</option>
+								)}
+							</For>
+						</select>
+						<input
+							id={`${prefix}-first-name`}
+							aria-label={t('employee.firstName')}
+							placeholder={t('employee.firstNamePlaceholder')}
+							maxLength={100}
+							value={firstName()}
+							onInput={(e: Event & { currentTarget: HTMLInputElement }) =>
+								setFirstName(e.currentTarget.value)
+							}
+							data-autofocus
+						/>
+						<input
+							id={`${prefix}-last-name`}
+							aria-label={t('employee.lastName')}
+							placeholder={t('employee.lastNamePlaceholder')}
+							maxLength={100}
+							required
+							value={lastName()}
+							onInput={(e: Event & { currentTarget: HTMLInputElement }) =>
+								setLastName(e.currentTarget.value)
+							}
+						/>
+					</div>
+				</Field>
+				<SuggestTextField
+					id={`${prefix}-title`}
+					label={t('employee.title')}
+					placeholder={t('employee.titlePlaceholder')}
+					value={title()}
+					onInput={setTitle}
+					suggestions={titles() ?? []}
 				/>
+			</FormSection>
+			<FormSection title={t('employee.section.contact')}>
+				<ContactListField
+					id={`${prefix}-email`}
+					label={t('employee.emails')}
+					addLabel={t('employee.addEmail')}
+					rows={emails()}
+					onChange={setEmails}
+					blank={blankEmail}
+					locked={(entry: () => EmployeeEmail) =>
+						isLoginRow(entry()) ? t('employee.loginLocked') : undefined
+					}
+					rowHint={(entry: () => EmployeeEmail): JSX.Element => (
+						<Show when={isLoginRow(entry())}>
+							<Hint>{t('employee.loginAddressHint')}</Hint>
+						</Show>
+					)}
+					row={(
+						entry: () => EmployeeEmail,
+						update: (patch: Partial<EmployeeEmail>) => void,
+						index: number,
+					): JSX.Element => (
+						<>
+							<EmailInput
+								id={`${prefix}-email-${index}`}
+								placeholder={emailPlaceholder()}
+								value={entry().address}
+								readOnly={isLoginRow(entry())}
+								onInput={(address: string) => update({ address })}
+								onComplete={() => completeEmail(index)}
+							/>
+							<RowSelect
+								label={t('employee.contactScope')}
+								value={entry().scope}
+								options={contactScopeOptions()}
+								onChange={(scope: ContactScope) => update({ scope })}
+							/>
+						</>
+					)}
+				/>
+				<ContactListField
+					id={`${prefix}-phone`}
+					label={t('employee.phones')}
+					addLabel={t('employee.addPhone')}
+					rows={phones()}
+					onChange={setPhones}
+					blank={blankPhone}
+					rowHint={(entry: () => PhoneRow<EmployeePhone>): JSX.Element => (
+						<Show
+							when={tenant() !== null && isUndialableExtension(entry(), mainNumber())}
+						>
+							<p class="field-hint field-hint-error" role="status">
+								{t('employee.extensionNoMainNumber')}
+							</p>
+						</Show>
+					)}
+					row={(
+						entry: () => PhoneRow<EmployeePhone>,
+						update: (patch: Partial<PhoneRow<EmployeePhone>>) => void,
+						index: number,
+					): JSX.Element => (
+						<>
+							<PhoneInputs
+								id={`${prefix}-phone-${index}`}
+								entry={entry}
+								update={update}
+							/>
+							<RowSelect
+								label={t('employee.contactScope')}
+								value={entry().scope}
+								options={contactScopeOptions()}
+								onChange={(scope: ContactScope) => update({ scope })}
+							/>
+						</>
+					)}
+				/>
+			</FormSection>
+			<FormSection title={t('employee.section.workplace')}>
+				<MultiSelectField
+					id={`${prefix}-desks`}
+					label={t('employee.desks')}
+					values={deskValues()}
+					onChange={setDeskValues}
+					options={deskOptions(deskChoices())}
+					disabled={deskRows.loading}
+				/>
+			</FormSection>
+			<Show when={editsTenants() || choosesGroup() || memberTenants().length > 0}>
+				<FormSection title={t('employee.section.organization')}>
+					<Show when={editsTenants()}>
+						<SelectField
+							id={`${prefix}-tenant`}
+							label={tp('entity.tenant', 1)}
+							value={homeTenant()}
+							onChange={setHomeTenant}
+							options={row_options(tenants() ?? [])}
+							required
+						/>
+					</Show>
+					<Show when={choosesGroup()}>
+						<CheckboxField
+							id={`${prefix}-whole-group`}
+							label={t('employee.wholeGroup', { group: groupName() ?? '' })}
+							checked={wholeGroup()}
+							onChange={setWholeGroup}
+						/>
+					</Show>
+					<EmployeeContactsField
+						id={`${prefix}-contact`}
+						tenants={(tenants() ?? []).filter((row) =>
+							memberTenants().includes(row.id),
+						)}
+						values={contactTenants()}
+						onChange={setContactTenants}
+						disabled={tenants.loading}
+					/>
+				</FormSection>
 			</Show>
-			<MultiSelectField
-				id={`${prefix}-desks`}
-				label={t('employee.desks')}
-				values={deskValues()}
-				onChange={setDeskValues}
-				options={deskOptions(deskChoices())}
-				disabled={deskRows.loading}
-			/>
-			<EmployeeContactsField
-				id={`${prefix}-contact`}
-				tenants={(tenants() ?? []).filter((row) => memberTenants().includes(row.id))}
-				values={contactTenants()}
-				onChange={setContactTenants}
-				disabled={tenants.loading}
-			/>
-			<SuggestTextField
-				id={`${prefix}-title`}
-				label={t('employee.title')}
-				placeholder={t('employee.titlePlaceholder')}
-				value={title()}
-				onInput={setTitle}
-				suggestions={titles() ?? []}
-			/>
-			<ContactListField
-				id={`${prefix}-email`}
-				label={t('employee.emails')}
-				addLabel={t('employee.addEmail')}
-				rows={emails()}
-				onChange={setEmails}
-				blank={blankEmail}
-				locked={(entry: () => EmployeeEmail) =>
-					isLoginRow(entry()) ? t('employee.loginLocked') : undefined
-				}
-				rowHint={(entry: () => EmployeeEmail): JSX.Element => (
-					<Show when={isLoginRow(entry())}>
-						<Hint>{t('employee.loginAddressHint')}</Hint>
-					</Show>
-				)}
-				row={(
-					entry: () => EmployeeEmail,
-					update: (patch: Partial<EmployeeEmail>) => void,
-					index: number,
-				): JSX.Element => (
-					<>
-						<EmailInput
-							id={`${prefix}-email-${index}`}
-							placeholder={emailPlaceholder()}
-							value={entry().address}
-							readOnly={isLoginRow(entry())}
-							onInput={(address: string) => update({ address })}
-							onComplete={() => completeEmail(index)}
-						/>
-						<RowSelect
-							label={t('employee.contactScope')}
-							value={entry().scope}
-							options={contactScopeOptions()}
-							onChange={(scope: ContactScope) => update({ scope })}
-						/>
-					</>
-				)}
-			/>
-			<ContactListField
-				id={`${prefix}-phone`}
-				label={t('employee.phones')}
-				addLabel={t('employee.addPhone')}
-				rows={phones()}
-				onChange={setPhones}
-				blank={blankPhone}
-				rowHint={(entry: () => PhoneRow<EmployeePhone>): JSX.Element => (
-					<Show when={tenant() !== null && isUndialableExtension(entry(), mainNumber())}>
-						<p class="field-hint field-hint-error" role="status">
-							{t('employee.extensionNoMainNumber')}
-						</p>
-					</Show>
-				)}
-				row={(
-					entry: () => PhoneRow<EmployeePhone>,
-					update: (patch: Partial<PhoneRow<EmployeePhone>>) => void,
-					index: number,
-				): JSX.Element => (
-					<>
-						<PhoneInputs
-							id={`${prefix}-phone-${index}`}
-							entry={entry}
-							update={update}
-						/>
-						<RowSelect
-							label={t('employee.contactScope')}
-							value={entry().scope}
-							options={contactScopeOptions()}
-							onChange={(scope: ContactScope) => update({ scope })}
-						/>
-					</>
-				)}
-			/>
-			<DescriptionField
-				id={`${prefix}-description`}
-				value={description()}
-				onInput={setDescription}
-			/>
-			<CommentsField id={`${prefix}-comments`} value={comments()} onInput={setComments} />
+			<FormSection title={t('employee.section.notes')}>
+				<DescriptionField
+					id={`${prefix}-description`}
+					value={description()}
+					onInput={setDescription}
+				/>
+				<CommentsField id={`${prefix}-comments`} value={comments()} onInput={setComments} />
+			</FormSection>
 		</FormPage>
 	)
 }
