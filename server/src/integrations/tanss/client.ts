@@ -24,6 +24,7 @@ import {
 	createTanssClient,
 	type EmployeeCreate,
 	TanssApiError as FacadeError,
+	getApiV1PeripheriesTypes,
 	type PutApiErpV1EmployeesIdData,
 	postApiV1Login,
 	type TanssClient,
@@ -664,6 +665,14 @@ export class TanssSession {
 			return res
 		}
 		await saveRawResponse('manufacturers', res.value)
+		return res.map(idNames)
+	}
+
+	/** Periphery type id → name. */
+	async peripheryTypeNames(): Promise<Result<Map<number, string>, Error>> {
+		const res = await this.userCall('periphery type list', (tanss) =>
+			rawCall(() => getApiV1PeripheriesTypes({ client: tanss.instance })),
+		)
 		return res.map(idNames)
 	}
 

@@ -277,8 +277,20 @@ export class TanssProvider implements IntegrationProvider {
 			...(manufacturerId !== undefined ? { manufacturerId } : {}),
 		}
 		if (input.kind === 'periphery') {
+			// TANSS rejects peripheries without a type (INVALID_PARAMETER_VALUE).
+			const types = await this.session.peripheryTypeNames()
+			if (Result.isError(types)) {
+				return types
+			}
+			const peripheryTypeId = idByName(types.value, input.role)
+			if (peripheryTypeId === undefined) {
+				return Result.err(
+					new Error(`Periphery type "${input.role ?? ''}" does not exist in TANSS`),
+				)
+			}
 			const created = await this.session.createPeriphery({
 				...common,
+				peripheryTypeId,
 				...(input.model !== null ? { type: input.model } : {}),
 			})
 			return created.map((periphery) =>

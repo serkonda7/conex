@@ -365,6 +365,13 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 			>
 				<DetailHeader
 					name={device()?.name}
+					extra={
+						<Show when={device()}>
+							{(row: Accessor<DeviceDetail>): JSX.Element => (
+								<DeviceStatusBadge status={row().status} />
+							)}
+						</Show>
+					}
 					editHref={`/devices/${props.id}/edit`}
 					cloneHref={`/devices/add?clone=${props.id}`}
 					onDelete={handleDelete}
@@ -391,10 +398,6 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					<section>
 						<h4>{t('device.section.hardware')}</h4>
 						<dl>
-							<dt>{t('common.status')}</dt>
-							<dd>
-								<DeviceStatusBadge status={device()?.status ?? 'active'} />
-							</dd>
 							<dt>{t('common.type')}</dt>
 							<dd>
 								<ForeignKeyLink

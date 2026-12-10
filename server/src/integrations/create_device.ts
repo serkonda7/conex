@@ -37,7 +37,7 @@ export async function createExternalDevice(
 		)
 	}
 	const [role] = await getDb()
-		.select({ id: device_roles.id, key: device_roles.key })
+		.select({ id: device_roles.id, key: device_roles.key, name: device_roles.name })
 		.from(devices)
 		.innerJoin(device_roles, eq(devices.device_role_id, device_roles.id))
 		.where(eq(devices.id, device.id))
@@ -59,6 +59,7 @@ export async function createExternalDevice(
 		manufacturer: device.manufacturer,
 		model: device.model,
 		kind,
+		role: role?.name ?? null,
 		active: device.status === 'active',
 	})
 	if (Result.isError(created)) {

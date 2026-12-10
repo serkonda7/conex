@@ -158,6 +158,8 @@ export interface DeviceInput {
 	 * `server`: the built-in `server` role; else `pc`.
 	 */
 	kind: 'pc' | 'server' | 'periphery'
+	/** Device role name; TANSS matches it to a periphery type by name. */
+	role: string | null
 	active: boolean
 }
 

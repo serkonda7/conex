@@ -1,4 +1,4 @@
-import { createSignal, type JSX, Show } from 'solid-js'
+import { type Accessor, createSignal, type JSX, Show } from 'solid-js'
 import { fetch_device_role } from '../../api/device_roles'
 import { fetch_device } from '../../api/devices'
 import { fetch_employee } from '../../api/employees'
@@ -69,6 +69,13 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 			>
 				<DetailHeader
 					name={vm()?.name}
+					extra={
+						<Show when={vm()}>
+							{(row: Accessor<VirtualMachineRow>): JSX.Element => (
+								<DeviceStatusBadge status={row().status} />
+							)}
+						</Show>
+					}
 					editHref={`/devices/vm/${props.id}/edit`}
 					cloneHref={`/devices/vm/add?clone=${props.id}`}
 					onDelete={handleDelete}
@@ -81,10 +88,6 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 				<DetailSubtitle description={vm()?.description} />
 
 				<DetailCard label={t('vm.details')}>
-					<dt>{t('common.status')}</dt>
-					<dd>
-						<DeviceStatusBadge status={vm()?.status ?? 'active'} />
-					</dd>
 					<dt>{tp('entity.deviceRole', 1)}</dt>
 					<dd>
 						<IconLabel icon={deviceRoleIcon(role()?.icon)}>
