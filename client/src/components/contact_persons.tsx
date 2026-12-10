@@ -1,6 +1,9 @@
+import { IconDeviceMobile, IconMail, IconPhone } from '@tabler/icons-solidjs'
 import type { EmployeeContactTenantJson, TenantContactPersonJson } from 'server/src/db/contacts'
-import { extensionNumber, normalizePhone } from 'shared/src/phone'
+import { extensionDisplay, extensionNumber, normalizePhone } from 'shared/src/phone'
+import type { PhoneType } from 'shared/src/schemas'
 import { For, type JSX, Show } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import { t } from '../i18n'
 import { EmailLink } from '../pages/employees/list'
 import { CopyValue } from './copy_value'
@@ -59,27 +62,38 @@ export function EmployeeContactsField(props: {
 // Display
 // ---------------------------------------------------------------------------
 
-/** Number to call a contact person on: its first phone; extensions dial via `mainNumber`. */
+/** Shown and dialed number of a contact person's first phone; extensions complete via `mainNumber`. */
 function contactPhone(
 	contact: TenantContactPersonJson,
 	mainNumber: string | null,
-): { number: string; dial: string | null } | null {
+): { type: PhoneType; shown: string; dial: string | null } | null {
 	const phone = contact.phones[0]
 	if (phone === undefined) {
 		return null
 	}
-	return {
-		number: phone.number,
-		dial:
-			phone.type === 'extension'
-				? extensionNumber(phone.number, mainNumber)
-				: normalizePhone(phone.number),
+	if (phone.type === 'extension') {
+		return {
+			type: phone.type,
+			shown: extensionDisplay(phone.number, mainNumber) ?? phone.number,
+			dial: extensionNumber(phone.number, mainNumber),
+		}
 	}
+	return { type: phone.type, shown: phone.number, dial: normalizePhone(phone.number) }
+}
+
+/** Up to two initials of a name (`Sabine Müller` → `SM`). */
+function initials(name: string): string {
+	const words = name.trim().split(/\s+/).filter(Boolean)
+	const letters = words.length > 1 ? [words[0], words[words.length - 1]] : [words[0]?.slice(0, 2)]
+	return letters
+		.map((w) => w?.[0] ?? '')
+		.join('')
+		.toUpperCase()
 }
 
 /**
- * Contact persons, one per line: name, title (or inactive), primary mail
- * address and first phone number. Extensions dial via `mainNumber`.
+ * Contact persons: initials, name, title (or inactive), primary mail address
+ * and first phone number. Extensions show and dial via `mainNumber`.
  */
 export function ContactPersonList(props: {
 	contacts: readonly TenantContactPersonJson[]
@@ -87,39 +101,67 @@ export function ContactPersonList(props: {
 }): JSX.Element {
 	return (
 		<Show when={props.contacts.length > 0} fallback="—">
-			<ul class="contact-persons">
+			<ul class="contact-persons contact-person-cards">
 				<For each={props.contacts}>
 					{(contact: TenantContactPersonJson): JSX.Element => {
-						const note = (): string =>
-							[contact.title, contact.active ? null : t('employee.inactive')]
-								.filter(Boolean)
-								.join(' · ')
-						const phone = (): { number: string; dial: string | null } | null =>
+						const phone = (): ReturnType<typeof contactPhone> =>
 							contactPhone(contact, props.mainNumber)
 						return (
-							<li>
-								<a href={`/employees/${contact.employee_id}`}>
-									{contact.employee_name}
-								</a>
-								<Show when={note()}>
-									<span class="text-muted">{note()}</span>
-								</Show>
-								<Show when={contact.emails[0]}>
-									{(email: () => { address: string }): JSX.Element => (
-										<EmailLink email={email().address} />
-									)}
-								</Show>
-								<Show when={phone()}>
-									{(p: () => { number: string; dial: string | null }) => (
-										<Show when={p().dial} fallback={p().number}>
-											{(dial: () => string): JSX.Element => (
-												<CopyValue value={p().number}>
-													<a href={`tel:${dial()}`}>{p().number}</a>
-												</CopyValue>
+							<li classList={{ 'contact-person-inactive': !contact.active }}>
+								<span class="contact-person-avatar" aria-hidden="true">
+									{initials(contact.employee_name)}
+								</span>
+								<div class="contact-person-body">
+									<div class="contact-person-name">
+										<a href={`/employees/${contact.employee_id}`}>
+											{contact.employee_name}
+										</a>
+										<Show when={contact.title}>
+											<span class="text-muted">{contact.title}</span>
+										</Show>
+										<Show when={!contact.active}>
+											<span class="badge">{t('employee.inactive')}</span>
+										</Show>
+									</div>
+									<div class="contact-person-details">
+										<Show when={contact.emails[0]}>
+											{(email: () => { address: string }): JSX.Element => (
+												<span class="contact-person-detail">
+													<IconMail size={16} aria-hidden="true" />
+													<EmailLink email={email().address} />
+												</span>
 											)}
 										</Show>
-									)}
-								</Show>
+										<Show when={phone()}>
+											{(
+												p: () => NonNullable<
+													ReturnType<typeof contactPhone>
+												>,
+											) => (
+												<span class="contact-person-detail">
+													<Dynamic
+														component={
+															p().type === 'mobile'
+																? IconDeviceMobile
+																: IconPhone
+														}
+														size={16}
+														aria-hidden="true"
+													/>
+													<Show when={p().dial} fallback={p().shown}>
+														{(dial: () => string): JSX.Element => (
+															<CopyValue value={p().shown}>
+																<a href={`tel:${dial()}`}>
+																	{p().shown}
+																</a>
+															</CopyValue>
+														)}
+													</Show>
+												</span>
+											)}
+										</Show>
+									</div>
+								</div>
 							</li>
 						)
 					}}

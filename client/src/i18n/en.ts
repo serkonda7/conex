@@ -387,6 +387,7 @@ export const en = {
 	'tenant.loadingOne': 'Loading tenant…',
 	'tenant.notFound': 'Tenant not found.',
 	'tenant.details': 'Details',
+	'tenant.contact': 'Contact',
 	'tenant.contacts': 'Contact persons',
 	'tenant.bundleNotContracted': 'Not contracted',
 	'tenant.noBundleCatalog': 'Define managed bundles first to contract them.',

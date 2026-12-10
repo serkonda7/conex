@@ -391,6 +391,7 @@ export const de: Messages = {
 	'tenant.loadingOne': 'Firma wird geladen…',
 	'tenant.notFound': 'Firma nicht gefunden.',
 	'tenant.details': 'Details',
+	'tenant.contact': 'Kontakt',
 	'tenant.contacts': 'Ansprechpartner',
 	'tenant.bundleNotContracted': 'Nicht vereinbart',
 	'tenant.noBundleCatalog': 'Zuerst Managed-Pakete anlegen, um sie zu vereinbaren.',

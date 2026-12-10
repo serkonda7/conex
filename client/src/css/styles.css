@@ -1283,26 +1283,6 @@ tbody tr:last-child td {
 	}
 }
 
-.tenant-facts dt {
-	text-transform: none;
-	letter-spacing: normal;
-	font-size: var(--font-size-base);
-	font-weight: 400;
-}
-
-.tenant-comments {
-	margin-top: 0.5rem;
-}
-
-.tenant-comments summary {
-	cursor: pointer;
-	color: var(--text-secondary);
-}
-
-.tenant-comments .markdown {
-	margin-top: 0.4rem;
-}
-
 /* "Needs attention" and "Recent changes" rows: tag/time, text, action. */
 .tenant-rows {
 	list-style: none;
@@ -2218,6 +2198,73 @@ tbody tr:last-child td {
 	display: flex;
 	flex-wrap: wrap;
 	column-gap: 0.75rem;
+}
+
+/* Tenant contact persons: initials, then name and title over mail over phone. */
+.contact-person-cards > li {
+	flex-wrap: nowrap;
+	gap: 0.75rem;
+	align-items: flex-start;
+	padding: 0.5rem 0;
+}
+
+.contact-person-cards > li + li {
+	border-top: 1px solid var(--border);
+}
+
+.contact-person-cards > li:first-child {
+	padding-top: 0.2rem;
+}
+
+.contact-person-avatar {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	border-radius: 50%;
+	background-color: var(--bg-hover);
+	font-size: var(--font-size-sm);
+	font-weight: 600;
+}
+
+.contact-person-body {
+	min-width: 0;
+}
+
+.contact-person-name {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: 0.5rem;
+}
+
+.contact-person-name > a {
+	font-weight: 600;
+}
+
+.contact-person-details {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+.contact-person-detail {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-width: 0;
+}
+
+.contact-person-detail > svg {
+	flex-shrink: 0;
+	color: var(--text-secondary);
+}
+
+.contact-person-inactive .contact-person-avatar,
+.contact-person-inactive .contact-person-name > a {
+	color: var(--text-muted);
 }
 
 /* Employee / tenant mail and phone rows: drag handle, the value input
