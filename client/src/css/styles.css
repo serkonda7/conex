@@ -1116,6 +1116,14 @@ tbody tr:last-child td {
 	margin-right: 0;
 }
 
+/* Conex login pill of an employee: key icon, then the role. */
+.login-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	font-weight: 500;
+}
+
 /* Link to an external system, led by that system's favicon. */
 .external-system-link {
 	display: inline-flex;
@@ -3668,6 +3676,16 @@ del.diff-removed {
 	display: flex;
 	align-items: center;
 	height: 1lh;
+}
+
+/* Icon, name and a count per row, the counts lined up in their own column. */
+.spec-sheet dl.spec-counts {
+	grid-template-columns: auto auto 1fr;
+	column-gap: 1.25rem;
+}
+
+.spec-sheet dl.spec-counts > dt {
+	margin-right: -0.5rem;
 }
 
 @media (max-width: 48rem) {

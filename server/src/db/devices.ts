@@ -319,6 +319,8 @@ export interface DeviceListParams extends ListParams, TenantFilterParams {
 	employee?: number[]
 	/** Devices at a desk of one of these employees (hides VMs). */
 	desk_employee?: number[]
+	/** Devices at this desk, in it or below it (hides VMs). */
+	desk?: number
 	/** Rows in one of these statuses. */
 	status?: readonly DeviceStatus[]
 	/** Legacy alias of `status`: `true` lists `active` rows, `false` the others. */
@@ -492,6 +494,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		params.compatible_with !== undefined ||
 		params.mountable === true ||
 		params.desk_employee !== undefined ||
+		params.desk !== undefined ||
 		params.past_eol !== undefined
 	const compatible =
 		params.compatible_with === undefined
@@ -548,6 +551,9 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 					: undefined,
 				params.desk_employee
 					? sql`exists (select 1 from ${employee_desks} as "ed" where "ed"."location_id" = ${deskIdOf(sql`${devices}."location_id"`)} and ${inArray(sql`"ed"."employee_id"`, params.desk_employee)})`
+					: undefined,
+				params.desk
+					? sql`${deskIdOf(sql`${devices}."location_id"`)} = ${params.desk}`
 					: undefined,
 				...tenantConditions(devices.tenant_id, params),
 				statusCondition(devices.status, params.status, params.active),

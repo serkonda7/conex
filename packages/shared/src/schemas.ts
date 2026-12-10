@@ -1988,6 +1988,8 @@ export const DeviceListQuerySchema = v.object({
 	employee: OptionalIdListEntry,
 	/** Devices at a desk of one of these employees (hides VMs). */
 	desk_employee: OptionalIdListEntry,
+	/** Devices at this desk, in it or below it (hides VMs). */
+	desk: OptionalIdEntry,
 	tenant: OptionalIdEntry,
 	tenant_group: OptionalIdEntry,
 	/** Devices and VMs in one of these statuses (`?status=inactive,decommissioned`). */

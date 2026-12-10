@@ -117,7 +117,7 @@ export function DetailHeader(props: {
 
 /**
  * Muted one-liner under the header: optional leading parts (e.g. salutation,
- * title), the description, then links to external pages. Without lead or
+ * title), the description, links to external pages, then `extra`. Without lead or
  * links an empty description shows a placeholder.
  */
 export function DetailSubtitle(props: {
@@ -126,10 +126,12 @@ export function DetailSubtitle(props: {
 	lead?: string[]
 	/** Pages of the object in external systems, linked after the description. */
 	externalPages?: ExternalPage[] | null
+	/** Shown last, e.g. a status pill; render nothing (or an empty element) to hide it. */
+	extra?: JSX.Element
 }): JSX.Element {
 	return (
 		<Show
-			when={props.lead?.length || props.externalPages?.length}
+			when={props.lead?.length || props.externalPages?.length || props.extra}
 			fallback={<p class="page-subtitle">{props.description || t('common.noDescription')}</p>}
 		>
 			<div class="detail-subheading">
@@ -138,6 +140,7 @@ export function DetailSubtitle(props: {
 				</For>
 				<span class="page-subtitle">{props.description}</span>
 				<ExternalPageLinks pages={props.externalPages ?? []} />
+				{props.extra}
 			</div>
 		</Show>
 	)

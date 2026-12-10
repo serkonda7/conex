@@ -72,6 +72,7 @@ export function DevicesPage(): JSX.Element {
 	const [filterManufacturer] = useQueryFilter('manufacturer')
 	const [filterSite] = useQueryFilter('site')
 	const [filterLocation] = useQueryFilter('location')
+	const [filterDesk] = useQueryFilter('desk')
 	const [filterEmployee, setFilterEmployee] = useQueryFilterList('employee')
 	const [filterKind, setFilterKind] = useQueryFilterList('kind')
 	const [filterPastEol, setFilterPastEol] = useQueryFilterList('past_eol')
@@ -91,6 +92,7 @@ export function DevicesPage(): JSX.Element {
 			manufacturer: parseId(filterManufacturer()) ?? undefined,
 			site: parseId(filterSite()) ?? undefined,
 			location: parseId(filterLocation()) ?? undefined,
+			desk: parseId(filterDesk()) ?? undefined,
 			employee: idsOf(filterEmployee()),
 			// Both values chosen is the same as no filter.
 			past_eol: filterPastEol().length === 1 ? filterPastEol()[0] === 'true' : undefined,
@@ -339,6 +341,7 @@ export function DevicesPage(): JSX.Element {
 					filterManufacturer() !== '' ||
 					filterSite() !== '' ||
 					filterLocation() !== '' ||
+					filterDesk() !== '' ||
 					tenantContext().kind !== 'all'
 				}
 				columns={columns}

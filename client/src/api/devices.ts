@@ -66,6 +66,7 @@ export async function fetch_device_list(
 				manufacturer: filters?.manufacturer,
 				employee: filters?.employee,
 				desk_employee: filters?.desk_employee,
+				desk: filters?.desk,
 				tenant: filters?.tenant,
 				tenant_group: filters?.tenant_group,
 				status: filters?.status,

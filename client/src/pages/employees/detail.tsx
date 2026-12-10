@@ -1,13 +1,13 @@
-import { IconMail, IconPhone } from '@tabler/icons-solidjs'
+import { IconDevices, IconKey, IconMail, IconPhone, IconUserPlus } from '@tabler/icons-solidjs'
 import { primaryPhone } from 'shared/src/schemas'
-import { createSignal, For, type JSX, Show } from 'solid-js'
-import { type DeviceRow, fetch_devices } from '../../api/devices'
+import { createSignal, For, type JSX, type Setter, Show } from 'solid-js'
+import { type DeviceListItem, fetch_device_list, fetch_devices } from '../../api/devices'
 import { delete_employee, fetch_employee } from '../../api/employees'
 import { fetch_tenant, fetch_tenants, type TenantRow } from '../../api/tenancy'
 import { fetch_users, type UserJson } from '../../api/users'
-import { ContactTenantLinks } from '../../components/contact_persons'
+import { EmployeeTenantList } from '../../components/contact_persons'
 import { EmailList, PhoneList } from '../../components/contacts'
-import { type DataTableColumn, nameColumn } from '../../components/data_table'
+import type { DataTableColumn } from '../../components/data_table'
 import {
 	DetailHeader,
 	DetailShell,
@@ -17,19 +17,26 @@ import {
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
-import { ScrollLink } from '../../components/scroll_link'
-import { t } from '../../i18n'
-import { employeeSalutationLabel } from '../../i18n/labels'
+import { IconLabel } from '../../components/icon_label'
+import type { RowMenuAction } from '../../components/list_page'
+import { t, tp } from '../../i18n'
+import { deviceRoleLabel, employeeSalutationLabel, locationTypeLabel } from '../../i18n/labels'
+import { deviceRoleIcon, locationTypeIcon } from '../../lib/icons'
 import { createRecord, createRows, createRowsFor } from '../../lib/resource'
+import { navigate } from '../../lib/router'
 import { can, sessionTenantIds } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
+import { deviceListHref } from '../devices/links'
 import { useEmployeePages } from '../integrations/cards'
 import { EmployeeStatus } from './list'
 
 /**
  * /employees/:id — employee detail: tenant breadcrumb, header with
- * description, a flat spec sheet (contact, workplace with, for user managers,
- * the conex account, organization), then the personal and desk devices.
+ * description, a flat spec sheet (contact; workplace: desks, personal
+ * devices, each with its device count linking to the device list; organization: tenants, marked where it is the
+ * contact person); user managers see the conex login as a pill in the
+ * subheading, or "Create account" in the ⋯ menu without one, then the
+ * personal devices and the devices at each desk.
  */
 export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -55,18 +62,26 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 		setError,
 	)
 	const account = (): UserJson | undefined => accounts()?.[0]
+	/** "Create account" in the ⋯ menu: for user managers, once known there is none and a mail address to log in with. */
+	const createAccountActions = (): RowMenuAction[] =>
+		can('users.manage') &&
+		!accounts.loading &&
+		account() === undefined &&
+		(employee()?.emails.length ?? 0) > 0
+			? [
+					{
+						label: t('employee.createAccount'),
+						icon: IconUserPlus,
+						onSelect: (): void => navigate(`/users/add?employee=${props.id}`),
+					},
+				]
+			: []
+	// Assigned devices and virtual machines.
 	const [devices] = createRowsFor(
 		id,
-		(key: number) => fetch_devices({ employee: [key] }),
+		(key: number) => fetch_device_list({ employee: [key] }),
 		setError,
 	)
-	// Devices at the employee's desks are used by them without being assigned.
-	const [deskDevices] = createRowsFor(
-		id,
-		(key: number) => fetch_devices({ desk_employee: [key] }),
-		setError,
-	)
-
 	const handleDelete = useDetailDelete({
 		noun: 'noun.employee',
 		name: () => employee()?.name,
@@ -76,15 +91,42 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 		listRoute: '/employees',
 	})
 
-	const deviceColumns: DataTableColumn<DeviceRow>[] = [
-		nameColumn<DeviceRow>(t('common.name'), '/devices'),
+	// Fixed shares, so the personal and desk tables line up.
+	const deviceColumns: DataTableColumn<DeviceListItem>[] = [
+		{
+			key: 'name',
+			width: '30%',
+			label: tp('entity.device', 1),
+			getValue: (d: DeviceListItem): JSX.Element => <a href={deviceListHref(d)}>{d.name}</a>,
+		},
+		{
+			key: 'role',
+			width: '20%',
+			label: tp('entity.deviceRole', 1),
+			getValue: (d: DeviceListItem): JSX.Element => (
+				<IconLabel icon={deviceRoleIcon(d.device_role_icon)}>
+					{deviceRoleLabel({ name: d.device_role_name, key: d.device_role_key })}
+				</IconLabel>
+			),
+		},
+		{
+			key: 'type',
+			width: '30%',
+			label: t('common.type'),
+			getValue: (d: DeviceListItem): JSX.Element =>
+				d.kind === 'vm' ? (
+					<span>{t('entity.virtualMachine.one')}</span>
+				) : (
+					<a href={`/device-types/${d.device_type_id}`}>{d.device_type_model}</a>
+				),
+		},
 		{
 			key: 'device_id',
+			width: '20%',
 			label: t('device.deviceId'),
-			getValue: (device: DeviceRow): string => device.device_id ?? '—',
+			getValue: (d: DeviceListItem): string => (d.kind === 'device' && d.device_id) || '—',
 		},
 	]
-
 	return (
 		<div>
 			<DetailShell
@@ -103,11 +145,17 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 					}
 					editHref={`/employees/${props.id}/edit`}
 					onDelete={handleDelete}
+					menuActions={createAccountActions()}
 				/>
 				<DetailSubtitle
 					lead={employee()?.title ? [employee()?.title ?? ''] : []}
 					description={employee()?.description}
 					externalPages={externalPages()}
+					extra={
+						<Show when={account()}>
+							{(row: () => UserJson): JSX.Element => <AccountPill account={row()} />}
+						</Show>
+					}
 				/>
 
 				<section class="spec-sheet" aria-label={t('employee.details')}>
@@ -144,64 +192,35 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 					</section>
 					<section>
 						<h4>{t('employee.section.workplace')}</h4>
-						<dl>
-							<dt>{t('employee.desks')}</dt>
+						<dl class="spec-counts">
+							<For each={employee()?.desks ?? []}>
+								{(desk: { id: number; name: string }): JSX.Element => (
+									<>
+										<dt class="spec-icon" title={locationTypeLabel('desk')}>
+											<DeskIcon size={16} aria-hidden="true" />
+											<span class="visually-hidden">
+												{locationTypeLabel('desk')}
+											</span>
+										</dt>
+										<dd>
+											<a href={`/locations/${desk.id}`}>{desk.name}</a>
+										</dd>
+										<dd>
+											<DeskDeviceCount desk={desk.id} setError={setError} />
+										</dd>
+									</>
+								)}
+							</For>
+							<dt class="spec-icon" title={t('employee.personalDevices')}>
+								<IconDevices size={16} aria-hidden="true" />
+								<span class="visually-hidden">{t('employee.personalDevices')}</span>
+							</dt>
+							<dd>{t('employee.personal')}</dd>
 							<dd>
-								<Show when={(employee()?.desks ?? []).length > 0} fallback="—">
-									<For each={employee()?.desks}>
-										{(
-											desk: { id: number; name: string },
-											index: () => number,
-										) => (
-											<>
-												{index() > 0 ? ', ' : ''}
-												<a href={`/locations/${desk.id}`}>{desk.name}</a>
-											</>
-										)}
-									</For>
-								</Show>
+								<a href={`/devices?employee=${props.id}`}>
+									{tp('employee.deviceCount', (devices() ?? []).length)}
+								</a>
 							</dd>
-							<dt>{t('employee.personalDevices')}</dt>
-							<dd>
-								<ScrollLink target="employee-devices">
-									{(devices() ?? []).length}
-								</ScrollLink>
-							</dd>
-							<Show when={can('users.manage')}>
-								<dt>
-									{account() ? t('employee.loginRole') : t('employee.account')}
-								</dt>
-								<dd>
-									<Show
-										when={account()}
-										fallback={
-											<Show when={!accounts.loading}>
-												<Show
-													when={(employee()?.emails.length ?? 0) > 0}
-													fallback={t('employee.noAccountNoMail')}
-												>
-													{t('employee.noAccount')}{' '}
-													<a href={`/users/add?employee=${props.id}`}>
-														{t('employee.createAccount')}
-													</a>
-												</Show>
-											</Show>
-										}
-									>
-										{(row: () => UserJson) => (
-											<>
-												<a href={`/users/${row().id}/edit`}>
-													{row().role_name}
-												</a>
-												<Show when={!row().active}>
-													{' '}
-													({t('user.inactive')})
-												</Show>
-											</>
-										)}
-									</Show>
-								</dd>
-							</Show>
 						</dl>
 					</section>
 					<section>
@@ -209,20 +228,10 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 						<dl>
 							<dt>{t('employee.tenants')}</dt>
 							<dd>
-								<Show when={memberTenants().length > 0} fallback="—">
-									<For each={memberTenants()}>
-										{(row: TenantRow, index: () => number): JSX.Element => (
-											<>
-												{index() > 0 ? ', ' : ''}
-												<a href={`/tenants/${row.id}`}>{row.name}</a>
-											</>
-										)}
-									</For>
-								</Show>
-							</dd>
-							<dt>{t('employee.contactFor')}</dt>
-							<dd>
-								<ContactTenantLinks tenants={employee()?.contact_tenants ?? []} />
+								<EmployeeTenantList
+									tenants={memberTenants()}
+									contactTenants={employee()?.contact_tenants ?? []}
+								/>
 							</dd>
 						</dl>
 					</section>
@@ -236,9 +245,6 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 							{t('employee.personalDevices')}{' '}
 							<span class="badge">{(devices() ?? []).length}</span>
 						</h3>
-						<a href={`/devices?employee=${props.id}`}>
-							{t('common.viewIn', { target: t('employee.personalDevices') })}
-						</a>
 					</div>
 					<RelatedPreview
 						rows={devices() ?? []}
@@ -250,28 +256,86 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 						columns={deviceColumns}
 					/>
 				</section>
-				<Show when={(employee()?.desk_ids.length ?? 0) > 0}>
-					<section class="component-section flat-table" id="employee-desk-devices">
-						<div class="card-header">
-							<h3>
-								{t('employee.deskDevices')}{' '}
-								<span class="badge">{(deskDevices() ?? []).length}</span>
-							</h3>
-						</div>
-						<RelatedPreview
-							rows={deskDevices() ?? []}
-							loading={deskDevices.loading}
-							all
-							columnLines
-							noun="noun.device"
-							emptyText={t('employee.noDeskDevices')}
+				<For each={employee()?.desks ?? []}>
+					{(desk: { id: number; name: string }): JSX.Element => (
+						<DeskDevicesSection
+							desk={desk}
 							columns={deviceColumns}
+							setError={setError}
 						/>
-					</section>
-				</Show>
+					)}
+				</For>
 			</div>
 
 			<InlineError message={error()} />
 		</div>
+	)
+}
+
+const DeskIcon = locationTypeIcon('desk')
+
+/** The employee's conex login as a pill: its role, linking to the user; marked when locked. */
+function AccountPill(props: { account: UserJson }): JSX.Element {
+	return (
+		<span>
+			<a
+				class="badge login-pill"
+				classList={{ 'badge-inactive': !props.account.active }}
+				href={`/users/${props.account.id}/edit`}
+				title={t('employee.account')}
+			>
+				<IconKey size={12} aria-hidden="true" />
+				<span class="visually-hidden">{t('employee.account')}:</span>
+				{props.account.role_name}
+				<Show when={!props.account.active}> · {t('user.inactive')}</Show>
+			</a>
+		</span>
+	)
+}
+
+/** Devices at a desk, in it or below it; one loader, so the count and table share the query. */
+const fetch_desk_devices = (desk: number): ReturnType<typeof fetch_devices> =>
+	fetch_devices({ desk })
+
+/** Element id of the device table of a desk. */
+const deskDevicesId = (desk: number): string => `desk-devices-${desk}`
+
+/** Number of devices at a desk, linking to them in the device list. */
+function DeskDeviceCount(props: { desk: number; setError: Setter<string | null> }): JSX.Element {
+	const [devices] = createRowsFor(() => props.desk, fetch_desk_devices, props.setError)
+	const count = (): number => (devices() ?? []).length
+	return (
+		<Show when={!devices.loading}>
+			<a href={`/devices?desk=${props.desk}`}>{tp('employee.deviceCount', count())}</a>
+		</Show>
+	)
+}
+
+/** Devices at one desk of the employee (in it or below it): used, not assigned. */
+function DeskDevicesSection(props: {
+	desk: { id: number; name: string }
+	columns: DataTableColumn<DeviceListItem>[]
+	setError: Setter<string | null>
+}): JSX.Element {
+	const [devices] = createRowsFor(() => props.desk.id, fetch_desk_devices, props.setError)
+	return (
+		<section class="component-section flat-table" id={deskDevicesId(props.desk.id)}>
+			<div class="card-header">
+				<h3>
+					{t('employee.deskDevices')}{' '}
+					<a href={`/locations/${props.desk.id}`}>{props.desk.name}</a>{' '}
+					<span class="badge">{(devices() ?? []).length}</span>
+				</h3>
+			</div>
+			<RelatedPreview
+				rows={devices() ?? []}
+				loading={devices.loading}
+				all
+				columnLines
+				noun="noun.device"
+				emptyText={t('employee.noDeskDevices')}
+				columns={props.columns}
+			/>
+		</section>
 	)
 }

@@ -129,17 +129,26 @@ export function ContactPersonList(props: {
 	)
 }
 
-/** Where an employee is a contact person: tenant links. */
-export function ContactTenantLinks(props: {
-	tenants: readonly EmployeeContactTenantJson[]
+/**
+ * Tenants of an employee, one per line, each marked where the employee is
+ * its contact person.
+ */
+export function EmployeeTenantList(props: {
+	tenants: readonly { id: number; name: string }[]
+	contactTenants: readonly EmployeeContactTenantJson[]
 }): JSX.Element {
+	const isContact = (id: number): boolean =>
+		props.contactTenants.some((contact) => contact.tenant_id === id)
 	return (
 		<Show when={props.tenants.length > 0} fallback="—">
 			<ul class="contact-persons">
 				<For each={props.tenants}>
-					{(tenant: EmployeeContactTenantJson): JSX.Element => (
+					{(tenant: { id: number; name: string }): JSX.Element => (
 						<li>
-							<a href={`/tenants/${tenant.tenant_id}`}>{tenant.tenant_name}</a>
+							<a href={`/tenants/${tenant.id}`}>{tenant.name}</a>
+							<Show when={isContact(tenant.id)}>
+								<span class="text-muted">{t('employee.contactPerson')}</span>
+							</Show>
 						</li>
 					)}
 				</For>
