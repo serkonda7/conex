@@ -3814,6 +3814,38 @@ del.diff-removed {
 	}
 }
 
+/* Modules of a device or VM: a spec sheet with a section per attached module,
+   continuing the details sheet right above it. */
+.spec-sheet + .module-sheet {
+	margin-top: -1.1rem;
+	border-top: 0;
+}
+
+.module-sheet > section:nth-child(3n + 1) {
+	padding-left: 0;
+	border-left: 0;
+}
+
+.module-sheet h4 {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+.module-sheet h4 .icon-btn {
+	padding: 0.1rem;
+}
+
+.module-sheet dd.module-multiline {
+	white-space: pre-wrap;
+}
+
+.module-badges {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+}
+
 /* Create-plan buttons in detail sheets; a floor still to draw shows a plus before its name. */
 .floorplan-link-button {
 	display: inline-flex;

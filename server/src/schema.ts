@@ -33,6 +33,8 @@ import {
 	type EmployeePhone,
 	HOLIDAY_REGIONS,
 	LOCATION_TYPES,
+	MODULE_KEYS,
+	type ModuleData,
 	POE_MODES,
 	POE_TYPES,
 	PORT_SIDES,
@@ -737,9 +739,7 @@ export const devices = pgTable(
 		asset_tag: text('asset_tag').unique(),
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
-		// Marked as backed up (bundle rule condition `backed_up`).
-		backed_up: boolean('backed_up').notNull().default(false),
-		// Assigned contacts live in `device_employees`.
+		// Assigned contacts live in `device_employees`, modules in `object_modules`.
 		description: text('description'),
 	},
 	(table) => [
@@ -848,8 +848,7 @@ export const virtual_machines = pgTable(
 		name: text('name').notNull(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		employee_id: integer('employee_id'),
-		// Marked as backed up (bundle rule condition `backed_up`).
-		backed_up: boolean('backed_up').notNull().default(false),
+		// Modules live in `object_modules`.
 		description: text('description'),
 	},
 	(table) => [
@@ -877,6 +876,36 @@ export const virtual_machines = pgTable(
 		check(
 			'virtual_machines_employee_requires_tenant',
 			sql`${table.employee_id} IS NULL OR ${table.tenant_id} IS NOT NULL`,
+		),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// Modules (`shared/src/modules.ts`) attached to a device or a VM: one row per
+// object and module, with the module's data as jsonb (validated by the
+// module's schema on write). Exactly one of the two object columns is set;
+// the rows go with their object.
+// ---------------------------------------------------------------------------
+
+export const object_modules = pgTable(
+	'object_modules',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		module: text('module', { enum: MODULE_KEYS }).notNull(),
+		device_id: integer('device_id').references(() => devices.id, { onDelete: 'cascade' }),
+		virtual_machine_id: integer('virtual_machine_id').references(() => virtual_machines.id, {
+			onDelete: 'cascade',
+		}),
+		data: jsonb('data').$type<ModuleData>().notNull().default(sql`'{}'::jsonb`),
+	},
+	(table) => [
+		// NULL object columns never collide, so each index covers one kind.
+		uniqueIndex('object_modules_device_module_idx').on(table.device_id, table.module),
+		uniqueIndex('object_modules_vm_module_idx').on(table.virtual_machine_id, table.module),
+		index('object_modules_module_idx').on(table.module),
+		check(
+			'object_modules_one_object',
+			sql`num_nonnulls(${table.device_id}, ${table.virtual_machine_id}) = 1`,
 		),
 	],
 )

@@ -77,6 +77,7 @@ export async function fetch_device_list(
 				compatible_with: filters?.compatible_with,
 				mountable: filters?.mountable,
 				past_eol: filters?.past_eol,
+				module: filters?.module,
 				sort: filters?.sort ?? 'name',
 				order: filters?.order ?? 'asc',
 			}),

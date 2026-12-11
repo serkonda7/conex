@@ -10,7 +10,6 @@ import { fetch_elevation, fetch_rack } from '../../api/racks'
 import { fetch_shelf } from '../../api/shelves'
 import { fetch_sites } from '../../api/tenancy'
 import {
-	CheckboxField,
 	DescriptionField,
 	Field,
 	FormPage,
@@ -63,22 +62,6 @@ export function DeviceStatusField(props: {
 	)
 }
 
-/** "Backed up" box of the device and virtual machine forms (backup billing). */
-export function BackedUpField(props: {
-	id: string
-	checked: boolean
-	onChange: (checked: boolean) => void
-}): JSX.Element {
-	return (
-		<CheckboxField
-			id={props.id}
-			label={t('device.backedUp')}
-			checked={props.checked}
-			onChange={props.onChange}
-		/>
-	)
-}
-
 /**
  * /devices/add — NetBox-style device instantiate form. `?clone=<id>`
  * pre-fills it from that device, except the name, serial, device ID,
@@ -97,7 +80,6 @@ export function DeviceAddPage(): JSX.Element {
 	const [serial, setSerial] = createSignal('')
 	const [deviceId, setDeviceId] = createSignal('')
 	const [status, setStatus] = createSignal<DeviceStatus>('active')
-	const [backedUp, setBackedUp] = createSignal(false)
 	const [employeeIds, setEmployeeIds] = createSignal<string[]>([])
 	// Deep links (`?site=`, `?location=`, `?rack=<id>&position_u=<u>&face=front`,
 	// the last from the rack elevation) pre-fill the placement, the most
@@ -202,7 +184,6 @@ export function DeviceAddPage(): JSX.Element {
 		setTypeId(id_value(row.device_type_id))
 		setRoleId(id_value(row.device_role_id))
 		setDescription(row.description ?? '')
-		setBackedUp(row.backed_up === 1)
 		setPlacement(placementValue(row))
 		setShelfId(row.shelf_id)
 		setFace(row.face ?? '')
@@ -242,7 +223,6 @@ export function DeviceAddPage(): JSX.Element {
 					description: text(description()),
 					serial: text(serial()),
 					device_id: text(deviceId()),
-					backed_up: backedUp(),
 					...placementIds(placement()),
 					face: onShelf ? null : ((face() || null) as DeviceFace | null),
 					position_u: onShelf ? null : parsePosition(positionU()),
@@ -362,7 +342,6 @@ export function DeviceAddPage(): JSX.Element {
 					value={deviceId()}
 					onInput={setDeviceId}
 				/>
-				<BackedUpField id="device-backed-up" checked={backedUp()} onChange={setBackedUp} />
 			</FormSection>
 			<FormSection title={t('device.locationSection')}>
 				<PlacementField

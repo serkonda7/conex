@@ -29,6 +29,7 @@ import {
 import { getDb } from './connection'
 import type { Page } from './list'
 import { pageOf } from './list'
+import { hasModule } from './object_modules'
 
 /** A device, VM or employee with what rules test and what the preview shows. */
 export interface RuleObject extends BundleRuleSubject {
@@ -92,7 +93,8 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 			device_type_id: devices.device_type_id,
 			manufacturer_id: device_types.manufacturer_id,
 			site_id: devices.site_id,
-			backed_up: devices.backed_up,
+			// The backup module stands for "backed up".
+			backed_up: hasModule('device', sql`${devices}."id"`, ['backup']),
 		})
 		.from(devices)
 		.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
@@ -106,7 +108,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 			device_role_id: virtual_machines.device_role_id,
 			host_device_id: virtual_machines.host_device_id,
 			site_id: devices.site_id,
-			backed_up: virtual_machines.backed_up,
+			backed_up: hasModule('vm', sql`${virtual_machines}."id"`, ['backup']),
 		})
 		.from(virtual_machines)
 		.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))

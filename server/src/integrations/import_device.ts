@@ -108,7 +108,6 @@ export async function importExternalDevice(
 			status,
 			tenant_id: undefined,
 			employee_id: undefined,
-			backed_up: undefined,
 			description: undefined,
 		})
 	} else {

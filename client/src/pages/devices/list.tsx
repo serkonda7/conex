@@ -1,7 +1,7 @@
 import { IconArrowsExchange, IconCloudPlus } from '@tabler/icons-solidjs'
-import { DEVICE_STATUSES } from 'shared/src/schemas'
-import type { DeviceListKind, DeviceStatus } from 'shared/src/types'
-import { createMemo, createSignal, type JSX, Show } from 'solid-js'
+import { DEVICE_STATUSES, MODULE_KEYS } from 'shared/src/schemas'
+import type { DeviceListKind, DeviceStatus, ModuleKey } from 'shared/src/types'
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import {
 	type DeviceListItem,
@@ -25,7 +25,7 @@ import {
 } from '../../components/list_page'
 import { treeIcons, treePaths } from '../../components/tree_name'
 import { t, tp } from '../../i18n'
-import { deviceRoleLabel, deviceStatusLabel } from '../../i18n/labels'
+import { deviceRoleLabel, deviceStatusLabel, moduleLabel } from '../../i18n/labels'
 import { floorplanHref } from '../../lib/floorplan_link'
 import { deviceRoleIcon } from '../../lib/icons'
 import { createRows } from '../../lib/resource'
@@ -58,6 +58,12 @@ function initialStatusFilter(): string[] {
 	return active === 'true' ? ['active'] : active === 'false' ? ['inactive', 'decommissioned'] : []
 }
 
+/** Chosen module filter values the server knows; `undefined` when none is set. */
+function modulesOf(values: readonly string[]): ModuleKey[] | undefined {
+	const keys = MODULE_KEYS.filter((key) => values.includes(key))
+	return keys.length > 0 ? keys : undefined
+}
+
 /** Chosen status filter values the server knows; `undefined` when none is set. */
 function statusesOf(values: readonly string[]): DeviceStatus[] | undefined {
 	const statuses = DEVICE_STATUSES.filter((s) => values.includes(s))
@@ -77,6 +83,7 @@ export function DevicesPage(): JSX.Element {
 	const [filterKind, setFilterKind] = useQueryFilterList('kind')
 	const [filterPastEol, setFilterPastEol] = useQueryFilterList('past_eol')
 	const [filterStatus, setFilterStatus] = createSignal(initialStatusFilter())
+	const [filterModule, setFilterModule] = useQueryFilterList('module')
 	const [movingRow, setMovingRow] = createSignal<DeviceListItem | null>(null)
 	const list = useEntityList({
 		noun: 'noun.device',
@@ -97,6 +104,7 @@ export function DevicesPage(): JSX.Element {
 			// Both values chosen is the same as no filter.
 			past_eol: filterPastEol().length === 1 ? filterPastEol()[0] === 'true' : undefined,
 			status: statusesOf(filterStatus()),
+			module: modulesOf(filterModule()),
 			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
 		}),
 		fetch: fetch_device_list,
@@ -273,6 +281,22 @@ export function DevicesPage(): JSX.Element {
 			sortable: true,
 			getValue: (d: DeviceListItem): string => (d.kind === 'device' && d.asset_tag) || '—',
 		},
+		{
+			key: 'modules',
+			label: t('module.column'),
+			getValue: (d: DeviceListItem): JSX.Element => (
+				<Show
+					when={MODULE_KEYS.some((key) => d.modules[key] !== undefined)}
+					fallback={<span>—</span>}
+				>
+					<span class="module-badges">
+						<For each={MODULE_KEYS.filter((key) => d.modules[key] !== undefined)}>
+							{(key: ModuleKey) => <span class="badge">{moduleLabel(key)}</span>}
+						</For>
+					</span>
+				</Show>
+			),
+		},
 		descriptionColumn({ sortable: true }),
 	]
 
@@ -333,6 +357,16 @@ export function DevicesPage(): JSX.Element {
 						],
 						value: filterPastEol,
 						onChange: setFilterPastEol,
+					},
+					{
+						key: 'module',
+						label: t('module.filter'),
+						options: MODULE_KEYS.map((key: ModuleKey) => ({
+							value: key,
+							label: moduleLabel(key),
+						})),
+						value: filterModule,
+						onChange: setFilterModule,
 					},
 				]}
 				filtered={

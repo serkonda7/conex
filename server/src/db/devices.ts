@@ -29,6 +29,8 @@ import type {
 	ExpandedInterface,
 	InterfaceCreate,
 	InterfaceUpdate,
+	ModuleKey,
+	ObjectModules,
 	OutletJson,
 	OutletListQuery,
 	PoeType,
@@ -87,6 +89,13 @@ import {
 	tryWrite,
 	wireFlag,
 } from './list'
+import {
+	hasModule,
+	type ModuleOwner,
+	modulesOf,
+	removeObjectModule,
+	setObjectModule,
+} from './object_modules'
 import { rackHeightOf, rackSpansOf } from './racks'
 import { getDeviceType, stubsOf } from './templates'
 import {
@@ -98,13 +107,10 @@ import {
 /** The columns of a `devices` row. */
 type DeviceColumns = typeof devices.$inferSelect
 
-/**
- * A device with the ids of its assigned employees (ascending). `backed_up` is
- * 0/1 on the wire.
- */
-export type DeviceRow = Omit<DeviceColumns, 'backed_up'> & {
-	backed_up: number
+/** A device with the ids of its assigned employees (ascending) and its modules. */
+export type DeviceRow = DeviceColumns & {
 	employee_ids: number[]
+	modules: ObjectModules
 }
 
 /** An assigned employee as shown in lists: id and display name. */
@@ -133,14 +139,17 @@ const deviceEmployeeRefs: SQL<EmployeeRef[]> = sql<EmployeeRef[]>`coalesce((
 	where "de"."device_id" = ${devices}."id"
 ), '[]'::jsonb)`
 
+/** Modules of the selected device. */
+const deviceModules: SQL<ObjectModules> = modulesOf('device', sql`${devices}."id"`)
+
 /** Columns of a `DeviceRow`. */
-const deviceColumns: Omit<ReturnType<typeof getTableColumns<typeof devices>>, 'backed_up'> & {
-	backed_up: SQL<number>
+const deviceColumns: ReturnType<typeof getTableColumns<typeof devices>> & {
 	employee_ids: SQL<number[]>
+	modules: SQL<ObjectModules>
 } = {
 	...getTableColumns(devices),
-	backed_up: wireFlag(devices.backed_up),
 	employee_ids: deviceEmployeeIds,
+	modules: deviceModules,
 }
 export type InterfaceRow = typeof interfaces.$inferSelect
 
@@ -337,6 +346,8 @@ export interface DeviceListParams extends ListParams, TenantFilterParams {
 	mountable?: boolean
 	/** Devices whose type is past its EOL date, or the others when false. */
 	past_eol?: boolean
+	/** Rows with one of these modules attached. */
+	module?: readonly ModuleKey[]
 	sort: DeviceListQuery['sort']
 	order: 'asc' | 'desc'
 }
@@ -555,6 +566,9 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 				params.desk
 					? sql`${deskIdOf(sql`${devices}."location_id"`)} = ${params.desk}`
 					: undefined,
+				params.module
+					? hasModule('device', sql`${devices}."id"`, params.module)
+					: undefined,
 				...tenantConditions(devices.tenant_id, params),
 				statusCondition(devices.status, params.status, params.active),
 				params.placed === undefined
@@ -599,6 +613,9 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 				params.employee
 					? inArray(virtual_machines.employee_id, params.employee)
 					: undefined,
+				params.module
+					? hasModule('vm', sql`${virtual_machines}."id"`, params.module)
+					: undefined,
 				...tenantConditions(virtual_machines.tenant_id, params),
 				statusCondition(virtual_machines.status, params.status, params.active),
 			)
@@ -621,7 +638,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			status: devices.status,
 			device_role_id: devices.device_role_id,
 			tenant_id: devices.tenant_id,
-			backed_up: wireFlag(devices.backed_up).as('backed_up'),
+			modules: deviceModules.as('modules'),
 			employee_id: nullInt('employee_id'),
 			employees: deviceEmployeeRefs.as('employees'),
 			description: devices.description,
@@ -697,7 +714,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			status: virtual_machines.status,
 			device_role_id: virtual_machines.device_role_id,
 			tenant_id: virtual_machines.tenant_id,
-			backed_up: wireFlag(virtual_machines.backed_up).as('backed_up'),
+			modules: modulesOf('vm', sql`${virtual_machines}."id"`).as('modules'),
 			employee_id: virtual_machines.employee_id,
 			employees: sql<EmployeeRef[]>`coalesce((
 				select jsonb_build_array(jsonb_build_object('id', "e"."id", 'name', "e"."name"))
@@ -824,8 +841,8 @@ async function outOfSyncDevices(
 }
 
 /** A raw union row: the columns of both kinds, the other kind's ones null. */
-type DeviceListRow = Omit<DeviceColumns, 'device_type_id' | 'backed_up'> & {
-	backed_up: number
+type DeviceListRow = Omit<DeviceColumns, 'device_type_id'> & {
+	modules: ObjectModules
 	kind: DeviceListKind
 	employee_id: number | null
 	employees: EmployeeRef[]
@@ -855,7 +872,7 @@ function toListItem(row: DeviceListRow, outOfSync: Set<number>): DeviceListItem 
 		status: row.status,
 		device_role_id: row.device_role_id,
 		tenant_id: row.tenant_id,
-		backed_up: row.backed_up,
+		modules: row.modules,
 		description: row.description,
 		device_role_name: row.sort_role,
 		device_role_key: row.device_role_key,
@@ -1157,7 +1174,6 @@ export async function createDevice(rawInput: DeviceCreate): Promise<Result<Devic
 		asset_tag: input.asset_tag ?? null,
 		device_id: input.device_id ?? null,
 		tenant_id: input.tenant_id ?? null,
-		backed_up: input.backed_up ?? false,
 		description: input.description ?? null,
 	}
 	// Expansion lists rear ports before the front ports that map onto them:
@@ -1274,7 +1290,6 @@ export async function updateDevice(
 		'device_id',
 		'tenant_id',
 		'description',
-		'backed_up',
 	])
 	if (deviceSiteId !== node.site_id) {
 		patch.site_id = deviceSiteId
@@ -1488,6 +1503,26 @@ export async function swapDevices(
 		[b.node, after[1] as DeviceRow],
 	])
 	return Result.ok([after[0] as DeviceRow, after[1] as DeviceRow])
+}
+
+const deviceModuleOwner: ModuleOwner<DeviceRow> = {
+	target: 'device',
+	objectType: 'device',
+	load: getDevice,
+}
+
+/** Attaches a module to the device or replaces its data (see `setObjectModule`). */
+export function setDeviceModule(
+	id: number,
+	key: ModuleKey,
+	data: unknown,
+): Promise<Result<DeviceRow, Error>> {
+	return setObjectModule(deviceModuleOwner, id, key, data)
+}
+
+/** Detaches a module from the device. */
+export function removeDeviceModule(id: number, key: ModuleKey): Promise<Result<DeviceRow, Error>> {
+	return removeObjectModule(deviceModuleOwner, id, key)
 }
 
 /** Deletes a device with its ports and jacks; its floor-plan marker goes with it. */

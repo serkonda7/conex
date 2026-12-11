@@ -34,7 +34,7 @@ import { createRecord, createRows, createSnapshot } from '../../lib/resource'
 import { parseId, queryParam, useFormReturnRoute } from '../../lib/router'
 import { newObjectTenantId } from '../../lib/tenant_context'
 import { deviceRoleOptions } from '../device-roles/options'
-import { BackedUpField, DeviceStatusField } from './add'
+import { DeviceStatusField } from './add'
 import { useDeviceSearch } from './device_search'
 import { EmployeeAssignmentField } from './employee_assignment'
 
@@ -118,7 +118,6 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 	const [name, setName] = createSignal('')
 	const [description, setDescription] = createSignal('')
 	const [status, setStatus] = createSignal<DeviceStatus>('active')
-	const [backedUp, setBackedUp] = createSignal(false)
 	const [roleId, setRoleId] = createSignal('')
 	const [hostId, setHostId] = createSignal<number | null>(parseId(queryParam('host')))
 	const [employeeId, setEmployeeId] = createSignal('')
@@ -159,7 +158,6 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 	function fillFrom(row: VirtualMachineRow): void {
 		setRoleId(id_value(row.device_role_id))
 		setDescription(row.description ?? '')
-		setBackedUp(row.backed_up === 1)
 		setHostId(row.host_device_id)
 		if (props.id !== undefined) {
 			setTenantId(id_value(row.tenant_id))
@@ -216,7 +214,6 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 							name: values.name,
 							status: status(),
 							description: text(description()),
-							backed_up: backedUp(),
 							...(hostless ? { tenant_id: tenant } : {}),
 							employee_id: parseId(employeeId()),
 						})
@@ -226,7 +223,6 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 							name: values.name,
 							status: status(),
 							description: text(description()) ?? null,
-							backed_up: backedUp(),
 							...(hostless ? { tenant_id: tenant } : {}),
 							employee_id: parseId(employeeId()),
 						}),
@@ -269,11 +265,6 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 					id={`${prefix}-description`}
 					value={description()}
 					onInput={setDescription}
-				/>
-				<BackedUpField
-					id={`${prefix}-backed-up`}
-					checked={backedUp()}
-					onChange={setBackedUp}
 				/>
 			</FormSection>
 			<FormSection title={t('device.locationSection')}>

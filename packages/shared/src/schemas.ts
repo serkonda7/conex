@@ -28,8 +28,10 @@ import {
 	trimStubPrefix,
 	WebsiteSchema,
 } from './device_type'
+import { ModuleKeySchema } from './modules'
 
 export * from './device_type'
+export * from './modules'
 
 // Username identity for local auth. Stored lowercase (see
 // `normalizeLogin` in `shared/src/login.ts`); 1-254 chars of letters, digits, dot,
@@ -648,6 +650,13 @@ export const EmployeeListQuerySchema = v.object({
 export type EmployeeListQuery = v.InferOutput<typeof EmployeeListQuerySchema>
 
 export const EntityParamsSchema = v.object({ id: IdSchema })
+/** A module of a device or VM (`/devices/:id/modules/:module`). */
+export const ObjectModuleParamsSchema = v.object({ id: IdSchema, module: ModuleKeySchema })
+/**
+ * Body of attaching a module or changing its data: the field values. The
+ * module's own schema (`moduleDataSchema`) checks them in the service.
+ */
+export const ObjectModuleDataSchema = v.record(v.string(), v.unknown())
 export const DeviceIfaceParamsSchema = v.object({ id: IdSchema, ifaceId: IdSchema })
 export const StubIdParamsSchema = v.object({ id: IdSchema, stubId: IdSchema })
 
@@ -1388,7 +1397,7 @@ export interface ServiceLevelTargetJson {
  * - `device_role`: the object's role or one of its ancestor roles
  * - `manufacturer`: of a device's type (VMs and employees have none)
  * - `kind`: device, virtual machine or employee
- * - `backed_up`: the device or VM is marked as backed up
+ * - `backed_up`: the device or VM has the backup module attached
  * - `m365_linked`: the employee is linked to a Microsoft 365 user
  *   (devices and VMs never match)
  */
@@ -1712,8 +1721,6 @@ export const DeviceCreateSchema = v.strictObject({
 	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, []),
-	/** Marked as backed up (a bundle rule condition); omitted = false. */
-	backed_up: v.optional(v.boolean(), undefined),
 	description: DescriptionSchema,
 })
 
@@ -1735,7 +1742,6 @@ export const DeviceUpdateSchema = v.strictObject({
 	tenant_id: NullableIdSchema,
 	/** Replaces the whole assignment; omitted keeps it. */
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, undefined),
-	backed_up: v.optional(v.boolean(), undefined),
 	description: NullableDescriptionSchema,
 })
 
@@ -1949,8 +1955,6 @@ export const VirtualMachineCreateSchema = v.strictObject({
 	status: v.optional(DeviceStatusSchema, 'active'),
 	tenant_id: NullableIdSchema,
 	employee_id: NullableIdSchema,
-	/** Marked as backed up (a bundle rule condition); omitted = false. */
-	backed_up: v.optional(v.boolean(), undefined),
 	description: DescriptionSchema,
 })
 
@@ -1961,7 +1965,6 @@ export const VirtualMachineUpdateSchema = v.strictObject({
 	status: v.optional(DeviceStatusSchema, undefined),
 	tenant_id: NullableIdSchema,
 	employee_id: NullableIdSchema,
-	backed_up: v.optional(v.boolean(), undefined),
 	description: NullableDescriptionSchema,
 })
 
@@ -2014,6 +2017,11 @@ export const DeviceListQuerySchema = v.object({
 	mountable: v.optional(looseBoolean(false), undefined),
 	/** Devices whose type is past its EOL date, or the others when false (hides VMs). */
 	past_eol: v.optional(looseBoolean(false), undefined),
+	/** Devices and VMs with one of these modules attached (`?module=backup,rental`). */
+	module: v.optional(
+		v.pipe(CsvListSchema, v.array(ModuleKeySchema), v.transform(emptyAsUndefined)),
+		undefined,
+	),
 	sort: v.optional(
 		v.picklist([
 			'name',

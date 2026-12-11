@@ -15,6 +15,8 @@ import {
 	InterfaceConnectSchema,
 	InterfaceCreateSchema,
 	InterfaceUpdateSchema,
+	ObjectModuleDataSchema,
+	ObjectModuleParamsSchema,
 	PanelJackCreateSchema,
 	PanelJackUpdateSchema,
 	TemplateSyncApplySchema,
@@ -42,6 +44,8 @@ import {
 	listDevices,
 	listInterfaces,
 	moveDevice,
+	removeDeviceModule,
+	setDeviceModule,
 	swapDevices,
 	updateDevice,
 	updateInterface,
@@ -99,6 +103,7 @@ export const devicesApp = new Hono()
 				compatible_with: query.compatible_with,
 				mountable: query.mountable,
 				past_eol: query.past_eol,
+				module: query.module,
 				sort: query.sort,
 				order: query.order,
 				...scope,
@@ -156,6 +161,32 @@ export const devicesApp = new Hono()
 		async (c) => {
 			const id = c.req.valid('param').id
 			return checkTenant(c, await deviceTenant(id)) ?? sendResult(c, await deleteDevice(id))
+		},
+	)
+	// Attaches a module or replaces its data; the body holds the field values.
+	.put(
+		'/:id/modules/:module',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', ObjectModuleParamsSchema, onValidationError),
+		vValidator('json', ObjectModuleDataSchema, onValidationError),
+		async (c) => {
+			const { id, module } = c.req.valid('param')
+			return (
+				checkTenant(c, await deviceTenant(id)) ??
+				sendResult(c, await setDeviceModule(id, module, c.req.valid('json')))
+			)
+		},
+	)
+	.delete(
+		'/:id/modules/:module',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', ObjectModuleParamsSchema, onValidationError),
+		async (c) => {
+			const { id, module } = c.req.valid('param')
+			return (
+				checkTenant(c, await deviceTenant(id)) ??
+				sendResult(c, await removeDeviceModule(id, module))
+			)
 		},
 	)
 	// Explicit remount: re-validates U exactly like creation.

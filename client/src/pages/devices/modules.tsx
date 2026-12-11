@@ -1,0 +1,313 @@
+/**
+ * Modules (`shared/src/modules.ts`) on the device and VM detail pages: a
+ * sheet with a section per attached module, ⋯ menu items that attach one,
+ * and the dialog that edits or removes one.
+ */
+import { IconPencil, IconPuzzle } from '@tabler/icons-solidjs'
+import {
+	MODULE_KEYS,
+	MODULES,
+	type ModuleData,
+	type ModuleField,
+	type ModuleKey,
+	type ModuleTarget,
+	type ModuleValue,
+	moduleAppliesTo,
+	type ObjectModules,
+} from 'shared/src/schemas'
+import { type Accessor, createSignal, For, type JSX, Show } from 'solid-js'
+import { remove_object_module, set_object_module } from '../../api/modules'
+import { InlineError } from '../../components/feedback'
+import { TextAreaField, TextField } from '../../components/form'
+import type { RowMenuAction } from '../../components/list_page'
+import { Modal } from '../../components/modal'
+import { locale, t } from '../../i18n'
+import { moduleFieldLabel, moduleLabel } from '../../i18n/labels'
+import { useAction } from '../../lib/resource'
+import { can } from '../../lib/session'
+import { formatDate } from '../../lib/time'
+
+/** The device or VM whose modules a page shows. */
+export interface ModuleObject {
+	target: ModuleTarget
+	id: number
+	name: string
+	modules: ObjectModules
+}
+
+/** Modules attached to the object, in `MODULE_KEYS` order. */
+function attachedOf(object: ModuleObject): ModuleKey[] {
+	return MODULE_KEYS.filter((key) => object.modules[key] !== undefined)
+}
+
+/**
+ * ⋯ menu items that attach a module the object does not have yet (edit
+ * permission only).
+ */
+export function moduleMenuActions(
+	object: ModuleObject | null | undefined,
+	onAdd: (key: ModuleKey) => void,
+): RowMenuAction[] {
+	if (!object || !can('edit')) {
+		return []
+	}
+	return MODULE_KEYS.filter(
+		(key) => moduleAppliesTo(key, object.target) && object.modules[key] === undefined,
+	).map((key) => ({
+		label: t('module.addAction', { module: moduleLabel(key) }),
+		icon: IconPuzzle,
+		onSelect: () => onAdd(key),
+	}))
+}
+
+/** A stored value as shown in the sheet; `—` when empty. */
+function displayValue(field: ModuleField, value: ModuleValue | undefined): string {
+	if (value === null || value === undefined || value === '') {
+		return '—'
+	}
+	switch (field.kind) {
+		case 'date':
+			return formatDate(String(value))
+		case 'number': {
+			// Amounts: whole numbers as they are, others with two decimals (49.9 → 49.90).
+			const n = Number(value)
+			const digits = Number.isInteger(n) ? 0 : 2
+			return new Intl.NumberFormat(locale(), {
+				minimumFractionDigits: digits,
+				maximumFractionDigits: 2,
+			}).format(n)
+		}
+		default:
+			return String(value)
+	}
+}
+
+/** One attached module: its fields, with an edit button. */
+function ModuleSection(props: {
+	module: ModuleKey
+	data: ModuleData
+	onEdit: () => void
+}): JSX.Element {
+	const label = (): string => moduleLabel(props.module)
+	return (
+		<section aria-label={label()}>
+			<h4>
+				{label()}
+				<Show when={can('edit')}>
+					<button
+						type="button"
+						class="icon-btn"
+						title={t('module.edit', { module: label() })}
+						aria-label={t('module.edit', { module: label() })}
+						onClick={() => props.onEdit()}
+					>
+						<IconPencil size={16} />
+					</button>
+				</Show>
+			</h4>
+			<dl>
+				<For each={MODULES[props.module].fields}>
+					{(field: ModuleField) => (
+						<>
+							<dt>{moduleFieldLabel(props.module, field.key)}</dt>
+							<dd classList={{ 'module-multiline': field.kind === 'multiline' }}>
+								{displayValue(field, props.data[field.key])}
+							</dd>
+						</>
+					)}
+				</For>
+			</dl>
+		</section>
+	)
+}
+
+/**
+ * Sheet of the object's attached modules (nothing without any), plus the
+ * dialog for `editing`: the module being attached or changed.
+ */
+export function ModuleSheet(props: {
+	object: ModuleObject | null | undefined
+	editing: ModuleKey | null
+	onEdit: (key: ModuleKey | null) => void
+}): JSX.Element {
+	const attached = (): ModuleKey[] => (props.object ? attachedOf(props.object) : [])
+	return (
+		<>
+			<Show when={attached().length > 0}>
+				<section class="spec-sheet module-sheet" aria-label={t('module.sheet')}>
+					<For each={attached()}>
+						{(key: ModuleKey) => (
+							<ModuleSection
+								module={key}
+								data={props.object?.modules[key] ?? {}}
+								onEdit={() => props.onEdit(key)}
+							/>
+						)}
+					</For>
+				</section>
+			</Show>
+			<Show when={props.object && props.editing} keyed>
+				{(key: ModuleKey) => (
+					<Show when={props.object}>
+						{(object: Accessor<ModuleObject>) => (
+							<ModuleDialog
+								object={object()}
+								module={key}
+								on_close={() => props.onEdit(null)}
+							/>
+						)}
+					</Show>
+				)}
+			</Show>
+		</>
+	)
+}
+
+/** Form text of a stored value. */
+function inputValue(value: ModuleValue | undefined): string {
+	return value === null || value === undefined ? '' : String(value)
+}
+
+/** Stored value of a form text: empty is null, number fields hold numbers. */
+function storedValue(field: ModuleField, text: string): ModuleValue {
+	const value = text.trim()
+	if (value === '') {
+		return null
+	}
+	return field.kind === 'number' || field.kind === 'integer' ? Number(value) : value
+}
+
+/** Form control of one field, by its kind. */
+function FieldInput(props: {
+	id: string
+	module: ModuleKey
+	field: ModuleField
+	value: string
+	onInput: (value: string) => void
+	autofocus: boolean
+}): JSX.Element {
+	const label = (): string => moduleFieldLabel(props.module, props.field.key)
+	return (
+		<Show
+			when={props.field.kind !== 'multiline'}
+			fallback={
+				<TextAreaField
+					id={props.id}
+					label={label()}
+					value={props.value}
+					onInput={props.onInput}
+					rows={3}
+					maxLength={4000}
+				/>
+			}
+		>
+			<TextField
+				id={props.id}
+				label={label()}
+				value={props.value}
+				onInput={props.onInput}
+				autofocus={props.autofocus}
+				{...(props.field.kind === 'date'
+					? { type: 'date' as const }
+					: props.field.kind === 'number'
+						? { type: 'number' as const, min: 0, step: 0.01 }
+						: props.field.kind === 'integer'
+							? { type: 'number' as const, min: 0, step: 1 }
+							: { maxLength: 200 })}
+			/>
+		</Show>
+	)
+}
+
+/**
+ * Attaches `module` to the object (when it has none yet) or edits its data;
+ * an attached module can be removed with its data.
+ */
+function ModuleDialog(props: {
+	object: ModuleObject
+	module: ModuleKey
+	on_close: () => void
+}): JSX.Element {
+	const stored = props.object.modules[props.module]
+	const fields = MODULES[props.module].fields
+	const initial = Object.fromEntries(fields.map((f) => [f.key, inputValue(stored?.[f.key])]))
+	const [values, setValues] = createSignal<Record<string, string>>(initial)
+	const [error, setError] = createSignal<string | null>(null)
+	const action = useAction(setError)
+	const label = moduleLabel(props.module)
+	const dirty = (): boolean => fields.some((f) => values()[f.key] !== initial[f.key])
+
+	async function handleSave(e: SubmitEvent): Promise<void> {
+		e.preventDefault()
+		const data: ModuleData = Object.fromEntries(
+			fields.map((f) => [f.key, storedValue(f, values()[f.key] ?? '')]),
+		)
+		const saved = await action.run(() =>
+			set_object_module(props.object.target, props.object.id, props.module, data),
+		)
+		if (saved) {
+			props.on_close()
+		}
+	}
+
+	async function handleRemove(): Promise<void> {
+		if (
+			!window.confirm(t('module.confirmRemove', { module: label, name: props.object.name }))
+		) {
+			return
+		}
+		const removed = await action.run(() =>
+			remove_object_module(props.object.target, props.object.id, props.module),
+		)
+		if (removed) {
+			props.on_close()
+		}
+	}
+
+	return (
+		<Modal
+			title={t(stored ? 'module.editTitle' : 'module.addTitle', {
+				module: label,
+				name: props.object.name,
+			})}
+			dirty={dirty()}
+			on_close={props.on_close}
+		>
+			<form class="form-stacked" onSubmit={(e: SubmitEvent) => void handleSave(e)}>
+				<For each={fields}>
+					{(field: ModuleField, index: Accessor<number>) => (
+						<FieldInput
+							id={`module-${props.module}-${field.key}`}
+							module={props.module}
+							field={field}
+							value={values()[field.key] ?? ''}
+							onInput={(value: string) =>
+								setValues((prev) => ({ ...prev, [field.key]: value }))
+							}
+							autofocus={index() === 0}
+						/>
+					)}
+				</For>
+				<div class="modal-actions">
+					<button type="submit" disabled={action.pending()}>
+						{action.pending() ? t('common.saving') : t('common.save')}
+					</button>
+					<button type="button" onClick={props.on_close}>
+						{t('common.cancel')}
+					</button>
+					<Show when={stored}>
+						<button
+							type="button"
+							class="btn-danger"
+							disabled={action.pending()}
+							onClick={() => void handleRemove()}
+						>
+							{t('module.remove')}
+						</button>
+					</Show>
+				</div>
+			</form>
+			<InlineError message={error()} alert />
+		</Modal>
+	)
+}

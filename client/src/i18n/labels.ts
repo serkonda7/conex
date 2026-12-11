@@ -35,6 +35,7 @@ import {
 	type IntegrationProvider,
 	LOCATION_TYPES,
 	type LocationType,
+	type ModuleKey,
 	NETBOX_INTERFACE_TYPES,
 	PASS_THROUGH_PORT_TYPES,
 	type Permission,
@@ -851,4 +852,39 @@ const AI_VARIANT_KEYS = new Map<string, MessageKey>([
 export function aiVariantLabel(value: string): string {
 	const key = AI_VARIANT_KEYS.get(value)
 	return key ? t(key) : value
+}
+
+const MODULE_KEYS_I18N: Record<ModuleKey, MessageKey> = {
+	backup: 'module.backup',
+	rental: 'module.rental',
+}
+
+/** Labels of the fields of each module (`MODULES` in `shared/src/modules.ts`). */
+const MODULE_FIELD_KEYS: Record<ModuleKey, Record<string, MessageKey>> = {
+	backup: {
+		software: 'module.backup.software',
+		target: 'module.backup.target',
+		schedule: 'module.backup.schedule',
+		retention_days: 'module.backup.retentionDays',
+		last_restore_test: 'module.backup.lastRestoreTest',
+		notes: 'module.backup.notes',
+	},
+	rental: {
+		vendor: 'module.rental.vendor',
+		contract_number: 'module.rental.contractNumber',
+		start_date: 'module.rental.startDate',
+		end_date: 'module.rental.endDate',
+		monthly_cost: 'module.rental.monthlyCost',
+		notes: 'module.rental.notes',
+	},
+}
+
+/** Name of a module (`backup`, `rental`, …). */
+export function moduleLabel(key: string): string {
+	return lookup(MODULE_KEYS_I18N, key)
+}
+
+/** Label of a field of a module. */
+export function moduleFieldLabel(key: ModuleKey, field: string): string {
+	return lookup(MODULE_FIELD_KEYS[key], field)
 }

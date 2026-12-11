@@ -288,6 +288,13 @@
       "when": 1796829579946,
       "tag": "0040_tenant_contacts_drop_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796990330507,
+      "tag": "0041_object_modules",
+      "breakpoints": true
     }
   ]
 }
