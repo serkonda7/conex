@@ -1914,7 +1914,6 @@ export const en = {
 	'billing.loadFailed': 'Could not load the lot counts.',
 	'billing.snapshotFailed': 'Could not take the snapshot.',
 	'billing.finalizeFailed': 'Could not finalize the period.',
-	'billing.storageFailed': 'Could not save the stored data.',
 	'billing.period': 'Billing period',
 	'billing.previousPeriod': 'Previous period',
 	'billing.nextPeriod': 'Next period',
@@ -1925,8 +1924,7 @@ export const en = {
 	'billing.retakeSnapshot': 'Retake snapshot',
 	'billing.finalize': 'Finalize',
 	'billing.exportCsv': 'Export CSV',
-	'billing.confirmFinalize':
-		'Finalize {period}? Its counts and stored data can no longer be changed.',
+	'billing.confirmFinalize': 'Finalize {period}? Its counts can no longer be changed.',
 	'billing.confirmRetake':
 		'Retake the snapshot of {period}? The current inventory replaces the stored counts.',
 	'billing.metaLive': 'Live counts of the current inventory · cutoff {cutoff}',
@@ -1950,8 +1948,6 @@ export const en = {
 	'billing.total': 'Total',
 	'billing.empty': 'No tenant has a contract yet. Contracts are set on the tenant page.',
 	'billing.gb': '{gb} GB',
-	'billing.storageInput': 'Stored data of {tenant} in GB',
-	'billing.storageCarried': 'Carried over from an earlier month',
 	'billing.lots.one': '{count} lot',
 	'billing.lots.other': '{count} lots',
 	'billing.itemsTitle': '{tenant} · {bundle} · {metric}',
@@ -1989,6 +1985,9 @@ export const en = {
 	'billingMetricHint.backedUp': 'Devices and VMs of the tenant marked as backed up.',
 	'billingMetricHint.storage':
 		'Stored backup data, typed in per month; one lot per started step.',
+	'billingMetric.sum': 'Sum',
+	'billingMetricHint.sum':
+		'Sum of a module field over the matching objects; one lot per started step.',
 	'billingException.notContracted.one':
 		'{count} object falls under a bundle its tenant has no contract for',
 	'billingException.notContracted.other':
@@ -2011,6 +2010,8 @@ export const en = {
 		'The M365 integration also syncs users without a license',
 	'billingException.m365Unlicensed.other':
 		'The M365 integration also syncs users without a license',
+	'billingException.sumValueMissing.one': '{count} object without the summed value',
+	'billingException.sumValueMissing.other': '{count} objects without the summed value',
 	'billingException.storageMissing.one': 'No stored data entered for {count} contract',
 	'billingException.storageMissing.other': 'No stored data entered for {count} contracts',
 	'managedBundle.billingSection': 'Billing',
@@ -2024,8 +2025,12 @@ export const en = {
 	'managedBundle.presenceNamePlaceholder': 'Flat rate name (optional)',
 	'managedBundle.presenceNameHint':
 		'Shown as the billing column; rules with different names bill separate flat rates.',
-	'managedBundle.storageStep': 'GB per lot',
-	'managedBundle.storageStepInvalid': 'GB per lot must be a whole number of at least 1.',
+	'managedBundle.sumField': 'Summed field of rule {n}',
+	'managedBundle.sumStep': 'Amount per lot of rule {n}',
+	'managedBundle.sumStepHint': 'Amount per lot',
+	'managedBundle.sumStepShort': '{step} per lot',
+	'managedBundle.sumStepInvalid': 'Amount per lot must be a whole number of at least 1.',
+	'managedBundle.sumStepConflict': 'Rules summing the same field need the same amount per lot.',
 	'managedBundle.notBilled': 'Not billed',
 	'billingMetric.ports': 'Connected ports',
 	'billingMetric.presence': 'Flat rate when present',
@@ -2063,7 +2068,9 @@ export const en = {
 	'bundleRule.op.in': 'is one of',
 	'bundleRule.op.notIn': 'is none of',
 	'bundleRule.op.is': 'is',
-	'device.backedUp': 'Backed up',
+	'bundleRule.field.module': 'Modules',
+	'bundleRule.op.has': 'include',
+	'bundleRule.op.hasNot': 'do not include',
 	'globalSettings.sectionBilling': 'Billing',
 	// modules
 	'module.sheet': 'Modules',
@@ -2075,20 +2082,17 @@ export const en = {
 	'module.editTitle': '{module} of {name}',
 	'module.remove': 'Remove',
 	'module.confirmRemove': 'Remove {module} from {name}? Its data is deleted.',
-	'module.backup': 'Backup',
-	'module.backup.software': 'Software',
-	'module.backup.target': 'Target',
-	'module.backup.schedule': 'Schedule',
-	'module.backup.retentionDays': 'Retention (days)',
-	'module.backup.lastRestoreTest': 'Last restore test',
-	'module.backup.notes': 'Notes',
+	'module.backup': 'Terra Cloud Backup',
+	'module.backup.sizeGb': 'Backup size (GB)',
 	'module.rental': 'Rental',
-	'module.rental.vendor': 'Vendor',
-	'module.rental.contractNumber': 'Contract number',
 	'module.rental.startDate': 'Start',
-	'module.rental.endDate': 'End',
-	'module.rental.monthlyCost': 'Monthly cost',
-	'module.rental.notes': 'Notes',
+	'module.rental.termMonths': 'Term (months)',
+	'module.rental.term': 'Term',
+	'module.rental.termUntil.one': '{count} month, until {end}',
+	'module.rental.termUntil.other': '{count} months, until {end}',
+	'module.rental.termOnly.one': '{count} month',
+	'module.rental.termOnly.other': '{count} months',
+	'module.rental.endDate': 'End (planned replacement)',
 }
 
 /** Shape every locale dictionary must match exactly. */

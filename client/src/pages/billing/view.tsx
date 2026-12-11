@@ -3,8 +3,7 @@
  * One period at a time: live counts while it runs, then the stored
  * snapshot (draft, then final). The tenant grid shows one column per
  * billed metric of each contracted bundle; a cell opens the objects behind
- * it with their changes against the previous snapshot. Stored backup data
- * is typed into its cell while the period is not final.
+ * it with their changes against the previous snapshot.
  */
 import { Pill, SegmentedControl } from '@serkonda7/solid-components'
 import {
@@ -14,7 +13,6 @@ import {
 	IconDownload,
 	IconX,
 } from '@tabler/icons-solidjs'
-import { Result } from 'better-result'
 import type {
 	BillingBundleJson,
 	BillingExceptionJson,
@@ -35,7 +33,6 @@ import {
 	fetch_billing_overview,
 	fetch_billing_report,
 	finalize_billing_period,
-	save_billing_storage,
 	take_billing_snapshot,
 } from '../../api/billing'
 import { Empty, InlineError, Loading } from '../../components/feedback'
@@ -55,13 +52,16 @@ interface Line {
 	tenant: number
 	bundle: number
 	metric: BillingLineMetric
-	/** `line_name`: a flat rate's custom name; empty for the metric's own. */
+	/**
+	 * `line_name`: a flat rate's custom name, a sum's `module.field`; empty
+	 * for the metric's own.
+	 */
 	name: string
 }
 
-/** Metrics whose cells list objects (the others are a fixed or typed-in value). */
+/** Metrics whose cells list objects (`base` is a fixed value). */
 function hasItems(metric: BillingLineMetric): boolean {
-	return metric !== 'base' && metric !== 'storage'
+	return metric !== 'base'
 }
 
 /** Port metrics: cabling and the enabled setting stand in for link states. */
@@ -187,51 +187,25 @@ function Exceptions(props: { exceptions: BillingExceptionJson[] }): JSX.Element 
 	)
 }
 
-/** Stored data in GB, saved on change; read-only once the period is final. */
-function StorageCell(props: {
-	count: BillingCountJson
-	editable: boolean
-	onSave: (gb: number | null) => void
-}): JSX.Element {
-	return (
-		<Show
-			when={props.editable}
-			fallback={
-				<span class="billing-gb">
-					{t('billing.gb', { gb: props.count.quantity.toLocaleString(locale()) })}
-				</span>
-			}
-		>
-			<input
-				type="number"
-				class="billing-gb-input"
-				classList={{ carried: props.count.carried }}
-				min={0}
-				step={1}
-				inputmode="numeric"
-				aria-label={t('billing.storageInput', { tenant: props.count.tenant_name })}
-				title={props.count.carried ? t('billing.storageCarried') : undefined}
-				value={props.count.carried || props.count.quantity > 0 ? props.count.quantity : ''}
-				onChange={(e: Event & { currentTarget: HTMLInputElement }) => {
-					const raw = e.currentTarget.value.trim()
-					const gb = raw === '' ? null : Math.round(Number(raw))
-					if (gb === null || (Number.isFinite(gb) && gb >= 0)) {
-						props.onSave(gb)
-					}
-				}}
-			/>
-		</Show>
-	)
+/** GB a legacy `storage` value or item stands for. */
+function gbLabel(gb: number): string {
+	return t('billing.gb', { gb: gb.toLocaleString(locale()) })
+}
+
+/** Amount behind the lots of a `sum` or legacy `storage` line; null for others. */
+function quantityLabel(c: BillingCountJson): string | null {
+	if (c.metric === 'sum') {
+		return c.quantity.toLocaleString(locale())
+	}
+	return c.metric === 'storage' ? gbLabel(c.quantity) : null
 }
 
 /** Tenants × billed metrics, grouped by bundle. */
 function TenantGrid(props: {
 	report: BillingReportJson
 	search: string
-	editable: boolean
 	selected: Line | null
 	onSelect: (line: Line) => void
-	onStorage: (count: BillingCountJson, gb: number | null) => void
 }): JSX.Element {
 	const counts = createMemo(
 		() =>
@@ -293,7 +267,7 @@ function TenantGrid(props: {
 						<th rowSpan={2}>{t('billing.customerNumber')}</th>
 						<For each={props.report.bundles}>
 							{(bundle: BillingBundleJson) => (
-								<th colSpan={bundle.metrics.length} class="billing-group">
+								<th colSpan={bundle.metrics.length} class="billing-group billing-group-start">
 									<a href={`/managed-bundles/${bundle.id}`}>{bundle.name}</a>
 								</th>
 							)}
@@ -392,14 +366,12 @@ function TenantGrid(props: {
 																lots={c().lots}
 																previous={c().previous_lots}
 															/>
-															<Show when={c().metric === 'storage'}>
-																<StorageCell
-																	count={c()}
-																	editable={props.editable}
-																	onSave={(gb: number | null) =>
-																		props.onStorage(c(), gb)
-																	}
-																/>
+															<Show when={quantityLabel(c())}>
+																{(label: () => string) => (
+																	<span class="billing-gb">
+																		{label()}
+																	</span>
+																)}
 															</Show>
 															<Show when={col.first}>
 																<span class="billing-sla">
@@ -520,6 +492,17 @@ function BundleSummary(props: { report: BillingReportJson }): JSX.Element {
 	)
 }
 
+/** Detail of an item: the summed value of a `sum` one, the GB of a `storage` one. */
+function itemDetail(item: BillingItemJson): string {
+	if (item.metric === 'sum' && item.detail !== null) {
+		return Number(item.detail).toLocaleString(locale())
+	}
+	if (item.metric === 'storage' && item.detail !== null) {
+		return gbLabel(Number(item.detail))
+	}
+	return item.detail ?? ''
+}
+
 /** Objects in a table: their kind, details and change tag; `line` adds the context columns. */
 function ItemTable(props: { items: BillingItemJson[]; withLine?: boolean }): JSX.Element {
 	return (
@@ -561,7 +544,7 @@ function ItemTable(props: { items: BillingItemJson[]; withLine?: boolean }): JSX
 									</Show>
 								</td>
 								<td>{itemTypeLabel(item.item_type)}</td>
-								<td class="text-muted">{item.detail ?? ''}</td>
+								<td class="text-muted">{itemDetail(item)}</td>
 								<td>
 									<Show when={item.change}>
 										{(change: () => 'added' | 'removed') => (
@@ -750,7 +733,6 @@ export function BillingPage(): JSX.Element {
 	}
 	const state = (): 'live' | 'draft' | 'final' => report()?.snapshot?.state ?? 'live'
 	const canSnapshot = (): boolean => period() === overview()?.due_period && state() !== 'final'
-	const editable = (): boolean => state() !== 'final'
 
 	async function refresh(): Promise<void> {
 		await Promise.all([overviewOps.refetch(), reportOps.refetch()])
@@ -777,22 +759,6 @@ export function BillingPage(): JSX.Element {
 		if (await action.run(() => finalize_billing_period(p))) {
 			await refresh()
 		}
-	}
-	async function saveStorage(count: BillingCountJson, gb: number | null): Promise<void> {
-		const p = period()
-		if (!p) {
-			return
-		}
-		const res = await save_billing_storage(p, {
-			tenant_id: count.tenant_id,
-			bundle_id: count.bundle_id,
-			gb,
-		})
-		if (Result.isError(res)) {
-			setError(res.error.message)
-			return
-		}
-		await reportOps.refetch()
 	}
 
 	return (
@@ -955,12 +921,8 @@ export function BillingPage(): JSX.Element {
 								<TenantGrid
 									report={r()}
 									search={search()}
-									editable={editable()}
 									selected={selected()}
 									onSelect={setSelected}
-									onStorage={(c: BillingCountJson, gb: number | null) =>
-										void saveStorage(c, gb)
-									}
 								/>
 								<Show when={selected()}>
 									{(line: () => Line) => (

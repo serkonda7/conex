@@ -69,8 +69,10 @@ export function ManagedBundleDetailPage(props: { id: number }): JSX.Element {
 							{(m: BillingLineMetricConfig) => (
 								<span class="badge" title={billingMetricHint(m.metric)}>
 									{billingLineLabel(m)}
-									<Show when={m.metric === 'storage' && m.step_gb}>
-										{(step: () => number) => ` · ${step()} GB`}
+									<Show when={m.metric === 'sum' && m.step}>
+										{(step: () => number) =>
+											` · ${t('managedBundle.sumStepShort', { step: step() })}`
+										}
 									</Show>
 								</span>
 							)}

@@ -35,6 +35,13 @@ export type ModuleFieldKind = (typeof MODULE_FIELD_KINDS)[number]
 export interface ModuleField {
 	key: string
 	kind: ModuleFieldKind
+	/**
+	 * Set by the module's `derive` from its other fields on every save:
+	 * shown, but not in the form.
+	 */
+	derived?: true
+	/** Number fields only: bundle rules can bill the sum of it (`sum`). */
+	summable?: true
 }
 
 /** A field value; every field is optional and stored as null when empty. */
@@ -51,41 +58,67 @@ export interface ModuleDefinition {
 	targets: readonly ModuleTarget[]
 	/** In display order. */
 	fields: readonly ModuleField[]
-	/** Rule across fields; returns an error message, or null when the data is fine. */
-	check?: (data: ModuleData) => string | null
+	/** Fills the `derived` fields from the others (called with valid data). */
+	derive?: (data: ModuleData) => ModuleData
 }
 
 export const MODULES: Record<ModuleKey, ModuleDefinition> = {
-	// Attached = the object is backed up (bundle rule condition `backed_up`).
+	// Terra Cloud Backup: attached = the object is backed up with it; bundle
+	// rules can bill the sum of its sizes.
 	backup: {
 		targets: ['device', 'vm'],
-		fields: [
-			{ key: 'software', kind: 'text' },
-			{ key: 'target', kind: 'text' },
-			{ key: 'schedule', kind: 'text' },
-			{ key: 'retention_days', kind: 'integer' },
-			{ key: 'last_restore_test', kind: 'date' },
-			{ key: 'notes', kind: 'multiline' },
-		],
+		fields: [{ key: 'size_gb', kind: 'number', summable: true }],
 	},
-	// Hardware rented from a vendor, with the term of the contract.
+	// Rented hardware: start and term; the end is its planned replacement.
 	rental: {
 		targets: ['device'],
 		fields: [
-			{ key: 'vendor', kind: 'text' },
-			{ key: 'contract_number', kind: 'text' },
 			{ key: 'start_date', kind: 'date' },
-			{ key: 'end_date', kind: 'date' },
-			{ key: 'monthly_cost', kind: 'number' },
-			{ key: 'notes', kind: 'multiline' },
+			{ key: 'term_months', kind: 'integer' },
+			{ key: 'end_date', kind: 'date', derived: true },
 		],
-		check: (data: ModuleData): string | null =>
-			typeof data.start_date === 'string' &&
-			typeof data.end_date === 'string' &&
-			data.end_date < data.start_date
-				? 'The rental cannot end before it starts'
-				: null,
+		derive: (data: ModuleData): ModuleData => ({
+			...data,
+			end_date:
+				typeof data.start_date === 'string' && typeof data.term_months === 'number'
+					? addMonths(data.start_date, data.term_months)
+					: null,
+		}),
 	},
+}
+
+/**
+ * `YYYY-MM-DD` plus whole months; a day the target month lacks becomes its
+ * last day (2026-01-31 + 1 month = 2026-02-28).
+ */
+export function addMonths(date: string, months: number): string {
+	const [year = 0, month = 1, day = 1] = date.split('-').map(Number)
+	const index = year * 12 + (month - 1) + months
+	const targetYear = Math.floor(index / 12)
+	const targetMonth = (index % 12) + 1
+	const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate()
+	const pad = (n: number, width: number): string => String(n).padStart(width, '0')
+	return `${pad(targetYear, 4)}-${pad(targetMonth, 2)}-${pad(Math.min(day, lastDay), 2)}`
+}
+
+/**
+ * `module.field` references of the summable fields (`ModuleField.summable`),
+ * in definition order: what a bundle rule's `sum` can add up.
+ */
+export const SUMMABLE_FIELD_REFS: readonly string[] = MODULE_KEYS.flatMap((key) =>
+	MODULES[key].fields.filter((f) => f.summable).map((f) => `${key}.${f.key}`),
+)
+
+/** Module and field of a `module.field` reference; null when it names none. */
+export function parseFieldRef(ref: string): { module: ModuleKey; field: string } | null {
+	const dot = ref.indexOf('.')
+	const module = ref.slice(0, dot) as ModuleKey
+	const field = ref.slice(dot + 1)
+	return dot > 0 &&
+		Object.hasOwn(MODULES, module) &&
+		MODULES[module].fields.some((f) => f.key === field)
+		? { module, field }
+		: null
 }
 
 /** Whether `key` can be attached to an object of kind `target`. */
@@ -123,8 +156,9 @@ const dataSchemas = new Map<ModuleKey, v.GenericSchema<unknown, ModuleData>>()
 
 /**
  * Schema of a module's data: every field optional (missing or null = empty),
- * unknown keys rejected, then the module's own `check`. The output holds
- * every field; data stored before a field was added lacks it (read as null).
+ * unknown keys rejected, then the module's `derive` fills its derived fields
+ * (any value sent for them is replaced). The output holds every field; data
+ * stored before a field was added lacks it (read as null).
  */
 export function moduleDataSchema(key: ModuleKey): v.GenericSchema<unknown, ModuleData> {
 	const known = dataSchemas.get(key)
@@ -138,16 +172,10 @@ export function moduleDataSchema(key: ModuleKey): v.GenericSchema<unknown, Modul
 			v.optional(v.nullable(fieldSchema(field.kind)), null),
 		]),
 	)
-	const check = definition.check
+	const derive = definition.derive ?? ((data: ModuleData): ModuleData => data)
 	const schema = v.pipe(
 		v.strictObject(entries),
-		v.transform((data) => data as ModuleData),
-		v.rawCheck(({ dataset, addIssue }) => {
-			const message = dataset.typed && check ? check(dataset.value) : null
-			if (message) {
-				addIssue({ message })
-			}
-		}),
+		v.transform((data) => derive(data as ModuleData)),
 	)
 	dataSchemas.set(key, schema)
 	return schema

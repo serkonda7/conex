@@ -21,7 +21,7 @@ import { InlineError } from '../../components/feedback'
 import { TextAreaField, TextField } from '../../components/form'
 import type { RowMenuAction } from '../../components/list_page'
 import { Modal } from '../../components/modal'
-import { locale, t } from '../../i18n'
+import { locale, t, tp } from '../../i18n'
 import { moduleFieldLabel, moduleLabel } from '../../i18n/labels'
 import { useAction } from '../../lib/resource'
 import { can } from '../../lib/session'
@@ -82,6 +82,28 @@ function displayValue(field: ModuleField, value: ModuleValue | undefined): strin
 	}
 }
 
+/** Rental term with the end it gives: "36 months, until 01.12.2029". */
+function rentalTerm(data: ModuleData): string {
+	if (typeof data.term_months !== 'number') {
+		return '—'
+	}
+	return typeof data.end_date === 'string'
+		? tp('module.rental.termUntil', data.term_months, { end: formatDate(data.end_date) })
+		: tp('module.rental.termOnly', data.term_months)
+}
+
+/**
+ * Sheet rows that show more than their own field, with their label; the
+ * derived fields they include get no row of their own.
+ */
+const SHEET_ROWS: Partial<
+	Record<ModuleKey, Record<string, { label: () => string; value: (data: ModuleData) => string }>>
+> = {
+	rental: {
+		term_months: { label: () => t('module.rental.term'), value: rentalTerm },
+	},
+}
+
 /** One attached module: its fields, with an edit button. */
 function ModuleSection(props: {
 	module: ModuleKey
@@ -106,15 +128,22 @@ function ModuleSection(props: {
 				</Show>
 			</h4>
 			<dl>
-				<For each={MODULES[props.module].fields}>
-					{(field: ModuleField) => (
-						<>
-							<dt>{moduleFieldLabel(props.module, field.key)}</dt>
-							<dd classList={{ 'module-multiline': field.kind === 'multiline' }}>
-								{displayValue(field, props.data[field.key])}
-							</dd>
-						</>
-					)}
+				<For each={MODULES[props.module].fields.filter((f) => !f.derived)}>
+					{(field: ModuleField) => {
+						const row = SHEET_ROWS[props.module]?.[field.key]
+						return (
+							<>
+								<dt>
+									{row ? row.label() : moduleFieldLabel(props.module, field.key)}
+								</dt>
+								<dd classList={{ 'module-multiline': field.kind === 'multiline' }}>
+									{row
+										? row.value(props.data)
+										: displayValue(field, props.data[field.key])}
+								</dd>
+							</>
+						)
+					}}
 				</For>
 			</dl>
 		</section>
@@ -229,7 +258,8 @@ function ModuleDialog(props: {
 	on_close: () => void
 }): JSX.Element {
 	const stored = props.object.modules[props.module]
-	const fields = MODULES[props.module].fields
+	// Derived fields are set by the server on save.
+	const fields = MODULES[props.module].fields.filter((f) => !f.derived)
 	const initial = Object.fromEntries(fields.map((f) => [f.key, inputValue(stored?.[f.key])]))
 	const [values, setValues] = createSignal<Record<string, string>>(initial)
 	const [error, setError] = createSignal<string | null>(null)

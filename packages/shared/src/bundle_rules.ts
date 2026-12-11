@@ -10,7 +10,9 @@ import {
 	type BundleRuleCondition,
 	type BundleRuleGroup,
 	type BundleRules,
+	type ModuleKey,
 	type ObjectBillingMetric,
+	SUM_STEP_DEFAULT,
 } from './schemas'
 
 /** What a rule condition can test of a device, VM or employee. */
@@ -20,8 +22,8 @@ export interface BundleRuleSubject {
 	role_ids: readonly number[]
 	/** Of the device's type; null for VMs and employees. */
 	manufacturer_id: number | null
-	/** Devices and VMs only (null for employees). */
-	backed_up: boolean | null
+	/** Keys of the attached modules; devices and VMs only (null for employees). */
+	modules: readonly ModuleKey[] | null
 	/** Employees only (null for devices and VMs). */
 	m365_linked: boolean | null
 }
@@ -41,7 +43,8 @@ export function matchesCondition(c: BundleRuleCondition, s: BundleRuleSubject): 
 		case 'kind':
 			return s.kind === c.value
 		// A field the subject's kind lacks (null) matches neither yes nor no.
-		case 'backed_up':
+		case 'module':
+			return s.modules !== null && s.modules.includes(c.value) === (c.op === 'has')
 		case 'm365_linked':
 			return s[c.field] === c.value
 		default: {
@@ -92,10 +95,20 @@ export function matchedPresenceLines(rules: BundleRules, s: BundleRuleSubject): 
 	)
 }
 
+/** Fields (`module.field`) the matching groups bill the sum of for `s`. */
+export function matchedSumFields(rules: BundleRules, s: BundleRuleSubject): Set<string> {
+	return new Set(
+		rules.flatMap((group) =>
+			group.sum_field !== undefined && matchesGroup(group, s) ? [group.sum_field] : [],
+		),
+	)
+}
+
 /**
  * Every line a bundle bills, in `BILLING_METRICS` order: the object metrics
  * of its rule groups and its contract metrics. `presence` gives a line per
- * flat-rate name, the unnamed one first, then by first use.
+ * flat-rate name, the unnamed one first, then by first use; `sum` a line
+ * per summed field, by first use.
  */
 export function bundleMetrics(
 	contractMetrics: readonly BillingLineMetricConfig[],
@@ -105,9 +118,18 @@ export function bundleMetrics(
 	const presence = [
 		...new Set(rules.filter((group) => group.metrics.includes('presence')).map(presenceLine)),
 	].sort((a, b) => Number(a !== '') - Number(b !== ''))
+	const sums = new Map<string, number>()
+	for (const group of rules) {
+		if (group.sum_field !== undefined && !sums.has(group.sum_field)) {
+			sums.set(group.sum_field, group.sum_step ?? SUM_STEP_DEFAULT)
+		}
+	}
 	return BILLING_METRICS.flatMap((metric): BillingLineMetricConfig[] => {
 		if (metric === 'presence') {
 			return presence.map((name) => (name === '' ? { metric } : { metric, name }))
+		}
+		if (metric === 'sum') {
+			return [...sums].map(([name, step]) => ({ metric, name, step }))
 		}
 		const config = contractMetrics.find((m) => m.metric === metric)
 		return config ? [config] : used.has(metric) ? [{ metric }] : []

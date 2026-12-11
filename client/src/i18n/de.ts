@@ -1944,7 +1944,6 @@ export const de: Messages = {
 	'billing.loadFailed': 'Die Abrechnungsmengen konnten nicht geladen werden.',
 	'billing.snapshotFailed': 'Der Stand konnte nicht gespeichert werden.',
 	'billing.finalizeFailed': 'Der Zeitraum konnte nicht abgeschlossen werden.',
-	'billing.storageFailed': 'Die Datenmenge konnte nicht gespeichert werden.',
 	'billing.period': 'Abrechnungszeitraum',
 	'billing.previousPeriod': 'Vorheriger Zeitraum',
 	'billing.nextPeriod': 'Nächster Zeitraum',
@@ -1956,7 +1955,7 @@ export const de: Messages = {
 	'billing.finalize': 'Abschließen',
 	'billing.exportCsv': 'CSV exportieren',
 	'billing.confirmFinalize':
-		'{period} abschließen? Mengen und Datenmengen lassen sich danach nicht mehr ändern.',
+		'{period} abschließen? Die Mengen lassen sich danach nicht mehr ändern.',
 	'billing.confirmRetake':
 		'Stand von {period} neu erfassen? Der aktuelle Bestand ersetzt die gespeicherten Mengen.',
 	'billing.metaLive': 'Live-Mengen des aktuellen Bestands · Stichtag {cutoff}',
@@ -1981,8 +1980,6 @@ export const de: Messages = {
 	'billing.empty':
 		'Noch keine Firma hat einen Vertrag. Verträge werden auf der Firmenseite gepflegt.',
 	'billing.gb': '{gb} GB',
-	'billing.storageInput': 'Datenmenge von {tenant} in GB',
-	'billing.storageCarried': 'Aus einem früheren Monat übernommen',
 	'billing.lots.one': '{count} Einheit',
 	'billing.lots.other': '{count} Einheiten',
 	'billing.itemsTitle': '{tenant} · {bundle} · {metric}',
@@ -2021,6 +2018,9 @@ export const de: Messages = {
 	'billingMetricHint.backedUp': 'Als gesichert markierte Geräte und VMs der Firma.',
 	'billingMetricHint.storage':
 		'Gesicherte Datenmenge, monatlich eingetragen; eine Einheit je angefangener Stufe.',
+	'billingMetric.sum': 'Summe',
+	'billingMetricHint.sum':
+		'Summe eines Modulfelds über die passenden Objekte; eine Einheit je angefangener Stufe.',
 	'billingException.notContracted.one':
 		'{count} Objekt fällt unter ein Paket, für das seine Firma keinen Vertrag hat',
 	'billingException.notContracted.other':
@@ -2045,6 +2045,8 @@ export const de: Messages = {
 		'Die M365-Integration synchronisiert auch Benutzer ohne Lizenz',
 	'billingException.m365Unlicensed.other':
 		'Die M365-Integration synchronisiert auch Benutzer ohne Lizenz',
+	'billingException.sumValueMissing.one': '{count} Objekt ohne summierten Wert',
+	'billingException.sumValueMissing.other': '{count} Objekte ohne summierten Wert',
 	'billingException.storageMissing.one': 'Für {count} Vertrag ist keine Datenmenge eingetragen',
 	'billingException.storageMissing.other':
 		'Für {count} Verträge ist keine Datenmenge eingetragen',
@@ -2059,8 +2061,13 @@ export const de: Messages = {
 	'managedBundle.presenceNamePlaceholder': 'Name der Pauschale (optional)',
 	'managedBundle.presenceNameHint':
 		'Erscheint als Abrechnungsspalte; Regeln mit verschiedenen Namen rechnen getrennte Pauschalen ab.',
-	'managedBundle.storageStep': 'GB je Einheit',
-	'managedBundle.storageStepInvalid': 'GB je Einheit muss eine ganze Zahl ab 1 sein.',
+	'managedBundle.sumField': 'Summiertes Feld von Regel {n}',
+	'managedBundle.sumStep': 'Menge je Einheit von Regel {n}',
+	'managedBundle.sumStepHint': 'Menge je Einheit',
+	'managedBundle.sumStepShort': '{step} je Einheit',
+	'managedBundle.sumStepInvalid': 'Menge je Einheit muss eine ganze Zahl ab 1 sein.',
+	'managedBundle.sumStepConflict':
+		'Regeln, die dasselbe Feld summieren, brauchen dieselbe Menge je Einheit.',
 	'managedBundle.notBilled': 'Nicht abgerechnet',
 	'billingMetric.ports': 'Verbundene Ports',
 	'billingMetric.presence': 'Pauschale bei Vorhandensein',
@@ -2101,7 +2108,9 @@ export const de: Messages = {
 	'bundleRule.op.in': 'ist einer von',
 	'bundleRule.op.notIn': 'ist keiner von',
 	'bundleRule.op.is': 'ist',
-	'device.backedUp': 'Gesichert',
+	'bundleRule.field.module': 'Module',
+	'bundleRule.op.has': 'enthalten',
+	'bundleRule.op.hasNot': 'enthalten nicht',
 	'globalSettings.sectionBilling': 'Abrechnung',
 	// modules
 	'module.sheet': 'Module',
@@ -2113,18 +2122,15 @@ export const de: Messages = {
 	'module.editTitle': '{module} von {name}',
 	'module.remove': 'Entfernen',
 	'module.confirmRemove': '{module} von {name} entfernen? Die Daten werden gelöscht.',
-	'module.backup': 'Datensicherung',
-	'module.backup.software': 'Software',
-	'module.backup.target': 'Ziel',
-	'module.backup.schedule': 'Zeitplan',
-	'module.backup.retentionDays': 'Aufbewahrung (Tage)',
-	'module.backup.lastRestoreTest': 'Letzter Wiederherstellungstest',
-	'module.backup.notes': 'Notizen',
+	'module.backup': 'Terra Cloud Backup',
+	'module.backup.sizeGb': 'Sicherungsgröße (GB)',
 	'module.rental': 'Miete',
-	'module.rental.vendor': 'Vermieter',
-	'module.rental.contractNumber': 'Vertragsnummer',
 	'module.rental.startDate': 'Beginn',
-	'module.rental.endDate': 'Ende',
-	'module.rental.monthlyCost': 'Monatliche Kosten',
-	'module.rental.notes': 'Notizen',
+	'module.rental.termMonths': 'Laufzeit (Monate)',
+	'module.rental.term': 'Laufzeit',
+	'module.rental.termUntil.one': '{count} Monat, bis {end}',
+	'module.rental.termUntil.other': '{count} Monate, bis {end}',
+	'module.rental.termOnly.one': '{count} Monat',
+	'module.rental.termOnly.other': '{count} Monate',
+	'module.rental.endDate': 'Ende (geplanter Austausch)',
 }

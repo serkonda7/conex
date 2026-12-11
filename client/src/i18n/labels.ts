@@ -35,6 +35,7 @@ import {
 	type IntegrationProvider,
 	LOCATION_TYPES,
 	type LocationType,
+	MODULE_KEYS,
 	type ModuleKey,
 	NETBOX_INTERFACE_TYPES,
 	PASS_THROUGH_PORT_TYPES,
@@ -49,7 +50,9 @@ import {
 	type PoeType,
 	type PortKind,
 	type PortSide,
+	parseFieldRef,
 	RACK_FORM_FACTORS,
+	SUMMABLE_FIELD_REFS,
 	type TemplateSyncField,
 } from 'shared/src/schemas'
 import type { RackFormFactor } from '../api/templates'
@@ -300,16 +303,17 @@ export function deviceStatusLabel(value: string): string {
 
 const BILLING_METRIC_KEYS: Record<BillingLineMetric, MessageKey> = {
 	objects: 'billingMetric.objects',
-	ports: 'billingMetric.ports',
 	active_ports: 'billingMetric.activePorts',
 	presence: 'billingMetric.presence',
 	base: 'billingMetric.base',
 	m365_users: 'billingMetric.m365Users',
-	storage: 'billingMetric.storage',
+	sum: 'billingMetric.sum',
 	// Legacy metrics, still found in stored billing periods.
 	wlan: 'billingMetric.wlan',
 	switch_ports: 'billingMetric.switchPorts',
 	backed_up: 'billingMetric.backedUp',
+	storage: 'billingMetric.storage',
+	ports: 'billingMetric.ports',
 }
 
 const BILLING_METRIC_HINT_KEYS: Record<BillingLineMetric, MessageKey> = {
@@ -319,19 +323,26 @@ const BILLING_METRIC_HINT_KEYS: Record<BillingLineMetric, MessageKey> = {
 	presence: 'billingMetricHint.presence',
 	base: 'billingMetricHint.base',
 	m365_users: 'billingMetricHint.m365Users',
+	sum: 'billingMetricHint.sum',
 	storage: 'billingMetricHint.storage',
 	wlan: 'billingMetricHint.wlan',
 	switch_ports: 'billingMetricHint.switchPorts',
 	backed_up: 'billingMetricHint.backedUp',
 }
 
-/** Billing metric of a managed bundle or billing line (`objects`, `ports`, …). */
+/** Billing metric of a managed bundle or billing line (`objects`, `active_ports`, …). */
 export function billingMetricLabel(value: string): string {
 	return lookup(BILLING_METRIC_KEYS, value)
 }
 
-/** Column label of a billing line: a flat rate's custom name, else its metric's. */
+/**
+ * Column label of a billing line: a flat rate's custom name, a sum's field,
+ * else its metric's.
+ */
 export function billingLineLabel(line: { metric: string; name?: string }): string {
+	if (line.metric === 'sum' && line.name) {
+		return sumFieldLabel(line.name)
+	}
 	return line.name || billingMetricLabel(line.metric)
 }
 
@@ -344,7 +355,7 @@ const BUNDLE_RULE_FIELD_KEYS: Record<BundleRuleField, MessageKey> = {
 	device_role: 'entity.deviceRole.one',
 	manufacturer: 'entity.manufacturer.one',
 	kind: 'bundleRule.field.kind',
-	backed_up: 'device.backedUp',
+	module: 'bundleRule.field.module',
 	m365_linked: 'bundleRule.field.m365Linked',
 }
 
@@ -362,6 +373,8 @@ const BUNDLE_RULE_OP_KEYS: Record<BundleRuleCondition['op'], MessageKey> = {
 	in: 'bundleRule.op.in',
 	not_in: 'bundleRule.op.notIn',
 	is: 'bundleRule.op.is',
+	has: 'bundleRule.op.has',
+	has_not: 'bundleRule.op.hasNot',
 }
 
 /** Operator of a bundle rule condition (`in` = "is one of", `contains`, …). */
@@ -393,6 +406,7 @@ const BILLING_EXCEPTION_KEYS: Record<BillingExceptionKind, PluralKey> = {
 	m365_not_linked: 'billingException.m365NotLinked',
 	m365_stale: 'billingException.m365Stale',
 	m365_unlicensed: 'billingException.m365Unlicensed',
+	sum_value_missing: 'billingException.sumValueMissing',
 	storage_missing: 'billingException.storageMissing',
 }
 
@@ -862,20 +876,12 @@ const MODULE_KEYS_I18N: Record<ModuleKey, MessageKey> = {
 /** Labels of the fields of each module (`MODULES` in `shared/src/modules.ts`). */
 const MODULE_FIELD_KEYS: Record<ModuleKey, Record<string, MessageKey>> = {
 	backup: {
-		software: 'module.backup.software',
-		target: 'module.backup.target',
-		schedule: 'module.backup.schedule',
-		retention_days: 'module.backup.retentionDays',
-		last_restore_test: 'module.backup.lastRestoreTest',
-		notes: 'module.backup.notes',
+		size_gb: 'module.backup.sizeGb',
 	},
 	rental: {
-		vendor: 'module.rental.vendor',
-		contract_number: 'module.rental.contractNumber',
 		start_date: 'module.rental.startDate',
+		term_months: 'module.rental.termMonths',
 		end_date: 'module.rental.endDate',
-		monthly_cost: 'module.rental.monthlyCost',
-		notes: 'module.rental.notes',
 	},
 }
 
@@ -887,4 +893,22 @@ export function moduleLabel(key: string): string {
 /** Label of a field of a module. */
 export function moduleFieldLabel(key: ModuleKey, field: string): string {
 	return lookup(MODULE_FIELD_KEYS[key], field)
+}
+
+/** `<select>` options for every module. */
+export function moduleOptions(): { value: ModuleKey; label: string }[] {
+	return MODULE_KEYS.map((value) => ({ value, label: moduleLabel(value) }))
+}
+
+/** Label of a `module.field` reference: module and field (`Backup · Size (GB)`). */
+export function sumFieldLabel(ref: string): string {
+	const parsed = parseFieldRef(ref)
+	return parsed
+		? `${moduleLabel(parsed.module)} · ${moduleFieldLabel(parsed.module, parsed.field)}`
+		: ref
+}
+
+/** `<select>` options for the fields a bundle rule can sum. */
+export function sumFieldOptions(): { value: string; label: string }[] {
+	return SUMMABLE_FIELD_REFS.map((value) => ({ value, label: sumFieldLabel(value) }))
 }

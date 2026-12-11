@@ -662,8 +662,8 @@ export const managed_bundles = pgTable('managed_bundles', {
 	id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
 	name: text('name').notNull().unique(),
 	description: text('description'),
-	// The contract metrics (`CONTRACT_BILLING_METRICS`: base price, stored
-	// data) in display order; the object metrics are set per rule group.
+	// The contract metrics (`CONTRACT_BILLING_METRICS`: base price) in
+	// display order; the object metrics are set per rule group.
 	billing_metrics: jsonb('billing_metrics')
 		.$type<BillingMetricConfig[]>()
 		.notNull()
@@ -1556,9 +1556,7 @@ export const global_settings = pgTable('global_settings', {
 // `billing_periods` holds one row per stored snapshot; its counts and the
 // objects behind them go with it (cascade). Tenant, bundle and service level
 // are copied by id and name without FKs, so a snapshot outlives renames and
-// deletes like the changelog does. `billing_inputs` holds values typed in
-// per period (stored backup data); an input applies to later periods until
-// one of them gets its own, so it is not tied to a snapshot.
+// deletes like the changelog does.
 // ---------------------------------------------------------------------------
 
 export const billing_periods = pgTable('billing_periods', {
@@ -1603,7 +1601,7 @@ export const billing_counts = pgTable(
 		// Objects counted, or GB for `storage`.
 		quantity: integer('quantity').notNull(),
 		lots: integer('lots').notNull(),
-		// `storage` value carried over from an earlier period.
+		// Legacy: a typed-in `storage` value carried over from an earlier period.
 		carried: boolean('carried').notNull().default(false),
 	},
 	(table) => [
@@ -1651,32 +1649,5 @@ export const billing_items = pgTable(
 				table.item_id,
 			],
 		}),
-	],
-)
-
-export const billing_inputs = pgTable(
-	'billing_inputs',
-	{
-		period: text('period').notNull(),
-		tenant_id: integer('tenant_id')
-			.notNull()
-			.references(() => tenants.id, { onDelete: 'cascade' }),
-		bundle_id: integer('bundle_id')
-			.notNull()
-			.references(() => managed_bundles.id, { onDelete: 'cascade' }),
-		metric: text('metric').notNull(),
-		quantity: integer('quantity').notNull(),
-		updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
-		updated_by: text('updated_by'),
-	},
-	(table) => [
-		primaryKey({ columns: [table.tenant_id, table.bundle_id, table.metric, table.period] }),
-		// `storageInputs`: all contracts' inputs of one metric.
-		index('billing_inputs_metric_lookup_idx').on(
-			table.metric,
-			table.tenant_id,
-			table.bundle_id,
-			table.period,
-		),
 	],
 )

@@ -1,6 +1,6 @@
 /**
  * Billing API wrappers (`billing.manage`): periods, lot counts, the objects
- * behind them, snapshots and the stored backup data typed in per month.
+ * behind them and snapshots.
  */
 import type { Result } from 'better-result'
 import type {
@@ -10,7 +10,6 @@ import type {
 	BillingOverviewJson,
 	BillingPeriodJson,
 	BillingReportJson,
-	BillingStorageInput,
 } from 'shared/src/types'
 import { t } from '../i18n'
 import { client, to_result } from './client'
@@ -72,14 +71,6 @@ export async function finalize_billing_period(
 ): Promise<Result<BillingPeriodJson, Error>> {
 	const res = await periods.finalize.$post({ param: { period } })
 	return to_result<BillingPeriodJson>(res, t('billing.finalizeFailed'))
-}
-
-export async function save_billing_storage(
-	period: string,
-	input: BillingStorageInput,
-): Promise<Result<BillingCountJson, Error>> {
-	const res = await periods.storage.$put({ param: { period }, json: input })
-	return to_result<BillingCountJson>(res, t('billing.storageFailed'))
 }
 
 /** Download URL of the period's CSV (one row per billed line). */

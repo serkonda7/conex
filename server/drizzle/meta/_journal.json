@@ -295,6 +295,34 @@
       "when": 1796990330507,
       "tag": "0041_object_modules",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796998136451,
+      "tag": "0042_object_modules_trim_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796999392722,
+      "tag": "0043_billing_drop_inputs",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796999870369,
+      "tag": "0044_bundle_rules_modules",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797000974262,
+      "tag": "0045_billing_drop_connected_ports",
+      "breakpoints": true
     }
   ]
 }

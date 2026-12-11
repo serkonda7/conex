@@ -3,9 +3,8 @@ import {
 	type BundleRules,
 	CONTRACT_BILLING_METRICS,
 	type ContractBillingMetric,
-	STORAGE_STEP_GB_DEFAULT,
 } from 'shared/src/schemas'
-import { createSignal, For, type JSX, Show } from 'solid-js'
+import { createSignal, For, type JSX } from 'solid-js'
 import {
 	create_managed_bundle,
 	fetch_managed_bundle,
@@ -19,7 +18,6 @@ import {
 	FormSection,
 	Hint,
 	NameField,
-	TextField,
 } from '../../components/form'
 import { t } from '../../i18n'
 import { billingMetricHint, billingMetricLabel } from '../../i18n/labels'
@@ -27,60 +25,43 @@ import { type FormValues, submit_entity_form, text, useEntityForm } from '../../
 import { queryParam, useFormReturnRoute } from '../../lib/router'
 import { BundleMatches } from './matches'
 import { useRuleOptions } from './rule_options'
-import { completeRules, RulesEditor, rulesComplete } from './rules_editor'
+import { completeRules, RulesEditor, rulesComplete, sumStepsError } from './rules_editor'
 
 /**
  * Contract metrics of the bundle (the rule boxes set the object metrics): a
- * checkbox per metric with what it counts; stored data also takes the GB of
- * one lot.
+ * checkbox per metric with what it counts.
  */
 function BillingMetricsField(props: {
 	prefix: string
 	metrics: ReadonlySet<ContractBillingMetric>
 	onToggle: (metric: ContractBillingMetric, on: boolean) => void
-	stepGb: string
-	onStepGb: (value: string) => void
 }): JSX.Element {
 	return (
-		<>
-			<Field
-				label={t('managedBundle.contractMetrics')}
-				hint={<Hint>{t('managedBundle.billingHint')}</Hint>}
-			>
-				<div class="billing-metric-list">
-					<For each={CONTRACT_BILLING_METRICS}>
-						{(metric: ContractBillingMetric) => (
-							<label class="field-checkbox-label">
-								<input
-									id={`${props.prefix}-metric-${metric}`}
-									type="checkbox"
-									checked={props.metrics.has(metric)}
-									onChange={(e: Event & { currentTarget: HTMLInputElement }) =>
-										props.onToggle(metric, e.currentTarget.checked)
-									}
-								/>
-								<span>
-									{billingMetricLabel(metric)}
-									<span class="field-hint">{billingMetricHint(metric)}</span>
-								</span>
-							</label>
-						)}
-					</For>
-				</div>
-			</Field>
-			<Show when={props.metrics.has('storage')}>
-				<TextField
-					id={`${props.prefix}-storage-step`}
-					label={t('managedBundle.storageStep')}
-					type="number"
-					min={1}
-					step={1}
-					inputmode="numeric"
-					value={props.stepGb}
-					onInput={props.onStepGb}
-				/>
-			</Show>
-		</>
+		<Field
+			label={t('managedBundle.contractMetrics')}
+			hint={<Hint>{t('managedBundle.billingHint')}</Hint>}
+		>
+			<div class="billing-metric-list">
+				<For each={CONTRACT_BILLING_METRICS}>
+					{(metric: ContractBillingMetric) => (
+						<label class="field-checkbox-label">
+							<input
+								id={`${props.prefix}-metric-${metric}`}
+								type="checkbox"
+								checked={props.metrics.has(metric)}
+								onChange={(e: Event & { currentTarget: HTMLInputElement }) =>
+									props.onToggle(metric, e.currentTarget.checked)
+								}
+							/>
+							<span>
+								{billingMetricLabel(metric)}
+								<span class="field-hint">{billingMetricHint(metric)}</span>
+							</span>
+						</label>
+					)}
+				</For>
+			</div>
+		</Field>
 	)
 }
 
@@ -90,7 +71,6 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 	const [name, setName] = createSignal(queryParam('name'))
 	const [description, setDescription] = createSignal('')
 	const [metrics, setMetrics] = createSignal<ReadonlySet<ContractBillingMetric>>(new Set())
-	const [stepGb, setStepGb] = createSignal(String(STORAGE_STEP_GB_DEFAULT))
 	const [rules, setRules] = createSignal<BundleRules>([])
 	const form = useEntityForm({
 		id: props.id,
@@ -105,8 +85,6 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 					),
 				),
 			)
-			const storage = row.billing_metrics.find((m) => m.metric === 'storage')
-			setStepGb(String(storage?.step_gb ?? STORAGE_STEP_GB_DEFAULT))
 			setRules(row.device_rules)
 		},
 	})
@@ -122,9 +100,7 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 	}
 	/** Checked metrics in catalog order. */
 	const billingMetrics = (): BillingMetricConfig[] =>
-		CONTRACT_BILLING_METRICS.filter((m) => metrics().has(m)).map((metric) =>
-			metric === 'storage' ? { metric, step_gb: Number(stepGb()) } : { metric },
-		)
+		CONTRACT_BILLING_METRICS.filter((m) => metrics().has(m)).map((metric) => ({ metric }))
 	const prefix = form.editing ? 'managed-bundle-edit' : 'managed-bundle'
 	const backTo = useFormReturnRoute('/managed-bundles', props.id)
 
@@ -136,10 +112,8 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 				if (!rulesComplete(rules())) {
 					return t('managedBundle.ruleIncomplete')
 				}
-				const step = Number(stepGb())
-				return metrics().has('storage') && !(Number.isInteger(step) && step >= 1)
-					? t('managedBundle.storageStepInvalid')
-					: null
+				const sumError = sumStepsError(rules())
+				return sumError === null ? null : t(sumError)
 			},
 			body: (values: FormValues) => ({
 				name: values.name,
@@ -154,7 +128,6 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 				setName('')
 				setDescription('')
 				setMetrics(new Set<ContractBillingMetric>())
-				setStepGb(String(STORAGE_STEP_GB_DEFAULT))
 				setRules([])
 			},
 		})
@@ -201,13 +174,7 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 				</Field>
 			</FormSection>
 			<FormSection title={t('managedBundle.billingSection')}>
-				<BillingMetricsField
-					prefix={prefix}
-					metrics={metrics()}
-					onToggle={toggleMetric}
-					stepGb={stepGb()}
-					onStepGb={setStepGb}
-				/>
+				<BillingMetricsField prefix={prefix} metrics={metrics()} onToggle={toggleMetric} />
 			</FormSection>
 		</FormPage>
 	)
