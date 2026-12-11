@@ -5158,7 +5158,6 @@ del.diff-removed {
 .rack-shelf-clearance-compact {
 	flex-direction: row;
 	align-items: center;
-	gap: 0.5rem;
 	padding-top: 0;
 	padding-bottom: 0;
 	gap: 0.25rem;
@@ -7936,8 +7935,6 @@ button.billing-primary:hover {
 	margin: 0.2rem 0 0.4rem;
 	padding-left: 1.4rem;
 }
-
-
 
 .billing-toolbar {
 	display: flex;
