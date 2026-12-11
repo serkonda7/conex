@@ -5021,11 +5021,14 @@ del.diff-removed {
 	color: var(--primary-contrast);
 }
 
-/* Shelf blocks: reserved area (hatched, dashed) with the shelf plate row. */
+/* Shelf blocks drawn as a tray: side rails around the hatched reserve, standing
+   on the plate with its raised front lip. */
 .rack-u-shelf {
+	--shelf-edge: color-mix(in srgb, var(--text) 18%, var(--bg-raised));
+	--shelf-surface: var(--bg-raised);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	background-color: var(--bg-raised);
+	background-color: var(--bg-default);
 }
 
 .rack-shelf-clearance {
@@ -5036,15 +5039,49 @@ del.diff-removed {
 	flex: 1 1 auto;
 	min-height: 0;
 	padding: 0.2rem 0.4rem;
-	outline: 1px dashed var(--border-strong);
-	outline-offset: -1px;
+	border-inline: 2px solid var(--shelf-edge);
 	background: repeating-linear-gradient(-45deg, transparent 0 6px, var(--bg-hover) 6px 7px);
 	overflow: hidden;
 }
 
 .rack-shelf-caption {
+	flex-shrink: 0;
 	font-size: var(--font-size-sm);
 	color: var(--text-muted);
+	white-space: nowrap;
+}
+
+/* A one-U reserve: chips on a single line; the hatching marks the reserve,
+   so the caption is left to screen readers and the tooltip. */
+.rack-shelf-clearance-compact {
+	flex-direction: row;
+	align-items: center;
+	gap: 0.5rem;
+	padding-top: 0;
+	padding-bottom: 0;
+	gap: 0.25rem;
+}
+
+.rack-shelf-clearance-compact .rack-shelf-caption {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.rack-shelf-clearance-compact .rack-shelf-clearance-link {
+	flex-direction: row;
+	align-items: center;
+	gap: 0.5rem;
+	flex-shrink: 0;
+	padding-left: 0;
+}
+
+.rack-shelf-clearance-compact .rack-shelf-devices {
+	flex: 1 1 auto;
+	flex-wrap: nowrap;
+	overflow: hidden;
 }
 
 /* Usable mount row of a shelf (single U, stays device-mountable). */
@@ -5121,6 +5158,16 @@ a.rack-shelf-clearance-link:hover {
 	overflow: hidden;
 }
 
+.rack-shelf-plate {
+	flex-wrap: wrap;
+	align-content: center;
+	row-gap: 0;
+}
+
+.rack-shelf-plate > span {
+	white-space: nowrap;
+}
+
 a.rack-shelf-plate:hover {
 	background-color: var(--bg-hover);
 }
@@ -5132,7 +5179,43 @@ a.rack-shelf-plate:hover {
 	align-items: stretch;
 	min-width: 0;
 	min-height: var(--rack-row-h);
+	border-top: 3px solid var(--shelf-edge);
+	background-color: var(--shelf-surface);
 	overflow: hidden;
+}
+
+/* Usable mount: striped like the reserve, the plate edge drawn as the block's
+   bottom line (replacing the row separator). */
+.rack-shelf-plate-usable {
+	border-top: 0;
+	border-inline: 2px solid var(--shelf-edge);
+	background-image: repeating-linear-gradient(
+		-45deg,
+		transparent 0 6px,
+		var(--bg-hover) 6px 7px
+	);
+}
+
+.rack-u-shelf:has(.rack-shelf-plate-usable) {
+	border-bottom: 3px solid var(--shelf-edge);
+}
+
+/* The label rests on the plate edge; the mount units above stay open. */
+.rack-shelf-plate-usable .rack-shelf-plate {
+	align-content: flex-end;
+	padding-bottom: 0.25rem;
+}
+
+.rack-shelf-plate .rack-dev-name {
+	letter-spacing: 0.02em;
+}
+
+.rack-shelf-plate .rack-dev-meta {
+	padding: 0 0.35rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 0.2rem;
+	font-size: 0.7rem;
+	color: var(--text-muted);
 }
 
 /* Devices sitting on a shelf: removable chips plus hover actions. */
@@ -5157,8 +5240,10 @@ a.rack-shelf-plate:hover {
 .rack-shelf-device {
 	display: inline-flex;
 	align-items: center;
+	flex-shrink: 1;
 	gap: 0.15rem;
-	max-width: 12rem;
+	min-width: 3rem;
+	max-width: 100%;
 	padding: 0 0 0 0.4rem;
 	border: 1px solid var(--border-strong);
 	border-radius: 0.2rem;
@@ -5168,14 +5253,52 @@ a.rack-shelf-plate:hover {
 }
 
 .rack-shelf-device-link {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.3rem;
+	min-width: 0;
 	overflow: hidden;
-	text-overflow: ellipsis;
 	color: var(--text);
-	font-weight: 600;
 	text-decoration: none;
 }
 
-.rack-shelf-device-link:hover {
+.rack-shelf-device-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 600;
+}
+
+.rack-shelf-device-model {
+	/* Gives way long before the name does. */
+	flex-shrink: 1000;
+	min-width: 0;
+	font-size: 0.7rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--text-secondary);
+}
+
+/* Chips in a reserve: type below the name (fits a single U). */
+.rack-shelf-clearance .rack-shelf-device-link {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0;
+	flex: 1 1 auto;
+	line-height: 1.1;
+	padding: 0.05rem 0;
+}
+
+.rack-shelf-clearance .rack-shelf-device-name,
+.rack-shelf-clearance .rack-shelf-device-model {
+	max-width: 100%;
+}
+
+.rack-shelf-clearance-compact .rack-shelf-device {
+	flex: 0 1 auto;
+}
+
+.rack-shelf-device-link:hover .rack-shelf-device-name {
 	text-decoration: underline;
 }
 

@@ -398,7 +398,8 @@ function ShelfDevices(props: {
 						title={`${device.name} (${device.device_type_model})`}
 					>
 						<a href={`/devices/${device.id}`} class="rack-shelf-device-link">
-							{device.name}
+							<span class="rack-shelf-device-name">{device.name}</span>
+							<span class="rack-shelf-device-model">{device.device_type_model}</span>
 						</a>
 						<Show when={props.readonly !== true}>
 							<button
@@ -643,7 +644,10 @@ function ShelfBlock(props: RowProps<'shelf'> & { topU: number }): JSX.Element {
 				<Show
 					when={props.segment.plate}
 					fallback={
-						<div class="rack-shelf-clearance">
+						<div
+							class="rack-shelf-clearance"
+							classList={{ 'rack-shelf-clearance-compact': props.segment.rows === 1 }}
+						>
 							<a
 								href={`/shelves/${s().id}/edit`}
 								class="rack-shelf-clearance-link"
@@ -657,12 +661,19 @@ function ShelfBlock(props: RowProps<'shelf'> & { topU: number }): JSX.Element {
 					}
 				>
 					<Show when={s().reserved_height > 0}>
-						<div class="rack-shelf-clearance">
+						<div
+							class="rack-shelf-clearance"
+							classList={{ 'rack-shelf-clearance-compact': s().reserved_height === 1 }}
+							title={reserved()}
+						>
 							<span class="rack-shelf-caption">{reserved()}</span>
 							{devices()}
 						</div>
 					</Show>
-					<div class="rack-shelf-plate-row">
+					<div
+						class="rack-shelf-plate-row"
+						classList={{ 'rack-shelf-plate-usable': s().mount_usable }}
+					>
 						<a
 							href={`/shelves/${s().id}/edit`}
 							class="rack-shelf-plate"
