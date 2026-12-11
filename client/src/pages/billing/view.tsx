@@ -3,8 +3,7 @@
  * One period at a time: live counts while it runs, then the stored
  * snapshot (draft, then final). The tenant grid shows one column per
  * billed metric of each contracted bundle; a cell opens the objects behind
- * it with their changes against the previous snapshot. Stored backup data
- * is typed into its cell while the period is not final.
+ * it with their changes against the previous snapshot.
  */
 import { Pill, SegmentedControl } from '@serkonda7/solid-components'
 import {
@@ -14,7 +13,6 @@ import {
 	IconDownload,
 	IconX,
 } from '@tabler/icons-solidjs'
-import { Result } from 'better-result'
 import type {
 	BillingBundleJson,
 	BillingExceptionJson,
@@ -35,9 +33,9 @@ import {
 	fetch_billing_overview,
 	fetch_billing_report,
 	finalize_billing_period,
-	save_billing_storage,
 	take_billing_snapshot,
 } from '../../api/billing'
+import { DataTable, type DataTableColumn } from '../../components/data_table'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
 import { locale, t, tp } from '../../i18n'
@@ -55,18 +53,16 @@ interface Line {
 	tenant: number
 	bundle: number
 	metric: BillingLineMetric
-	/** `line_name`: a flat rate's custom name; empty for the metric's own. */
+	/**
+	 * `line_name`: a flat rate's custom name, a sum's `module.field`; empty
+	 * for the metric's own.
+	 */
 	name: string
 }
 
-/** Metrics whose cells list objects (the others are a fixed or typed-in value). */
+/** Metrics whose cells list objects (`base` is a fixed value). */
 function hasItems(metric: BillingLineMetric): boolean {
-	return metric !== 'base' && metric !== 'storage'
-}
-
-/** Port metrics: cabling and the enabled setting stand in for link states. */
-function countsPorts(metric: BillingLineMetric): boolean {
-	return metric === 'ports' || metric === 'active_ports' || metric === 'switch_ports'
+	return metric !== 'base'
 }
 
 function lineKey(tenant: number, bundle: number, metric: string, name: string): string {
@@ -187,51 +183,25 @@ function Exceptions(props: { exceptions: BillingExceptionJson[] }): JSX.Element 
 	)
 }
 
-/** Stored data in GB, saved on change; read-only once the period is final. */
-function StorageCell(props: {
-	count: BillingCountJson
-	editable: boolean
-	onSave: (gb: number | null) => void
-}): JSX.Element {
-	return (
-		<Show
-			when={props.editable}
-			fallback={
-				<span class="billing-gb">
-					{t('billing.gb', { gb: props.count.quantity.toLocaleString(locale()) })}
-				</span>
-			}
-		>
-			<input
-				type="number"
-				class="billing-gb-input"
-				classList={{ carried: props.count.carried }}
-				min={0}
-				step={1}
-				inputmode="numeric"
-				aria-label={t('billing.storageInput', { tenant: props.count.tenant_name })}
-				title={props.count.carried ? t('billing.storageCarried') : undefined}
-				value={props.count.carried || props.count.quantity > 0 ? props.count.quantity : ''}
-				onChange={(e: Event & { currentTarget: HTMLInputElement }) => {
-					const raw = e.currentTarget.value.trim()
-					const gb = raw === '' ? null : Math.round(Number(raw))
-					if (gb === null || (Number.isFinite(gb) && gb >= 0)) {
-						props.onSave(gb)
-					}
-				}}
-			/>
-		</Show>
-	)
+/** GB a legacy `storage` value or item stands for. */
+function gbLabel(gb: number): string {
+	return t('billing.gb', { gb: gb.toLocaleString(locale()) })
+}
+
+/** Amount behind the lots of a `sum` or legacy `storage` line; null for others. */
+function quantityLabel(c: BillingCountJson): string | null {
+	if (c.metric === 'sum') {
+		return c.quantity.toLocaleString(locale())
+	}
+	return c.metric === 'storage' ? gbLabel(c.quantity) : null
 }
 
 /** Tenants × billed metrics, grouped by bundle. */
 function TenantGrid(props: {
 	report: BillingReportJson
 	search: string
-	editable: boolean
 	selected: Line | null
 	onSelect: (line: Line) => void
-	onStorage: (count: BillingCountJson, gb: number | null) => void
 }): JSX.Element {
 	const counts = createMemo(
 		() =>
@@ -257,6 +227,10 @@ function TenantGrid(props: {
 				(c.customer_number ?? '').toLowerCase().includes(term),
 		)
 	})
+	const bundles = createMemo(
+		(): Map<string, BillingBundleJson> =>
+			new Map(props.report.bundles.map((b: BillingBundleJson) => [String(b.id), b] as const)),
+	)
 	const total = (bundle: number, config: BillingLineMetricConfig): number =>
 		props.report.counts
 			.filter(
@@ -266,14 +240,6 @@ function TenantGrid(props: {
 					c.line_name === (config.name ?? ''),
 			)
 			.reduce((sum, c) => sum + c.lots, 0)
-	const columns = (): {
-		bundle: BillingBundleJson
-		config: BillingLineMetricConfig
-		first: boolean
-	}[] =>
-		props.report.bundles.flatMap((bundle) =>
-			bundle.metrics.map((config, i) => ({ bundle, config, first: i === 0 })),
-		)
 	const isSelected = (line: Line): boolean =>
 		props.selected !== null &&
 		lineKey(line.tenant, line.bundle, line.metric, line.name) ===
@@ -284,157 +250,112 @@ function TenantGrid(props: {
 				props.selected.name,
 			)
 
-	return (
-		<div class="billing-grid-wrap">
-			<table class="billing-grid">
-				<thead>
-					<tr>
-						<th rowSpan={2}>{tp('entity.tenant', 1)}</th>
-						<th rowSpan={2}>{t('billing.customerNumber')}</th>
-						<For each={props.report.bundles}>
-							{(bundle: BillingBundleJson) => (
-								<th colSpan={bundle.metrics.length} class="billing-group">
-									<a href={`/managed-bundles/${bundle.id}`}>{bundle.name}</a>
-								</th>
-							)}
-						</For>
-					</tr>
-					<tr>
-						<For each={columns()}>
-							{(col: { config: BillingLineMetricConfig; first: boolean }) => (
-								<th
-									class="num"
-									classList={{ 'billing-group-start': col.first }}
-									title={billingMetricHint(col.config.metric)}
+	const metricCell = (
+		tenant: BillingCountJson,
+		bundle: BillingBundleJson,
+		config: BillingLineMetricConfig,
+		first: boolean,
+	): JSX.Element => {
+		const line: Line = {
+			tenant: tenant.tenant_id,
+			bundle: bundle.id,
+			metric: config.metric,
+			name: config.name ?? '',
+		}
+		const count = (): BillingCountJson | undefined =>
+			counts().get(lineKey(line.tenant, line.bundle, line.metric, line.name))
+		return (
+			<span
+				class="billing-cell"
+				classList={{ 'billing-selected': isSelected(line) }}
+				title={count()?.service_level_name ?? t('billing.noContract')}
+			>
+				<Show when={count()} fallback={<span class="text-muted">—</span>}>
+					{(c: () => BillingCountJson) => (
+						<>
+							<Show
+								when={hasItems(c().metric)}
+								fallback={<span class="billing-lots">{c().lots}</span>}
+							>
+								<button
+									type="button"
+									class="billing-cell-button"
+									onClick={() => props.onSelect(line)}
 								>
-									{billingLineLabel(col.config)}
-									<Show when={countsPorts(col.config.metric)}>
-										{' '}
-										<IconAlertTriangle
-											size={12}
-											class="billing-warn-icon"
-											aria-label={t('billing.portsWarning')}
-										/>
-									</Show>
-								</th>
-							)}
-						</For>
-					</tr>
-				</thead>
-				<tbody>
-					<For each={tenants()}>
-						{(tenant: BillingCountJson) => (
-							<tr>
-								<td>
-									<a href={`/tenants/${tenant.tenant_id}`}>
-										{tenant.tenant_name}
-									</a>
-								</td>
-								<td class="text-muted">{tenant.customer_number ?? ''}</td>
-								<For each={columns()}>
-									{(col: {
-										bundle: BillingBundleJson
-										config: BillingLineMetricConfig
-										first: boolean
-									}) => {
-										const line = (): Line => ({
-											tenant: tenant.tenant_id,
-											bundle: col.bundle.id,
-											metric: col.config.metric,
-											name: col.config.name ?? '',
-										})
-										const count = (): BillingCountJson | undefined =>
-											counts().get(
-												lineKey(
-													line().tenant,
-													line().bundle,
-													line().metric,
-													line().name,
-												),
-											)
-										return (
-											<td
-												class="num"
-												classList={{
-													'billing-group-start': col.first,
-													'billing-selected': isSelected(line()),
-												}}
-												title={
-													count()?.service_level_name ??
-													t('billing.noContract')
-												}
-											>
-												<Show
-													when={count()}
-													fallback={<span class="text-muted">—</span>}
-												>
-													{(c: () => BillingCountJson) => (
-														<>
-															<Show
-																when={hasItems(c().metric)}
-																fallback={
-																	<span class="billing-lots">
-																		{c().lots}
-																	</span>
-																}
-															>
-																<button
-																	type="button"
-																	class="billing-cell-button"
-																	onClick={() =>
-																		props.onSelect(line())
-																	}
-																>
-																	{c().lots}
-																</button>
-															</Show>
-															<Delta
-																lots={c().lots}
-																previous={c().previous_lots}
-															/>
-															<Show when={c().metric === 'storage'}>
-																<StorageCell
-																	count={c()}
-																	editable={props.editable}
-																	onSave={(gb: number | null) =>
-																		props.onStorage(c(), gb)
-																	}
-																/>
-															</Show>
-															<Show when={col.first}>
-																<span class="billing-sla">
-																	{c().service_level_name}
-																</span>
-															</Show>
-														</>
-													)}
-												</Show>
-											</td>
-										)
-									}}
-								</For>
-							</tr>
-						)}
-					</For>
-				</tbody>
-				<tfoot>
-					<tr>
-						<td colSpan={2}>{t('billing.total')}</td>
-						<For each={columns()}>
-							{(col: {
-								bundle: BillingBundleJson
-								config: BillingLineMetricConfig
-								first: boolean
-							}) => (
-								<td class="num" classList={{ 'billing-group-start': col.first }}>
-									{total(col.bundle.id, col.config)}
-								</td>
-							)}
-						</For>
-					</tr>
-				</tfoot>
-			</table>
-		</div>
+									{c().lots}
+								</button>
+							</Show>
+							<Delta lots={c().lots} previous={c().previous_lots} />
+							<Show when={quantityLabel(c())}>
+								{(label: () => string) => <span class="billing-gb">{label()}</span>}
+							</Show>
+							<Show when={first}>
+								<span class="billing-sla">{c().service_level_name}</span>
+							</Show>
+						</>
+					)}
+				</Show>
+			</span>
+		)
+	}
+
+	const columns = createMemo((): DataTableColumn<BillingCountJson>[] => [
+		{
+			key: 'tenant',
+			label: tp('entity.tenant', 1),
+			sortable: true,
+			sortValue: (tenant: BillingCountJson): string => tenant.tenant_name,
+			getValue: (tenant: BillingCountJson): JSX.Element => (
+				<a href={`/tenants/${tenant.tenant_id}`}>{tenant.tenant_name}</a>
+			),
+			footer: (): string => t('billing.total'),
+		},
+		{
+			key: 'customer',
+			label: t('billing.customerNumber'),
+			class: 'text-muted',
+			sortable: true,
+			sortValue: (tenant: BillingCountJson): string | null => tenant.customer_number,
+			getValue: (tenant: BillingCountJson): string => tenant.customer_number ?? '',
+		},
+		...props.report.bundles.flatMap((bundle: BillingBundleJson) =>
+			bundle.metrics.map(
+				(config: BillingLineMetricConfig, i: number): DataTableColumn<BillingCountJson> => {
+					const name = config.name ?? ''
+					return {
+						key: `${bundle.id}:${config.metric}:${name}`,
+						label: `${bundle.name} · ${billingLineLabel(config)}`,
+						headerGroup: String(bundle.id),
+						class: i === 0 ? 'num billing-group-start' : 'num',
+						sortable: true,
+						sortValue: (tenant: BillingCountJson): number | undefined =>
+							counts().get(lineKey(tenant.tenant_id, bundle.id, config.metric, name))
+								?.lots,
+						header: (): JSX.Element => (
+							<span title={billingMetricHint(config.metric)}>
+								{billingLineLabel(config)}
+							</span>
+						),
+						getValue: (tenant: BillingCountJson): JSX.Element =>
+							metricCell(tenant, bundle, config, i === 0),
+						footer: (): number => total(bundle.id, config),
+					}
+				},
+			),
+		),
+	])
+
+	return (
+		<DataTable
+			class="billing-grid"
+			rows={tenants}
+			columns={columns()}
+			getRowId={(tenant: BillingCountJson): number => tenant.tenant_id}
+			headerGroupLabel={(key: string): JSX.Element => {
+				const bundle = bundles().get(key)
+				return bundle && <a href={`/managed-bundles/${bundle.id}`}>{bundle.name}</a>
+			}}
+		/>
 	)
 }
 
@@ -485,103 +406,176 @@ function BundleSummary(props: { report: BillingReportJson }): JSX.Element {
 		}
 		return [...sums.values()]
 	}
+	const lots = (): number => rows().reduce((sum, row) => sum + row.lots, 0)
+	const previous = (): number | null =>
+		rows().some((row) => row.previous !== null)
+			? rows().reduce((sum, row) => sum + (row.previous ?? 0), 0)
+			: null
+	const columns: DataTableColumn<BundleSum>[] = [
+		{
+			key: 'bundle',
+			label: tp('entity.managedBundle', 1),
+			sortable: true,
+			getValue: (row: BundleSum): string => row.bundle,
+			footer: (): string => t('billing.total'),
+		},
+		{
+			key: 'metric',
+			label: t('billing.metric'),
+			sortable: true,
+			sortValue: (row: BundleSum): string => billingLineLabel(row),
+			getValue: (row: BundleSum): string => billingLineLabel(row),
+		},
+		{
+			key: 'level',
+			label: tp('entity.serviceLevel', 1),
+			sortable: true,
+			getValue: (row: BundleSum): string => row.level,
+		},
+		{
+			key: 'tenants',
+			label: tp('entity.tenant', 2),
+			class: 'num',
+			sortable: true,
+			getValue: (row: BundleSum): number => row.tenants,
+		},
+		{
+			key: 'lots',
+			label: t('billing.lotsColumn'),
+			class: 'num',
+			sortable: true,
+			getValue: (row: BundleSum): JSX.Element => (
+				<>
+					<span class="billing-lots">{row.lots}</span>
+					<Delta lots={row.lots} previous={row.previous} />
+				</>
+			),
+			footer: (): JSX.Element => (
+				<>
+					<span class="billing-lots">{lots()}</span>
+					<Delta lots={lots()} previous={previous()} />
+				</>
+			),
+		},
+		{
+			key: 'previous',
+			label: t('billing.previousColumn'),
+			class: 'num text-muted',
+			sortable: true,
+			getValue: (row: BundleSum): number | string => row.previous ?? '—',
+			footer: (): number | string => previous() ?? '—',
+		},
+	]
 	return (
-		<div class="billing-grid-wrap">
-			<table class="billing-grid">
-				<thead>
-					<tr>
-						<th>{tp('entity.managedBundle', 1)}</th>
-						<th>{t('billing.metric')}</th>
-						<th>{tp('entity.serviceLevel', 1)}</th>
-						<th class="num">{tp('entity.tenant', 2)}</th>
-						<th class="num">{t('billing.lotsColumn')}</th>
-						<th class="num">{t('billing.previousColumn')}</th>
-					</tr>
-				</thead>
-				<tbody>
-					<For each={rows()}>
-						{(row: BundleSum) => (
-							<tr>
-								<td>{row.bundle}</td>
-								<td>{billingLineLabel(row)}</td>
-								<td>{row.level}</td>
-								<td class="num">{row.tenants}</td>
-								<td class="num">
-									<span class="billing-lots">{row.lots}</span>
-									<Delta lots={row.lots} previous={row.previous} />
-								</td>
-								<td class="num text-muted">{row.previous ?? '—'}</td>
-							</tr>
-						)}
-					</For>
-				</tbody>
-			</table>
-		</div>
+		<DataTable
+			class="billing-grid"
+			rows={rows}
+			columns={columns}
+			getRowId={(row: BundleSum): string =>
+				`${row.bundle}:${row.metric}:${row.name}:${row.level}`
+			}
+		/>
 	)
+}
+
+/** Detail of an item: the summed value of a `sum` one, the GB of a `storage` one. */
+function itemDetail(item: BillingItemJson): string {
+	if (item.metric === 'sum' && item.detail !== null) {
+		return Number(item.detail).toLocaleString(locale())
+	}
+	if (item.metric === 'storage' && item.detail !== null) {
+		return gbLabel(Number(item.detail))
+	}
+	return item.detail ?? ''
 }
 
 /** Objects in a table: their kind, details and change tag; `line` adds the context columns. */
 function ItemTable(props: { items: BillingItemJson[]; withLine?: boolean }): JSX.Element {
+	const lineColumns: DataTableColumn<BillingItemJson>[] = [
+		{
+			key: 'tenant',
+			label: tp('entity.tenant', 1),
+			sortable: true,
+			getValue: (item: BillingItemJson): string => item.tenant_name,
+		},
+		{
+			key: 'bundle',
+			label: tp('entity.managedBundle', 1),
+			sortable: true,
+			getValue: (item: BillingItemJson): string => item.bundle_name,
+		},
+		{
+			key: 'metric',
+			label: t('billing.metric'),
+			sortable: true,
+			sortValue: (item: BillingItemJson): string => lineLabel(item),
+			getValue: (item: BillingItemJson): string => lineLabel(item),
+		},
+	]
+	const columns: DataTableColumn<BillingItemJson>[] = [
+		{
+			key: 'object',
+			label: t('billing.object'),
+			sortable: true,
+			sortValue: (item: BillingItemJson): string => item.item_repr,
+			getValue: (item: BillingItemJson): JSX.Element => (
+				<Show
+					when={item.change !== 'removed'}
+					fallback={<span class="billing-removed">{item.item_repr}</span>}
+				>
+					<ItemName item={item} />
+				</Show>
+			),
+		},
+		{
+			key: 'kind',
+			label: t('billing.kind'),
+			sortable: true,
+			sortValue: (item: BillingItemJson): string => itemTypeLabel(item.item_type),
+			getValue: (item: BillingItemJson): string => itemTypeLabel(item.item_type),
+		},
+		{
+			key: 'detail',
+			label: t('billing.detail'),
+			class: 'text-muted',
+			sortable: true,
+			sortValue: (item: BillingItemJson): string => itemDetail(item),
+			getValue: (item: BillingItemJson): string => itemDetail(item),
+		},
+		{
+			key: 'change',
+			label: t('billing.changeColumn'),
+			sortable: true,
+			getValue: (item: BillingItemJson): JSX.Element => (
+				<Show when={item.change}>
+					{(change: () => 'added' | 'removed') => (
+						<Pill class={`billing-tag ${change()}`}>
+							{t(
+								change() === 'added'
+									? 'billing.change.added'
+									: 'billing.change.removed',
+							)}
+						</Pill>
+					)}
+				</Show>
+			),
+		},
+	]
 	return (
-		<div class="billing-grid-wrap">
-			<table class="billing-items">
-				<thead>
-					<tr>
-						<Show when={props.withLine}>
-							<th>{tp('entity.tenant', 1)}</th>
-							<th>{tp('entity.managedBundle', 1)}</th>
-							<th>{t('billing.metric')}</th>
-						</Show>
-						<th>{t('billing.object')}</th>
-						<th>{t('billing.kind')}</th>
-						<th>{t('billing.detail')}</th>
-						<th />
-					</tr>
-				</thead>
-				<tbody>
-					<For each={props.items}>
-						{(item: BillingItemJson) => (
-							<tr classList={{ 'billing-removed': item.change === 'removed' }}>
-								<Show when={props.withLine}>
-									<td>{item.tenant_name}</td>
-									<td>{item.bundle_name}</td>
-									<td>
-										{billingLineLabel({
-											metric: item.metric,
-											name: item.line_name,
-										})}
-									</td>
-								</Show>
-								<td>
-									<Show
-										when={item.change !== 'removed'}
-										fallback={<span>{item.item_repr}</span>}
-									>
-										<ItemName item={item} />
-									</Show>
-								</td>
-								<td>{itemTypeLabel(item.item_type)}</td>
-								<td class="text-muted">{item.detail ?? ''}</td>
-								<td>
-									<Show when={item.change}>
-										{(change: () => 'added' | 'removed') => (
-											<Pill class={`billing-tag ${change()}`}>
-												{t(
-													change() === 'added'
-														? 'billing.change.added'
-														: 'billing.change.removed',
-												)}
-											</Pill>
-										)}
-									</Show>
-								</td>
-							</tr>
-						)}
-					</For>
-				</tbody>
-			</table>
-		</div>
+		<DataTable
+			class="billing-items"
+			rows={() => props.items}
+			columns={props.withLine ? [...lineColumns, ...columns] : columns}
+			getRowId={(item: BillingItemJson): string =>
+				`${item.tenant_id}:${item.bundle_id}:${item.metric}:${item.line_name}:${item.item_type}:${item.item_id}`
+			}
+		/>
 	)
+}
+
+/** Label of an item's billing line. */
+function lineLabel(item: BillingItemJson): string {
+	return billingLineLabel({ metric: item.metric, name: item.line_name })
 }
 
 /** Objects behind one cell. */
@@ -750,7 +744,6 @@ export function BillingPage(): JSX.Element {
 	}
 	const state = (): 'live' | 'draft' | 'final' => report()?.snapshot?.state ?? 'live'
 	const canSnapshot = (): boolean => period() === overview()?.due_period && state() !== 'final'
-	const editable = (): boolean => state() !== 'final'
 
 	async function refresh(): Promise<void> {
 		await Promise.all([overviewOps.refetch(), reportOps.refetch()])
@@ -777,22 +770,6 @@ export function BillingPage(): JSX.Element {
 		if (await action.run(() => finalize_billing_period(p))) {
 			await refresh()
 		}
-	}
-	async function saveStorage(count: BillingCountJson, gb: number | null): Promise<void> {
-		const p = period()
-		if (!p) {
-			return
-		}
-		const res = await save_billing_storage(p, {
-			tenant_id: count.tenant_id,
-			bundle_id: count.bundle_id,
-			gb,
-		})
-		if (Result.isError(res)) {
-			setError(res.error.message)
-			return
-		}
-		await reportOps.refetch()
 	}
 
 	return (
@@ -901,21 +878,6 @@ export function BillingPage(): JSX.Element {
 
 						<Exceptions exceptions={r().exceptions} />
 
-						<Show
-							when={r().bundles.some((b) =>
-								b.metrics.some((m) => countsPorts(m.metric)),
-							)}
-						>
-							<p class="billing-note">
-								<IconAlertTriangle
-									size={14}
-									class="billing-warn-icon"
-									aria-hidden="true"
-								/>
-								{t('billing.portsWarning')}
-							</p>
-						</Show>
-
 						<div class="billing-toolbar">
 							<SegmentedControl
 								ariaLabel={t('billing.title')}
@@ -955,12 +917,8 @@ export function BillingPage(): JSX.Element {
 								<TenantGrid
 									report={r()}
 									search={search()}
-									editable={editable()}
 									selected={selected()}
 									onSelect={setSelected}
-									onStorage={(c: BillingCountJson, gb: number | null) =>
-										void saveStorage(c, gb)
-									}
 								/>
 								<Show when={selected()}>
 									{(line: () => Line) => (

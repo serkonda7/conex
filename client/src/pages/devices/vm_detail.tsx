@@ -1,4 +1,5 @@
-import { createSignal, type JSX, Show } from 'solid-js'
+import type { ModuleKey } from 'shared/src/types'
+import { type Accessor, createSignal, type JSX, Show } from 'solid-js'
 import { fetch_device_role } from '../../api/device_roles'
 import { fetch_device } from '../../api/devices'
 import { fetch_employee } from '../../api/employees'
@@ -25,6 +26,7 @@ import { deviceRoleIcon } from '../../lib/icons'
 import { createRecord } from '../../lib/resource'
 import { canGlobal } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
+import { type ModuleObject, ModuleSheet, moduleMenuActions } from './modules'
 import { MoveTenantDialog, moveTenantAction } from './move_tenant_dialog'
 import { DeviceStatusBadge } from './status'
 
@@ -36,6 +38,7 @@ import { DeviceStatusBadge } from './status'
 export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [movingTenant, setMovingTenant] = createSignal(false)
+	const [editingModule, setEditingModule] = createSignal<ModuleKey | null>(null)
 	const id = (): number => props.id
 
 	const [vm, { refetch }] = createRecord(id, fetch_virtual_machine, setError)
@@ -47,6 +50,10 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 	const [host] = createRecord(hostId, fetch_device, setError)
 	const [tenant] = createRecord(tenantId, fetch_tenant, setError)
 	const [employee] = createRecord(employeeId, fetch_employee, setError)
+	const moduleObject = (): ModuleObject | undefined => {
+		const row = vm()
+		return row ? { target: 'vm', id: row.id, name: row.name, modules: row.modules } : undefined
+	}
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.virtualMachine',
@@ -69,22 +76,26 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 			>
 				<DetailHeader
 					name={vm()?.name}
+					extra={
+						<Show when={vm()}>
+							{(row: Accessor<VirtualMachineRow>): JSX.Element => (
+								<DeviceStatusBadge status={row().status} />
+							)}
+						</Show>
+					}
 					editHref={`/devices/vm/${props.id}/edit`}
 					cloneHref={`/devices/vm/add?clone=${props.id}`}
 					onDelete={handleDelete}
-					menuActions={
-						canGlobal('edit') && hostId() === null
+					menuActions={[
+						...(canGlobal('edit') && hostId() === null
 							? [moveTenantAction(() => setMovingTenant(true))]
-							: []
-					}
+							: []),
+						...moduleMenuActions(moduleObject(), setEditingModule),
+					]}
 				/>
 				<DetailSubtitle description={vm()?.description} />
 
 				<DetailCard label={t('vm.details')}>
-					<dt>{t('common.status')}</dt>
-					<dd>
-						<DeviceStatusBadge status={vm()?.status ?? 'active'} />
-					</dd>
 					<dt>{tp('entity.deviceRole', 1)}</dt>
 					<dd>
 						<IconLabel icon={deviceRoleIcon(role()?.icon)}>
@@ -110,9 +121,12 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 					<dd>
 						<RecordLink id={employeeId()} record={employee} base="/employees" />
 					</dd>
-					<dt>{t('device.backedUp')}</dt>
-					<dd>{vm()?.backed_up === 1 ? t('common.yes') : t('common.no')}</dd>
 				</DetailCard>
+				<ModuleSheet
+					object={moduleObject()}
+					editing={editingModule()}
+					onEdit={setEditingModule}
+				/>
 			</DetailShell>
 			<Show when={movingTenant() ? vm() : undefined}>
 				{(row: () => VirtualMachineRow): JSX.Element => (

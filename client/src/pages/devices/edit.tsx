@@ -25,7 +25,7 @@ import { createRows } from '../../lib/resource'
 import { parseId, useFormReturnRoute } from '../../lib/router'
 import { useDeviceTypeOptions } from '../device_types/options'
 import { deviceRoleOptions } from '../device-roles/options'
-import { BackedUpField, DeviceStatusField } from './add'
+import { DeviceStatusField } from './add'
 import { DeviceAssignmentFields } from './employee_assignment'
 import { PlacementField, placementIds, placementRackId, placementValue } from './placement'
 import { RackMountField } from './rack_mount'
@@ -48,7 +48,6 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 	const [serial, setSerial] = createSignal('')
 	const [deviceId, setDeviceId] = createSignal('')
 	const [status, setStatus] = createSignal<DeviceStatus>('active')
-	const [backedUp, setBackedUp] = createSignal(false)
 	const [typeId, setTypeId] = createSignal('')
 	/** The type picked but not yet switched to; its review dialog is open. */
 	const [switchingTo, setSwitchingTo] = createSignal<number | null>(null)
@@ -69,7 +68,6 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 			setSerial(row.serial ?? '')
 			setDeviceId(row.device_id ?? '')
 			setStatus(row.status)
-			setBackedUp(row.backed_up === 1)
 			setTypeId(id_value(row.device_type_id))
 			setRoleId(id_value(row.device_role_id))
 			storedRoleId = id_value(row.device_role_id)
@@ -139,7 +137,6 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 					description: text(description()) ?? null,
 					serial: text(serial()) ?? null,
 					device_id: text(deviceId()) ?? null,
-					backed_up: backedUp(),
 					device_role_id: Number(roleId()),
 					...placementIds(placement()),
 					face: (face() || null) as DeviceFace | null,
@@ -212,11 +209,6 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 						maxLength={100}
 						value={deviceId()}
 						onInput={setDeviceId}
-					/>
-					<BackedUpField
-						id="device-edit-backed-up"
-						checked={backedUp()}
-						onChange={setBackedUp}
 					/>
 				</FormSection>
 				<FormSection title={t('device.locationSection')}>

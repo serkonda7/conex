@@ -1,11 +1,7 @@
 import { vValidator } from '@hono/valibot-validator'
 import { Result } from 'better-result'
 import { Hono } from 'hono'
-import {
-	BillingItemsQuerySchema,
-	BillingPeriodParamsSchema,
-	BillingStorageInputSchema,
-} from 'shared/src/schemas'
+import { BillingItemsQuerySchema, BillingPeriodParamsSchema } from 'shared/src/schemas'
 import { requestUser } from '../authz'
 import {
 	exportBillingCsv,
@@ -14,7 +10,6 @@ import {
 	getBillingItems,
 	getBillingOverview,
 	getBillingReport,
-	setBillingStorage,
 	takeBillingSnapshot,
 } from '../billing/store'
 import { authMiddleware } from '../middleware/auth'
@@ -75,19 +70,5 @@ export const billingApp = new Hono()
 			sendResult(
 				c,
 				await finalizeBillingPeriod(c.req.valid('param').period, requestUser(c).username),
-			),
-	)
-	.put(
-		'/periods/:period/storage',
-		vValidator('param', BillingPeriodParamsSchema, onValidationError),
-		vValidator('json', BillingStorageInputSchema, onValidationError),
-		async (c) =>
-			sendResult(
-				c,
-				await setBillingStorage(
-					c.req.valid('param').period,
-					c.req.valid('json'),
-					requestUser(c).username,
-				),
 			),
 	)

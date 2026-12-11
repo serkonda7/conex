@@ -1,6 +1,6 @@
 import { IconPencil } from '@tabler/icons-solidjs'
 import { OTHER_PORT_KINDS } from 'shared/src/ports'
-import type { TraceEndToEnd, TraceLink } from 'shared/src/types'
+import type { ModuleKey, TraceEndToEnd, TraceLink } from 'shared/src/types'
 import { type Accessor, createMemo, createSignal, type JSX, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { delete_cable, fetch_trace } from '../../api/cables'
@@ -46,6 +46,7 @@ import { EditPortDialog } from './edit_port_dialog'
 import { EmployeeLinks } from './employee_assignment'
 import { JackDialog } from './jack_dialog'
 import { MigrateDeviceDialog, migrateDeviceAction } from './migrate_dialog'
+import { type ModuleObject, ModuleSheet, moduleMenuActions } from './modules'
 import { MoveTenantDialog, moveTenantAction } from './move_tenant_dialog'
 import { PanelPortTable, type PanelRow, panelRowsOf } from './panel_ports'
 import { PanelRowDialog } from './panel_row_dialog'
@@ -110,6 +111,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const [managingJacks, setManagingJacks] = createSignal(false)
 	const [movingTenant, setMovingTenant] = createSignal(false)
 	const [migrating, setMigrating] = createSignal(false)
+	const [editingModule, setEditingModule] = createSignal<ModuleKey | null>(null)
 	const id = (): number => props.id
 	const externalPages = useDevicePages(id)
 
@@ -125,6 +127,12 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const rackId = (): number | null | undefined => device()?.rack_id
 	const shelfId = (): number | null | undefined => device()?.shelf_id
 	const tenantId = (): number | null | undefined => device()?.tenant_id
+	const moduleObject = (): ModuleObject | undefined => {
+		const row = device()
+		return row
+			? { target: 'device', id: row.id, name: row.name, modules: row.modules }
+			: undefined
+	}
 	// Outlet locations: the panel's site, shared and the panel's tenant's.
 	const [siteLocations] = createRowsFor(
 		() => {
@@ -365,6 +373,13 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 			>
 				<DetailHeader
 					name={device()?.name}
+					extra={
+						<Show when={device()}>
+							{(row: Accessor<DeviceDetail>): JSX.Element => (
+								<DeviceStatusBadge status={row().status} />
+							)}
+						</Show>
+					}
 					editHref={`/devices/${props.id}/edit`}
 					cloneHref={`/devices/add?clone=${props.id}`}
 					onDelete={handleDelete}
@@ -380,6 +395,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 						...(canGlobal('edit')
 							? [moveTenantAction(() => setMovingTenant(true))]
 							: []),
+						...moduleMenuActions(moduleObject(), setEditingModule),
 					]}
 				/>
 				<DetailSubtitle
@@ -391,10 +407,6 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					<section>
 						<h4>{t('device.section.hardware')}</h4>
 						<dl>
-							<dt>{t('common.status')}</dt>
-							<dd>
-								<DeviceStatusBadge status={device()?.status ?? 'active'} />
-							</dd>
 							<dt>{t('common.type')}</dt>
 							<dd>
 								<ForeignKeyLink
@@ -420,8 +432,6 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							<dd>{device()?.serial || '—'}</dd>
 							<dt>{t('device.deviceId')}</dt>
 							<dd>{device()?.device_id || '—'}</dd>
-							<dt>{t('device.backedUp')}</dt>
-							<dd>{device()?.backed_up === 1 ? t('common.yes') : t('common.no')}</dd>
 						</dl>
 					</section>
 					<section>
@@ -518,6 +528,11 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 						</dl>
 					</section>
 				</section>
+				<ModuleSheet
+					object={moduleObject()}
+					editing={editingModule()}
+					onEdit={setEditingModule}
+				/>
 			</DetailShell>
 			<div class="detail-sections">
 				<Show when={panelPorts().length > 0}>

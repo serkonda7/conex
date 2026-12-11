@@ -1,6 +1,11 @@
 import { Result } from 'better-result'
-import { eq, getTableColumns, type SQL } from 'drizzle-orm'
-import type { VirtualMachineCreate, VirtualMachineUpdate } from 'shared/src/schemas'
+import { eq, getTableColumns, type SQL, sql } from 'drizzle-orm'
+import type {
+	ModuleKey,
+	ObjectModules,
+	VirtualMachineCreate,
+	VirtualMachineUpdate,
+} from 'shared/src/schemas'
 import { device_roles, devices, virtual_machines } from '../schema'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
@@ -16,20 +21,19 @@ import {
 	isPatchEmpty,
 	pickDefined,
 	tryWrite,
-	wireFlag,
 } from './list'
+import { type ModuleOwner, modulesOf, removeObjectModule, setObjectModule } from './object_modules'
 
 type VirtualMachineColumns = typeof virtual_machines.$inferSelect
-/** `backed_up` is 0/1 on the wire. */
-export type VirtualMachineRow = Omit<VirtualMachineColumns, 'backed_up'> & { backed_up: number }
+/** A VM with its modules. */
+export type VirtualMachineRow = VirtualMachineColumns & { modules: ObjectModules }
 
 /** Columns of a `VirtualMachineRow`. */
-export const virtualMachineColumns: Omit<
-	ReturnType<typeof getTableColumns<typeof virtual_machines>>,
-	'backed_up'
-> & { backed_up: SQL<number> } = {
+export const virtualMachineColumns: ReturnType<typeof getTableColumns<typeof virtual_machines>> & {
+	modules: SQL<ObjectModules>
+} = {
 	...getTableColumns(virtual_machines),
-	backed_up: wireFlag(virtual_machines.backed_up),
+	modules: modulesOf('vm', sql`${virtual_machines}."id"`),
 }
 
 // ---------------------------------------------------------------------------
@@ -121,7 +125,6 @@ export async function createVirtualMachine(
 		name: input.name,
 		tenant_id: tenantId,
 		employee_id: input.employee_id ?? null,
-		backed_up: input.backed_up ?? false,
 		description: input.description ?? null,
 	}
 	const written = await tryWrite(
@@ -182,7 +185,6 @@ export async function updateVirtualMachine(
 		'name',
 		'status',
 		'description',
-		'backed_up',
 	])
 	if (tenantChanged) {
 		patch.tenant_id = tenantId
@@ -208,6 +210,29 @@ export async function updateVirtualMachine(
 		updated = row ? Result.ok(row) : Result.err(new NotFoundError('Virtual machine not found'))
 	}
 	return await logUpdate('virtual_machine', node, updated)
+}
+
+const vmModuleOwner: ModuleOwner<VirtualMachineRow> = {
+	target: 'vm',
+	objectType: 'virtual_machine',
+	load: getVirtualMachine,
+}
+
+/** Attaches a module to the VM or replaces its data (see `setObjectModule`). */
+export function setVirtualMachineModule(
+	id: number,
+	key: ModuleKey,
+	data: unknown,
+): Promise<Result<VirtualMachineRow, Error>> {
+	return setObjectModule(vmModuleOwner, id, key, data)
+}
+
+/** Detaches a module from the VM. */
+export function removeVirtualMachineModule(
+	id: number,
+	key: ModuleKey,
+): Promise<Result<VirtualMachineRow, Error>> {
+	return removeObjectModule(vmModuleOwner, id, key)
 }
 
 export async function deleteVirtualMachine(id: number): Promise<Result<VirtualMachineRow, Error>> {

@@ -3,6 +3,8 @@ import { Result } from 'better-result'
 import { Hono } from 'hono'
 import {
 	EntityParamsSchema,
+	ObjectModuleDataSchema,
+	ObjectModuleParamsSchema,
 	VirtualMachineCreateSchema,
 	VirtualMachineUpdateSchema,
 } from 'shared/src/schemas'
@@ -12,6 +14,8 @@ import {
 	createVirtualMachine,
 	deleteVirtualMachine,
 	getVirtualMachine,
+	removeVirtualMachineModule,
+	setVirtualMachineModule,
 	updateVirtualMachine,
 } from '../db/virtual_machines'
 import { authMiddleware } from '../middleware/auth'
@@ -83,6 +87,40 @@ export const virtualMachinesApp = new Hono()
 			return (
 				checkTenant(c, current.value.tenant_id) ??
 				sendResult(c, await deleteVirtualMachine(id))
+			)
+		},
+	)
+	// Attaches a module or replaces its data; the body holds the field values.
+	.put(
+		'/:id/modules/:module',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', ObjectModuleParamsSchema, onValidationError),
+		vValidator('json', ObjectModuleDataSchema, onValidationError),
+		async (c) => {
+			const { id, module } = c.req.valid('param')
+			const current = await getVirtualMachine(id)
+			if (Result.isError(current)) {
+				return sendResult(c, current)
+			}
+			return (
+				checkTenant(c, current.value.tenant_id) ??
+				sendResult(c, await setVirtualMachineModule(id, module, c.req.valid('json')))
+			)
+		},
+	)
+	.delete(
+		'/:id/modules/:module',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', ObjectModuleParamsSchema, onValidationError),
+		async (c) => {
+			const { id, module } = c.req.valid('param')
+			const current = await getVirtualMachine(id)
+			if (Result.isError(current)) {
+				return sendResult(c, current)
+			}
+			return (
+				checkTenant(c, current.value.tenant_id) ??
+				sendResult(c, await removeVirtualMachineModule(id, module))
 			)
 		},
 	)

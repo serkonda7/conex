@@ -6,9 +6,16 @@
  * the bytes. The page loads the images once (`createOwnerImages`). A floor
  * plan picks its reference image among them in its editor.
  */
-import { IconPencil, IconReplace, IconTrash, IconUpload } from '@tabler/icons-solidjs'
+import {
+	IconChevronLeft,
+	IconChevronRight,
+	IconPencil,
+	IconReplace,
+	IconTrash,
+	IconUpload,
+} from '@tabler/icons-solidjs'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MIMES } from 'shared/src/schemas'
-import { createSignal, For, type JSX, Show } from 'solid-js'
+import { createEffect, createSignal, For, type JSX, on, onCleanup, onMount, Show } from 'solid-js'
 import {
 	type AttachmentJson,
 	type AttachmentOwner,
@@ -74,18 +81,56 @@ export function createOwnerImages(owner: AttachmentOwner, onError?: ErrorSink): 
 
 /**
  * Lightbox: the full image (zoomable), its facts, and the edit / replace /
- * delete actions.
+ * delete actions. With `on_step`, arrow buttons (and the arrow keys) step
+ * through the owner's other images.
  */
 function AttachmentLightbox(props: {
 	attachment: AttachmentJson
 	on_deleted: () => void
 	on_close: () => void
+	/** Opens the previous (-1) or next (1) image; absent with a single image. */
+	on_step?: (delta: -1 | 1) => void
 }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [editing, setEditing] = createSignal(false)
 	const [description, setDescription] = createSignal('')
 	const action = useAction(setError)
 	const zoom = createStageZoom()
+
+	// Another image starts unzoomed, out of editing and without an old error.
+	createEffect(
+		on(
+			() => props.attachment.id,
+			() => {
+				zoom.reset()
+				setEditing(false)
+				setError(null)
+			},
+			{ defer: true },
+		),
+	)
+
+	onMount(() => {
+		const onKeyDown = (e: KeyboardEvent): void => {
+			const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key] as -1 | 1 | undefined
+			const target = e.target as Element | null
+			if (
+				!step ||
+				!props.on_step ||
+				editing() ||
+				e.altKey ||
+				e.ctrlKey ||
+				e.metaKey ||
+				target?.closest('input, textarea, select, [contenteditable="true"]')
+			) {
+				return
+			}
+			e.preventDefault()
+			props.on_step(step)
+		}
+		window.addEventListener('keydown', onKeyDown)
+		onCleanup(() => window.removeEventListener('keydown', onKeyDown))
+	})
 
 	function startEdit(): void {
 		setDescription(props.attachment.description ?? '')
@@ -137,6 +182,33 @@ function AttachmentLightbox(props: {
 			<ZoomViewport
 				class="attachment-zoom"
 				zoom={zoom}
+				floatControls
+				overlay={
+					<Show when={props.on_step}>
+						{(step: () => (delta: -1 | 1) => void) => (
+							<>
+								<button
+									type="button"
+									class="attachment-step attachment-step-prev"
+									aria-label={t('attachment.previous')}
+									title={t('attachment.previous')}
+									onClick={() => step()(-1)}
+								>
+									<IconChevronLeft size={20} />
+								</button>
+								<button
+									type="button"
+									class="attachment-step attachment-step-next"
+									aria-label={t('attachment.next')}
+									title={t('attachment.next')}
+									onClick={() => step()(1)}
+								>
+									<IconChevronRight size={20} />
+								</button>
+							</>
+						)}
+					</Show>
+				}
 				fill={{ width: props.attachment.width_px, height: props.attachment.height_px }}
 			>
 				<img
@@ -268,6 +340,15 @@ export function AttachmentsSection(props: { id: string; images: OwnerImages }): 
 		setOpenId(null)
 	}
 
+	/** Opens the image `delta` places on from the open one, wrapping around. */
+	function step(delta: -1 | 1): void {
+		const list = rows() ?? []
+		const at = list.findIndex((row) => row.id === openId())
+		if (at >= 0) {
+			setOpenId(list[(at + delta + list.length) % list.length].id)
+		}
+	}
+
 	return (
 		<>
 			<div class="section-header">
@@ -348,6 +429,7 @@ export function AttachmentsSection(props: { id: string; images: OwnerImages }): 
 						attachment={attachment()}
 						on_deleted={afterDelete}
 						on_close={() => setOpenId(null)}
+						on_step={(rows()?.length ?? 0) > 1 ? step : undefined}
 					/>
 				)}
 			</Show>

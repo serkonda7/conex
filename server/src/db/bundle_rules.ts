@@ -12,6 +12,8 @@ import {
 	type BundleRuleIdField,
 	type BundleRules,
 	type DeviceStatus,
+	type ModuleKey,
+	type ObjectModules,
 } from 'shared/src/schemas'
 import {
 	device_roles,
@@ -29,6 +31,7 @@ import {
 import { getDb } from './connection'
 import type { Page } from './list'
 import { pageOf } from './list'
+import { modulesOf } from './object_modules'
 
 /** A device, VM or employee with what rules test and what the preview shows. */
 export interface RuleObject extends BundleRuleSubject {
@@ -46,6 +49,8 @@ export interface RuleObject extends BundleRuleSubject {
 	device_role_id: number | null
 	/** VMs only: null = hostless. */
 	host_device_id: number | null
+	/** Attached modules with their data; null for employees. */
+	module_data: ObjectModules | null
 }
 
 /**
@@ -75,6 +80,10 @@ async function roleLineages(): Promise<Map<number, number[]>> {
 	return out
 }
 
+function moduleKeys(data: ObjectModules): ModuleKey[] {
+	return Object.keys(data) as ModuleKey[]
+}
+
 /**
  * Devices, VMs and employees as rule subjects; VMs take the site of their
  * host, employees the tenant of their primary membership.
@@ -92,7 +101,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 			device_type_id: devices.device_type_id,
 			manufacturer_id: device_types.manufacturer_id,
 			site_id: devices.site_id,
-			backed_up: devices.backed_up,
+			module_data: modulesOf('device', sql`${devices}."id"`),
 		})
 		.from(devices)
 		.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
@@ -106,7 +115,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 			device_role_id: virtual_machines.device_role_id,
 			host_device_id: virtual_machines.host_device_id,
 			site_id: devices.site_id,
-			backed_up: virtual_machines.backed_up,
+			module_data: modulesOf('vm', sql`${virtual_machines}."id"`),
 		})
 		.from(virtual_machines)
 		.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))
@@ -118,7 +127,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				...d,
 				kind: 'device',
 				role_ids: roleIds(d.device_role_id),
-				backed_up: d.backed_up,
+				modules: moduleKeys(d.module_data),
 				m365_linked: null,
 				host_device_id: null,
 			}),
@@ -130,7 +139,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				role_ids: roleIds(v.device_role_id),
 				device_type_id: null,
 				manufacturer_id: null,
-				backed_up: v.backed_up,
+				modules: moduleKeys(v.module_data),
 				m365_linked: null,
 			}),
 		),
@@ -188,7 +197,8 @@ async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> 
 			manufacturer_id: null,
 			site_id: null,
 			host_device_id: null,
-			backed_up: null,
+			modules: null,
+			module_data: null,
 			m365_linked: linked.has(e.id),
 		}),
 	)

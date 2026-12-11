@@ -24,3 +24,14 @@ Allgemeine Kundendaten.
 | `emails`          | ✔            | Liste: allgemeine Mail-Adressen, z.B. `info@...` |
 | `phones`          | ✔            | Liste: Hauptnummern, Zentrale, ...               |
 | `comments`        |              | Hinweise zum Kunden o.ä.                                                 |
+
+## `tenant_contacts`
+Ansprechpartner einer Firma: Mitarbeiter der Firma, gepflegt am Mitarbeiter;
+wofür, sagt seine Funktion (`title`). Wird er gelöscht, fällt der Eintrag weg;
+aus einer Firma entfernen lässt er sich nur zusammen mit dem Eintrag dort.
+
+| Spalte        | Erforderlich | Zweck                               |
+| ------------- | ------------ | ----------------------------------- |
+| `id`          | ✔            | Primärschlüssel                     |
+| `tenant_id`   | ✔            | Firma                               |
+| `employee_id` | ✔            | Mitarbeiter, muss zur Firma gehören |

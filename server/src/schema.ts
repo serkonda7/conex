@@ -33,6 +33,8 @@ import {
 	type EmployeePhone,
 	HOLIDAY_REGIONS,
 	LOCATION_TYPES,
+	MODULE_KEYS,
+	type ModuleData,
 	POE_MODES,
 	POE_TYPES,
 	PORT_SIDES,
@@ -380,6 +382,32 @@ export const employee_tenants = pgTable(
 	],
 )
 
+// Contact persons of a tenant: employees designated for it, edited on the
+// employee (its title says what for). The (employee_id, tenant_id) FK requires a
+// membership in the tenant, so the employee form drops them with the
+// membership. Deleting the tenant or employee drops them; the service removes
+// them before the memberships.
+export const tenant_contacts = pgTable(
+	'tenant_contacts',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id, { onDelete: 'cascade' }),
+		employee_id: integer('employee_id').notNull(),
+	},
+	(table) => [
+		// No plain index on `tenant_id`: the unique constraint leads with it.
+		index('tenant_contacts_employee_id_idx').on(table.employee_id),
+		unique('tenant_contacts_tenant_employee_unique').on(table.tenant_id, table.employee_id),
+		foreignKey({
+			name: 'tenant_contacts_employee_tenant_fk',
+			columns: [table.employee_id, table.tenant_id],
+			foreignColumns: [employee_tenants.employee_id, employee_tenants.tenant_id],
+		}),
+	],
+)
+
 // ---------------------------------------------------------------------------
 // P2: racks. Occupancy is enforced in the service layer so the math stays
 // unit-testable without a database.
@@ -634,8 +662,8 @@ export const managed_bundles = pgTable('managed_bundles', {
 	id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
 	name: text('name').notNull().unique(),
 	description: text('description'),
-	// The contract metrics (`CONTRACT_BILLING_METRICS`: base price, stored
-	// data) in display order; the object metrics are set per rule group.
+	// The contract metrics (`CONTRACT_BILLING_METRICS`: base price) in
+	// display order; the object metrics are set per rule group.
 	billing_metrics: jsonb('billing_metrics')
 		.$type<BillingMetricConfig[]>()
 		.notNull()
@@ -711,9 +739,7 @@ export const devices = pgTable(
 		asset_tag: text('asset_tag').unique(),
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
-		// Marked as backed up (bundle rule condition `backed_up`).
-		backed_up: boolean('backed_up').notNull().default(false),
-		// Assigned contacts live in `device_employees`.
+		// Assigned contacts live in `device_employees`, modules in `object_modules`.
 		description: text('description'),
 	},
 	(table) => [
@@ -822,8 +848,7 @@ export const virtual_machines = pgTable(
 		name: text('name').notNull(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		employee_id: integer('employee_id'),
-		// Marked as backed up (bundle rule condition `backed_up`).
-		backed_up: boolean('backed_up').notNull().default(false),
+		// Modules live in `object_modules`.
 		description: text('description'),
 	},
 	(table) => [
@@ -851,6 +876,36 @@ export const virtual_machines = pgTable(
 		check(
 			'virtual_machines_employee_requires_tenant',
 			sql`${table.employee_id} IS NULL OR ${table.tenant_id} IS NOT NULL`,
+		),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// Modules (`shared/src/modules.ts`) attached to a device or a VM: one row per
+// object and module, with the module's data as jsonb (validated by the
+// module's schema on write). Exactly one of the two object columns is set;
+// the rows go with their object.
+// ---------------------------------------------------------------------------
+
+export const object_modules = pgTable(
+	'object_modules',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		module: text('module', { enum: MODULE_KEYS }).notNull(),
+		device_id: integer('device_id').references(() => devices.id, { onDelete: 'cascade' }),
+		virtual_machine_id: integer('virtual_machine_id').references(() => virtual_machines.id, {
+			onDelete: 'cascade',
+		}),
+		data: jsonb('data').$type<ModuleData>().notNull().default(sql`'{}'::jsonb`),
+	},
+	(table) => [
+		// NULL object columns never collide, so each index covers one kind.
+		uniqueIndex('object_modules_device_module_idx').on(table.device_id, table.module),
+		uniqueIndex('object_modules_vm_module_idx').on(table.virtual_machine_id, table.module),
+		index('object_modules_module_idx').on(table.module),
+		check(
+			'object_modules_one_object',
+			sql`num_nonnulls(${table.device_id}, ${table.virtual_machine_id}) = 1`,
 		),
 	],
 )
@@ -1501,9 +1556,7 @@ export const global_settings = pgTable('global_settings', {
 // `billing_periods` holds one row per stored snapshot; its counts and the
 // objects behind them go with it (cascade). Tenant, bundle and service level
 // are copied by id and name without FKs, so a snapshot outlives renames and
-// deletes like the changelog does. `billing_inputs` holds values typed in
-// per period (stored backup data); an input applies to later periods until
-// one of them gets its own, so it is not tied to a snapshot.
+// deletes like the changelog does.
 // ---------------------------------------------------------------------------
 
 export const billing_periods = pgTable('billing_periods', {
@@ -1548,7 +1601,7 @@ export const billing_counts = pgTable(
 		// Objects counted, or GB for `storage`.
 		quantity: integer('quantity').notNull(),
 		lots: integer('lots').notNull(),
-		// `storage` value carried over from an earlier period.
+		// Legacy: a typed-in `storage` value carried over from an earlier period.
 		carried: boolean('carried').notNull().default(false),
 	},
 	(table) => [
@@ -1596,32 +1649,5 @@ export const billing_items = pgTable(
 				table.item_id,
 			],
 		}),
-	],
-)
-
-export const billing_inputs = pgTable(
-	'billing_inputs',
-	{
-		period: text('period').notNull(),
-		tenant_id: integer('tenant_id')
-			.notNull()
-			.references(() => tenants.id, { onDelete: 'cascade' }),
-		bundle_id: integer('bundle_id')
-			.notNull()
-			.references(() => managed_bundles.id, { onDelete: 'cascade' }),
-		metric: text('metric').notNull(),
-		quantity: integer('quantity').notNull(),
-		updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
-		updated_by: text('updated_by'),
-	},
-	(table) => [
-		primaryKey({ columns: [table.tenant_id, table.bundle_id, table.metric, table.period] }),
-		// `storageInputs`: all contracts' inputs of one metric.
-		index('billing_inputs_metric_lookup_idx').on(
-			table.metric,
-			table.tenant_id,
-			table.bundle_id,
-			table.period,
-		),
 	],
 )

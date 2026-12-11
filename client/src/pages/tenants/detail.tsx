@@ -3,14 +3,18 @@ import {
 	IconDeviceDesktop,
 	IconDevices,
 	IconFolder,
+	IconMail,
 	IconNetwork,
+	IconPhone,
 	IconServer,
 	IconStack3,
 	IconUsers,
+	IconWorld,
 } from '@tabler/icons-solidjs'
 import {
 	type FindingKind,
 	type LocationType,
+	primaryPhone,
 	type TenantBundleJson,
 	websiteUrl,
 } from 'shared/src/schemas'
@@ -23,9 +27,10 @@ import {
 	fetch_tenant,
 	fetch_tenant_group,
 	type SiteListItem,
-	type TenantDetail,
 	type TenantGroupRow,
+	type TenantPage,
 } from '../../api/tenancy'
+import { ContactPersonList } from '../../components/contact_persons'
 import { EmailList, PhoneList } from '../../components/contacts'
 import {
 	DetailHeader,
@@ -33,6 +38,7 @@ import {
 	type DetailStat,
 	DetailStats,
 	RecordLink,
+	SpecSheetComments,
 	useDetailDelete,
 } from '../../components/detail_page'
 import {
@@ -41,7 +47,6 @@ import {
 	providerIcon,
 } from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
-import { Markdown } from '../../components/markdown'
 import { PlanButton } from '../../components/plan_tree'
 import { t, tp } from '../../i18n'
 import { findingKindLabel, providerLabel } from '../../i18n/labels'
@@ -74,10 +79,10 @@ const fetch_recent_changes = (tenant: number): ReturnType<typeof fetch_changelog
 
 /**
  * /tenants/:id — tenant dashboard: a strip of rack/PC/server/network device/
- * other device (each with its VMs)/employee/site group counts linking their lists; the details with the
- * sites (and their floor plans), open tickets
- * and the M365 card on the left; "Needs attention" (integration findings)
- * and the recent changes on the right.
+ * other device (each with its VMs)/employee/site group counts linking their
+ * lists; the details (sites with their floor plans), contact info and contact
+ * persons as a flat sheet; open tickets and the M365 card on the left;
+ * "Needs attention" (integration findings) and the recent changes on the right.
  */
 export function TenantDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -197,20 +202,21 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 				/>
 				<DetailStats label={t('tenant.related')} stats={stats()} />
 
+				<TenantSpecSheet
+					tenant={tenant()}
+					group={group}
+					sites={
+						<SiteList
+							tenantId={props.id}
+							sites={sites() ?? []}
+							loading={sites.loading}
+							floorplans={floorplans() ?? []}
+						/>
+					}
+				/>
+
 				<div class="tenant-dashboard">
 					<div>
-						<DetailsCard
-							tenant={tenant()}
-							group={group}
-							sites={
-								<SiteList
-									tenantId={props.id}
-									sites={sites() ?? []}
-									loading={sites.loading}
-									floorplans={floorplans() ?? []}
-								/>
-							}
-						/>
 						<TenantTickets tenantId={props.id} />
 						<M365TenantCard tenantId={props.id} />
 					</div>
@@ -257,7 +263,7 @@ function externalTenantPages(integrations: TenantIntegration[]): ExternalPage[] 
  */
 function Subheading(props: {
 	tenantId: number
-	tenant: TenantDetail | null | undefined
+	tenant: TenantPage | null | undefined
 	integrations: TenantIntegration[]
 }): JSX.Element {
 	const hasBundles = (): boolean => (props.tenant?.bundles?.length ?? 0) > 0
@@ -347,57 +353,76 @@ function BundleLevelPill(props: { group: LevelGroup }): JSX.Element {
 	)
 }
 
-/** Tenant group (if any), sites, website, emails, phones and comments. */
-function DetailsCard(props: {
-	tenant: TenantDetail | null | undefined
+/**
+ * Details (tenant group, sites), contact info (website, mail, phone) and
+ * contact persons as flat groups split by bars, the comments below.
+ */
+function TenantSpecSheet(props: {
+	tenant: TenantPage | null | undefined
 	group: QueryResource<TenantGroupRow | null>
 	/** The {@link SiteList}. */
 	sites: JSX.Element
 }): JSX.Element {
 	const groupId = (): number | null | undefined => props.tenant?.tenant_group_id
 	return (
-		<section class="card" aria-labelledby="tenant-details">
-			<div class="card-header">
-				<h3 id="tenant-details">{t('tenant.details')}</h3>
-			</div>
-			<dl class="detail-grid tenant-facts">
-				<Show when={groupId() !== null && groupId() !== undefined}>
-					<dt>{tp('entity.tenantGroup', 1)}</dt>
-					<dd>
-						<RecordLink id={groupId()} record={props.group} base="/tenant-groups" />
-					</dd>
-				</Show>
-				<dt>{tp('entity.site', 2)}</dt>
-				<dd>{props.sites}</dd>
-				<dt>{t('tenant.website')}</dt>
-				<dd>
-					<Show when={props.tenant?.website} fallback="—">
-						{(website: () => string): JSX.Element => (
-							<a
-								href={websiteUrl(website())}
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								{website()}
-							</a>
-						)}
+		<section class="spec-sheet" aria-label={t('tenant.details')}>
+			<section>
+				<h4>{t('tenant.details')}</h4>
+				<dl>
+					<Show when={groupId() !== null && groupId() !== undefined}>
+						<dt>{tp('entity.tenantGroup', 1)}</dt>
+						<dd>
+							<RecordLink id={groupId()} record={props.group} base="/tenant-groups" />
+						</dd>
 					</Show>
-				</dd>
-				<dt>{t('employee.emails')}</dt>
-				<dd>
-					<EmailList emails={props.tenant?.emails ?? []} />
-				</dd>
-				<dt>{t('employee.phones')}</dt>
-				<dd>
-					<PhoneList phones={props.tenant?.phones ?? []} />
-				</dd>
-			</dl>
-			<Show when={props.tenant?.comments}>
-				<details class="tenant-comments">
-					<summary>{t('common.comments')}</summary>
-					<Markdown text={props.tenant?.comments} />
-				</details>
-			</Show>
+					<dt>{tp('entity.site', 2)}</dt>
+					<dd>{props.sites}</dd>
+				</dl>
+			</section>
+			<section>
+				<h4>{t('tenant.contact')}</h4>
+				<dl>
+					<dt class="spec-icon" title={t('tenant.website')}>
+						<IconWorld size={16} aria-hidden="true" />
+						<span class="visually-hidden">{t('tenant.website')}</span>
+					</dt>
+					<dd>
+						<Show when={props.tenant?.website} fallback="—">
+							{(website: () => string): JSX.Element => (
+								<a
+									href={websiteUrl(website())}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									{website()}
+								</a>
+							)}
+						</Show>
+					</dd>
+					<dt class="spec-icon" title={t('employee.emails')}>
+						<IconMail size={16} aria-hidden="true" />
+						<span class="visually-hidden">{t('employee.emails')}</span>
+					</dt>
+					<dd>
+						<EmailList emails={props.tenant?.emails ?? []} />
+					</dd>
+					<dt class="spec-icon" title={t('employee.phones')}>
+						<IconPhone size={16} aria-hidden="true" />
+						<span class="visually-hidden">{t('employee.phones')}</span>
+					</dt>
+					<dd>
+						<PhoneList phones={props.tenant?.phones ?? []} />
+					</dd>
+				</dl>
+			</section>
+			<section>
+				<h4>{t('tenant.contacts')}</h4>
+				<ContactPersonList
+					contacts={props.tenant?.contacts ?? []}
+					mainNumber={primaryPhone(props.tenant?.phones ?? [], 'phone')}
+				/>
+			</section>
+			<SpecSheetComments text={props.tenant?.comments} />
 		</section>
 	)
 }

@@ -211,10 +211,18 @@ export function createStageZoom(): StageZoom {
 	return zoom
 }
 
-/** Zoom in / out / fit buttons below the stage. */
-function ZoomControls(props: { zoom: StageZoom; keyPan?: boolean }): JSX.Element {
+/** Zoom in / out / fit buttons, below the stage or floating over it. */
+function ZoomControls(props: {
+	zoom: StageZoom
+	keyPan?: boolean
+	floating?: boolean
+}): JSX.Element {
 	return (
-		<div class="zoom-controls" title={t(props.keyPan ? 'zoom.hintKeys' : 'zoom.hint')}>
+		<div
+			class="zoom-controls"
+			classList={{ 'zoom-controls-floating': props.floating }}
+			title={t(props.keyPan ? 'zoom.hintKeys' : 'zoom.hint')}
+		>
 			<button
 				type="button"
 				class="zoom-button"
@@ -251,7 +259,7 @@ function ZoomControls(props: { zoom: StageZoom; keyPan?: boolean }): JSX.Element
 
 /**
  * The stage (`children`) in a viewport that zooms and pans, with the zoom
- * buttons and the owner's `bar` items below. The frame is as wide as the
+ * buttons (unless `floatControls`) and the owner's `bar` items below. The frame is as wide as the
  * stage; `class` on the frame sizes its image.
  */
 export function ZoomViewport(props: {
@@ -277,6 +285,8 @@ export function ZoomViewport(props: {
 	fill?: { width: number; height: number }
 	/** W A S D pan the stage while it is shown and zoomed in. */
 	keyPan?: boolean
+	/** Zoom buttons float over the viewport's bottom right instead of the bar. */
+	floatControls?: boolean
 	/** Any press pans, like the middle button, instead of reaching the piece below. */
 	panAll?: boolean
 }): JSX.Element {
@@ -614,12 +624,21 @@ export function ZoomViewport(props: {
 				<Show when={forcedPan() || props.panAll}>
 					<div class="zoom-pan-cover" classList={{ panning: forcedPan() }} />
 				</Show>
-				<div class="zoom-overlay">{props.overlay}</div>
+				<div class="zoom-overlay">
+					{props.overlay}
+					<Show when={props.floatControls}>
+						<ZoomControls zoom={props.zoom} keyPan={props.keyPan} floating />
+					</Show>
+				</div>
 			</div>
-			<div class="zoom-bar">
-				<ZoomControls zoom={props.zoom} keyPan={props.keyPan} />
-				{props.bar}
-			</div>
+			<Show when={!props.floatControls || props.bar}>
+				<div class="zoom-bar">
+					<Show when={!props.floatControls}>
+						<ZoomControls zoom={props.zoom} keyPan={props.keyPan} />
+					</Show>
+					{props.bar}
+				</div>
+			</Show>
 		</div>
 	)
 }

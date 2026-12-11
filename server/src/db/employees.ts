@@ -26,6 +26,12 @@ import {
 } from '../schema'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
+import {
+	checkEmployeeContacts,
+	clearEmployeeContacts,
+	employeeContactTenantIds,
+	insertEmployeeContacts,
+} from './contacts'
 import { checkEmployeeDesks, employeeDeskIds, writeEmployeeDesks } from './desks'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
 import { deleteExternalLinks } from './external_links'
@@ -50,8 +56,9 @@ import { countGlobalManagers } from './roles'
 import { nextLogin } from './users'
 
 /**
- * Employee with its tenants in membership order (first = home tenant) and the
- * username of its account (`login`, its primary mail address), if any.
+ * Employee with its tenants in membership order (first = home tenant), its
+ * contact tenants and the username of its account (`login`, its primary mail
+ * address), if any.
  */
 export type EmployeeRow = Omit<typeof employees.$inferSelect, 'active'> & {
 	/** 0/1 on the wire. */
@@ -59,6 +66,8 @@ export type EmployeeRow = Omit<typeof employees.$inferSelect, 'active'> & {
 	tenant_ids: number[]
 	/** Desks the employee sits at (locations of type `desk`), ascending. */
 	desk_ids: number[]
+	/** Tenants it is a contact person of, ascending. */
+	contact_tenant_ids: number[]
 	login: string | null
 }
 
@@ -81,12 +90,14 @@ const employeeColumns: Omit<ReturnType<typeof getTableColumns<typeof employees>>
 	active: SQL<number>
 	tenant_ids: SQL<number[]>
 	desk_ids: SQL<number[]>
+	contact_tenant_ids: SQL<number[]>
 	login: SQL<string | null>
 } = {
 	...getTableColumns(employees),
 	active: wireFlag(employees.active),
 	tenant_ids: employeeTenantIds,
 	desk_ids: employeeDeskIds,
+	contact_tenant_ids: employeeContactTenantIds,
 	login: employeeLogin,
 }
 
@@ -378,6 +389,10 @@ export async function createEmployee(input: EmployeeCreate): Promise<Result<Empl
 	if (Result.isError(desks)) {
 		return desks
 	}
+	const contacts = checkEmployeeContacts(input.contact_tenant_ids, tenantIds)
+	if (Result.isError(contacts)) {
+		return contacts
+	}
 	// `name` is generated from first + last name.
 	const row: Omit<typeof employees.$inferInsert, 'id'> = {
 		first_name: input.first_name ?? null,
@@ -399,6 +414,7 @@ export async function createEmployee(input: EmployeeCreate): Promise<Result<Empl
 			)
 			await writeMemberships(created, tenantIds)
 			await writeEmployeeDesks(getDb(), created, input.desk_ids)
+			await insertEmployeeContacts(created, input.contact_tenant_ids)
 			return created
 		}),
 	)
@@ -452,6 +468,14 @@ export async function updateEmployee(
 			)
 		}
 	}
+	// Contact tenants must stay tenants of the employee; replacing them frees removed tenants.
+	const contacts = checkEmployeeContacts(
+		input.contact_tenant_ids ?? current.value.contact_tenant_ids,
+		tenantIds ?? current.value.tenant_ids,
+	)
+	if (Result.isError(contacts)) {
+		return contacts
+	}
 	// Desks must stay in tenants of the employee; replacing them frees removed tenants.
 	const deskIds = input.desk_ids ?? current.value.desk_ids
 	const desks = await checkEmployeeDesks(deskIds, tenantIds ?? current.value.tenant_ids)
@@ -483,7 +507,13 @@ export async function updateEmployee(
 		JSON.stringify(tenantIds) !== JSON.stringify(current.value.tenant_ids)
 	const nextAccount = login.value
 	const nextDesks = input.desk_ids
-	if (!isPatchEmpty(patch) || membershipsChanged || nextDesks !== undefined) {
+	const nextContacts = input.contact_tenant_ids
+	if (
+		!isPatchEmpty(patch) ||
+		membershipsChanged ||
+		nextDesks !== undefined ||
+		nextContacts !== undefined
+	) {
 		const written = await tryWrite(
 			() =>
 				withTransaction(async () => {
@@ -496,11 +526,18 @@ export async function updateEmployee(
 							.delete(employee_desks)
 							.where(eq(employee_desks.employee_id, id))
 					}
+					if (nextContacts !== undefined) {
+						// Likewise for its contact tenants.
+						await clearEmployeeContacts(id)
+					}
 					if (membershipsChanged) {
 						await writeMemberships(id, tenantIds)
 					}
 					if (nextDesks !== undefined) {
 						await writeEmployeeDesks(getDb(), id, nextDesks)
+					}
+					if (nextContacts !== undefined) {
+						await insertEmployeeContacts(id, nextContacts)
 					}
 					if (nextAccount) {
 						await getDb()
@@ -521,7 +558,7 @@ export async function updateEmployee(
 	return await logUpdate('employee', current.value, await getEmployee(id))
 }
 
-/** Whether a device or virtual machine is assigned to the employee (in one of `tenantIds`). */
+/** Whether a device or virtual machine (in one of `tenantIds`) is assigned to the employee. */
 async function hasAssignments(id: number, tenantIds?: number[]): Promise<boolean> {
 	return (
 		(await findOne(
@@ -572,6 +609,7 @@ export async function deleteEmployee(id: number): Promise<Result<EmployeeRow, Er
 			const db = getDb()
 			await deleteExternalLinks('employee', id)
 			await db.delete(employee_desks).where(eq(employee_desks.employee_id, id))
+			await clearEmployeeContacts(id)
 			await db.delete(employees).where(eq(employees.id, id))
 		}),
 	)

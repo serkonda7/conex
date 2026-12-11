@@ -7,6 +7,7 @@ import type {
 import { createMemo, createSignal, type JSX, Show } from 'solid-js'
 import { type DeviceRow, fetch_devices, swap_devices, update_device } from '../../api/devices'
 import { delete_rack, fetch_elevation, fetch_rack, fetch_racks } from '../../api/racks'
+import { update_shelf } from '../../api/shelves'
 import {
 	type DeviceTypeRow,
 	fetch_device_types,
@@ -15,7 +16,7 @@ import {
 } from '../../api/templates'
 import { fetch_location, fetch_site, fetch_tenant } from '../../api/tenancy'
 import { AttachmentsSection, createOwnerImages } from '../../components/attachments'
-import { DataTable, type DataTableColumn, nameColumn } from '../../components/data_table'
+import { DataTable, type DataTableColumn } from '../../components/data_table'
 import {
 	DetailCard,
 	DetailHeader,
@@ -36,7 +37,7 @@ import { type Crumb, navigate } from '../../lib/router'
 import { can } from '../../lib/session'
 import { siteTrail } from '../../lib/trails'
 import { RackDeviceDialog } from './device_dialog'
-import { RackElevation, type RackFace } from './elevation'
+import { createRackDrag, drag_inside, RackElevation, type RackFace } from './elevation'
 
 // Module-level loaders: their identity keys the query cache.
 const fetch_rack_devices = (rack: number): ReturnType<typeof fetch_devices> =>
@@ -146,8 +147,103 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 		})
 	})
 
+	const drag = createRackDrag()
+	const editable = (): boolean => can('edit')
+
+	/** An unracked device as the elevation drags it (no U, no face yet). */
+	function elevationRef(device: DeviceRow): ElevationDeviceRef {
+		const type = deviceTypeOf(device.device_type_id)
+		return {
+			id: device.id,
+			name: device.name,
+			face: null,
+			position_u: 0,
+			u_height: type?.u_height ?? 1,
+			status: device.status,
+			device_type_id: device.device_type_id,
+			device_type_model: type?.model ?? '',
+			is_full_depth: type?.is_full_depth ?? true,
+		}
+	}
+
+	function startUnrackedDrag(e: DragEvent, device: DeviceRow): void {
+		if (e.dataTransfer) {
+			e.dataTransfer.effectAllowed = 'move'
+			e.dataTransfer.setData('text/plain', device.name)
+		}
+		drag.start({ kind: 'device', device: elevationRef(device), face: null, grab: 0 })
+	}
+
+	function draggingUnracked(deviceId: number): boolean {
+		const item = drag.item()
+		return item?.kind === 'device' && item.face === null && item.device.id === deviceId
+	}
+
+	/** Racked and shelved devices can be dropped onto the unracked list. */
+	function unrackable(): boolean {
+		const item = drag.item()
+		return item?.kind === 'shelved' || (item?.kind === 'device' && item.face !== null)
+	}
+
+	function onUnrackedDragOver(e: DragEvent): void {
+		if (!unrackable()) {
+			return
+		}
+		e.preventDefault()
+		if (e.dataTransfer) {
+			e.dataTransfer.dropEffect = 'move'
+		}
+		drag.over({ kind: 'unrack' })
+	}
+
+	function onUnrackedDragLeave(e: DragEvent): void {
+		if (drag.target()?.kind === 'unrack' && !drag_inside(e, e.currentTarget as HTMLElement)) {
+			drag.over(null)
+		}
+	}
+
+	function onUnrackedDrop(e: DragEvent): void {
+		const item = drag.item()
+		const accepted = unrackable()
+		drag.end()
+		if (!item || !accepted) {
+			return
+		}
+		e.preventDefault()
+		if (item.kind === 'shelved') {
+			void removeFromShelf(item.device)
+		} else if (item.kind === 'device') {
+			void unrackDevice(item.device)
+		}
+	}
+
 	const unrackedColumns: DataTableColumn<DeviceRow>[] = [
-		nameColumn(t('common.name'), '/devices', { sortable: true }),
+		{
+			key: 'name',
+			label: t('common.name'),
+			sortable: true,
+			getValue: (device: DeviceRow): JSX.Element => (
+				<a
+					href={`/devices/${device.id}`}
+					classList={{
+						'rack-u-movable': editable(),
+						'rack-u-dragging': draggingUnracked(device.id),
+					}}
+					title={editable() ? t('rack.unrackedDragHint') : undefined}
+					draggable={editable()}
+					onDragStart={(e: DragEvent): void => {
+						if (!editable()) {
+							e.preventDefault()
+							return
+						}
+						startUnrackedDrag(e, device)
+					}}
+					onDragEnd={() => drag.end()}
+				>
+					{device.name}
+				</a>
+			),
+		},
 		{
 			key: 'type',
 			label: t('common.type'),
@@ -239,7 +335,32 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 		refreshPlacement(await update_device(device.id, { shelf_id: null }))
 	}
 
-	/** Drag and drop: remounts a device at another U or face of this rack. */
+	/** Drag and drop out of the elevation: the device stays assigned to this rack. */
+	async function unrackDevice(device: ElevationDeviceRef): Promise<void> {
+		setError(null)
+		refreshPlacement(await update_device(device.id, { position_u: null, face: null }))
+	}
+
+	/** Drag and drop onto a shelf. */
+	async function shelveDevice(deviceId: number, shelf: ElevationShelfRef): Promise<void> {
+		setError(null)
+		refreshPlacement(await update_device(deviceId, { shelf_id: shelf.id }))
+	}
+
+	/** Drag and drop: moves a shelf to another U or face. */
+	async function moveShelf(
+		shelf: ElevationShelfRef,
+		position_u: number,
+		targetFace: RackFace | null,
+	): Promise<void> {
+		setError(null)
+		const result = await update_shelf(shelf.id, { position_u, face: targetFace })
+		if (Result.isError(result)) {
+			setError(result.error.message)
+		}
+	}
+
+	/** Drag and drop: mounts a device at a U or face of this rack. */
 	async function moveDevice(
 		device: ElevationDeviceRef,
 		position_u: number,
@@ -333,7 +454,14 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 							/>
 						</DetailCard>
 
-						<section class="rack-unracked" aria-label={t('rack.unracked')}>
+						<section
+							class="rack-unracked"
+							classList={{ 'rack-drop-unrack': drag.target()?.kind === 'unrack' }}
+							aria-label={t('rack.unracked')}
+							onDragOver={onUnrackedDragOver}
+							onDragLeave={onUnrackedDragLeave}
+							onDrop={onUnrackedDrop}
+						>
 							<h3>
 								{t('rack.unracked')}{' '}
 								<span class="badge">{unrackedDevices().length}</span>
@@ -408,7 +536,17 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 									device: ElevationDeviceRef,
 									other: ElevationDeviceRef,
 								): void => void swapDevices(device, other)}
-								readonly={!can('edit')}
+								on_move_shelf={(
+									shelf: ElevationShelfRef,
+									position_u: number,
+									targetFace: RackFace | null,
+								): void => void moveShelf(shelf, position_u, targetFace)}
+								on_shelve_device={(
+									deviceId: number,
+									shelf: ElevationShelfRef,
+								): void => void shelveDevice(deviceId, shelf)}
+								drag={drag}
+								readonly={!editable()}
 								shelf_actions={{
 									on_add_shelf_device: addShelfDevice,
 									on_select_shelf_device: openShelfDeviceSelector,

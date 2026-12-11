@@ -1,6 +1,6 @@
 import { IconLock, IconMenu2, IconPlus, IconTrash } from '@tabler/icons-solidjs'
 import { normalizeLogin } from 'shared/src/login'
-import { extensionNumber, inferPhoneType, normalizePhone } from 'shared/src/phone'
+import { extensionDisplay, extensionNumber, inferPhoneType, normalizePhone } from 'shared/src/phone'
 import type {
 	ContactScope,
 	InputEventAndTarget,
@@ -84,7 +84,10 @@ export function ContactListField<T>(props: {
 	hint?: JSX.Element
 	/** Why a row cannot be removed (shown on its lock), undefined when it can. */
 	locked?: (entry: () => T) => string | undefined
+	/** Rows can be reordered (drag handle); default true. Off when order carries no meaning. */
+	sortable?: boolean
 }): JSX.Element {
+	const sortable = (): boolean => props.sortable !== false && props.rows.length > 1
 	/** Row whose handle is pressed; only that row is draggable, not its inputs. */
 	const [grabbed, setGrabbed] = createSignal<number | null>(null)
 	const [dragging, setDragging] = createSignal<number | null>(null)
@@ -110,7 +113,7 @@ export function ContactListField<T>(props: {
 		<Field label={props.label} for={`${props.id}-0`} hint={props.hint}>
 			<div
 				class="contact-rows"
-				classList={{ 'contact-rows-sortable': props.rows.length > 1 }}
+				classList={{ 'contact-rows-sortable': sortable() }}
 				ref={list}
 			>
 				<Index each={props.rows}>
@@ -142,7 +145,7 @@ export function ContactListField<T>(props: {
 								}}
 								onDrop={(e: DragEvent) => e.preventDefault()}
 							>
-								<Show when={props.rows.length > 1}>
+								<Show when={sortable()}>
 									<button
 										type="button"
 										class="contact-handle"
@@ -332,7 +335,8 @@ export function isUndialableExtension(p: TenantPhone, mainNumber: string | null)
 
 /**
  * Phone numbers, one per line with their kind and scope (if any) in own
- * columns. Extensions dial via `mainNumber`; without one they are marked.
+ * columns. Extensions show and dial as full numbers via `mainNumber`;
+ * without one they are marked.
  */
 export function PhoneList(props: {
 	phones: (TenantPhone & { scope?: ContactScope })[]
@@ -342,6 +346,10 @@ export function PhoneList(props: {
 		p.type === 'extension'
 			? extensionNumber(p.number, props.mainNumber ?? null)
 			: normalizePhone(p.number)
+	const shown = (p: TenantPhone): string =>
+		p.type === 'extension'
+			? (extensionDisplay(p.number, props.mainNumber ?? null) ?? p.number)
+			: p.number
 	return (
 		<Show when={props.phones.length > 0} fallback="—">
 			<ul
@@ -366,8 +374,8 @@ export function PhoneList(props: {
 								}
 							>
 								{(tel: () => string): JSX.Element => (
-									<CopyValue value={p.number}>
-										<a href={`tel:${tel()}`}>{p.number}</a>
+									<CopyValue value={shown(p)}>
+										<a href={`tel:${tel()}`}>{shown(p)}</a>
 									</CopyValue>
 								)}
 							</Show>

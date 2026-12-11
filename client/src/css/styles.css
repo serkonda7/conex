@@ -1091,6 +1091,12 @@ tbody tr:last-child td {
 	margin: 0;
 }
 
+/* Each part centers its leading dot on its content (e.g. a favicon link). */
+.detail-subheading > * {
+	display: inline-flex;
+	align-items: center;
+}
+
 /* Dot between the subheading's parts, whichever of them are shown. */
 .detail-subheading > :not(:empty) ~ :not(:empty)::before {
 	content: "·";
@@ -1110,6 +1116,14 @@ tbody tr:last-child td {
 	margin-right: 0;
 }
 
+/* Conex login pill of an employee: key icon, then the role. */
+.login-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	font-weight: 500;
+}
+
 /* Link to an external system, led by that system's favicon. */
 .external-system-link {
 	display: inline-flex;
@@ -1127,6 +1141,13 @@ tbody tr:last-child td {
 	padding-bottom: 0;
 	border-top: 1px solid var(--border);
 	padding-top: 0.6rem;
+}
+
+/* Status badge after the name: the pill centered on the name, not on its x-height. */
+.app-content .detail-header h2:has(> .badge) {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
 }
 
 /* Service level pill of the tenant subheading: level, then its bundles. */
@@ -1260,26 +1281,6 @@ tbody tr:last-child td {
 	.tenant-dashboard {
 		grid-template-columns: minmax(0, 1fr);
 	}
-}
-
-.tenant-facts dt {
-	text-transform: none;
-	letter-spacing: normal;
-	font-size: var(--font-size-base);
-	font-weight: 400;
-}
-
-.tenant-comments {
-	margin-top: 0.5rem;
-}
-
-.tenant-comments summary {
-	cursor: pointer;
-	color: var(--text-secondary);
-}
-
-.tenant-comments .markdown {
-	margin-top: 0.4rem;
 }
 
 /* "Needs attention" and "Recent changes" rows: tag/time, text, action. */
@@ -1922,6 +1923,34 @@ tbody tr:last-child td {
 	color: var(--text);
 }
 
+/* Flat sectioned form (`FormPage` `flat`), like a detail page's spec sheet:
+   small uppercase headings, sections split by rules, no cards. The floated
+   legend leaves the fieldset's top border unbroken. */
+.form-flat .form-section {
+	padding-top: 0.75rem;
+	border-top: 1px solid var(--border);
+}
+
+.form-flat .form-section + .form-section {
+	margin-top: 0.4rem;
+}
+
+/* The page heading's rule already sits above the first section. */
+.form-flat .form-section:first-child {
+	padding-top: 0;
+	border-top: 0;
+}
+
+.form-flat .form-section-title {
+	float: left;
+	width: 100%;
+	margin: 0;
+	font-size: var(--font-size-sm);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--text-secondary);
+}
+
 .app-content .import-prompt-controls .field input,
 .app-content .form-stacked .field input,
 .app-content .form-stacked .field select,
@@ -2185,6 +2214,87 @@ tbody tr:last-child td {
 	grid-template-columns: subgrid;
 }
 
+/* Tenant contact persons (and an employee's contact tenants): one per line,
+   name, title and contact details wrapping on narrow screens. */
+.contact-persons {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.contact-persons > li {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 0.75rem;
+}
+
+/* Tenant contact persons: initials, then name and title over mail over phone. */
+.contact-person-cards > li {
+	flex-wrap: nowrap;
+	gap: 0.75rem;
+	align-items: flex-start;
+	padding: 0.5rem 0;
+}
+
+.contact-person-cards > li + li {
+	border-top: 1px solid var(--border);
+}
+
+.contact-person-cards > li:first-child {
+	padding-top: 0.2rem;
+}
+
+.contact-person-avatar {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	border-radius: 50%;
+	background-color: var(--bg-hover);
+	font-size: var(--font-size-sm);
+	font-weight: 600;
+}
+
+.contact-person-body {
+	min-width: 0;
+}
+
+.contact-person-name {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: 0.5rem;
+}
+
+.contact-person-name > a {
+	font-weight: 600;
+}
+
+.contact-person-details {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+.contact-person-detail {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-width: 0;
+}
+
+.contact-person-detail > svg {
+	flex-shrink: 0;
+	color: var(--text-secondary);
+}
+
+.contact-person-inactive .contact-person-avatar,
+.contact-person-inactive .contact-person-name > a {
+	color: var(--text-muted);
+}
+
 /* Employee / tenant mail and phone rows: drag handle, the value input
    joined with its selects into one control, and a quiet remove button. */
 .contact-rows {
@@ -2240,6 +2350,46 @@ tbody tr:last-child td {
 .contact-inputs > :focus-visible {
 	position: relative;
 	z-index: 1;
+}
+
+/* Employee form: salutation, first and last name on one row. */
+.employee-name {
+	flex-wrap: wrap;
+}
+
+.app-content .form-stacked .field .employee-name input {
+	flex: 1 1 8rem;
+	width: auto;
+}
+
+.app-content .form-stacked .field .employee-name select {
+	flex: none;
+	width: auto;
+}
+
+/* Employee form: the employee's tenants, each with its contact person checkbox. */
+.employee-tenant-rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--border);
+	border-radius: 0.3rem;
+}
+
+.employee-tenant-rows > li {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.4rem 0.6rem;
+}
+
+.employee-tenant-rows > li + li {
+	border-top: 1px solid var(--border);
+}
+
+.employee-tenant-rows .field-checkbox-label {
+	color: var(--text-secondary);
 }
 
 /* Handle and remove button span the row height and stay unframed at rest. */
@@ -2813,8 +2963,10 @@ tbody tr:last-child td {
 	padding: 0.25rem;
 }
 
+/* Block-level, so the menu is as wide as its widest item (inline items
+   would size it to all labels side by side). */
 .row-menu-item {
-	display: inline-flex;
+	display: flex;
 	align-items: center;
 	gap: 0.45rem;
 	width: 100%;
@@ -3636,6 +3788,23 @@ del.diff-removed {
 	overflow-wrap: anywhere;
 }
 
+/* Icon in place of a label (e.g. mail, phone): centered on the value's first line. */
+.spec-sheet dt.spec-icon {
+	display: flex;
+	align-items: center;
+	height: 1lh;
+}
+
+/* Icon, name and a count per row, the counts lined up in their own column. */
+.spec-sheet dl.spec-counts {
+	grid-template-columns: auto auto 1fr;
+	column-gap: 1.25rem;
+}
+
+.spec-sheet dl.spec-counts > dt {
+	margin-right: -0.5rem;
+}
+
 @media (max-width: 48rem) {
 	.spec-sheet {
 		grid-template-columns: minmax(0, 1fr);
@@ -3645,6 +3814,38 @@ del.diff-removed {
 		padding: 0;
 		border-left: 0;
 	}
+}
+
+/* Modules of a device or VM: a spec sheet with a section per attached module,
+   continuing the details sheet right above it. */
+.spec-sheet + .module-sheet {
+	margin-top: -1.1rem;
+	border-top: 0;
+}
+
+.module-sheet > section:nth-child(3n + 1) {
+	padding-left: 0;
+	border-left: 0;
+}
+
+.module-sheet h4 {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+.module-sheet h4 .icon-btn {
+	padding: 0.1rem;
+}
+
+.module-sheet dd.module-multiline {
+	white-space: pre-wrap;
+}
+
+.module-badges {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
 }
 
 /* Create-plan buttons in detail sheets; a floor still to draw shows a plus before its name. */
@@ -4129,9 +4330,68 @@ del.diff-removed {
 	max-width: none;
 }
 
-/* Attachment lightbox: the image fitted into a box up to 70vh high. */
+/* Zoom buttons floating over the viewport's bottom right. */
+.zoom-overlay > .zoom-controls-floating {
+	position: absolute;
+	right: 0.6rem;
+	bottom: 0.6rem;
+	padding: 0.2rem;
+	background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+	border: 1px solid var(--border);
+	border-radius: 0.4rem;
+	box-shadow: var(--shadow);
+}
+
+/* Lightbox arrows to the previous / next image, over the image's sides. */
+.zoom-overlay > .attachment-step {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	display: grid;
+	place-items: center;
+	width: 2.4rem;
+	height: 2.4rem;
+	padding: 0;
+	background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+	border: 1px solid var(--border);
+	border-radius: 50%;
+	box-shadow: var(--shadow);
+}
+
+.zoom-overlay > .attachment-step-prev {
+	left: 0.6rem;
+}
+
+.zoom-overlay > .attachment-step-next {
+	right: 0.6rem;
+}
+
+/* Attachment lightbox: the image box shrinks to what the dialog leaves on
+   short screens (the body only scrolls below its minimum), so the meta,
+   description and actions stay in view. */
+.attachment-lightbox .modal-body {
+	display: flex;
+	flex-direction: column;
+}
+
+.attachment-lightbox .modal-body > * {
+	flex: none;
+}
+
+.attachment-lightbox .modal-body > .modal-actions {
+	margin-left: 0;
+}
+
+.attachment-lightbox .attachment-zoom {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	min-height: 0;
+}
+
 .attachment-zoom .zoom-viewport {
-	max-height: 70vh;
+	flex: 0 1 auto;
+	min-height: 10rem;
 }
 
 .floorplan-grid-size {
@@ -4741,9 +5001,18 @@ del.diff-removed {
 	opacity: 0.45;
 }
 
-.rack-drop-swap {
+.rack-drop-swap,
+.rack-drop-onto {
 	outline: 2px dashed var(--primary);
 	outline-offset: -2px;
+}
+
+/* Unracked devices list while a racked or shelved device is dragged over it. */
+.rack-drop-unrack {
+	outline: 2px dashed var(--primary);
+	outline-offset: 0.25rem;
+	border-radius: 0.3rem;
+	background-color: color-mix(in srgb, var(--primary) 8%, transparent);
 }
 
 .rack-drop-preview {
@@ -4854,11 +5123,14 @@ del.diff-removed {
 	color: var(--primary-contrast);
 }
 
-/* Shelf blocks: reserved area (hatched, dashed) with the shelf plate row. */
+/* Shelf blocks drawn as a tray: side rails around the hatched reserve, standing
+   on the plate with its raised front lip. */
 .rack-u-shelf {
+	--shelf-edge: color-mix(in srgb, var(--text) 18%, var(--bg-raised));
+	--shelf-surface: var(--bg-raised);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	background-color: var(--bg-raised);
+	background-color: var(--bg-default);
 }
 
 .rack-shelf-clearance {
@@ -4869,15 +5141,48 @@ del.diff-removed {
 	flex: 1 1 auto;
 	min-height: 0;
 	padding: 0.2rem 0.4rem;
-	outline: 1px dashed var(--border-strong);
-	outline-offset: -1px;
+	border-inline: 2px solid var(--shelf-edge);
 	background: repeating-linear-gradient(-45deg, transparent 0 6px, var(--bg-hover) 6px 7px);
 	overflow: hidden;
 }
 
 .rack-shelf-caption {
+	flex-shrink: 0;
 	font-size: var(--font-size-sm);
 	color: var(--text-muted);
+	white-space: nowrap;
+}
+
+/* A one-U reserve: chips on a single line; the hatching marks the reserve,
+   so the caption is left to screen readers and the tooltip. */
+.rack-shelf-clearance-compact {
+	flex-direction: row;
+	align-items: center;
+	padding-top: 0;
+	padding-bottom: 0;
+	gap: 0.25rem;
+}
+
+.rack-shelf-clearance-compact .rack-shelf-caption {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.rack-shelf-clearance-compact .rack-shelf-clearance-link {
+	flex-direction: row;
+	align-items: center;
+	gap: 0.5rem;
+	flex-shrink: 0;
+	padding-left: 0;
+}
+
+.rack-shelf-clearance-compact .rack-shelf-devices {
+	flex: 1 1 auto;
+	flex-wrap: nowrap;
+	overflow: hidden;
 }
 
 /* Usable mount row of a shelf (single U, stays device-mountable). */
@@ -4954,6 +5259,16 @@ a.rack-shelf-clearance-link:hover {
 	overflow: hidden;
 }
 
+.rack-shelf-plate {
+	flex-wrap: wrap;
+	align-content: center;
+	row-gap: 0;
+}
+
+.rack-shelf-plate > span {
+	white-space: nowrap;
+}
+
 a.rack-shelf-plate:hover {
 	background-color: var(--bg-hover);
 }
@@ -4965,7 +5280,39 @@ a.rack-shelf-plate:hover {
 	align-items: stretch;
 	min-width: 0;
 	min-height: var(--rack-row-h);
+	border-top: 3px solid var(--shelf-edge);
+	background-color: var(--shelf-surface);
 	overflow: hidden;
+}
+
+/* Usable mount: striped like the reserve, the plate edge drawn as the block's
+   bottom line (replacing the row separator). */
+.rack-shelf-plate-usable {
+	border-top: 0;
+	border-inline: 2px solid var(--shelf-edge);
+	background-image: repeating-linear-gradient(-45deg, transparent 0 6px, var(--bg-hover) 6px 7px);
+}
+
+.rack-u-shelf:has(.rack-shelf-plate-usable) {
+	border-bottom: 3px solid var(--shelf-edge);
+}
+
+/* The label rests on the plate edge; the mount units above stay open. */
+.rack-shelf-plate-usable .rack-shelf-plate {
+	align-content: flex-end;
+	padding-bottom: 0.25rem;
+}
+
+.rack-shelf-plate .rack-dev-name {
+	letter-spacing: 0.02em;
+}
+
+.rack-shelf-plate .rack-dev-meta {
+	padding: 0 0.35rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 0.2rem;
+	font-size: 0.7rem;
+	color: var(--text-muted);
 }
 
 /* Devices sitting on a shelf: removable chips plus hover actions. */
@@ -4990,8 +5337,10 @@ a.rack-shelf-plate:hover {
 .rack-shelf-device {
 	display: inline-flex;
 	align-items: center;
+	flex-shrink: 1;
 	gap: 0.15rem;
-	max-width: 12rem;
+	min-width: 3rem;
+	max-width: 100%;
 	padding: 0 0 0 0.4rem;
 	border: 1px solid var(--border-strong);
 	border-radius: 0.2rem;
@@ -5001,14 +5350,52 @@ a.rack-shelf-plate:hover {
 }
 
 .rack-shelf-device-link {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.3rem;
+	min-width: 0;
 	overflow: hidden;
-	text-overflow: ellipsis;
 	color: var(--text);
-	font-weight: 600;
 	text-decoration: none;
 }
 
-.rack-shelf-device-link:hover {
+.rack-shelf-device-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 600;
+}
+
+.rack-shelf-device-model {
+	/* Gives way long before the name does. */
+	flex-shrink: 1000;
+	min-width: 0;
+	font-size: 0.7rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--text-secondary);
+}
+
+/* Chips in a reserve: type below the name (fits a single U). */
+.rack-shelf-clearance .rack-shelf-device-link {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0;
+	flex: 1 1 auto;
+	line-height: 1.1;
+	padding: 0.05rem 0;
+}
+
+.rack-shelf-clearance .rack-shelf-device-name,
+.rack-shelf-clearance .rack-shelf-device-model {
+	max-width: 100%;
+}
+
+.rack-shelf-clearance-compact .rack-shelf-device {
+	flex: 0 1 auto;
+}
+
+.rack-shelf-device-link:hover .rack-shelf-device-name {
 	text-decoration: underline;
 }
 
@@ -7549,20 +7936,6 @@ button.billing-primary:hover {
 	padding-left: 1.4rem;
 }
 
-.billing-note {
-	display: flex;
-	align-items: center;
-	gap: 0.4rem;
-	margin: 0.5rem 0;
-	font-size: var(--font-size-sm);
-	color: var(--text-muted);
-}
-
-.billing-warn-icon {
-	color: var(--warning);
-	vertical-align: -1px;
-}
-
 .billing-toolbar {
 	display: flex;
 	flex-wrap: wrap;
@@ -7591,15 +7964,12 @@ button.billing-primary:hover {
 	font-variant-numeric: tabular-nums;
 }
 
-.billing-grid th.billing-group {
-	text-align: center;
-}
-
-.billing-grid .billing-group-start {
+.billing-grid .billing-group-start,
+.billing-grid .data-table-header-group {
 	border-left: 1px solid var(--border-strong);
 }
 
-.billing-grid td.billing-selected {
+.billing-grid td:has(> .billing-selected) {
 	outline: 2px solid var(--primary);
 	outline-offset: -2px;
 }
@@ -7654,18 +8024,6 @@ button.billing-cell-button:hover {
 	color: var(--text-muted);
 }
 
-.billing-gb-input {
-	display: block;
-	width: 6.5rem;
-	margin: 0.2rem 0 0 auto;
-	text-align: right;
-}
-
-.billing-gb-input.carried {
-	font-style: italic;
-	color: var(--text-muted);
-}
-
 .billing-panel {
 	margin-top: 1rem;
 	padding: 0.75rem 1rem;
@@ -7686,11 +8044,11 @@ button.billing-cell-button:hover {
 	font-size: var(--font-size-lg);
 }
 
-.billing-items tr.billing-removed td {
+.billing-items tr:has(.billing-removed) td {
 	color: var(--text-muted);
 }
 
-.billing-items tr.billing-removed td:first-child span {
+.billing-items .billing-removed {
 	text-decoration: line-through;
 }
 
@@ -7876,6 +8234,17 @@ span.bundle-rule-op {
 	flex: 1 1 12rem;
 	width: auto;
 	min-width: 0;
+}
+
+.app-content .form-stacked .field .bundle-rule-metrics .bundle-rule-sum-field {
+	flex: 1 1 12rem;
+	width: auto;
+	min-width: 0;
+}
+
+.app-content .form-stacked .field .bundle-rule-metrics .bundle-rule-sum-step {
+	flex: 0 0 7rem;
+	width: 7rem;
 }
 
 /* Matching objects of a bundle's rules: count heading with the search. */

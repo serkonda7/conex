@@ -10,25 +10,32 @@ import {
 	BUNDLE_RULE_FLAG_FIELDS,
 	BUNDLE_RULE_ID_FIELDS,
 	BUNDLE_RULE_ID_OPS,
+	BUNDLE_RULE_MODULE_OPS,
 	type BundleRuleCondition,
 	type BundleRuleField,
 	type BundleRuleFlagField,
 	type BundleRuleGroup,
 	type BundleRuleIdField,
 	type BundleRules,
+	MODULE_KEYS,
+	type ModuleKey,
 	OBJECT_BILLING_METRICS,
 	type ObjectBillingMetric,
 	PRESENCE_NAME_MAX,
+	SUM_STEP_DEFAULT,
+	SUMMABLE_FIELD_REFS,
 } from 'shared/src/schemas'
 import type { InputEventAndTarget } from 'shared/src/types'
 import { For, Index, type JSX, Match, Show, Switch } from 'solid-js'
-import { t } from '../../i18n'
+import { type MessageKey, t } from '../../i18n'
 import {
 	billingMetricHint,
 	billingMetricLabel,
 	bundleRuleFieldOptions,
 	bundleRuleKindOptions,
 	bundleRuleOpLabel,
+	moduleOptions,
+	sumFieldOptions,
 } from '../../i18n/labels'
 import type { RuleOptions } from './rule_options'
 
@@ -36,6 +43,12 @@ type SelectEvent = Event & { currentTarget: HTMLSelectElement }
 type IdCondition = Extract<BundleRuleCondition, { ids: number[] }>
 type KindCondition = Extract<BundleRuleCondition, { field: 'kind' }>
 type FlagCondition = Extract<BundleRuleCondition, { field: BundleRuleFlagField }>
+type ModuleCondition = Extract<BundleRuleCondition, { field: 'module' }>
+
+/** Metrics a box can bill: a sum only when some module field can be summed. */
+const GROUP_METRICS = OBJECT_BILLING_METRICS.filter(
+	(m) => m !== 'sum' || SUMMABLE_FIELD_REFS.length > 0,
+)
 
 function isIdField(field: string): field is BundleRuleIdField {
 	return (BUNDLE_RULE_ID_FIELDS as readonly string[]).includes(field)
@@ -53,6 +66,9 @@ function defaultCondition(field: BundleRuleField): BundleRuleCondition {
 	if (isFlagField(field)) {
 		return { field, op: 'is', value: true } as FlagCondition
 	}
+	if (field === 'module') {
+		return { field, op: 'has', value: MODULE_KEYS[0] }
+	}
 	return { field, op: 'is', value: 'device' }
 }
 
@@ -64,6 +80,25 @@ export function conditionComplete(c: BundleRuleCondition): boolean {
 /** Whether every condition of the rules is complete (they can be saved). */
 export function rulesComplete(rules: BundleRules): boolean {
 	return rules.every((group) => group.conditions.every(conditionComplete))
+}
+
+/** Why the sums of the rules cannot be saved (a message key), or null. */
+export function sumStepsError(rules: BundleRules): MessageKey | null {
+	const steps = new Map<string, number>()
+	for (const group of rules) {
+		if (group.sum_field === undefined) {
+			continue
+		}
+		const step = group.sum_step ?? SUM_STEP_DEFAULT
+		if (!(Number.isInteger(step) && step >= 1)) {
+			return 'managedBundle.sumStepInvalid'
+		}
+		if ((steps.get(group.sum_field) ?? step) !== step) {
+			return 'managedBundle.sumStepConflict'
+		}
+		steps.set(group.sum_field, step)
+	}
+	return null
 }
 
 /**
@@ -101,6 +136,8 @@ function ConditionValue(props: {
 		props.condition.field === 'kind' ? props.condition : undefined
 	const flagCondition = (): FlagCondition | undefined =>
 		isFlagField(props.condition.field) ? (props.condition as FlagCondition) : undefined
+	const moduleCondition = (): ModuleCondition | undefined =>
+		props.condition.field === 'module' ? props.condition : undefined
 	return (
 		<Switch>
 			<Match when={idCondition()}>
@@ -145,6 +182,25 @@ function ConditionValue(props: {
 					</select>
 				)}
 			</Match>
+			<Match when={moduleCondition()}>
+				{(c: () => ModuleCondition) => (
+					<select
+						id={props.id}
+						class="bundle-rule-value"
+						aria-label={props.label}
+						value={c().value}
+						onChange={(e: SelectEvent) =>
+							props.onChange({ ...c(), value: e.currentTarget.value as ModuleKey })
+						}
+					>
+						<For each={moduleOptions()}>
+							{(o: { value: string; label: string }) => (
+								<option value={o.value}>{o.label}</option>
+							)}
+						</For>
+					</select>
+				)}
+			</Match>
 			<Match when={flagCondition()}>
 				{(c: () => FlagCondition) => (
 					<select
@@ -167,7 +223,10 @@ function ConditionValue(props: {
 
 /** Operators a field offers; fields with a single one show it as text. */
 function opsOf(field: BundleRuleField): readonly BundleRuleCondition['op'][] {
-	return isIdField(field) ? BUNDLE_RULE_ID_OPS : ['is']
+	if (isIdField(field)) {
+		return BUNDLE_RULE_ID_OPS
+	}
+	return field === 'module' ? BUNDLE_RULE_MODULE_OPS : ['is']
 }
 
 /** One condition row: field, operator, value and remove button. */
@@ -243,7 +302,8 @@ function ConditionRow(props: {
 
 /**
  * Checkboxes of what a box's objects are billed as, in catalog order; a
- * checked flat rate takes an optional custom name (a billing line of its own).
+ * checked flat rate takes an optional custom name (a billing line of its
+ * own), a checked sum its field and the amount per lot.
  */
 function GroupMetrics(props: {
 	id: string
@@ -255,9 +315,13 @@ function GroupMetrics(props: {
 		const metrics = OBJECT_BILLING_METRICS.filter((m) =>
 			m === metric ? on : props.group.metrics.includes(m),
 		)
-		props.onChange(
-			metrics.includes('presence') ? { metrics } : { metrics, presence_name: undefined },
-		)
+		props.onChange({
+			metrics,
+			...(metrics.includes('presence') ? {} : { presence_name: undefined }),
+			...(metrics.includes('sum')
+				? { sum_field: props.group.sum_field ?? SUMMABLE_FIELD_REFS[0] }
+				: { sum_field: undefined, sum_step: undefined }),
+		})
 	}
 	return (
 		<fieldset
@@ -265,7 +329,7 @@ function GroupMetrics(props: {
 			aria-label={t('managedBundle.ruleMetricsLabel', { n: props.n })}
 		>
 			<span class="bundle-rule-metrics-label">{t('managedBundle.ruleMetrics')}</span>
-			<For each={OBJECT_BILLING_METRICS}>
+			<For each={GROUP_METRICS}>
 				{(metric: ObjectBillingMetric) => (
 					<label class="field-checkbox-label" title={billingMetricHint(metric)}>
 						<input
@@ -291,6 +355,43 @@ function GroupMetrics(props: {
 					value={props.group.presence_name ?? ''}
 					onInput={(e: InputEventAndTarget) =>
 						props.onChange({ presence_name: e.currentTarget.value })
+					}
+				/>
+			</Show>
+			<Show when={props.group.metrics.includes('sum')}>
+				<select
+					id={`${props.id}-sum-field`}
+					class="bundle-rule-sum-field"
+					aria-label={t('managedBundle.sumField', { n: props.n })}
+					value={props.group.sum_field ?? ''}
+					onChange={(e: SelectEvent) =>
+						props.onChange({ sum_field: e.currentTarget.value })
+					}
+				>
+					<For each={sumFieldOptions()}>
+						{(o: { value: string; label: string }) => (
+							<option value={o.value}>{o.label}</option>
+						)}
+					</For>
+				</select>
+				<input
+					id={`${props.id}-sum-step`}
+					class="bundle-rule-sum-step"
+					type="number"
+					min={1}
+					step={1}
+					inputmode="numeric"
+					aria-label={t('managedBundle.sumStep', { n: props.n })}
+					title={t('managedBundle.sumStepHint')}
+					placeholder={String(SUM_STEP_DEFAULT)}
+					value={props.group.sum_step ?? ''}
+					onInput={(e: InputEventAndTarget) =>
+						props.onChange({
+							sum_step:
+								e.currentTarget.value === ''
+									? undefined
+									: Number(e.currentTarget.value),
+						})
 					}
 				/>
 			</Show>

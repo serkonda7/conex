@@ -1,4 +1,9 @@
-import type { BundleRuleCondition, BundleRuleGroup, BundleRules } from 'shared/src/schemas'
+import {
+	type BundleRuleCondition,
+	type BundleRuleGroup,
+	type BundleRules,
+	SUM_STEP_DEFAULT,
+} from 'shared/src/schemas'
 import { For, Index, type JSX, Show } from 'solid-js'
 import { t } from '../../i18n'
 import {
@@ -7,15 +12,18 @@ import {
 	bundleRuleFieldLabel,
 	bundleRuleKindLabel,
 	bundleRuleOpLabel,
+	moduleLabel,
+	sumFieldLabel,
 } from '../../i18n/labels'
 import type { RuleOptions } from './rule_options'
 
-/** Value of a condition as read-only text: names of ids, a kind, yes or no. */
+/** Value of a condition as read-only text: names of ids, a kind, a module, yes or no. */
 function conditionValue(c: BundleRuleCondition, options: RuleOptions): JSX.Element {
 	switch (c.field) {
 		case 'kind':
 			return <strong>{bundleRuleKindLabel(c.value)}</strong>
-		case 'backed_up':
+		case 'module':
+			return <strong>{moduleLabel(c.value)}</strong>
 		case 'm365_linked':
 			return <strong>{c.value ? t('common.yes') : t('common.no')}</strong>
 		default:
@@ -83,6 +91,20 @@ export function RulesSummary(props: { rules: BundleRules; options: RuleOptions }
 														}
 													>
 														{(name: () => string) => `: ${name()}`}
+													</Show>
+													<Show
+														when={metric === 'sum' && group().sum_field}
+													>
+														{(field: () => string) =>
+															`: ${sumFieldLabel(field())} · ${t(
+																'managedBundle.sumStepShort',
+																{
+																	step:
+																		group().sum_step ??
+																		SUM_STEP_DEFAULT,
+																},
+															)}`
+														}
 													</Show>
 												</span>
 											)}

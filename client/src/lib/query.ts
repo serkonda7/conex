@@ -68,7 +68,16 @@ const READS: Record<string, Reach> = {
 	// Tenant counts.
 	'tenant-groups': ['tenants'],
 	// Group name, site/rack/device counts, bundle and service-level names of contracts.
-	tenants: ['tenant-groups', 'sites', 'racks', 'devices', 'managed-bundles', 'service-levels'],
+	// Contact persons with their employees' details.
+	tenants: [
+		'tenant-groups',
+		'sites',
+		'racks',
+		'devices',
+		'managed-bundles',
+		'service-levels',
+		'employees',
+	],
 	// Tenant and group sorting, tenant scope, the site's own floor plan.
 	sites: [...TENANCY, 'site-groups', 'floorplan-drawings'],
 	'site-groups': [...TENANCY, 'sites'],
@@ -126,7 +135,7 @@ const READS: Record<string, Reach> = {
 	interfaces: [...TENANCY, 'devices', 'cables'],
 	// End ports and devices, traces, tenant scope of both ends.
 	cables: [...TENANCY, 'interfaces', 'devices'],
-	// Tenant memberships, the linked login.
+	// Tenant memberships, the linked login, the tenants it is a contact person of.
 	employees: [...TENANCY, 'users'],
 	// Role, employee and tenant names.
 	users: [...TENANCY, 'roles', 'employees'],
@@ -187,8 +196,8 @@ const READS: Record<string, Reach> = {
  * resource missing here outdates everything.
  */
 const WRITES: Record<string, Reach> = {
-	// Deleting one drops its integration links.
-	tenants: ['integrations'],
+	// Deleting one drops its integration links; contact persons show on employees.
+	tenants: ['integrations', 'employees'],
 	'tenant-groups': [],
 	// Attachments and floor plans go with a deleted site; outlet locations follow.
 	sites: ['attachments', 'floorplan-drawings', 'interfaces'],

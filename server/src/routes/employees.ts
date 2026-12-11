@@ -16,6 +16,7 @@ import {
 	requestScope,
 	requestUser,
 } from '../authz'
+import { listEmployeeContactTenants } from '../db/contacts'
 import { listEmployeeDesks } from '../db/desks'
 import {
 	createEmployee,
@@ -70,6 +71,22 @@ function checkTenantChange(
 	return sameTenants(outside(current), outside(next)) ? null : forbidden(c, OTHER_TENANTS)
 }
 
+/** Scoped requesters change contact tenants in their own tenants only. */
+function checkContactChange(
+	c: Context,
+	current: readonly number[],
+	next: readonly number[] | undefined,
+): Response | null {
+	const scope = requestScope(c)
+	if (next === undefined || scope === undefined) {
+		return null
+	}
+	const outside = (ids: readonly number[]): number[] =>
+		ids.filter((id) => !scope.includes(id)).sort((x, y) => x - y)
+	const [before, after] = [outside(current), outside(next)]
+	return sameTenants(before, after) ? null : forbidden(c, OTHER_TENANTS)
+}
+
 /** Loads an employee the requester may access: 404 when missing, 403 when out of scope. */
 async function loadEmployee(c: Context, id: number): Promise<EmployeeRow | Response> {
 	return loadScoped(c, await getEmployee(id), (current) => checkTenants(c, current.tenant_ids))
@@ -117,10 +134,16 @@ export const employeesApp = new Hono()
 	)
 	.get('/:id', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
 		const current = await loadEmployee(c, c.req.valid('param').id)
-		// Desks as {id, name} for the detail page (those in the requester's scope).
-		return current instanceof Response
-			? current
-			: c.json({ ...current, desks: await listEmployeeDesks(current.id, requestScope(c)) })
+		if (current instanceof Response) {
+			return current
+		}
+		// Desks as {id, name} and the tenants it is a contact person of, for the
+		// detail page (those in the requester's scope).
+		const [desks, contact_tenants] = await Promise.all([
+			listEmployeeDesks(current.id, requestScope(c)),
+			listEmployeeContactTenants(current.id, requestScope(c)),
+		])
+		return c.json({ ...current, desks, contact_tenants })
 	})
 	// Managed bundles whose rules match the employee and its primary tenant's SLA for them.
 	.patch(
@@ -148,6 +171,14 @@ export const employeesApp = new Hono()
 						)
 			if (denied) {
 				return denied
+			}
+			const contactsDenied = checkContactChange(
+				c,
+				current.contact_tenant_ids,
+				body.contact_tenant_ids,
+			)
+			if (contactsDenied) {
+				return contactsDenied
 			}
 			return sendResult(
 				c,

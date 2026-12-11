@@ -28,8 +28,10 @@ import {
 	trimStubPrefix,
 	WebsiteSchema,
 } from './device_type'
+import { ModuleKeySchema, SUMMABLE_FIELD_REFS } from './modules'
 
 export * from './device_type'
+export * from './modules'
 
 // Username identity for local auth. Stored lowercase (see
 // `normalizeLogin` in `shared/src/login.ts`); 1-254 chars of letters, digits, dot,
@@ -295,6 +297,7 @@ export const TenantCreateSchema = v.strictObject({
 	emails: v.optional(TenantEmailsSchema, []),
 	phones: v.optional(TenantPhonesSchema, []),
 	bundles: v.optional(TenantBundlesSchema, []),
+	/** Employees of the tenant: only members through a whole-group employee exist yet. */
 	/** Not billed: objects without a contract raise no billing finding. */
 	billing_ignored: v.optional(v.boolean(), false),
 	comments: CommentsSchema,
@@ -434,6 +437,13 @@ const EmployeeDeskIdsSchema = v.pipe(
 	v.check((ids) => new Set(ids).size === ids.length, 'Desks must be unique'),
 )
 
+/** Tenants (of its own) the employee is a contact person of, without duplicates. */
+const EmployeeContactTenantIdsSchema = v.pipe(
+	v.array(IdSchema),
+	v.maxLength(100),
+	v.check((ids) => new Set(ids).size === ids.length, 'Contact tenants must be unique'),
+)
+
 /**
  * Employees belong to a home tenant (contact persons of customers; its mail
  * domain and main number apply); `whole_group` adds the other tenants of its group.
@@ -445,6 +455,7 @@ export const EmployeeCreateSchema = v.strictObject({
 	tenant_id: IdSchema,
 	whole_group: v.optional(v.boolean(), false),
 	desk_ids: v.optional(EmployeeDeskIdsSchema, []),
+	contact_tenant_ids: v.optional(EmployeeContactTenantIdsSchema, []),
 	title: v.optional(ContactFieldSchema, undefined),
 	emails: v.optional(EmployeeEmailsSchema, []),
 	phones: v.optional(EmployeePhonesSchema, []),
@@ -461,6 +472,8 @@ export const EmployeeUpdateSchema = v.strictObject({
 	whole_group: v.optional(v.boolean(), undefined),
 	/** Replaces the desks; omitted keeps them. */
 	desk_ids: v.optional(EmployeeDeskIdsSchema, undefined),
+	/** Replaces the contact tenants; omitted keeps them. */
+	contact_tenant_ids: v.optional(EmployeeContactTenantIdsSchema, undefined),
 	title: v.optional(v.nullable(ContactFieldSchema), undefined),
 	emails: v.optional(EmployeeEmailsSchema, undefined),
 	phones: v.optional(EmployeePhonesSchema, undefined),
@@ -637,6 +650,13 @@ export const EmployeeListQuerySchema = v.object({
 export type EmployeeListQuery = v.InferOutput<typeof EmployeeListQuerySchema>
 
 export const EntityParamsSchema = v.object({ id: IdSchema })
+/** A module of a device or VM (`/devices/:id/modules/:module`). */
+export const ObjectModuleParamsSchema = v.object({ id: IdSchema, module: ModuleKeySchema })
+/**
+ * Body of attaching a module or changing its data: the field values. The
+ * module's own schema (`moduleDataSchema`) checks them in the service.
+ */
+export const ObjectModuleDataSchema = v.record(v.string(), v.unknown())
 export const DeviceIfaceParamsSchema = v.object({ id: IdSchema, ifaceId: IdSchema })
 export const StubIdParamsSchema = v.object({ id: IdSchema, stubId: IdSchema })
 
@@ -1377,7 +1397,8 @@ export interface ServiceLevelTargetJson {
  * - `device_role`: the object's role or one of its ancestor roles
  * - `manufacturer`: of a device's type (VMs and employees have none)
  * - `kind`: device, virtual machine or employee
- * - `backed_up`: the device or VM is marked as backed up
+ * - `module`: the device or VM has (`has`) or lacks (`has_not`) a module
+ *   attached; employees match neither
  * - `m365_linked`: the employee is linked to a Microsoft 365 user
  *   (devices and VMs never match)
  */
@@ -1386,19 +1407,22 @@ export const BUNDLE_RULE_ID_FIELDS = ['device_role', 'manufacturer'] as const
 export type BundleRuleIdField = (typeof BUNDLE_RULE_ID_FIELDS)[number]
 
 /** Yes/no fields (`op: 'is'`, boolean value). */
-export const BUNDLE_RULE_FLAG_FIELDS = ['backed_up', 'm365_linked'] as const
+export const BUNDLE_RULE_FLAG_FIELDS = ['m365_linked'] as const
 
 export type BundleRuleFlagField = (typeof BUNDLE_RULE_FLAG_FIELDS)[number]
 
 export const BUNDLE_RULE_FIELDS = [
 	...BUNDLE_RULE_ID_FIELDS,
 	'kind',
+	'module',
 	...BUNDLE_RULE_FLAG_FIELDS,
 ] as const
 
 export type BundleRuleField = (typeof BUNDLE_RULE_FIELDS)[number]
 
 export const BUNDLE_RULE_ID_OPS = ['in', 'not_in'] as const
+
+export const BUNDLE_RULE_MODULE_OPS = ['has', 'has_not'] as const
 
 /**
  * Object kinds rules match. Employees are opt-in: a rule group matches them
@@ -1428,6 +1452,11 @@ export const BundleRuleConditionSchema = v.variant('field', [
 		op: v.literal('is'),
 		value: v.picklist(BUNDLE_RULE_KINDS),
 	}),
+	v.strictObject({
+		field: v.literal('module'),
+		op: v.picklist(BUNDLE_RULE_MODULE_OPS),
+		value: ModuleKeySchema,
+	}),
 	...BUNDLE_RULE_FLAG_FIELDS.map((field) =>
 		v.strictObject({
 			field: v.literal(field),
@@ -1446,32 +1475,25 @@ export type BundleRuleCondition = v.InferOutput<typeof BundleRuleConditionSchema
  * of the groups billing them:
  * - `objects`: one lot per matching device, VM and active employee
  *   (employees count for their primary tenant)
- * - `ports`: one lot per connected network port of the matching devices
  * - `active_ports`: one lot per enabled network port of the matching
  *   devices, connected or not
  * - `presence`: one lot when at least one object matches; groups may name
  *   their flat rate (`presence_name`), and each name is a line of its own
+ * - `sum`: the sum of a module's number field (`sum_field`, e.g. the backup
+ *   size) over the matching objects that have the module; one lot per
+ *   started `sum_step`, a line per field
  * The contract metrics (`CONTRACT_BILLING_METRICS`) are set on the bundle:
  * - `base`: one per contract (base price)
- * - `storage`: stored backup data in GB, entered per month; one lot per
- *   started `step_gb`
  */
-export const BILLING_METRICS = [
-	'objects',
-	'ports',
-	'active_ports',
-	'presence',
-	'base',
-	'storage',
-] as const
+export const BILLING_METRICS = ['objects', 'active_ports', 'presence', 'sum', 'base'] as const
 
 /** Metrics counting the objects of the rule groups that bill them. */
-export const OBJECT_BILLING_METRICS = ['objects', 'ports', 'active_ports', 'presence'] as const
+export const OBJECT_BILLING_METRICS = ['objects', 'active_ports', 'presence', 'sum'] as const
 
 export type ObjectBillingMetric = (typeof OBJECT_BILLING_METRICS)[number]
 
 /** Metrics billed per contract, whatever the rules match. */
-export const CONTRACT_BILLING_METRICS = ['base', 'storage'] as const
+export const CONTRACT_BILLING_METRICS = ['base'] as const
 
 export type ContractBillingMetric = (typeof CONTRACT_BILLING_METRICS)[number]
 
@@ -1482,26 +1504,33 @@ export type BillingMetric = v.InferOutput<typeof BillingMetricSchema>
 /**
  * Metrics of earlier versions, still found in stored periods: `wlan` (one
  * lot with an access point), `switch_ports` (connected ports of switches),
- * `backed_up` (objects marked as backed up) and `m365_users` (users of the
- * tenant's last Microsoft 365 sync). Rules replaced them.
+ * `backed_up` (objects marked as backed up), `m365_users` (users of the
+ * tenant's last Microsoft 365 sync), `storage` (stored data in GB; one lot
+ * per started `step_gb`) and `ports` (connected network ports of the matching
+ * devices). Rules and `active_ports` replaced them.
  */
-export const LEGACY_BILLING_METRICS = ['wlan', 'switch_ports', 'backed_up', 'm365_users'] as const
+export const LEGACY_BILLING_METRICS = [
+	'wlan',
+	'switch_ports',
+	'backed_up',
+	'm365_users',
+	'storage',
+	'ports',
+] as const
 
 /** Metric of a stored or live billing line. */
 export const BillingLineMetricSchema = v.picklist([...BILLING_METRICS, ...LEGACY_BILLING_METRICS])
 
 export type BillingLineMetric = v.InferOutput<typeof BillingLineMetricSchema>
 
-/** Default size of one storage lot. */
+/** Default size of one legacy `storage` lot. */
 export const STORAGE_STEP_GB_DEFAULT = 500
 
+/** Default size of one `sum` lot. */
+export const SUM_STEP_DEFAULT = 1
+
 export const BillingMetricConfigSchema = v.strictObject({
-	metric: BillingMetricSchema,
-	/** `storage` only: GB per lot; defaults to `STORAGE_STEP_GB_DEFAULT`. */
-	step_gb: v.optional(
-		v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1_000_000)),
-		undefined,
-	),
+	metric: v.picklist(CONTRACT_BILLING_METRICS),
 })
 
 export type BillingMetricConfig = v.InferOutput<typeof BillingMetricConfigSchema>
@@ -1509,9 +1538,15 @@ export type BillingMetricConfig = v.InferOutput<typeof BillingMetricConfigSchema
 /** A metric of a stored or live report, possibly a legacy one. */
 export interface BillingLineMetricConfig {
 	metric: BillingLineMetric
+	/** Legacy `storage`: GB per lot. */
 	step_gb?: number
-	/** `presence` only: the flat rate's custom name (its own line). */
+	/**
+	 * `presence`: the flat rate's custom name (its own line); `sum`: the
+	 * `module.field` it adds up.
+	 */
 	name?: string
+	/** `sum`: amount per lot. */
+	step?: number
 }
 
 /** Most characters of a flat rate's custom name. */
@@ -1521,11 +1556,6 @@ export const PRESENCE_NAME_MAX = 100
 const BillingMetricsSchema = v.pipe(
 	v.array(BillingMetricConfigSchema),
 	v.maxLength(CONTRACT_BILLING_METRICS.length),
-	v.check(
-		(list) =>
-			list.every((m) => (CONTRACT_BILLING_METRICS as readonly string[]).includes(m.metric)),
-		'Objects, ports and flat rates are billed per rule',
-	),
 	v.check(
 		(list) => new Set(list.map((m) => m.metric)).size === list.length,
 		'Each billing metric may appear only once',
@@ -1552,10 +1582,25 @@ export const BundleRuleGroupSchema = v.pipe(
 			v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(PRESENCE_NAME_MAX)),
 			undefined,
 		),
+		/** `sum` only: the `module.field` it adds up (`SUMMABLE_FIELD_REFS`). */
+		sum_field: v.optional(v.picklist(SUMMABLE_FIELD_REFS), undefined),
+		/** `sum` only: amount per lot; defaults to `SUM_STEP_DEFAULT`. */
+		sum_step: v.optional(
+			v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1_000_000)),
+			undefined,
+		),
 	}),
 	v.check(
 		(group) => group.presence_name === undefined || group.metrics.includes('presence'),
 		'Only a rule billing the flat rate can name it',
+	),
+	v.check(
+		(group) => (group.sum_field !== undefined) === group.metrics.includes('sum'),
+		'A rule billing a sum needs its field, and only such a rule has one',
+	),
+	v.check(
+		(group) => group.sum_step === undefined || group.metrics.includes('sum'),
+		'Only a rule billing a sum has a step',
 	),
 )
 
@@ -1569,6 +1614,18 @@ export type BundleRuleGroup = v.InferOutput<typeof BundleRuleGroupSchema>
 export const BundleRulesSchema = v.pipe(
 	v.array(BundleRuleGroupSchema),
 	v.maxLength(BUNDLE_RULE_MAX),
+	v.check((groups) => {
+		const steps = new Map<string, number>()
+		return groups.every((g) => {
+			if (g.sum_field === undefined) {
+				return true
+			}
+			const step = g.sum_step ?? SUM_STEP_DEFAULT
+			const known = steps.get(g.sum_field) ?? step
+			steps.set(g.sum_field, step)
+			return known === step
+		})
+	}, 'Rules summing the same field need the same step'),
 )
 
 export type BundleRules = v.InferOutput<typeof BundleRulesSchema>
@@ -1577,7 +1634,7 @@ export type BundleRules = v.InferOutput<typeof BundleRulesSchema>
  * Managed-service bundles (`Workplace`, `Server`, …). `device_rules` picks
  * the devices, VMs and employees that fall under the bundle and what they
  * bill; an object may match several bundles and then counts in each.
- * `billing_metrics` holds the contract metrics (`base`, `storage`).
+ * `billing_metrics` holds the contract metrics (`base`).
  */
 export const ManagedBundleCreateSchema = v.strictObject({
 	name: NameSchema,
@@ -1701,8 +1758,6 @@ export const DeviceCreateSchema = v.strictObject({
 	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, []),
-	/** Marked as backed up (a bundle rule condition); omitted = false. */
-	backed_up: v.optional(v.boolean(), undefined),
 	description: DescriptionSchema,
 })
 
@@ -1724,7 +1779,6 @@ export const DeviceUpdateSchema = v.strictObject({
 	tenant_id: NullableIdSchema,
 	/** Replaces the whole assignment; omitted keeps it. */
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, undefined),
-	backed_up: v.optional(v.boolean(), undefined),
 	description: NullableDescriptionSchema,
 })
 
@@ -1938,8 +1992,6 @@ export const VirtualMachineCreateSchema = v.strictObject({
 	status: v.optional(DeviceStatusSchema, 'active'),
 	tenant_id: NullableIdSchema,
 	employee_id: NullableIdSchema,
-	/** Marked as backed up (a bundle rule condition); omitted = false. */
-	backed_up: v.optional(v.boolean(), undefined),
 	description: DescriptionSchema,
 })
 
@@ -1950,7 +2002,6 @@ export const VirtualMachineUpdateSchema = v.strictObject({
 	status: v.optional(DeviceStatusSchema, undefined),
 	tenant_id: NullableIdSchema,
 	employee_id: NullableIdSchema,
-	backed_up: v.optional(v.boolean(), undefined),
 	description: NullableDescriptionSchema,
 })
 
@@ -1977,6 +2028,8 @@ export const DeviceListQuerySchema = v.object({
 	employee: OptionalIdListEntry,
 	/** Devices at a desk of one of these employees (hides VMs). */
 	desk_employee: OptionalIdListEntry,
+	/** Devices at this desk, in it or below it (hides VMs). */
+	desk: OptionalIdEntry,
 	tenant: OptionalIdEntry,
 	tenant_group: OptionalIdEntry,
 	/** Devices and VMs in one of these statuses (`?status=inactive,decommissioned`). */
@@ -2001,6 +2054,11 @@ export const DeviceListQuerySchema = v.object({
 	mountable: v.optional(looseBoolean(false), undefined),
 	/** Devices whose type is past its EOL date, or the others when false (hides VMs). */
 	past_eol: v.optional(looseBoolean(false), undefined),
+	/** Devices and VMs with one of these modules attached (`?module=backup,rental`). */
+	module: v.optional(
+		v.pipe(CsvListSchema, v.array(ModuleKeySchema), v.transform(emptyAsUndefined)),
+		undefined,
+	),
 	sort: v.optional(
 		v.picklist([
 			'name',
@@ -5223,7 +5281,10 @@ export type BillingItemType = (typeof BILLING_ITEM_TYPES)[number]
  * - `hostless_vm`: VMs without host are not billed yet
  * - `m365_not_linked`, `m365_stale`, `m365_unlicensed`: legacy (stored
  *   periods): findings of the former `m365_users` metric
- * - `storage_missing`: no stored data entered for this or an earlier period
+ * - `sum_value_missing`: an object billed in a sum has the module, but the
+ *   summed field is empty
+ * - `storage_missing`: legacy (stored periods): no stored data typed in for
+ *   a contract
  */
 export const BILLING_EXCEPTION_KINDS = [
 	'not_contracted',
@@ -5233,6 +5294,7 @@ export const BILLING_EXCEPTION_KINDS = [
 	'm365_not_linked',
 	'm365_stale',
 	'm365_unlicensed',
+	'sum_value_missing',
 	'storage_missing',
 ] as const
 
@@ -5261,12 +5323,12 @@ export interface BillingCountJson {
 	metric: BillingLineMetric
 	/** Custom name of a `presence` line; empty for the metric's own. */
 	line_name: string
-	/** Counted objects, or GB for `storage`. */
+	/** Counted objects, the rounded-up sum for `sum`, or GB for legacy `storage`. */
 	quantity: number
 	lots: number
-	/** Lots of the previous snapshot; null when it has no such line. */
+	/** Lots of the previous snapshot (0 when it lacks the line); null without one. */
 	previous_lots: number | null
-	/** `storage`: the GB value is carried over from an earlier period. */
+	/** Legacy (stored periods): a typed-in `storage` value carried over from an earlier period. */
 	carried: boolean
 }
 
@@ -5340,12 +5402,3 @@ export interface BillingItemJson {
 	detail: string | null
 	change: 'added' | 'removed' | null
 }
-
-/** `PUT /billing/periods/:period/storage`: stored data of one contract; null clears it. */
-export const BillingStorageInputSchema = v.strictObject({
-	tenant_id: IdSchema,
-	bundle_id: IdSchema,
-	gb: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100_000_000))),
-})
-
-export type BillingStorageInput = v.InferOutput<typeof BillingStorageInputSchema>

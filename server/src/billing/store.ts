@@ -2,8 +2,8 @@
  * Billing periods: live counts, snapshots and their reports. A period that
  * is not stored yet shows live counts while it runs, and also once its
  * cutoff has passed until its snapshot is taken (automatically within
- * `AUTO_SNAPSHOT_GRACE_S`, or by hand). Drafts can be retaken and their
- * stored data edited; final periods never change.
+ * `AUTO_SNAPSHOT_GRACE_S`, or by hand). Drafts can be retaken; final
+ * periods never change.
  */
 import { Result } from 'better-result'
 import { and, asc, count, desc, eq, lt, notExists, sql } from 'drizzle-orm'
@@ -14,37 +14,25 @@ import type {
 	BillingItemJson,
 	BillingItemsQuery,
 	BillingLineMetric,
-	BillingLineMetricConfig,
 	BillingOverviewJson,
 	BillingPeriodJson,
 	BillingPeriodState,
 	BillingReportJson,
-	BillingStorageInput,
 } from 'shared/src/schemas'
 import { getDb, withTransaction } from '../db/connection'
 import { ConflictError, NotFoundError } from '../db/errors'
 import { getGlobalSettings } from '../db/global_settings'
 import { errOf, tryWrite } from '../db/list'
-import {
-	billing_counts,
-	billing_inputs,
-	billing_items,
-	billing_periods,
-	tenant_bundles,
-} from '../schema'
+import { billing_counts, billing_items, billing_periods, tenant_bundles } from '../schema'
 import { toCsv } from '../util/csv'
 import { nowSeconds } from '../util/time'
 import {
-	type BilledLine,
 	type BillingData,
 	type CountRow,
 	computeBilling,
 	type ItemRow,
 	itemKey,
 	lineKey,
-	liveStorageLine,
-	lotsOf,
-	storageInputs,
 } from './compute'
 import { AUTO_SNAPSHOT_GRACE_S, currentPeriod, cutoffAt, duePeriod } from './period'
 
@@ -173,7 +161,7 @@ async function loadPeriod(
 		if (Result.isError(cutoff)) {
 			return cutoff
 		}
-		const live = await computeBilling(period)
+		const live = await computeBilling()
 		return live.map((data) => ({
 			...data,
 			period,
@@ -296,7 +284,8 @@ export async function getBillingReport(period: string): Promise<Result<BillingRe
 		const prevLots = new Map(prevCounts.map((c) => [lineKey(c), c.lots]))
 		const counts: BillingCountJson[] = data.value.counts.map((c) => ({
 			...c,
-			previous_lots: prevLots.get(lineKey(c)) ?? null,
+			// A line missing from the previous snapshot had nothing to bill.
+			previous_lots: previous ? (prevLots.get(lineKey(c)) ?? 0) : null,
 		}))
 		return Result.ok({
 			period,
@@ -412,7 +401,7 @@ export async function takeBillingSnapshot(
 	if (existing?.state === 'final') {
 		return Result.err(new ConflictError('Billing period is final'))
 	}
-	const data = await computeBilling(period)
+	const data = await computeBilling()
 	if (Result.isError(data)) {
 		return data
 	}
@@ -463,172 +452,6 @@ export async function finalizeBillingPeriod(
 		getDb().update(billing_periods).set(patch).where(eq(billing_periods.period, period)),
 	)
 	return written.map(() => periodJson({ ...row, ...patch }))
-}
-
-/** What `setBillingStorage` changes: a contract's `storage` line in a period. */
-interface StorageTarget {
-	/** Null while the period is live. */
-	snapshot: PeriodRow | null
-	/** Both unset when the contract does not bill stored data. */
-	config: BillingLineMetricConfig | undefined
-	count: BilledLine | undefined
-}
-
-async function storageTarget(
-	period: string,
-	input: BillingStorageInput,
-): Promise<Result<StorageTarget, Error>> {
-	const day = await billingCutoff()
-	if (Result.isError(day)) {
-		return day
-	}
-	try {
-		const snapshot = await periodRow(period)
-		if (!snapshot) {
-			const cutoff = liveCutoffAt(period, day.value)
-			if (Result.isError(cutoff)) {
-				return cutoff
-			}
-			const line = await liveStorageLine(input.tenant_id, input.bundle_id)
-			return Result.ok({ snapshot, config: line?.config, count: line?.count })
-		}
-		const [row] = await getDb()
-			.select()
-			.from(billing_counts)
-			.where(
-				and(
-					eq(billing_counts.period, period),
-					eq(billing_counts.tenant_id, input.tenant_id),
-					eq(billing_counts.bundle_id, input.bundle_id),
-					eq(billing_counts.metric, 'storage'),
-					eq(billing_counts.line_name, ''),
-				),
-			)
-		const config = snapshot.bundles
-			.find((b) => b.id === input.bundle_id)
-			?.metrics.find((m) => m.metric === 'storage')
-		return Result.ok({ snapshot, config, count: row && countRow(row) })
-	} catch (err) {
-		return Result.err(errOf(err))
-	}
-}
-
-/**
- * Stores (or clears) the GB of backup data of a contract for `period`. A
- * draft snapshot of the period takes the new value at once; a final one
- * refuses it.
- */
-export async function setBillingStorage(
-	period: string,
-	input: BillingStorageInput,
-	updatedBy: string,
-): Promise<Result<BillingCountJson | null, Error>> {
-	const target = await storageTarget(period, input)
-	if (Result.isError(target)) {
-		return target
-	}
-	const { snapshot, config, count: current } = target.value
-	if (snapshot?.state === 'final') {
-		return Result.err(new ConflictError('Billing period is final'))
-	}
-	const line = {
-		tenant_id: input.tenant_id,
-		bundle_id: input.bundle_id,
-		metric: 'storage',
-		line_name: '',
-	}
-	if (!config || !current) {
-		return Result.err(new NotFoundError('The contract does not bill stored data'))
-	}
-	const key = and(
-		eq(billing_inputs.tenant_id, input.tenant_id),
-		eq(billing_inputs.bundle_id, input.bundle_id),
-		eq(billing_inputs.metric, 'storage'),
-		eq(billing_inputs.period, period),
-	)
-	const written = await tryWrite(() =>
-		withTransaction(async () => {
-			const db = getDb()
-			if (input.gb === null) {
-				await db.delete(billing_inputs).where(key)
-			} else {
-				const values = {
-					quantity: input.gb,
-					updated_at: nowSeconds(),
-					updated_by: updatedBy,
-				}
-				await db
-					.insert(billing_inputs)
-					.values({
-						tenant_id: line.tenant_id,
-						bundle_id: line.bundle_id,
-						metric: line.metric,
-						period,
-						...values,
-					})
-					.onConflictDoUpdate({
-						target: [
-							billing_inputs.tenant_id,
-							billing_inputs.bundle_id,
-							billing_inputs.metric,
-							billing_inputs.period,
-						],
-						set: values,
-					})
-			}
-			const resolved = (await storageInputs(period)).get(lineKey(line))
-			const quantity = resolved?.gb ?? 0
-			const updated: CountRow = {
-				...current,
-				quantity,
-				lots: lotsOf(config, quantity),
-				carried: resolved?.carried ?? false,
-			}
-			if (snapshot) {
-				const exceptions = snapshot.exceptions.filter(
-					(e) =>
-						!(
-							e.kind === 'storage_missing' &&
-							e.tenant_id === input.tenant_id &&
-							e.bundle_id === input.bundle_id
-						),
-				)
-				if (!resolved) {
-					exceptions.push({
-						kind: 'storage_missing',
-						tenant_id: current.tenant_id,
-						tenant_name: current.tenant_name,
-						bundle_id: current.bundle_id,
-						bundle_name: current.bundle_name,
-						item_type: null,
-						ref_id: null,
-						item_repr: null,
-					})
-				}
-				await db
-					.update(billing_counts)
-					.set({
-						quantity: updated.quantity,
-						lots: updated.lots,
-						carried: updated.carried,
-					})
-					.where(
-						and(
-							eq(billing_counts.period, period),
-							eq(billing_counts.tenant_id, input.tenant_id),
-							eq(billing_counts.bundle_id, input.bundle_id),
-							eq(billing_counts.metric, 'storage'),
-						),
-					)
-				await db
-					.update(billing_periods)
-					.set({ exceptions })
-					.where(eq(billing_periods.period, period))
-			}
-			return updated
-		}),
-	)
-	return written.map((c) => ({ ...c, previous_lots: null }))
 }
 
 /** One row per billed line, for the invoicing system. */
