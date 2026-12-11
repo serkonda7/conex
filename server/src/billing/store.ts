@@ -284,7 +284,8 @@ export async function getBillingReport(period: string): Promise<Result<BillingRe
 		const prevLots = new Map(prevCounts.map((c) => [lineKey(c), c.lots]))
 		const counts: BillingCountJson[] = data.value.counts.map((c) => ({
 			...c,
-			previous_lots: prevLots.get(lineKey(c)) ?? null,
+			// A line missing from the previous snapshot had nothing to bill.
+			previous_lots: previous ? (prevLots.get(lineKey(c)) ?? 0) : null,
 		}))
 		return Result.ok({
 			period,

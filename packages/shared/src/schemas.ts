@@ -5326,7 +5326,7 @@ export interface BillingCountJson {
 	/** Counted objects, the rounded-up sum for `sum`, or GB for legacy `storage`. */
 	quantity: number
 	lots: number
-	/** Lots of the previous snapshot; null when it has no such line. */
+	/** Lots of the previous snapshot (0 when it lacks the line); null without one. */
 	previous_lots: number | null
 	/** Legacy (stored periods): a typed-in `storage` value carried over from an earlier period. */
 	carried: boolean

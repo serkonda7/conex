@@ -1968,8 +1968,6 @@ export const de: Messages = {
 	'billing.exceptionsTitle.one': '{count} Befund wird nicht abgerechnet',
 	'billing.exceptionsTitle.other': '{count} Befunde werden nicht abgerechnet',
 	'billing.exceptionsMore': '… und {count} weitere',
-	'billing.portsWarning':
-		'Portzahlen stammen aus Verkabelung und Aktiviert-Einstellung statt aus dem Link-Status, bis eine Quelle ihn liefert.',
 	'billing.tabTenants': 'Nach Firma',
 	'billing.tabBundles': 'Nach Paket',
 	'billing.tabChanges': 'Änderungen (+{added} / −{removed})',
@@ -1992,6 +1990,7 @@ export const de: Messages = {
 	'billing.metric': 'Kennzahl',
 	'billing.lotsColumn': 'Einheiten',
 	'billing.previousColumn': 'Vormonat',
+	'billing.changeColumn': 'Änderung',
 	'billing.change.added': 'neu',
 	'billing.change.removed': 'entfernt',
 	'billing.itemType.interface': 'Port',

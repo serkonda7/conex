@@ -16,7 +16,7 @@
       "name": "client",
       "version": "0.0.0-dev",
       "dependencies": {
-        "@serkonda7/solid-components": "~0.10.5",
+        "@serkonda7/solid-components": "~0.11.0",
         "@tabler/icons-solidjs": "~3.52.0",
         "@tanstack/solid-query": "~5.108.4",
         "better-result": "catalog:",
@@ -303,7 +303,7 @@
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.0.1", "", {}, "sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw=="],
 
-    "@serkonda7/solid-components": ["@serkonda7/solid-components@0.10.5", "", { "dependencies": { "@tanstack/solid-table": "~9.3.1" }, "peerDependencies": { "solid-js": "^1.9.0", "vite": "^8.0.0" }, "optionalPeers": ["vite"] }, "sha512-2E7Qczmb9VWxFQPllLRRXVUJB0YZ1LFdlRIZW4Sp4XQAcfL57XEo2BhxjYHMua1Y9pBLb3frcKegxYwg+/VVlg=="],
+    "@serkonda7/solid-components": ["@serkonda7/solid-components@0.11.0", "", { "dependencies": { "@tanstack/solid-table": "~9.3.1" }, "peerDependencies": { "solid-js": "^1.9.0", "vite": "^8.0.0" }, "optionalPeers": ["vite"] }, "sha512-BN/cxH/fk6FdwoH1kyYHA3VbZIrx3RY9QoPFcIQNAzfh7O+osGU/SR8dMT7E05KKM3/2Lie8fDIMcvnHterCrA=="],
 
     "@serkonda7/unifi-api": ["@serkonda7/unifi-api@0.1.1", "", {}, "sha512-GjskQhWvzPQVfeN3QBLZeKNcZOVW5m/JJ023Fs+Hliv60hh7E68gKIAw+gb01zFka1b/vmwqtOZYRbWylBV/5g=="],
 

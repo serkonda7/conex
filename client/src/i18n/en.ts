@@ -1937,8 +1937,6 @@ export const en = {
 	'billing.exceptionsTitle.one': '{count} finding is not billed',
 	'billing.exceptionsTitle.other': '{count} findings are not billed',
 	'billing.exceptionsMore': '… and {count} more',
-	'billing.portsWarning':
-		'Port counts come from cabling and the enabled setting, not link states, until a source reports them.',
 	'billing.tabTenants': 'By tenant',
 	'billing.tabBundles': 'By bundle',
 	'billing.tabChanges': 'Changes (+{added} / −{removed})',
@@ -1960,6 +1958,7 @@ export const en = {
 	'billing.metric': 'Metric',
 	'billing.lotsColumn': 'Lots',
 	'billing.previousColumn': 'Previous',
+	'billing.changeColumn': 'Change',
 	'billing.change.added': 'new',
 	'billing.change.removed': 'removed',
 	'billing.itemType.interface': 'Port',

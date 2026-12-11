@@ -7937,19 +7937,7 @@ button.billing-primary:hover {
 	padding-left: 1.4rem;
 }
 
-.billing-note {
-	display: flex;
-	align-items: center;
-	gap: 0.4rem;
-	margin: 0.5rem 0;
-	font-size: var(--font-size-sm);
-	color: var(--text-muted);
-}
 
-.billing-warn-icon {
-	color: var(--warning);
-	vertical-align: -1px;
-}
 
 .billing-toolbar {
 	display: flex;
@@ -7979,15 +7967,12 @@ button.billing-primary:hover {
 	font-variant-numeric: tabular-nums;
 }
 
-.billing-grid th.billing-group {
-	text-align: center;
-}
-
-.billing-grid .billing-group-start {
+.billing-grid .billing-group-start,
+.billing-grid .data-table-header-group {
 	border-left: 1px solid var(--border-strong);
 }
 
-.billing-grid td.billing-selected {
+.billing-grid td:has(> .billing-selected) {
 	outline: 2px solid var(--primary);
 	outline-offset: -2px;
 }
@@ -8062,11 +8047,11 @@ button.billing-cell-button:hover {
 	font-size: var(--font-size-lg);
 }
 
-.billing-items tr.billing-removed td {
+.billing-items tr:has(.billing-removed) td {
 	color: var(--text-muted);
 }
 
-.billing-items tr.billing-removed td:first-child span {
+.billing-items .billing-removed {
 	text-decoration: line-through;
 }
 

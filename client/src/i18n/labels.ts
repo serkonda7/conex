@@ -341,7 +341,8 @@ export function billingMetricLabel(value: string): string {
  */
 export function billingLineLabel(line: { metric: string; name?: string }): string {
 	if (line.metric === 'sum' && line.name) {
-		return sumFieldLabel(line.name)
+		const parsed = parseFieldRef(line.name)
+		return parsed ? moduleFieldLabel(parsed.module, parsed.field) : line.name
 	}
 	return line.name || billingMetricLabel(line.metric)
 }
