@@ -157,13 +157,16 @@ function can_place(
 	position_u: number,
 	face: RackFace | null,
 ): boolean {
+	// 0 U devices only sit on shelves.
+	if (device.u_height < 1) {
+		return false
+	}
 	const span: USpan = { first: position_u, last: position_u + device.u_height - 1 }
 	const top = units[0]?.u ?? 0
 	if (span.first < 1 || span.last > top) {
 		return false
 	}
 	const moved = { face, is_full_depth: device.is_full_depth }
-	const hits = (other: USpan): boolean => other.first <= span.last && span.first <= other.last
 	for (const unit of units) {
 		if (!covers(span, unit.u)) {
 			continue
@@ -176,59 +179,156 @@ function can_place(
 	}
 	return !shelves.some((shelf) => {
 		const blocked = shelf_blocked(shelf)
-		return blocked !== null && hits(blocked) && mounts_conflict(moved, shelf)
+		return blocked !== null && spans_overlap(blocked, span) && mounts_conflict(moved, shelf)
 	})
 }
 
-/** The device being dragged and where on it it was grabbed. */
-interface DragSource {
-	device: ElevationDeviceRef
-	/** Elevation face the drag started on. */
-	face: RackFace
-	/** Rows between the device's top U and the grabbed row. */
-	grab: number
+function spans_overlap(a: USpan, b: USpan): boolean {
+	return a.first <= b.last && b.first <= a.last
 }
 
-/** Where a drop would put the dragged device. */
-type DropTarget =
+/**
+ * Whether `shelf` fits at `position_u` on `face`: mount and blocked range
+ * inside the rack, the blocked range clear of devices and other shelves
+ * (mirrors the server's `checkShelfMount`, which re-validates the move).
+ */
+function can_place_shelf(
+	units: ElevationUnit[],
+	shelves: ElevationShelfRef[],
+	shelf: ElevationShelfRef,
+	position_u: number,
+	face: RackFace | null,
+): boolean {
+	const top = units[0]?.u ?? 0
+	const moved = { ...shelf, position_u, face }
+	const mount = shelf_mount(moved)
+	if (mount.first < 1 || mount.last > top) {
+		return false
+	}
+	const blocked = shelf_blocked(moved)
+	if (blocked === null) {
+		return true
+	}
+	if (blocked.first < 1 || blocked.last > top) {
+		return false
+	}
+	for (const unit of units) {
+		if (covers(blocked, unit.u) && unit_devices(unit).some((d) => mounts_conflict(moved, d))) {
+			return false
+		}
+	}
+	return !shelves.some((other) => {
+		const span = other.id === shelf.id ? null : shelf_blocked(other)
+		return span !== null && spans_overlap(span, blocked) && mounts_conflict(moved, other)
+	})
+}
+
+/** What is being dragged. */
+export type DragItem =
+	| {
+			kind: 'device'
+			device: ElevationDeviceRef
+			/** Elevation face the drag started on; null: from outside the rack. */
+			face: RackFace | null
+			/** Rows between the device's top U and the grabbed row. */
+			grab: number
+	  }
+	| {
+			kind: 'shelf'
+			shelf: ElevationShelfRef
+			face: RackFace
+			/** Rows between the shelf's top U and the grabbed row. */
+			grab: number
+	  }
+	/** A device sitting on a shelf. */
+	| { kind: 'shelved'; device: ElevationShelfDeviceRef; shelf: ElevationShelfRef }
+
+/** Where a drop would put the dragged item. */
+export type DropTarget =
 	| {
 			kind: 'move'
 			/** Elevation face under the pointer. */
 			face: RackFace
 			position_u: number
-			/** Mount face the device ends up with. */
-			device_face: RackFace | null
+			/** Mount face the item ends up with. */
+			mount_face: RackFace | null
 			valid: boolean
 	  }
 	| { kind: 'swap'; face: RackFace; other: ElevationDeviceRef }
+	/** Onto a shelf. */
+	| { kind: 'shelf'; face: RackFace; shelf: ElevationShelfRef }
+	/** Out of the rack (a drop zone outside the elevation). */
+	| { kind: 'unrack' }
 
-/** Drag state shared by both faces of one elevation. */
-interface DeviceDrag {
-	source: Accessor<DragSource | null>
+/** Drag state shared by both faces of one elevation and outside drop zones. */
+export interface RackDrag {
+	item: Accessor<DragItem | null>
 	target: Accessor<DropTarget | null>
-	start: (source: DragSource) => void
+	start: (item: DragItem) => void
 	over: (target: DropTarget | null) => void
 	end: () => void
 }
 
-function createDeviceDrag(): DeviceDrag {
-	const [source, setSource] = createSignal<DragSource | null>(null)
+export function createRackDrag(): RackDrag {
+	const [item, setItem] = createSignal<DragItem | null>(null)
 	const [target, setTarget] = createSignal<DropTarget | null>(null)
 	return {
-		source,
+		item,
 		target,
-		start: (next: DragSource): void => {
-			setSource(next)
+		start: (next: DragItem): void => {
+			setItem(next)
 			setTarget(null)
 		},
 		over: (next: DropTarget | null): void => {
 			setTarget(next)
 		},
 		end: (): void => {
-			setSource(null)
+			setItem(null)
 			setTarget(null)
 		},
 	}
+}
+
+/** U rows the dragged item occupies once mounted. */
+function item_height(item: DragItem): number {
+	switch (item.kind) {
+		case 'device':
+			return item.device.u_height
+		case 'shelf':
+			return item.shelf.mount_height + item.shelf.reserved_height
+		case 'shelved':
+			return 0
+	}
+}
+
+/**
+ * Starts a drag on the block under `e`: row of `rows` that was grabbed,
+ * with the block itself as drag image.
+ */
+function grab_block(e: DragEvent, rows: number, label: string): number {
+	const block = e.currentTarget as HTMLElement
+	const rect = block.getBoundingClientRect()
+	const rowHeight = rect.height / Math.max(1, rows)
+	const grab = Math.min(rows - 1, Math.max(0, Math.floor((e.clientY - rect.top) / rowHeight)))
+	if (e.dataTransfer) {
+		e.dataTransfer.effectAllowed = 'move'
+		// Firefox only starts a drag that carries data.
+		e.dataTransfer.setData('text/plain', label)
+		e.dataTransfer.setDragImage(block, e.clientX - rect.left, e.clientY - rect.top)
+	}
+	return grab
+}
+
+/** Whether the pointer is still inside `el` (drag leave also bubbles from children). */
+export function drag_inside(e: DragEvent, el: HTMLElement): boolean {
+	// Browsers often leave `relatedTarget` empty on drag events.
+	const rect = el.getBoundingClientRect()
+	return (
+		e.clientX > rect.left &&
+		e.clientX < rect.right &&
+		e.clientY > rect.top &&
+		e.clientY < rect.bottom
+	)
 }
 
 type Segment =
@@ -384,8 +484,19 @@ function ShelfDevices(props: {
 	mount_actions?: JSX.Element
 	/** Hide the remove / add / select actions. */
 	readonly?: boolean
+	/** Makes the chips draggable onto other shelves. */
+	drag?: RackDrag
 }): JSX.Element {
 	const label = (): string => shelf_name(props.shelf)
+	function startDrag(e: DragEvent, device: ElevationShelfDeviceRef): void {
+		// The shelf block around the chip is draggable too.
+		e.stopPropagation()
+		if (e.dataTransfer) {
+			e.dataTransfer.effectAllowed = 'move'
+			e.dataTransfer.setData('text/plain', device.name)
+		}
+		props.drag?.start({ kind: 'shelved', device, shelf: props.shelf })
+	}
 	return (
 		<ul
 			class="rack-shelf-devices"
@@ -395,7 +506,21 @@ function ShelfDevices(props: {
 				{(device: ElevationShelfDeviceRef): JSX.Element => (
 					<li
 						class="rack-shelf-device"
-						title={`${device.name} (${device.device_type_model})`}
+						classList={{
+							'rack-u-movable': props.drag !== undefined,
+							'rack-u-dragging': chip_dragged(props.drag, device),
+						}}
+						title={
+							props.drag
+								? `${device.name} (${device.device_type_model})\n${t('elevation.shelvedDragHint')}`
+								: `${device.name} (${device.device_type_model})`
+						}
+						draggable={props.drag !== undefined}
+						onDragStart={(e: DragEvent): void => startDrag(e, device)}
+						onDragEnd={(e: DragEvent): void => {
+							e.stopPropagation()
+							props.drag?.end()
+						}}
 					>
 						<a href={`/devices/${device.id}`} class="rack-shelf-device-link">
 							<span class="rack-shelf-device-name">{device.name}</span>
@@ -457,19 +582,59 @@ interface ElevationProps {
 	shelf_actions: ShelfDeviceActions
 	/** Read-only session: no add / select / remove actions. */
 	readonly?: boolean
+	/** Drag state shared with drop zones outside the elevation (e.g. unracked devices). */
+	drag?: RackDrag
 	/**
-	 * Drag and drop: moves a device so its bottom U is `position_u` on the
-	 * mount face `face`. Without it devices are not draggable.
+	 * Drag and drop: mounts a device (racked or from outside) so its bottom U
+	 * is `position_u` on the mount face `face`. Without it devices are not
+	 * draggable.
 	 */
 	on_move_device?: (device: ElevationDeviceRef, position_u: number, face: RackFace | null) => void
 	/** Drop onto another mounted device: the two trade places. */
 	on_swap_devices?: (device: ElevationDeviceRef, other: ElevationDeviceRef) => void
+	/** Drag and drop of a shelf to bottom U `position_u`. Without it shelves are not draggable. */
+	on_move_shelf?: (shelf: ElevationShelfRef, position_u: number, face: RackFace | null) => void
+	/** Drop of a device onto a shelf. Without it shelf chips are not draggable. */
+	on_shelve_device?: (device_id: number, shelf: ElevationShelfRef) => void
+}
+
+/** Whether the elevation allows dragging with `handler` set. */
+function can_drag(elevation: ElevationProps, handler: unknown): boolean {
+	return elevation.readonly !== true && handler !== undefined
+}
+
+/** Drag state for shelf chips, when they may be dragged. */
+function chip_drag(elevation: ElevationProps, drag: RackDrag): RackDrag | undefined {
+	return can_drag(elevation, elevation.on_shelve_device) ? drag : undefined
+}
+
+/** Whether the pending drop goes onto `shelf` shown on `face`. */
+function shelf_targeted(drag: RackDrag, shelf: ElevationShelfRef, face: RackFace): boolean {
+	const target = drag.target()
+	return target?.kind === 'shelf' && target.face === face && target.shelf.id === shelf.id
+}
+
+/** Whether the shelved `device` is the item being dragged. */
+function chip_dragged(drag: RackDrag | undefined, device: ElevationShelfDeviceRef): boolean {
+	const item = drag?.item()
+	return item?.kind === 'shelved' && item.device.id === device.id
+}
+
+/** Whether `shelf` is the item being dragged. */
+function shelf_dragged(drag: RackDrag, shelf: ElevationShelfRef): boolean {
+	const item = drag.item()
+	return item?.kind === 'shelf' && item.shelf.id === shelf.id
+}
+
+/** Top U of a shelf's footprint. */
+function shelf_top(shelf: ElevationShelfRef): number {
+	return shelf_footprint(shelf).last
 }
 
 /** Props of one segment row: the elevation, its face and the grid row. */
 interface RowProps<S extends Segment['kind']> {
 	elevation: ElevationProps
-	drag: DeviceDrag
+	drag: RackDrag
 	face: RackFace
 	segment: Extract<Segment, { kind: S }>
 	row: number
@@ -557,17 +722,35 @@ function MountRow(props: RowProps<'mount'>): JSX.Element {
 		unit: u_label(u()),
 		face: faceLabel(props.face),
 	})
+	const movable = (): boolean => can_drag(e(), e().on_move_shelf)
 	return (
 		<>
 			<BlockGutters topU={u()} row={props.row} rows={1} />
 			<li
 				class="rack-block rack-u-shelf-mount"
+				classList={{
+					'rack-u-movable': movable(),
+					'rack-u-dragging': shelf_dragged(props.drag, s()),
+					'rack-drop-onto': shelf_targeted(props.drag, s(), props.face),
+				}}
 				data-u={u()}
+				data-shelf-id={s().id}
 				style={blockStyle(props.row, 1)}
 				title={t('elevation.mountFreeTitle', {
 					mount: u_label(s().position_u),
 					unit: u_label(u()),
 				})}
+				draggable={movable()}
+				onDragStart={(ev: DragEvent): void => {
+					grab_block(ev, 1, shelf_name(s()))
+					props.drag.start({
+						kind: 'shelf',
+						shelf: s(),
+						face: props.face,
+						grab: shelf_top(s()) - u(),
+					})
+				}}
+				onDragEnd={() => props.drag.end()}
 			>
 				<Show
 					when={props.segment.label}
@@ -581,6 +764,7 @@ function MountRow(props: RowProps<'mount'>): JSX.Element {
 						shelf={s()}
 						readonly={e().readonly}
 						actions={e().shelf_actions}
+						drag={chip_drag(e(), props.drag)}
 						chips_only
 					/>
 				</Show>
@@ -623,14 +807,41 @@ function ShelfBlock(props: RowProps<'shelf'> & { topU: number }): JSX.Element {
 		reserved: s().reserved_height,
 	})
 	const devices = (): JSX.Element => (
-		<ShelfDevices shelf={s()} readonly={e().readonly} actions={e().shelf_actions} />
+		<ShelfDevices
+			shelf={s()}
+			readonly={e().readonly}
+			actions={e().shelf_actions}
+			drag={chip_drag(e(), props.drag)}
+		/>
 	)
 	const reserved = (): string => t('elevation.reserved', { count: s().reserved_height })
+	const movable = (): boolean => can_drag(e(), e().on_move_shelf)
+	/** Link title, with the drag hint when the shelf can be moved. */
+	const hinted = (title: string): string =>
+		movable() ? `${title}\n${t('elevation.shelfDragHint')}` : title
+	function startDrag(ev: DragEvent): void {
+		const row = grab_block(ev, props.segment.rows, shelf_name(s()))
+		props.drag.start({
+			kind: 'shelf',
+			shelf: s(),
+			face: props.face,
+			grab: shelf_top(s()) - props.topU + row,
+		})
+	}
 	return (
 		<>
 			<BlockGutters topU={props.topU} row={props.row} rows={props.segment.rows} />
 			<li
 				class="rack-block rack-u-shelf"
+				classList={{
+					'rack-u-movable': movable(),
+					'rack-u-dragging': shelf_dragged(props.drag, s()),
+					'rack-drop-onto': shelf_targeted(props.drag, s(), props.face),
+				}}
+				data-shelf-id={s().id}
+				draggable={movable()}
+				onDragStart={startDrag}
+				onDragEnd={() => props.drag.end()}
 				style={{
 					...blockStyle(props.row, props.segment.rows),
 					'grid-template-rows': shelf_display_rows(s(), props.segment.plate),
@@ -651,7 +862,7 @@ function ShelfBlock(props: RowProps<'shelf'> & { topU: number }): JSX.Element {
 							<a
 								href={`/shelves/${s().id}/edit`}
 								class="rack-shelf-clearance-link"
-								title={t('elevation.clearanceTitle', spans())}
+								title={hinted(t('elevation.clearanceTitle', spans()))}
 							>
 								<span class="rack-dev-name">▤ {shelf_name(s())}</span>
 								<span class="rack-shelf-caption">{reserved()}</span>
@@ -663,7 +874,9 @@ function ShelfBlock(props: RowProps<'shelf'> & { topU: number }): JSX.Element {
 					<Show when={s().reserved_height > 0}>
 						<div
 							class="rack-shelf-clearance"
-							classList={{ 'rack-shelf-clearance-compact': s().reserved_height === 1 }}
+							classList={{
+								'rack-shelf-clearance-compact': s().reserved_height === 1,
+							}}
 							title={reserved()}
 						>
 							<span class="rack-shelf-caption">{reserved()}</span>
@@ -677,11 +890,13 @@ function ShelfBlock(props: RowProps<'shelf'> & { topU: number }): JSX.Element {
 						<a
 							href={`/shelves/${s().id}/edit`}
 							class="rack-shelf-plate"
-							title={t(
-								s().reserved_height > 0
-									? 'elevation.plateTitleReserved'
-									: 'elevation.plateTitle',
-								spans(),
+							title={hinted(
+								t(
+									s().reserved_height > 0
+										? 'elevation.plateTitleReserved'
+										: 'elevation.plateTitle',
+									spans(),
+								),
 							)}
 						>
 							<span class="rack-dev-name">▤ {shelf_name(s())}</span>
@@ -701,8 +916,7 @@ function ShelfBlock(props: RowProps<'shelf'> & { topU: number }): JSX.Element {
 function DeviceBlock(props: RowProps<'device'> & { topU: number }): JSX.Element {
 	const device = (): ElevationDeviceRef => props.segment.device
 	const shelfUnit = (): string => u_label(props.segment.shelf?.position_u)
-	const movable = (): boolean =>
-		props.elevation.readonly !== true && props.elevation.on_move_device !== undefined
+	const movable = (): boolean => can_drag(props.elevation, props.elevation.on_move_device)
 	const title = (): string => {
 		const base = t('elevation.deviceTitle', {
 			name: device().name,
@@ -718,20 +932,12 @@ function DeviceBlock(props: RowProps<'device'> & { topU: number }): JSX.Element 
 		)
 	}
 	function startDrag(e: DragEvent): void {
-		const block = e.currentTarget as HTMLElement
-		const rect = block.getBoundingClientRect()
-		const rowHeight = rect.height / Math.max(1, props.segment.rows)
-		const grab = Math.min(
-			props.segment.rows - 1,
-			Math.max(0, Math.floor((e.clientY - rect.top) / rowHeight)),
-		)
-		if (e.dataTransfer) {
-			e.dataTransfer.effectAllowed = 'move'
-			// Firefox only starts a drag that carries data.
-			e.dataTransfer.setData('text/plain', device().name)
-			e.dataTransfer.setDragImage(block, e.clientX - rect.left, e.clientY - rect.top)
-		}
-		props.drag.start({ device: device(), face: props.face, grab })
+		const grab = grab_block(e, props.segment.rows, device().name)
+		props.drag.start({ kind: 'device', device: device(), face: props.face, grab })
+	}
+	const dragging = (): boolean => {
+		const item = props.drag.item()
+		return item?.kind === 'device' && item.device.id === device().id
 	}
 	return (
 		<>
@@ -741,7 +947,7 @@ function DeviceBlock(props: RowProps<'device'> & { topU: number }): JSX.Element 
 				classList={{
 					'rack-u-device-rear': props.segment.rear,
 					'rack-u-movable': movable(),
-					'rack-u-dragging': props.drag.source()?.device.id === device().id,
+					'rack-u-dragging': dragging(),
 					'rack-drop-swap': swapTarget(),
 				}}
 				style={blockStyle(props.row, props.segment.rows)}
@@ -794,7 +1000,7 @@ function DeviceLabel(
 /** One face of the rack: the unit grid with its segments. */
 function ElevationFace(props: {
 	elevation: ElevationProps
-	drag: DeviceDrag
+	drag: RackDrag
 	face: RackFace
 }): JSX.Element {
 	const units = (): ElevationUnit[] => props.elevation.units
@@ -836,14 +1042,19 @@ function ElevationFace(props: {
 		return undefined
 	}
 
-	/** What dropping the dragged device at the pointer would do. */
-	function dropTarget(e: DragEvent, source: DragSource): DropTarget | null {
+	/** Shelf of the block under the pointer. */
+	function shelfAt(e: DragEvent): ElevationShelfRef | undefined {
+		const block = (e.target as Element | null)?.closest<HTMLElement>('[data-shelf-id]')
+		const id = block ? Number(block.dataset.shelfId) : undefined
+		return props.elevation.shelves.find((shelf) => shelf.id === id)
+	}
+
+	/** Mount target for a device or shelf: the U under the pointer. */
+	function moveTarget(
+		e: DragEvent,
+		item: Extract<DragItem, { kind: 'device' | 'shelf' }>,
+	): DropTarget | null {
 		const list = e.currentTarget as HTMLElement
-		const block = (e.target as Element | null)?.closest<HTMLElement>('[data-device-id]')
-		const other = block ? deviceById(Number(block.dataset.deviceId)) : undefined
-		if (other && other.id !== source.device.id) {
-			return { kind: 'swap', face: props.face, other }
-		}
 		const count = units().length
 		if (count === 0) {
 			return null
@@ -853,33 +1064,57 @@ function ElevationFace(props: {
 			((e.clientY - rect.top - list.clientTop) / list.clientHeight) * count,
 		)
 		const pointerU = topU() - Math.min(count - 1, Math.max(0, row))
-		const position_u = pointerU + source.grab - source.device.u_height + 1
-		// Within its face column a device keeps its mount face; dropped on the
-		// other column it is mounted on that face.
-		const device_face = source.face === props.face ? source.device.face : props.face
+		const position_u = pointerU + item.grab - item_height(item) + 1
+		// Within its face column an item keeps its mount face; dropped on the
+		// other column (or from outside the rack) it is mounted on that face.
+		const current = item.kind === 'device' ? item.device.face : item.shelf.face
+		const mount_face = item.face === props.face ? current : props.face
+		const { units: all, shelves } = props.elevation
 		return {
 			kind: 'move',
 			face: props.face,
 			position_u,
-			device_face,
-			valid: can_place(
-				units(),
-				props.elevation.shelves,
-				source.device,
-				position_u,
-				device_face,
-			),
+			mount_face,
+			valid:
+				item.kind === 'device'
+					? can_place(all, shelves, item.device, position_u, mount_face)
+					: can_place_shelf(all, shelves, item.shelf, position_u, mount_face),
 		}
 	}
 
+	/** What dropping the dragged item at the pointer would do. */
+	function dropTarget(e: DragEvent, item: DragItem): DropTarget | null {
+		const shelf = shelfAt(e)
+		const onto: DropTarget | null =
+			shelf &&
+			props.elevation.on_shelve_device !== undefined &&
+			item.kind !== 'shelf' &&
+			!(item.kind === 'shelved' && item.shelf.id === shelf.id)
+				? { kind: 'shelf', face: props.face, shelf }
+				: null
+		if (item.kind === 'shelved') {
+			return onto
+		}
+		if (item.kind === 'device' && item.face !== null) {
+			const block = (e.target as Element | null)?.closest<HTMLElement>('[data-device-id]')
+			const other = block ? deviceById(Number(block.dataset.deviceId)) : undefined
+			if (other && other.id !== item.device.id) {
+				return { kind: 'swap', face: props.face, other }
+			}
+		}
+		const move = moveTarget(e, item)
+		// A device that cannot mount there goes onto the shelf under the pointer.
+		return move?.kind === 'move' && !move.valid && onto ? onto : move
+	}
+
 	function onDragOver(e: DragEvent): void {
-		const source = props.drag.source()
-		if (!source) {
+		const item = props.drag.item()
+		if (!item) {
 			return
 		}
-		const target = dropTarget(e, source)
+		const target = dropTarget(e, item)
 		props.drag.over(target)
-		if (target && (target.kind === 'swap' || target.valid)) {
+		if (target && (target.kind !== 'move' || target.valid)) {
 			e.preventDefault()
 			if (e.dataTransfer) {
 				e.dataTransfer.dropEffect = 'move'
@@ -888,47 +1123,56 @@ function ElevationFace(props: {
 	}
 
 	function onDragLeave(e: DragEvent): void {
-		// Leaving a child row also bubbles here, and browsers often leave
-		// `relatedTarget` empty on drag events: clear only once outside.
-		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-		const inside =
-			e.clientX > rect.left &&
-			e.clientX < rect.right &&
-			e.clientY > rect.top &&
-			e.clientY < rect.bottom
-		if (!inside) {
+		if (!drag_inside(e, e.currentTarget as HTMLElement)) {
 			props.drag.over(null)
 		}
 	}
 
 	function onDrop(e: DragEvent): void {
-		const source = props.drag.source()
-		const target = source ? dropTarget(e, source) : null
+		const item = props.drag.item()
+		const target = item ? dropTarget(e, item) : null
 		props.drag.end()
-		if (!source || !target) {
+		if (!item || !target) {
 			return
 		}
 		e.preventDefault()
-		if (target.kind === 'swap') {
-			props.elevation.on_swap_devices?.(source.device, target.other)
+		const elevation = props.elevation
+		if (target.kind === 'swap' && item.kind === 'device') {
+			elevation.on_swap_devices?.(item.device, target.other)
 			return
 		}
-		const unchanged =
-			target.position_u === source.device.position_u &&
-			target.device_face === source.device.face
-		if (target.valid && !unchanged) {
-			props.elevation.on_move_device?.(source.device, target.position_u, target.device_face)
+		if (target.kind === 'shelf' && item.kind !== 'shelf') {
+			elevation.on_shelve_device?.(item.device.id, target.shelf)
+			return
+		}
+		if (target.kind !== 'move' || !target.valid) {
+			return
+		}
+		if (item.kind === 'device') {
+			const unchanged =
+				target.position_u === item.device.position_u &&
+				target.mount_face === item.device.face
+			if (!unchanged) {
+				elevation.on_move_device?.(item.device, target.position_u, target.mount_face)
+			}
+		} else if (item.kind === 'shelf') {
+			const unchanged =
+				target.position_u === item.shelf.position_u && target.mount_face === item.shelf.face
+			if (!unchanged) {
+				elevation.on_move_shelf?.(item.shelf, target.position_u, target.mount_face)
+			}
 		}
 	}
 
 	/** Grid rows the move preview covers, clipped to the rack. */
 	const preview = (): { row: number; rows: number; valid: boolean } | null => {
 		const target = props.drag.target()
-		const source = props.drag.source()
-		if (!source || target?.kind !== 'move' || target.face !== props.face) {
+		const item = props.drag.item()
+		if (!item || target?.kind !== 'move' || target.face !== props.face) {
 			return null
 		}
-		const first = Math.max(1, topU() - (target.position_u + source.device.u_height - 1) + 1)
+		const height = Math.max(1, item_height(item))
+		const first = Math.max(1, topU() - (target.position_u + height - 1) + 1)
 		const last = Math.min(units().length, topU() - target.position_u + 1)
 		return first > last ? null : { row: first, rows: last - first + 1, valid: target.valid }
 	}
@@ -968,7 +1212,7 @@ function ElevationFace(props: {
  * span their blocked range (mount plate plus hatched reserve above).
  */
 export function RackElevation(props: ElevationProps): JSX.Element {
-	const drag = createDeviceDrag()
+	const drag = props.drag ?? createRackDrag()
 	return (
 		<div class="rack-elev-dual" data-testid="rack-elevation">
 			<For each={FACES}>

@@ -4908,9 +4908,18 @@ del.diff-removed {
 	opacity: 0.45;
 }
 
-.rack-drop-swap {
+.rack-drop-swap,
+.rack-drop-onto {
 	outline: 2px dashed var(--primary);
 	outline-offset: -2px;
+}
+
+/* Unracked devices list while a racked or shelved device is dragged over it. */
+.rack-drop-unrack {
+	outline: 2px dashed var(--primary);
+	outline-offset: 0.25rem;
+	border-radius: 0.3rem;
+	background-color: color-mix(in srgb, var(--primary) 8%, transparent);
 }
 
 .rack-drop-preview {

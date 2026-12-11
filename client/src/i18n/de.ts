@@ -901,6 +901,7 @@ export const de: Messages = {
 	'rack.notFound': 'Rack nicht gefunden.',
 	'rack.details': 'Rackdetails',
 	'rack.unracked': 'Nicht eingebaute Geräte',
+	'rack.unrackedDragHint': 'In die Rackansicht oder auf einen Fachboden ziehen',
 	'rack.loadingUnracked': 'Nicht eingebaute Geräte werden geladen…',
 	'rack.noUnracked': 'Diesem Rack sind keine unverbauten Geräte zugeordnet.',
 	'rack.utilLabel': '{used} von {total} HE belegt',
@@ -1577,6 +1578,8 @@ export const de: Messages = {
 	'elevation.shelfUnit': 'Fachboden {unit}',
 	'elevation.dragHint':
 		'Ziehen zum Verschieben; auf ein anderes Gerät ziehen, um die Plätze zu tauschen',
+	'elevation.shelfDragHint': 'Ziehen zum Verschieben',
+	'elevation.shelvedDragHint': 'Auf anderen Fachboden oder zu nicht eingebauten Geräten ziehen',
 	'elevation.swapFailed': 'Die Geräte konnten nicht getauscht werden.',
 	'deviceStatus.active': 'Aktiv',
 	'deviceStatus.inactive': 'Inaktiv',
