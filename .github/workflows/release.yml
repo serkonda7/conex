@@ -1,0 +1,77 @@
+name: Release
+
+# On a version tag (1.2.3), builds the images from the conex-docker Dockerfile
+# with this checkout as source and pushes them to
+# ghcr.io/<owner>/conex{,-web,-agfeo-ldap}:<tag>, plus `stable` for releases.
+on:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    env:
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: conex
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/conex-docker
+          path: conex-docker
+
+      - id: tags
+        run: |
+          # Pre-releases (1.2.3-rc.1) don't move `stable`.
+          for image in conex conex-web conex-agfeo-ldap; do
+            tags="$REGISTRY/$image:$VERSION"
+            if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              tags="$tags,$REGISTRY/$image:stable"
+            fi
+            echo "$image=$tags" >> "$GITHUB_OUTPUT"
+          done
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The three targets share the builder stage, built once by the first step.
+      - uses: docker/build-push-action@v6
+        with:
+          context: conex-docker
+          target: conex
+          build-contexts: conex-src=conex
+          build-args: CONEX_VERSION=${{ env.VERSION }}
+          push: true
+          tags: ${{ steps.tags.outputs.conex }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: conex-docker
+          target: conex-web
+          build-contexts: conex-src=conex
+          build-args: CONEX_VERSION=${{ env.VERSION }}
+          push: true
+          tags: ${{ steps.tags.outputs.conex-web }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: conex-docker
+          target: agfeo-ldap
+          build-contexts: conex-src=conex
+          build-args: CONEX_VERSION=${{ env.VERSION }}
+          push: true
+          tags: ${{ steps.tags.outputs.conex-agfeo-ldap }}
