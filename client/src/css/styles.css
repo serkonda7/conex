@@ -4296,9 +4296,68 @@ del.diff-removed {
 	max-width: none;
 }
 
-/* Attachment lightbox: the image fitted into a box up to 70vh high. */
+/* Zoom buttons floating over the viewport's bottom right. */
+.zoom-overlay > .zoom-controls-floating {
+	position: absolute;
+	right: 0.6rem;
+	bottom: 0.6rem;
+	padding: 0.2rem;
+	background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+	border: 1px solid var(--border);
+	border-radius: 0.4rem;
+	box-shadow: var(--shadow);
+}
+
+/* Lightbox arrows to the previous / next image, over the image's sides. */
+.zoom-overlay > .attachment-step {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	display: grid;
+	place-items: center;
+	width: 2.4rem;
+	height: 2.4rem;
+	padding: 0;
+	background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+	border: 1px solid var(--border);
+	border-radius: 50%;
+	box-shadow: var(--shadow);
+}
+
+.zoom-overlay > .attachment-step-prev {
+	left: 0.6rem;
+}
+
+.zoom-overlay > .attachment-step-next {
+	right: 0.6rem;
+}
+
+/* Attachment lightbox: the image box shrinks to what the dialog leaves on
+   short screens (the body only scrolls below its minimum), so the meta,
+   description and actions stay in view. */
+.attachment-lightbox .modal-body {
+	display: flex;
+	flex-direction: column;
+}
+
+.attachment-lightbox .modal-body > * {
+	flex: none;
+}
+
+.attachment-lightbox .modal-body > .modal-actions {
+	margin-left: 0;
+}
+
+.attachment-lightbox .attachment-zoom {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	min-height: 0;
+}
+
 .attachment-zoom .zoom-viewport {
-	max-height: 70vh;
+	flex: 0 1 auto;
+	min-height: 10rem;
 }
 
 .floorplan-grid-size {

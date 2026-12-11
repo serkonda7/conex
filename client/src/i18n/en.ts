@@ -1262,6 +1262,8 @@ export const en = {
 	'attachment.tooLarge': '{name}: the image is larger than {max}.',
 	'attachment.editDescription': 'Edit description',
 	'attachment.replace': 'Replace image',
+	'attachment.previous': 'Previous image',
+	'attachment.next': 'Next image',
 	'attachment.dimensions': '{width} × {height} px',
 	'attachment.kilobytes': '{size} KB',
 	'attachment.megabytes': '{size} MB',

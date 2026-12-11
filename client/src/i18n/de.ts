@@ -1276,6 +1276,8 @@ export const de: Messages = {
 	'attachment.tooLarge': '{name}: Das Bild ist größer als {max}.',
 	'attachment.editDescription': 'Beschreibung bearbeiten',
 	'attachment.replace': 'Bild ersetzen',
+	'attachment.previous': 'Vorheriges Bild',
+	'attachment.next': 'Nächstes Bild',
 	'attachment.dimensions': '{width} × {height} px',
 	'attachment.kilobytes': '{size} KB',
 	'attachment.megabytes': '{size} MB',
