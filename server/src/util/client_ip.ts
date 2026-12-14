@@ -1,5 +1,5 @@
+import { getConnInfo } from '@hono/bun'
 import type { Context } from 'hono'
-import { getConnInfo } from 'hono/bun'
 
 /**
  * Socket peer address from Bun's server (passed as the 2nd `fetch`

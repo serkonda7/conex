@@ -2624,9 +2624,8 @@ tbody tr:last-child td {
 
 /* List as wide as its labels, even past the field. */
 .combobox-fit .combobox-list {
-	right: auto;
 	width: max-content;
-	min-width: 100%;
+	min-width: var(--combobox-anchor-width);
 	max-width: calc(100vw - 2rem);
 }
 
@@ -3189,10 +3188,6 @@ tbody tr:last-child td {
 	margin: 0;
 	padding: 0;
 	border: 0;
-}
-
-.modal-body:has(.combobox-list) {
-	overflow: visible;
 }
 
 .modal h3 {
@@ -4704,11 +4699,6 @@ del.diff-removed {
 	min-width: 0;
 }
 
-.floorplan-inspector-field .combobox-list {
-	position: static;
-	margin-top: 0.2rem;
-}
-
 .floorplan-palette {
 	max-height: 70vh;
 	overflow-y: auto;
@@ -5733,17 +5723,6 @@ a.rack-shelf-plate:hover {
 /* The built-in "ignore" entry (the only one with an icon) reads as muted. */
 .matching-pick .combobox-option:has(.combobox-option-icon) {
 	color: var(--text-muted);
-}
-
-/* Dropdowns overflow the scrolling table: pinned to the viewport at the
-   field, positioned by `placeList` in matching.tsx. */
-.matching-scroll .combobox-list {
-	position: fixed;
-	top: var(--list-top, auto);
-	bottom: var(--list-bottom, auto);
-	left: var(--list-left, 0);
-	min-width: var(--list-width, 100%);
-	max-height: var(--list-max, 16rem);
 }
 
 /* Unsaved cell: accent bar on the left edge and an accent border. */

@@ -4699,12 +4699,7 @@ export type DeviceCompareField = (typeof DEVICE_COMPARE_FIELDS)[number]
  * pushed or pulled; `mac` only names the key a device was matched by.
  */
 export type DeviceComparisonField =
-	| DeviceCompareField
-	| 'part_number'
-	| 'macs'
-	| 'ips'
-	| 'mac'
-	| 'port_enabled'
+	DeviceCompareField | 'part_number' | 'macs' | 'ips' | 'mac' | 'port_enabled'
 
 export const EMPLOYEE_COMPARE_FIELDS = [
 	'first_name',
