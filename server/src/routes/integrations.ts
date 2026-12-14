@@ -7,6 +7,7 @@ import { createMiddleware } from 'hono/factory'
 import {
 	type AuditDeviceDetail,
 	type AuditTicketDetail,
+	ExternalAcceptMismatchSchema,
 	ExternalDeviceCreateSchema,
 	ExternalDeviceImportSchema,
 	ExternalDeviceUpdateSchema,
@@ -70,6 +71,7 @@ import { setDeviceRoleIds } from '../integrations/device_scope'
 import { importExternalDevice } from '../integrations/import_device'
 import { importExternalEmployees } from '../integrations/import_employees'
 import {
+	acceptMismatch,
 	deleteLink,
 	deviceScopeLinks,
 	getLink,
@@ -1009,6 +1011,28 @@ export const integrationsApp = new Hono()
 				input.entity_id,
 				company,
 				userId,
+			)
+			return sendResult(c, res.map(linkJson))
+		},
+	)
+	.put(
+		'/:provider/links/accept-mismatch',
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('json', ExternalAcceptMismatchSchema, onValidationError),
+		requirePermissionMiddleware('integrations.write'),
+		async (c) => {
+			const { provider } = c.req.valid('param')
+			const input = c.req.valid('json')
+			const tenant = await loadDeviceTenant(c, input.device_id)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			const res = await acceptMismatch(
+				provider,
+				input.device_id,
+				input.field,
+				input.local,
+				input.remote,
 			)
 			return sendResult(c, res.map(linkJson))
 		},

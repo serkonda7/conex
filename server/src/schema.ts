@@ -19,6 +19,7 @@ import {
 	uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import {
+	type AcceptedMismatches,
 	type AiChoiceJson,
 	ATTACHMENT_MIMES,
 	type BillingExceptionJson,
@@ -1380,6 +1381,9 @@ export const external_links = pgTable(
 		// `linked` | `ignored`; `method` is `manual` | `auto`.
 		state: text('state').notNull().default('linked'),
 		method: text('method').notNull().default('manual'),
+		// Device mismatches accepted as they are, per field: hidden from the
+		// report while both values stay the same.
+		accepted: jsonb('accepted').$type<AcceptedMismatches>().notNull().default(sql`'{}'::jsonb`),
 		created_by: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
 		created_at: bigint('created_at', { mode: 'number' }).notNull(),
 	},

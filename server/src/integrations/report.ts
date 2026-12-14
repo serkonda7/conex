@@ -23,6 +23,7 @@ import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm'
 import { normalizePhone } from 'shared/src/phone'
 import { priorityLabel } from 'shared/src/priority'
 import type {
+	AcceptableMismatchField,
 	DeviceCompareField,
 	DeviceIntegrationStatus,
 	EmployeeCompareField,
@@ -776,7 +777,12 @@ export async function buildReport(
 			capabilities.device_pull,
 			ports.get(device.id),
 		)) {
-			if (!cmp.equal) {
+			const accepted = link.accepted[cmp.field as AcceptableMismatchField]
+			const isAccepted =
+				accepted !== undefined &&
+				accepted.local === cmp.local &&
+				accepted.remote === cmp.remote
+			if (!cmp.equal && !isAccepted) {
 				findings.push(
 					finding('device_mismatch', {
 						...withExternal,

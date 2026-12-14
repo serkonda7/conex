@@ -6,6 +6,7 @@
 import { Result } from 'better-result'
 import type { TerraLastImport, TerraPreview } from 'shared/src/schemas'
 import type {
+	AcceptableMismatchField,
 	DeviceIntegrationStatus,
 	EmployeeIntegrationStatus,
 	EmployeePushField,
@@ -343,6 +344,21 @@ export async function ignore_external(
 		json: { entity_type, external_id },
 	})
 	return to_result<ExternalLinkJson>(res, t('integration.linkFailed'))
+}
+
+/** Accepts a device mismatch as it is: hidden from the report while both values stay. */
+export async function accept_mismatch(
+	provider: IntegrationProvider,
+	device_id: number,
+	field: AcceptableMismatchField,
+	local: string | null,
+	remote: string | null,
+): Promise<Result<ExternalLinkJson, Error>> {
+	const res = await client.integrations[':provider'].links['accept-mismatch'].$put({
+		param: { provider },
+		json: { device_id, field, local, remote },
+	})
+	return to_result<ExternalLinkJson>(res, t('integration.acceptFailed'))
 }
 
 /** Marks a conex tenant, device or employee as intentionally absent from the external system. */

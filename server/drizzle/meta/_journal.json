@@ -351,6 +351,13 @@
       "when": 1797264213227,
       "tag": "0049_device_drop_asset_tag",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797264522338,
+      "tag": "0050_external_link_accepted",
+      "breakpoints": true
     }
   ]
 }

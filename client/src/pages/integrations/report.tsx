@@ -9,6 +9,7 @@ import {
 } from '@tabler/icons-solidjs'
 import type { Result } from 'better-result'
 import {
+	ACCEPTABLE_MISMATCH_FIELDS,
 	EMPLOYEE_PUSH_FIELDS,
 	type EmployeePushField,
 	type ExternalPullField,
@@ -23,6 +24,7 @@ import type { Accessor, JSX } from 'solid-js'
 import { createEffect, createMemo, createSignal, mapArray, on, Show } from 'solid-js'
 import { update_device, update_interface } from '../../api/devices'
 import {
+	accept_mismatch,
 	assign_external_employee,
 	create_external_device,
 	create_external_employee,
@@ -581,9 +583,30 @@ export function IntegrationReportPage(): JSX.Element {
 				}
 				const field = pushField(f, capabilities.device_push)
 				const pull = pullField(f, capabilities.device_pull)
+				const acceptable = isOneOf(ACCEPTABLE_MISMATCH_FIELDS, f.field) ? f.field : null
 				return (
 					<Show when={can('integrations.write')}>
 						<Show when={f.field === 'tenant' || f.field === 'site'}>{unlink}</Show>
+						{acceptable !== null && (
+							<button
+								type="button"
+								class="btn-small"
+								title={t('integration.acceptMismatchHint')}
+								onClick={() =>
+									void run(() =>
+										accept_mismatch(
+											provider,
+											f.device_id ?? 0,
+											acceptable,
+											f.local,
+											f.remote,
+										),
+									)
+								}
+							>
+								{t('integration.acceptMismatch')}
+							</button>
+						)}
 						{pull !== null && can('edit') && (
 							<button
 								type="button"

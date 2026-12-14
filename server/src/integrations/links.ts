@@ -9,6 +9,7 @@
 import { Result } from 'better-result'
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import type {
+	AcceptableMismatchField,
 	ExternalLinkJson,
 	LinkEntityType,
 	IntegrationProvider as ProviderId,
@@ -187,7 +188,8 @@ export interface LinkInput {
 	external_tenant_id: string | null
 }
 
-type NewLink = Omit<ExternalLinkRow, 'id' | 'created_at'>
+// A new link starts without accepted mismatches.
+type NewLink = Omit<ExternalLinkRow, 'id' | 'created_at' | 'accepted'>
 
 /**
  * Writes a link row, replacing every other row of the same provider and
@@ -344,4 +346,29 @@ export async function deleteLink(
 		getDb().delete(external_links).where(eq(external_links.id, id)),
 	)
 	return Result.isError(deleted) ? deleted : current
+}
+
+/**
+ * Accepts a mismatch of a linked device as it is: the report hides it while
+ * the conex and external values stay the ones accepted.
+ */
+export async function acceptMismatch(
+	provider: ProviderId,
+	deviceId: number,
+	field: AcceptableMismatchField,
+	local: string | null,
+	remote: string | null,
+): Promise<Result<ExternalLinkRow, Error>> {
+	const link = await linkOf(provider, 'device', deviceId)
+	if (!link) {
+		return Result.err(new NotFoundError('Link not found'))
+	}
+	const row = (
+		await getDb()
+			.update(external_links)
+			.set({ accepted: { ...link.accepted, [field]: { local, remote } } })
+			.where(eq(external_links.id, link.id))
+			.returning()
+	)[0]
+	return row ? Result.ok(row) : Result.err(new NotFoundError('Link not found'))
 }

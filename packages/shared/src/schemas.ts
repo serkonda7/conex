@@ -4264,6 +4264,24 @@ export const ExternalIgnoreSchema = v.strictObject({
  * as an `ignored` link row keyed by the conex entity; see `ignoreLocal` in
  * `server/src/integrations/links.ts` for the synthetic `external_id`.
  */
+/** Device mismatch fields that may be accepted as they are (naming differences). */
+export const ACCEPTABLE_MISMATCH_FIELDS = ['manufacturer', 'model'] as const
+
+export type AcceptableMismatchField = (typeof ACCEPTABLE_MISMATCH_FIELDS)[number]
+
+/** Accepted device mismatches of a link: field → the conex and external value accepted. */
+export type AcceptedMismatches = Partial<
+	Record<AcceptableMismatchField, { local: string | null; remote: string | null }>
+>
+
+/** Hides a device mismatch from the report while both values stay unchanged. */
+export const ExternalAcceptMismatchSchema = v.strictObject({
+	device_id: IdSchema,
+	field: v.picklist(ACCEPTABLE_MISMATCH_FIELDS),
+	local: v.nullable(v.pipe(v.string(), v.maxLength(1000))),
+	remote: v.nullable(v.pipe(v.string(), v.maxLength(1000))),
+})
+
 export const ExternalIgnoreLocalSchema = v.strictObject({
 	entity_type: LinkEntityTypeSchema,
 	entity_id: IdSchema,
