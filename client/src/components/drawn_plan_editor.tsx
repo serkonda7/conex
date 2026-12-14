@@ -5965,22 +5965,27 @@ export function DrawnPlanEditor(props: {
 				<Match when={selectedRoom()}>
 					{(room: () => EditRoom) => (
 						<div class="floorplan-inspector">
-							<RoomLocationField
-								value={room().location_id}
-								locations={linkLocations() ?? []}
-								known={knownLocations()}
-								taken={
-									new Set(
-										rooms().flatMap((other: EditRoom) =>
-											other.id === room().id ? [] : (other.location_id ?? []),
-										),
-									)
-								}
-								on_commit={(location_id: number | undefined) => {
-									checkpoint()
-									patchRoom(room().id, { location_id })
-								}}
-							/>
+							{/* Keyed: switching rooms remounts the field, so it takes focus again. */}
+							<Show when={room().id} keyed>
+								<RoomLocationField
+									value={room().location_id}
+									locations={linkLocations() ?? []}
+									known={knownLocations()}
+									taken={
+										new Set(
+											rooms().flatMap((other: EditRoom) =>
+												other.id === room().id
+													? []
+													: (other.location_id ?? []),
+											),
+										)
+									}
+									on_commit={(location_id: number | undefined) => {
+										checkpoint()
+										patchRoom(room().id, { location_id })
+									}}
+								/>
+							</Show>
 						</div>
 					)}
 				</Match>

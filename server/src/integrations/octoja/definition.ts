@@ -28,6 +28,12 @@ export const octojaDefinition: ProviderDefinition<'octoja'> = {
 		const id = externalId.startsWith('asset:') ? externalId.slice('asset:'.length) : null
 		return id === null ? null : `${baseUrl}/devices/${encodeURIComponent(id)}/system`
 	},
+	deviceRemoteUrl(baseUrl: string, externalId: string): string | null {
+		const id = externalId.startsWith('asset:') ? externalId.slice('asset:'.length) : null
+		return id === null
+			? null
+			: `${baseUrl}/devices/${encodeURIComponent(id)}/toolbox?tab=remote-desktop`
+	},
 	build(
 		config: IntegrationConfig,
 		secrets: IntegrationSecrets<'octoja'>,

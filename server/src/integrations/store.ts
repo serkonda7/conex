@@ -164,6 +164,17 @@ export function externalRecordUrl(
 	return base !== null && recordUrl ? recordUrl(base, externalId) : null
 }
 
+/** Remote desktop page of a linked external device in the provider's web UI; null when unsupported. */
+export function externalRemoteUrl(
+	provider: ProviderId,
+	row: IntegrationRow,
+	externalId: string,
+): string | null {
+	const base = webBaseUrl(row)
+	const remoteUrl = providerDefinition(provider).deviceRemoteUrl
+	return base !== null && remoteUrl ? remoteUrl(base, externalId) : null
+}
+
 /** Start time of the last successful run; reused as the incremental cursor. */
 export async function lastSuccessfulSyncStartedAt(provider: ProviderId): Promise<number | null> {
 	const row = (

@@ -4867,6 +4867,8 @@ export interface DeviceIntegrationStatus {
 	external: ExternalDeviceJson | null
 	/** Page of the linked device in the provider's web UI; null without link or deep link. */
 	url: string | null
+	/** Remote desktop page of the linked device in the provider's web UI; null without support. */
+	remote_url: string | null
 	fields: FieldComparison[]
 	/** External tenants linked to the device's tenant (to its site for `link_level: 'site'`). */
 	external_tenants: ExternalTenantJson[]

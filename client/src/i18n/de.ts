@@ -45,6 +45,8 @@ export const de: Messages = {
 	'common.showAll': 'Alle {count} anzeigen',
 	'common.openIn': '{target} öffnen →',
 	'common.openInExternal': 'In {target} öffnen',
+	'common.remoteAccess': 'Fernzugriff',
+	'common.remoteAccessIn': 'Fernzugriff in {target} starten',
 	'common.editNamed': 'Bearbeiten: {name}',
 	'common.moreActionsFor': 'Weitere Aktionen für {name}',
 	'common.actionsFor': 'Aktionen für {name}',

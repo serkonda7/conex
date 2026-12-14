@@ -87,7 +87,7 @@ export function useSitePages(
 function useRecordPages(
 	entity: 'devices' | 'employees',
 	id: () => number,
-	fetchUrl: (provider: IntegrationProvider, id: number) => Promise<string | null>,
+	fetchPage: (provider: IntegrationProvider, id: number) => Promise<ExternalPage | null>,
 ): QueryResource<ExternalPage[]> {
 	const integrations = useIntegrations()
 	return createDerived(
@@ -99,8 +99,8 @@ function useRecordPages(
 			(
 				await Promise.all(
 					q.providers.map(async (provider): Promise<ExternalPage[]> => {
-						const url = await fetchUrl(provider, q.id)
-						return url === null ? [] : [{ provider, url }]
+						const page = await fetchPage(provider, q.id)
+						return page === null ? [] : [page]
 					}),
 				)
 			).flat(),
@@ -111,7 +111,10 @@ function useRecordPages(
 export function useDevicePages(deviceId: () => number): QueryResource<ExternalPage[]> {
 	return useRecordPages('devices', deviceId, async (provider, id) => {
 		const res = await fetch_device_integration(provider, id)
-		return Result.isError(res) ? null : res.value.url
+		if (Result.isError(res) || res.value.url === null) {
+			return null
+		}
+		return { provider, url: res.value.url, remote_url: res.value.remote_url }
 	})
 }
 
@@ -119,7 +122,9 @@ export function useDevicePages(deviceId: () => number): QueryResource<ExternalPa
 export function useEmployeePages(employeeId: () => number): QueryResource<ExternalPage[]> {
 	return useRecordPages('employees', employeeId, async (provider, id) => {
 		const res = await fetch_employee_integration(provider, id)
-		return Result.isError(res) ? null : res.value.url
+		return Result.isError(res) || res.value.url === null
+			? null
+			: { provider, url: res.value.url }
 	})
 }
 
