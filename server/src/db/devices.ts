@@ -311,7 +311,11 @@ function duplicateDeviceError(_err: unknown): Error {
 // Devices
 // ---------------------------------------------------------------------------
 
-type DeviceListParams = Omit<DeviceListQuery, 'tenant' | 'tenant_group'> & TenantFilterParams
+type DeviceListParams = Omit<DeviceListQuery, 'tenant' | 'tenant_group'> &
+	TenantFilterParams & {
+		/** Only VMs on one of these hosts (server-side callers). */
+		hosts?: readonly number[]
+	}
 
 /**
  * Display names of a list row's related rows, so a list renders without
@@ -549,6 +553,9 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		? and(
 				searchCondition(params.search, [virtual_machines.name]),
 				params.host ? eq(virtual_machines.host_device_id, params.host) : undefined,
+				params.hosts
+					? inArray(virtual_machines.host_device_id, [...params.hosts])
+					: undefined,
 				roleIds ? inArray(virtual_machines.device_role_id, roleIds) : undefined,
 				params.employee
 					? inArray(virtual_machines.employee_id, params.employee)
@@ -2105,4 +2112,23 @@ export async function listOutletPage(params: OutletListParams): Promise<Page<Out
 		}),
 	)
 	return pageOf(items, total?.value ?? 0, params)
+}
+
+/** Ports of the `deviceIds` with their addresses, per device in creation order. */
+export async function listDevicePorts(
+	deviceIds: readonly number[],
+): Promise<Map<number, Pick<InterfaceRow, 'name' | 'ip_addresses'>[]>> {
+	if (deviceIds.length === 0) {
+		return new Map()
+	}
+	const rows = await getDb()
+		.select({
+			device_id: interfaces.device_id,
+			name: interfaces.name,
+			ip_addresses: interfaces.ip_addresses,
+		})
+		.from(interfaces)
+		.where(inArray(interfaces.device_id, [...deviceIds]))
+		.orderBy(asc(interfaces.id))
+	return Map.groupBy(rows, (row) => row.device_id)
 }

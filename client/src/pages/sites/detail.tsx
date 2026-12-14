@@ -3,6 +3,7 @@ import {
 	IconDevices,
 	IconLocation,
 	IconNetwork,
+	IconPrinter,
 	IconServer,
 	IconStack3,
 } from '@tabler/icons-solidjs'
@@ -27,6 +28,7 @@ import {
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
+import { PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
 import { createDerived, createRecord, createRowsFor } from '../../lib/resource'
 import { siteGroupTrail } from '../../lib/trails'
@@ -59,6 +61,7 @@ function SiteAddress(props: {
  */
 export function SiteDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
+	const [printing, setPrinting] = createSignal(false)
 	const id = (): number => props.id
 	const [site] = createRecord(id, fetch_site, setError)
 	const [counts] = createRecord(id, fetch_site_counts, setError)
@@ -157,7 +160,22 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 					name={site()?.name}
 					editHref={`/sites/${props.id}/edit`}
 					onDelete={handleDelete}
+					menuActions={[
+						{
+							label: t('print.action'),
+							icon: IconPrinter,
+							onSelect: () => setPrinting(true),
+						},
+					]}
 				/>
+				<Show when={printing()}>
+					<PrintDialog
+						kind="site_doc"
+						id={props.id}
+						name={site()?.name ?? ''}
+						on_close={() => setPrinting(false)}
+					/>
+				</Show>
 				<DetailSubtitle description={site()?.description} externalPages={externalPages()} />
 				<DetailStats label={t('site.related')} stats={stats()} />
 

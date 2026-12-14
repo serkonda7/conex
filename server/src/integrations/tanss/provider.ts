@@ -13,6 +13,7 @@ import type {
 	ExternalTenant,
 	ExternalTicket,
 	ExternalTicketDetail,
+	ExternalTicketRecord,
 	IntegrationProvider,
 	TicketCreated,
 	TicketInput,
@@ -320,6 +321,39 @@ export class TanssProvider implements IntegrationProvider {
 		const companyId = parsedCompany.value
 		const res = await this.session.listOpenTickets(companyId)
 		return res.map((tickets) => tickets.filter((t) => t.ticket.id !== undefined).map(toTicket))
+	}
+
+	/**
+	 * TANSS marks no ticket as done: done are those the open list leaves out,
+	 * closed with their last state change.
+	 */
+	async listTicketHistory(
+		externalTenantId: string,
+	): Promise<Result<ExternalTicketRecord[], Error>> {
+		const parsedCompany = tanssId(externalTenantId, 'company')
+		if (Result.isError(parsedCompany)) {
+			return parsedCompany
+		}
+		const all = await this.session.listAllTickets(parsedCompany.value)
+		if (Result.isError(all)) {
+			return all
+		}
+		const open = await this.session.listOpenTickets(parsedCompany.value)
+		if (Result.isError(open)) {
+			return open
+		}
+		const openIds = new Set(open.value.map((row) => row.ticket.id))
+		return Result.ok(
+			all.value
+				.filter((row) => row.ticket.id !== undefined)
+				.map((row) => ({
+					...toTicket(row),
+					type: row.typeName,
+					closed_at: openIds.has(row.ticket.id)
+						? null
+						: row.ticket.lastStateChangeDate || row.ticket.modified || null,
+				})),
+		)
 	}
 
 	async getTicket(ticketId: number): Promise<Result<ExternalTicketDetail, Error>> {

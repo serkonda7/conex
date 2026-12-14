@@ -1,0 +1,51 @@
+/* Screen chrome of the print page. Kept apart from print.css, which Paged.js
+   processes (it treats `@media print` rules as always active). */
+
+/* The pages are paper: light colours whatever the app theme says. */
+body:has(.print-root) {
+	color-scheme: light;
+	--bg-base: #ffffff;
+	--bg-default: #ffffff;
+	--bg-surface: #ffffff;
+	--bg-raised: #eef0f2;
+	--bg-hover: #d9dce0;
+	--bg-code: #eef0f2;
+	--bg-input: #ffffff;
+	--text: #111111;
+	--text-secondary: #404348;
+	--text-muted: #5c6066;
+	--text-subtle: #5c6066;
+	--border: #c4c8cd;
+	--border-strong: #8d9299;
+	--link: #111111;
+	--error: #a52a14;
+	background-color: #d9dce0;
+}
+
+.print-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.5rem 1rem;
+}
+
+.print-pages .pagedjs_page {
+	margin: 0 auto 1rem;
+	background-color: #ffffff;
+	box-shadow: var(--shadow);
+}
+
+@media print {
+	body:has(.print-root) {
+		background-color: #ffffff;
+	}
+
+	.print-toolbar {
+		display: none;
+	}
+
+	.print-pages .pagedjs_page {
+		margin: 0;
+		box-shadow: none;
+	}
+}

@@ -46,7 +46,7 @@ import {
 	providerMethod,
 	webBaseUrl,
 } from './store'
-import type { ExternalTicket, ExternalTicketDetail } from './types'
+import type { ExternalTicket, ExternalTicketDetail, ExternalTicketRecord } from './types'
 
 /** Ticket lists are fetched from the external system at most this often. */
 const TICKET_CACHE_SECONDS = 30 * 60
@@ -267,6 +267,35 @@ export async function listTickets(
 		company_url,
 		fetched_at: entry.fetched_at,
 		tickets: await withPriorities(entry.tickets),
+	})
+}
+
+/**
+ * All tickets of a tenant, done ones included, uncached; `linked: false`
+ * when the tenant has no external company.
+ */
+export async function listTicketHistory(
+	provider: ProviderId,
+	tenantId: number,
+): Promise<
+	Result<{ linked: boolean; tickets: (ExternalTicketRecord & ExternalTicketJson)[] }, Error>
+> {
+	const company = await linkOf(provider, 'tenant', tenantId)
+	if (!company) {
+		return Result.ok({ linked: false, tickets: [] })
+	}
+	const method = await enabledProviderMethod(provider, 'listTicketHistory', 'tickets')
+	if (Result.isError(method)) {
+		return method
+	}
+	const listed = await method.value(company.external_id)
+	if (Result.isError(listed)) {
+		return listed
+	}
+	const tickets = await withPriorities(listed.value)
+	return Result.ok({
+		linked: true,
+		tickets: tickets as (ExternalTicketRecord & ExternalTicketJson)[],
 	})
 }
 

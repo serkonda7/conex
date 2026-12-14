@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { Result } from 'better-result'
-import { and, inArray, lte } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lt, lte, ne, or, sql } from 'drizzle-orm'
 import type {
 	ChangeAction,
 	ChangelogListQuery,
@@ -17,6 +17,7 @@ import {
 	orderOf,
 	type Page,
 	pageRows,
+	scopeCondition,
 	searchCondition,
 	type TenantFilterParams,
 	tenantConditions,
@@ -344,4 +345,73 @@ export async function pruneChangelog(now: number): Promise<number> {
 		object_changes,
 		lte(object_changes.created_at, now - CHANGELOG_RETENTION_S),
 	)
+}
+
+/**
+ * Changes since `since` (Unix seconds) to what belongs to a site, newest
+ * first: the given objects, deleted objects of the site and the ports of its
+ * devices. `scopeTenantIds` hides other tenants' changes.
+ */
+export async function listSiteChanges(params: {
+	siteId: number
+	since: number
+	objects: Partial<Record<ChangeObjectType, number[]>>
+	limit: number
+	scopeTenantIds?: readonly number[]
+}): Promise<ObjectChangeJson[]> {
+	const data = [object_changes.prechange_data, object_changes.postchange_data]
+	const devices = params.objects.device ?? []
+	const ofSite = or(
+		...Object.entries(params.objects).map(([type, ids]) =>
+			ids.length === 0
+				? undefined
+				: and(eq(object_changes.object_type, type), inArray(object_changes.object_id, ids)),
+		),
+		...data.map((column) => sql`${column}->>'site_id' = ${String(params.siteId)}`),
+		// A device's own `device_id` is its inventory id, not a device key.
+		...(devices.length === 0
+			? []
+			: data.map((column) =>
+					and(
+						ne(object_changes.object_type, 'device'),
+						inArray(sql`${column}->>'device_id'`, devices.map(String)),
+					),
+				)),
+	)
+	const rows = await getDb()
+		.select()
+		.from(object_changes)
+		.where(
+			and(
+				gte(object_changes.created_at, params.since),
+				scopeCondition(object_changes.tenant_id, params.scopeTenantIds),
+				ofSite,
+			),
+		)
+		.orderBy(desc(object_changes.created_at), desc(object_changes.id))
+		.limit(params.limit)
+	return rows as ObjectChangeJson[]
+}
+
+/** Kind, action and time of a tenant's changes from `since` up to before `until`. */
+export async function listTenantChangeTimes(
+	tenantId: number,
+	since: number,
+	until: number,
+): Promise<Pick<ObjectChangeJson, 'object_type' | 'action' | 'created_at'>[]> {
+	const rows = await getDb()
+		.select({
+			object_type: object_changes.object_type,
+			action: object_changes.action,
+			created_at: object_changes.created_at,
+		})
+		.from(object_changes)
+		.where(
+			and(
+				eq(object_changes.tenant_id, tenantId),
+				gte(object_changes.created_at, since),
+				lt(object_changes.created_at, until),
+			),
+		)
+	return rows as Pick<ObjectChangeJson, 'object_type' | 'action' | 'created_at'>[]
 }

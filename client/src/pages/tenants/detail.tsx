@@ -6,6 +6,7 @@ import {
 	IconMail,
 	IconNetwork,
 	IconPhone,
+	IconPrinter,
 	IconServer,
 	IconStack3,
 	IconUsers,
@@ -49,6 +50,7 @@ import {
 } from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { PlanButton } from '../../components/plan_tree'
+import { PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
 import { findingKindLabel, providerLabel } from '../../i18n/labels'
 import { createRecord, createRowsFor, type QueryResource } from '../../lib/resource'
@@ -66,6 +68,13 @@ import {
 import { M365TenantCard } from '../integrations/m365'
 import { TICKET_PROVIDER } from '../tickets/add'
 import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
+
+/** Documents about a tenant, with their names in the menu and dialog. */
+const PRINT_NAMES = {
+	msp_report: 'document.mspReport',
+} as const
+type PrintKind = keyof typeof PRINT_NAMES
+const PRINT_KINDS = Object.keys(PRINT_NAMES) as PrintKind[]
 
 /** Changes listed in the "Recent changes" card. */
 const RECENT_CHANGES = 5
@@ -109,6 +118,7 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 		setError,
 	)
 	const integrations = useTenantIntegrations(id)
+	const [printing, setPrinting] = createSignal<PrintKind | null>(null)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.tenant',
@@ -195,7 +205,22 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 					name={tenant()?.name}
 					editHref={`/tenants/${props.id}/edit`}
 					onDelete={handleDelete}
+					menuActions={PRINT_KINDS.map((kind: PrintKind) => ({
+						label: t('print.actionFor', { name: t(PRINT_NAMES[kind]) }),
+						icon: IconPrinter,
+						onSelect: () => setPrinting(kind),
+					}))}
 				/>
+				<Show when={printing()}>
+					{(kind: () => PrintKind) => (
+						<PrintDialog
+							kind={kind()}
+							id={props.id}
+							name={`${t(PRINT_NAMES[kind()])} – ${tenant()?.name ?? ''}`}
+							on_close={() => setPrinting(null)}
+						/>
+					)}
+				</Show>
 				<Subheading
 					tenantId={props.id}
 					tenant={tenant()}

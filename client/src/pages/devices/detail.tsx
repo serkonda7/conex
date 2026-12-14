@@ -1,4 +1,4 @@
-import { IconPencil, IconPuzzle, IconQrcode } from '@tabler/icons-solidjs'
+import { IconPencil, IconPrinter, IconPuzzle, IconQrcode } from '@tabler/icons-solidjs'
 import { OTHER_PORT_KINDS } from 'shared/src/ports'
 import type { ModuleKey, TraceEndToEnd, TraceLink } from 'shared/src/types'
 import { type Accessor, createMemo, createSignal, type JSX, Show } from 'solid-js'
@@ -29,6 +29,7 @@ import {
 import { Empty, InlineError } from '../../components/feedback'
 import { FloorplanLinks, OutletLinks } from '../../components/floorplan_links'
 import { IconLabel } from '../../components/icon_label'
+import { PrintDialog } from '../../components/print_dialog'
 import { ScrollLink } from '../../components/scroll_link'
 import { t, tp } from '../../i18n'
 import { deviceRoleLabel, faceLabel } from '../../i18n/labels'
@@ -114,6 +115,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const [movingTenant, setMovingTenant] = createSignal(false)
 	const [migrating, setMigrating] = createSignal(false)
 	const [showingQr, setShowingQr] = createSignal(false)
+	const [printing, setPrinting] = createSignal(false)
 	const [editingModule, setEditingModule] = createSignal<ModuleKey | null>(null)
 	const id = (): number => props.id
 	const externalPages = useDevicePages(id)
@@ -411,6 +413,15 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					]}
 					onDelete={handleDelete}
 					menuActions={[
+						...(panelPorts().length > 0
+							? [
+									{
+										label: t('print.action'),
+										icon: IconPrinter,
+										onSelect: () => setPrinting(true),
+									},
+								]
+							: []),
 						...(can('edit')
 							? [
 									migrateDeviceAction(() => {
@@ -424,6 +435,14 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							: []),
 					]}
 				/>
+				<Show when={printing()}>
+					<PrintDialog
+						kind="panel_sheet"
+						id={props.id}
+						name={device()?.name ?? ''}
+						on_close={() => setPrinting(false)}
+					/>
+				</Show>
 				<DetailSubtitle
 					description={device()?.description}
 					externalPages={externalPages()}

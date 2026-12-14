@@ -4,7 +4,7 @@
  * returned: the JSON shape only says whether they are set.
  */
 import { Result } from 'better-result'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, lt, or } from 'drizzle-orm'
 import {
 	INTEGRATION_SECRET_FIELDS,
 	type IntegrationCreate,
@@ -520,6 +520,7 @@ type OptionalMethod =
 	| 'updateEmployee'
 	| 'createTicket'
 	| 'listTickets'
+	| 'listTicketHistory'
 	| 'getTicket'
 	| 'downloadTicketFile'
 	| 'listTags'
@@ -573,4 +574,27 @@ export async function enabledProviderMethod<M extends OptionalMethod>(
 > {
 	const built = await enabledProvider(provider)
 	return Result.isError(built) ? built : providerMethod(built.value, method, action)
+}
+
+/**
+ * Failed sync runs started from `since` up to before `until`: those of the
+ * tenant and those over all tenants (`tenant_id` null).
+ */
+export async function failedSyncRuns(
+	tenantId: number,
+	since: number,
+	until: number,
+): Promise<SyncRunRow[]> {
+	return getDb()
+		.select()
+		.from(sync_runs)
+		.where(
+			and(
+				eq(sync_runs.state, 'error'),
+				gte(sync_runs.started_at, since),
+				lt(sync_runs.started_at, until),
+				or(eq(sync_runs.tenant_id, tenantId), isNull(sync_runs.tenant_id)),
+			),
+		)
+		.orderBy(desc(sync_runs.started_at))
 }

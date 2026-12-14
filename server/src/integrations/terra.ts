@@ -1,5 +1,6 @@
 import { Result } from 'better-result'
-import { eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, ne, sql } from 'drizzle-orm'
+import type { ModuleData } from 'shared/src/modules'
 import {
 	type BackupReport,
 	BackupReportSchema,
@@ -189,6 +190,42 @@ export async function lastTerraImport(): Promise<Result<TerraLastImport | null, 
 					}
 				: null,
 		)
+	} catch (error) {
+		return Result.err(errOf(error))
+	}
+}
+
+/** A device or VM of a tenant that is backed up with Terra Cloud. */
+export interface TenantBackup {
+	name: string
+	/** The latest imported report; null before the first one. */
+	report: BackupReport | null
+}
+
+/** Objects of the tenant in use (not decommissioned) with the backup module, by name. */
+export async function tenantBackups(tenantId: number): Promise<Result<TenantBackup[], Error>> {
+	try {
+		const out: TenantBackup[] = []
+		for (const table of [devices, virtual_machines]) {
+			const owner =
+				table === devices ? object_modules.device_id : object_modules.virtual_machine_id
+			const rows = await getDb()
+				.select({ name: table.name, data: object_modules.data })
+				.from(table)
+				.innerJoin(
+					object_modules,
+					and(eq(owner, table.id), eq(object_modules.module, 'backup')),
+				)
+				.where(and(eq(table.tenant_id, tenantId), ne(table.status, 'decommissioned')))
+			for (const row of rows) {
+				const report = (row.data as ModuleData).report
+				out.push({
+					name: row.name,
+					report: typeof report === 'object' ? report : null,
+				})
+			}
+		}
+		return Result.ok(out.sort((a, b) => a.name.localeCompare(b.name)))
 	} catch (error) {
 		return Result.err(errOf(error))
 	}

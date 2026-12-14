@@ -1,0 +1,598 @@
+/* Page layout of printable documents, processed by Paged.js. */
+/* biome-ignore-all lint/correctness/noUnknownFunction: paged-media functions of Paged.js */
+
+@page {
+	size: A4 portrait;
+	margin: 16mm 12mm 14mm;
+
+	@top-left {
+		content: string(header-left);
+		font-size: 8pt;
+		color: #5c6066;
+	}
+
+	@top-right {
+		content: string(header-right);
+		font-size: 8pt;
+		color: #5c6066;
+	}
+
+	@bottom-left {
+		content: string(footer-left);
+		font-size: 8pt;
+		color: #5c6066;
+	}
+
+	/* `@bottom-right` ("Page X of Y") is added per document in `paginate.ts`. */
+}
+
+/* Sections of a mixed document that need landscape pages. */
+@page landscape {
+	size: A4 landscape;
+}
+
+.print-landscape {
+	page: landscape;
+}
+
+.print-strings {
+	position: absolute;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+}
+
+.print-header-left {
+	string-set: header-left content(text);
+}
+
+.print-header-right {
+	string-set: header-right content(text);
+}
+
+.print-footer-left {
+	string-set: footer-left content(text);
+}
+
+.print-document {
+	color: #111111;
+	font-size: 8.5pt;
+	line-height: 1.35;
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
+}
+
+.print-document h1 {
+	margin: 0 0 3mm;
+	font-size: 15pt;
+}
+
+.print-document h2,
+.print-document h3,
+.print-document h4 {
+	margin: 3mm 0 1.5mm;
+	font-size: 10pt;
+	break-after: avoid;
+}
+
+.print-columns {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 6mm;
+	align-items: start;
+}
+
+.print-column > .print-key-values:first-child {
+	margin-top: 0;
+}
+
+.print-key-values {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 0.5mm 4mm;
+	margin: 0 0 3mm;
+	break-inside: avoid;
+}
+
+.print-key-values dt {
+	color: #5c6066;
+}
+
+.print-key-values dd {
+	margin: 0;
+}
+
+.print-table {
+	width: 100%;
+	margin: 0;
+	border-collapse: collapse;
+	font-size: inherit;
+	background: none;
+	border: 0;
+	border-radius: 0;
+	/* The app clips tables, which keeps them from splitting across pages. */
+	overflow: visible;
+}
+
+.print-table th,
+.print-table td {
+	padding: 0.7mm 1.5mm;
+	border-bottom: 0.2mm solid #c4c8cd;
+	text-align: left;
+	vertical-align: top;
+	overflow-wrap: anywhere;
+}
+
+.print-table th {
+	/* The app keeps headings on one line, which pushes wide tables off the page. */
+	white-space: normal;
+	/* Columns stay at least as wide as the words of their heading. */
+	overflow-wrap: break-word;
+	background-color: #eef0f2;
+	font-weight: 600;
+}
+
+.print-table .print-nowrap {
+	white-space: nowrap;
+}
+
+.print-table .print-right {
+	text-align: right;
+}
+
+.print-table tr,
+.print-contacts li,
+.print-notice,
+.print-image,
+.print-elevation {
+	break-inside: avoid;
+}
+
+.print-empty {
+	color: #5c6066;
+}
+
+.print-notice {
+	margin: 2mm 0;
+	padding: 1.5mm 3mm;
+	border-left: 1mm solid #1a73b8;
+	background-color: #eef0f2;
+}
+
+.print-notice-warning {
+	border-left-color: #b26a00;
+}
+
+.print-contacts {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.print-contacts li {
+	margin-bottom: 2mm;
+}
+
+.print-image,
+.print-elevation {
+	margin: 0 0 3mm;
+}
+
+.print-image img {
+	max-width: 100%;
+}
+
+/* Static rack elevation: both faces side by side at any window width. */
+.rack-elev-static .rack-elev-dual {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 3mm;
+	pointer-events: none;
+}
+
+.rack-elev-static .rack-face-title {
+	margin-bottom: 1mm;
+	font-size: 8pt;
+}
+
+.rack-elev-static .rack-elev {
+	--rack-row-h: var(--print-row-h, 4.4mm);
+	grid-template-columns: 6mm minmax(0, 1fr);
+}
+
+.rack-elev-static .rack-u-gutter {
+	flex-basis: auto;
+	font-size: 6pt;
+}
+
+.rack-elev-static .rack-dev,
+.rack-elev-static .rack-shelf-plate,
+.rack-elev-static .rack-shelf-device {
+	color: #111111;
+	font-size: 6.5pt;
+	line-height: 1.1;
+}
+
+.rack-elev-static .rack-dev-meta,
+.rack-elev-static .rack-shelf-device-model,
+.rack-elev-static .rack-shelf-caption {
+	display: none;
+}
+
+.rack-elev-static .badge {
+	font-size: 5.5pt;
+	line-height: 1;
+}
+
+/* Static floor plan: sized by the block, everything inside placed in percent. */
+.print-floorplan {
+	position: relative;
+	max-width: 100%;
+	margin: 0 0 3mm;
+	overflow: hidden;
+	border: 0.2mm solid #c4c8cd;
+	break-inside: avoid;
+}
+
+.print-floorplan .floorplan-marker {
+	transform: translate(-50%, -50%);
+	width: 4.2mm;
+	height: 4.2mm;
+	border: 0.2mm solid #5c6066;
+	box-shadow: none;
+}
+
+.print-floorplan .floorplan-marker-jack,
+.print-floorplan .floorplan-marker-jack-compact {
+	width: auto;
+}
+
+.print-floorplan .floorplan-jack-count {
+	font-size: 6pt;
+}
+
+.print-plan-label,
+.print-plan-name {
+	position: absolute;
+	font-size: 6pt;
+	line-height: 1.2;
+	white-space: nowrap;
+}
+
+.print-plan-label {
+	transform: translate(-50%, -50%);
+	color: #404348;
+}
+
+.print-plan-name {
+	top: 100%;
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 0 0.5mm;
+	color: #111111;
+	font-weight: 600;
+	background-color: rgba(255, 255, 255, 0.8);
+}
+
+/* Patch panel grid: rows of equal cells. */
+.print-port-row {
+	display: grid;
+	grid-template-columns: repeat(var(--print-port-columns), minmax(0, 1fr));
+	gap: 1.5mm;
+	margin-bottom: 1.5mm;
+	break-inside: avoid;
+}
+
+.print-port {
+	padding: 1mm;
+	border: 0.2mm solid #8d9299;
+	font-size: 6.5pt;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
+}
+
+.print-port-head {
+	display: flex;
+	justify-content: space-between;
+	gap: 1mm;
+	margin-bottom: 0.5mm;
+	font-size: 8pt;
+}
+
+.print-port dl {
+	margin: 0;
+}
+
+.print-port dt {
+	color: #5c6066;
+	font-size: 5.5pt;
+}
+
+.print-port dd {
+	margin: 0;
+}
+
+.print-port-end {
+	display: block;
+}
+
+/* A single face takes the whole width. */
+.rack-elev-static .rack-elev-dual:has(> :only-child) {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.print-elevation-compact .rack-elev-static .rack-dev,
+.print-elevation-compact .rack-elev-static .rack-shelf-plate,
+.print-elevation-compact .rack-elev-static .rack-shelf-device {
+	font-size: 4.5pt;
+	line-height: 1;
+}
+
+.print-elevation-compact .rack-elev-static .badge {
+	display: none;
+}
+
+/* Logos in the running header. */
+.print-logos {
+	position: running(logos);
+}
+
+.print-logo-row {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	gap: 5mm;
+}
+
+.print-logos img {
+	max-width: 32mm;
+	height: 8mm;
+	object-fit: contain;
+}
+
+@page {
+	@top-center {
+		content: element(logos);
+	}
+}
+
+/* Cover page: a page of its own without header and footer. */
+@page cover {
+	@top-left {
+		content: none;
+	}
+
+	@top-center {
+		content: none;
+	}
+
+	@top-right {
+		content: none;
+	}
+
+	@bottom-left {
+		content: none;
+	}
+
+	@bottom-right {
+		content: none;
+	}
+}
+
+.print-cover {
+	page: cover;
+	break-after: page;
+}
+
+.print-cover-logos {
+	min-height: 25mm;
+}
+
+.print-cover-logos .print-logo-row {
+	justify-content: flex-start;
+	gap: 10mm;
+}
+
+.print-cover-logos img {
+	max-width: 70mm;
+	height: 25mm;
+	object-fit: contain;
+}
+
+.print-document .print-cover h1 {
+	margin: 60mm 0 3mm;
+	font-size: 28pt;
+}
+
+.print-cover-subject {
+	margin: 0 0 40mm;
+	font-size: 18pt;
+	color: #404348;
+}
+
+.print-cover .print-key-values {
+	font-size: 11pt;
+	gap: 2mm 8mm;
+}
+
+/* Table of contents with page numbers and dotted leaders. */
+.print-contents ol {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.print-contents li {
+	break-inside: avoid;
+}
+
+.print-contents-level-1 {
+	margin-top: 3mm;
+	font-size: 10pt;
+	font-weight: 600;
+}
+
+.print-contents-level-2,
+.print-contents-level-3 {
+	padding-left: 6mm;
+}
+
+.print-contents a {
+	display: flex;
+	align-items: baseline;
+	color: inherit;
+	text-decoration: none;
+}
+
+/* Leader between the entry and its page number. */
+
+.print-contents a::before {
+	content: "";
+	order: 1;
+	flex: 1;
+	margin: 0 1.5mm;
+	border-bottom: 0.3mm dotted #8d9299;
+}
+
+.print-contents a::after {
+	order: 2;
+	content: target-counter(attr(href), page);
+}
+
+.print-break-before {
+	break-before: page;
+}
+
+.print-section.print-break-before > h2 {
+	margin-top: 0;
+	font-size: 14pt;
+}
+
+/* A rack's heading stays with its elevation. */
+.print-section h4 {
+	break-after: avoid;
+}
+
+.print-table thead {
+	display: table-header-group;
+}
+
+/* Headline figures. */
+.print-kpis {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 3mm;
+	margin: 0 0 4mm;
+	break-inside: avoid;
+}
+
+.print-kpi {
+	padding: 2mm 3mm;
+	border: 0.2mm solid #c4c8cd;
+	border-left-width: 1mm;
+}
+
+.print-kpi-good {
+	border-left-color: #2e7d32;
+}
+
+/* Dashed as well as coloured, for black and white prints. */
+.print-kpi-warning {
+	border-left: 1mm dashed #b26a00;
+}
+
+.print-kpi dt,
+.print-kpi-delta {
+	color: #5c6066;
+}
+
+.print-kpi dd {
+	margin: 0;
+}
+
+.print-kpi-value {
+	font-size: 18pt;
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+.print-chart {
+	margin: 0 0 4mm;
+	break-inside: avoid;
+}
+
+.print-chart figcaption {
+	font-weight: 600;
+}
+
+.print-chart > svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.print-chart-legend {
+	display: flex;
+	gap: 5mm;
+	margin: 1mm 0;
+	padding: 0;
+	list-style: none;
+}
+
+.print-chart-legend li {
+	display: flex;
+	align-items: center;
+	gap: 1.5mm;
+}
+
+.print-chart-legend svg {
+	width: 6mm;
+	height: 3mm;
+}
+
+.print-chart-bar {
+	stroke: #1f4e79;
+	stroke-width: 1;
+}
+
+.print-chart-bar-0 {
+	fill: #1f4e79;
+}
+
+.print-chart-bar-1 {
+	fill: #ffffff;
+}
+
+.print-chart-bar-2 {
+	fill: #d5dde5;
+}
+
+.print-chart-hatch {
+	fill: none;
+	stroke: #1f4e79;
+	stroke-width: 1.2;
+}
+
+.print-chart-line {
+	fill: none;
+	stroke: #111111;
+	stroke-width: 1.8;
+}
+
+.print-chart-marker {
+	fill: #111111;
+}
+
+.print-chart-grid {
+	stroke: #d9dce0;
+	stroke-width: 1;
+}
+
+.print-chart text {
+	fill: #404348;
+	font-size: 11px;
+	text-anchor: middle;
+}
+
+.print-chart text.print-chart-tick {
+	text-anchor: end;
+}

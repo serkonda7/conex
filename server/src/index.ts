@@ -20,6 +20,7 @@ import { deviceRolesApp } from './routes/device_roles'
 import { deviceTypesApp } from './routes/device_types'
 import { devicesApp } from './routes/devices'
 import { directoryApp } from './routes/directory'
+import { documentsApp } from './routes/documents'
 import { employeesApp } from './routes/employees'
 import { floorplanDrawingsApp } from './routes/floorplan_drawings'
 import { globalSettingsApp } from './routes/global_settings'
@@ -118,6 +119,7 @@ export function createApp() {
 			.route('/ai', aiApp)
 			.route('/global-settings', globalSettingsApp)
 			.route('/billing', billingApp)
+			.route('/documents', documentsApp)
 	)
 }
 

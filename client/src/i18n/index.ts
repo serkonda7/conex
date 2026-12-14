@@ -91,8 +91,9 @@ let switches = 0
 /**
  * Switches the UI language once its dictionary is loaded, persists the choice
  * and updates `<html lang>`. A failed load keeps the current language.
+ * `persist: false` only changes this tab (e.g. the language of a document).
  */
-export async function setLocale(next: Locale): Promise<void> {
+export async function setLocale(next: Locale, { persist = true } = {}): Promise<void> {
 	if (!isLocale(next)) {
 		return
 	}
@@ -103,7 +104,7 @@ export async function setLocale(next: Locale): Promise<void> {
 	}
 	setLocaleState(next)
 	try {
-		if (typeof window !== 'undefined') {
+		if (persist && typeof window !== 'undefined') {
 			window.localStorage.setItem(STORAGE_KEY, next)
 		}
 	} catch {

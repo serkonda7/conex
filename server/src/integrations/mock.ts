@@ -35,6 +35,7 @@ import type {
 	ExternalTag,
 	ExternalTicket,
 	ExternalTicketDetail,
+	ExternalTicketRecord,
 	IntegrationConfig,
 	IntegrationProvider,
 	TicketInput,
@@ -95,15 +96,22 @@ const ExternalDeviceSchema: v.GenericSchema<unknown, ExternalDeviceJson> = v.obj
 	active: v.boolean(),
 })
 
-/** Normalized ticket without the locally resolved priority (see `ExternalTicket`). */
-const ExternalTicketSchema: v.GenericSchema<unknown, ExternalTicket> = v.object({
+/**
+ * Normalized ticket without the locally resolved priority (see `ExternalTicket`);
+ * done tickets of a snapshot have `closed_at`.
+ */
+const ExternalTicketSchema: v.GenericSchema<unknown, MockTicket> = v.object({
 	id: v.number(),
 	title: v.string(),
 	status: v.nullable(v.string()),
 	created_at: v.nullable(v.number()),
 	modified_at: v.nullable(v.number()),
 	tags: v.array(v.string()),
+	type: v.optional(v.nullable(v.string())),
+	closed_at: v.optional(v.nullable(v.number())),
 })
+
+type MockTicket = ExternalTicket & { type?: string | null; closed_at?: number | null }
 
 const ExternalTagSchema: v.GenericSchema<unknown, ExternalTag> = v.object({
 	external_id: v.string(),
@@ -242,7 +250,21 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 		instance.listTickets = async (
 			externalTenantId: string,
 		): Promise<Result<ExternalTicket[], Error>> =>
-			loadSnapshot(provider).map((state) => state.snapshot.tickets?.[externalTenantId] ?? [])
+			loadSnapshot(provider).map((state) =>
+				(state.snapshot.tickets?.[externalTenantId] ?? [])
+					.filter((ticket) => !ticket.closed_at)
+					.map(({ type: _type, closed_at: _closed, ...ticket }) => ticket),
+			)
+		instance.listTicketHistory = async (
+			externalTenantId: string,
+		): Promise<Result<ExternalTicketRecord[], Error>> =>
+			loadSnapshot(provider).map((state) =>
+				(state.snapshot.tickets?.[externalTenantId] ?? []).map((ticket) => ({
+					...ticket,
+					type: ticket.type ?? null,
+					closed_at: ticket.closed_at ?? null,
+				})),
+			)
 		instance.listTags = async (): Promise<Result<ExternalTag[], Error>> =>
 			loadSnapshot(provider).map((state) => state.snapshot.tags ?? [])
 		instance.createTicket = async (input: TicketInput): Promise<Result<TicketCreated, Error>> =>

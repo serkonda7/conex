@@ -1207,15 +1207,49 @@ function ElevationFace(props: {
 }
 
 /**
+ * The elevation for printing: no hover, selection, drag, add or edit actions.
+ * `rowHeight` is a CSS length per U, so tall racks still fit the page.
+ */
+export function StaticRackElevation(props: {
+	units: ElevationUnit[]
+	shelves: ElevationShelfRef[]
+	faces?: RackFace[]
+	rowHeight?: string
+}): JSX.Element {
+	const ignore = (): void => {}
+	return (
+		<div class="rack-elev-static" style={{ '--print-row-h': props.rowHeight }}>
+			<RackElevation
+				units={props.units}
+				shelves={props.shelves}
+				faces={props.faces}
+				readonly
+				selected_u={null}
+				selected_face={null}
+				on_select_u={ignore}
+				on_select_device={ignore}
+				on_add_device={ignore}
+				on_add_shelf={ignore}
+				shelf_actions={{
+					on_add_shelf_device: ignore,
+					on_select_shelf_device: ignore,
+					on_remove_shelf_device: ignore,
+				}}
+			/>
+		</div>
+	)
+}
+
+/**
  * NetBox-like visual rack elevation with front and rear side by side.
  * Block layout: one gutter cell per U, devices span their U height, shelves
  * span their blocked range (mount plate plus hatched reserve above).
  */
-export function RackElevation(props: ElevationProps): JSX.Element {
+export function RackElevation(props: ElevationProps & { faces?: RackFace[] }): JSX.Element {
 	const drag = props.drag ?? createRackDrag()
 	return (
 		<div class="rack-elev-dual" data-testid="rack-elevation">
-			<For each={FACES}>
+			<For each={props.faces ?? FACES}>
 				{(face: RackFace): JSX.Element => (
 					<ElevationFace elevation={props} drag={drag} face={face} />
 				)}

@@ -714,6 +714,29 @@ export class TanssSession {
 		)
 	}
 
+	/** All tickets of exactly one company, done ones included. */
+	async listAllTickets(
+		companyId: number,
+	): Promise<Result<(TanssTicket & { typeName: string | null })[], Error>> {
+		const res = await this.userCall('ticket history', (tanss) =>
+			tanss.tickets.list({ companies: [companyId], includeDoneTickets: true }),
+		)
+		if (Result.isError(res)) {
+			return res
+		}
+		await saveRawResponse(`tickets-history-company-${companyId}`, res.value)
+		const states = linkedNames(res.value, 'ticketStates')
+		const types = linkedNames(res.value, 'ticketTypes')
+		return Result.ok(
+			(listContent(res.value) as TicketList[]).map((ticket) => ({
+				ticket,
+				statusName:
+					ticket.statusId !== undefined ? (states.get(ticket.statusId) ?? null) : null,
+				typeName: ticket.typeId !== undefined ? (types.get(ticket.typeId) ?? null) : null,
+			})),
+		)
+	}
+
 	/** One ticket of any company, open or closed. */
 	async getTicket(ticketId: number): Promise<Result<TanssTicketDetail, Error>> {
 		const res = await this.userCall('ticket fetch', (tanss) => tanss.tickets.get(ticketId))
