@@ -90,36 +90,44 @@ function moduleKeys(data: ObjectModules): ModuleKey[] {
  */
 export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleObject[]> {
 	const db = getDb()
-	const lineages = await roleLineages()
-	const deviceRows = await db
-		.select({
-			id: devices.id,
-			name: devices.name,
-			status: devices.status,
-			tenant_id: devices.tenant_id,
-			device_role_id: devices.device_role_id,
-			device_type_id: devices.device_type_id,
-			manufacturer_id: device_types.manufacturer_id,
-			site_id: devices.site_id,
-			module_data: modulesOf('device', sql`${devices}."id"`),
-		})
-		.from(devices)
-		.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
-		.where(filter.statuses ? inArray(devices.status, [...filter.statuses]) : undefined)
-	const vmRows = await db
-		.select({
-			id: virtual_machines.id,
-			name: virtual_machines.name,
-			status: virtual_machines.status,
-			tenant_id: virtual_machines.tenant_id,
-			device_role_id: virtual_machines.device_role_id,
-			host_device_id: virtual_machines.host_device_id,
-			site_id: devices.site_id,
-			module_data: modulesOf('vm', sql`${virtual_machines}."id"`),
-		})
-		.from(virtual_machines)
-		.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))
-		.where(filter.statuses ? inArray(virtual_machines.status, [...filter.statuses]) : undefined)
+	// Independent reads: run together rather than one after another.
+	const [lineages, deviceRows, vmRows, employeeObjects] = await Promise.all([
+		roleLineages(),
+		db
+			.select({
+				id: devices.id,
+				name: devices.name,
+				status: devices.status,
+				tenant_id: devices.tenant_id,
+				device_role_id: devices.device_role_id,
+				device_type_id: devices.device_type_id,
+				manufacturer_id: device_types.manufacturer_id,
+				site_id: devices.site_id,
+				module_data: modulesOf('device', sql`${devices}."id"`),
+			})
+			.from(devices)
+			.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
+			.where(filter.statuses ? inArray(devices.status, [...filter.statuses]) : undefined),
+		db
+			.select({
+				id: virtual_machines.id,
+				name: virtual_machines.name,
+				status: virtual_machines.status,
+				tenant_id: virtual_machines.tenant_id,
+				device_role_id: virtual_machines.device_role_id,
+				host_device_id: virtual_machines.host_device_id,
+				site_id: devices.site_id,
+				module_data: modulesOf('vm', sql`${virtual_machines}."id"`),
+			})
+			.from(virtual_machines)
+			.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))
+			.where(
+				filter.statuses
+					? inArray(virtual_machines.status, [...filter.statuses])
+					: undefined,
+			),
+		loadEmployeeObjects(filter),
+	])
 	const roleIds = (roleId: number): number[] => lineages.get(roleId) ?? [roleId]
 	return [
 		...deviceRows.map(
@@ -143,7 +151,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				m365_linked: null,
 			}),
 		),
-		...(await loadEmployeeObjects(filter)),
+		...employeeObjects,
 	]
 }
 
@@ -339,13 +347,17 @@ export async function checkRuleIds(rules: BundleRules): Promise<string | null> {
 		device_role: [device_roles, 'Device role not found'],
 		manufacturer: [manufacturers, 'Manufacturer not found'],
 	} as const
-	for (const [field, set] of wanted) {
-		const [table, message] = tables[field]
-		const ids = [...set]
-		const found = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids))
-		if (found.length !== ids.length) {
-			return message
-		}
-	}
-	return null
+	// One query per field, all at once; the first missing field in rule order wins.
+	const missing = await Promise.all(
+		[...wanted].map(async ([field, set]) => {
+			const [table, message] = tables[field]
+			const ids = [...set]
+			const found = await db
+				.select({ id: table.id })
+				.from(table)
+				.where(inArray(table.id, ids))
+			return found.length === ids.length ? null : message
+		}),
+	)
+	return missing.find((message) => message !== null) ?? null
 }

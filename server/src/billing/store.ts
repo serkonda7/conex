@@ -157,12 +157,11 @@ async function loadPeriod(
 	itemsOf: (period: string) => Promise<ItemRow[]>,
 	scope?: Scope,
 ): Promise<Result<PeriodData, Error>> {
-	const day = await billingCutoff()
-	if (Result.isError(day)) {
-		return day
-	}
 	try {
-		const row = await periodRow(period)
+		const [day, row] = await Promise.all([billingCutoff(), periodRow(period)])
+		if (Result.isError(day)) {
+			return day
+		}
 		if (row) {
 			const [counts, items] = await Promise.all([
 				storedCounts(period, scope),
@@ -333,12 +332,14 @@ export async function getBillingItems(
 	scope?: Scope,
 ): Promise<Result<BillingItemJson[], Error>> {
 	const itemsOf = (p: string): Promise<ItemRow[]> => storedItems(p, line, scope)
-	const data = await loadPeriod(period, itemsOf, scope)
-	if (Result.isError(data)) {
-		return data
-	}
 	try {
-		const previous = await previousRow(period)
+		const [data, previous] = await Promise.all([
+			loadPeriod(period, itemsOf, scope),
+			previousRow(period),
+		])
+		if (Result.isError(data)) {
+			return data
+		}
 		// Live items are not narrowed by a query.
 		const matches = (i: ItemRow): boolean =>
 			!line ||
