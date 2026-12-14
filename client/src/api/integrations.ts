@@ -4,8 +4,9 @@
  * `Result.err` with the server's `{ error }` message.
  */
 import { Result } from 'better-result'
-import type { TerraPreview } from 'shared/src/schemas'
+import type { TerraLastImport, TerraPreview } from 'shared/src/schemas'
 import type {
+	AcceptableMismatchField,
 	DeviceIntegrationStatus,
 	EmployeeIntegrationStatus,
 	EmployeePushField,
@@ -99,11 +100,9 @@ export async function update_integration(
 
 export interface IntegrationDeviceRoles {
 	role_ids: number[]
-	/** Matched too, but created as peripheries (`periphery_roles` capability). */
-	periphery_role_ids: number[]
 }
 
-/** Replaces the device roles the integration matches devices of (both empty: no device). */
+/** Replaces the device roles the integration matches devices of (empty: no device). */
 export async function update_integration_device_roles(
 	provider: IntegrationProvider,
 	roles: IntegrationDeviceRoles,
@@ -345,6 +344,21 @@ export async function ignore_external(
 	return to_result<ExternalLinkJson>(res, t('integration.linkFailed'))
 }
 
+/** Accepts a device mismatch as it is: hidden from the report while both values stay. */
+export async function accept_mismatch(
+	provider: IntegrationProvider,
+	device_id: number,
+	field: AcceptableMismatchField,
+	local: string | null,
+	remote: string | null,
+): Promise<Result<ExternalLinkJson, Error>> {
+	const res = await client.integrations[':provider'].links['accept-mismatch'].$put({
+		param: { provider },
+		json: { device_id, field, local, remote },
+	})
+	return to_result<ExternalLinkJson>(res, t('integration.acceptFailed'))
+}
+
 /** Marks a conex tenant, device or employee as intentionally absent from the external system. */
 export async function ignore_local(
 	provider: IntegrationProvider,
@@ -416,6 +430,19 @@ export async function update_external_device(
 	const res = await client.integrations[':provider'].devices.$put({
 		param: { provider },
 		json: { device_id, field },
+	})
+	return to_result<ExternalDeviceJson>(res, t('integration.updateExternalFailed'))
+}
+
+/** Writes the conex enabled state of one port (one-based number) to the linked switch. */
+export async function update_external_port(
+	provider: IntegrationProvider,
+	device_id: number,
+	port_number: number,
+): Promise<Result<ExternalDeviceJson, Error>> {
+	const res = await client.integrations[':provider'].devices.port.$put({
+		param: { provider },
+		json: { device_id, port_number },
 	})
 	return to_result<ExternalDeviceJson>(res, t('integration.updateExternalFailed'))
 }
@@ -494,6 +521,13 @@ export async function connect_m365_tenant(
 }
 
 export async function preview_terra(file: File): Promise<Result<TerraPreview[], Error>> {
-	const res = await client.integrations.terra.preview.$post({ form: { file } })
+	const res = await client.integrations.terra.preview.$post({
+		form: { file, modified: String(file.lastModified) },
+	})
 	return to_result<TerraPreview[]>(res, t('api.uploadFailed', { name: file.name }))
+}
+
+export async function fetch_terra_last_import(): Promise<Result<TerraLastImport | null, Error>> {
+	const res = await client.integrations.terra['last-import'].$get()
+	return to_result<TerraLastImport | null>(res, t('terra.lastImportFailed'))
 }

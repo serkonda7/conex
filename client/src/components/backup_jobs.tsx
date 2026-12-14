@@ -1,5 +1,5 @@
 import type { BackupReport } from 'shared/src/schemas'
-import { For, type JSX } from 'solid-js'
+import { type Accessor, For, type JSX, Show } from 'solid-js'
 import { t } from '../i18n'
 import { formatTime } from '../lib/time'
 
@@ -9,6 +9,11 @@ export function BackupJobs(props: { report: BackupReport }): JSX.Element {
 			<summary>
 				{[props.report.site, props.report.computer].filter(Boolean).join(' / ')} ·{' '}
 				{t('terra.uploaded', { time: formatTime(props.report.uploaded_at) })}
+				<Show when={props.report.file_modified}>
+					{(modified: Accessor<number>) => (
+						<> · {t('terra.fileModified', { time: formatTime(modified()) })}</>
+					)}
+				</Show>
 			</summary>
 			<BackupJobList report={props.report} />
 		</details>

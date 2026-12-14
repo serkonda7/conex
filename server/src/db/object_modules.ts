@@ -9,15 +9,17 @@
  * so this file imports neither of them.
  */
 import { Result } from 'better-result'
-import { and, eq, inArray, type SQL, sql } from 'drizzle-orm'
+import { and, eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm'
 import {
 	type ChangeObjectType,
 	formatValibotIssues,
+	MODULES,
 	type ModuleKey,
 	type ModuleTarget,
 	moduleAppliesTo,
 	moduleDataSchema,
 	type ObjectModules,
+	parseFieldRef,
 } from 'shared/src/schemas'
 import * as v from 'valibot'
 import { object_modules } from '../schema'
@@ -44,6 +46,23 @@ export function modulesOf(target: ModuleTarget, ownerId: SQL): SQL<ObjectModules
 		from ${object_modules} as "om"
 		where "om".${sql.identifier(OWNER_COLUMNS[target])} = ${ownerId}
 	), '{}'::jsonb)`
+}
+
+/**
+ * One field of a `modules` column (as `modulesOf` gives it) for sorting:
+ * `ref` is a `module.field` reference, cast so numbers and dates order by
+ * value; null when the module is not attached or the field is empty. Null
+ * for a reference that names no field.
+ */
+export function moduleFieldValue(modules: SQLWrapper, ref: string): SQL | null {
+	const parsed = parseFieldRef(ref)
+	if (!parsed) {
+		return null
+	}
+	const kind = MODULES[parsed.module].fields.find((f) => f.key === parsed.field)?.kind
+	const cast =
+		kind === 'number' || kind === 'integer' ? 'numeric' : kind === 'date' ? 'date' : 'text'
+	return sql`((${modules} -> ${parsed.module}::text ->> ${parsed.field}::text)::${sql.raw(cast)})`
 }
 
 /** The object whose id is `ownerId` has one of the `keys` modules attached. */

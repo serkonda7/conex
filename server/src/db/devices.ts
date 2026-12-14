@@ -71,7 +71,6 @@ import type { ListParams, Page, TenantFilterParams } from './list'
 import {
 	checkExists,
 	checkTenantExists,
-	errOf,
 	findOne,
 	inScope,
 	insertedId,
@@ -92,11 +91,13 @@ import {
 import {
 	hasModule,
 	type ModuleOwner,
+	moduleFieldValue,
 	modulesOf,
 	removeObjectModule,
 	setObjectModule,
 } from './object_modules'
 import { rackHeightOf, rackSpansOf } from './racks'
+import { dropRestorePlans } from './restore_plans'
 import { getDeviceType, stubsOf } from './templates'
 import {
 	deviceHasVirtualMachines,
@@ -300,24 +301,22 @@ export async function resolvePlacement(input: {
 	return Result.isError(site) ? site : Result.ok({ site_id: input.site_id, location_id: null })
 }
 
-const ASSET_TAG_IN_USE = 'Asset tag is already in use'
 const DEVICE_ID_IN_USE = 'Device ID is already in use'
 
-/** Maps a device unique violation to the colliding field (asset tag vs device ID). */
-function duplicateDeviceError(err: unknown): Error {
-	// The driver error (the `cause`) names the constraint; drizzle's own message
-	// is the SQL text, which mentions every column.
-	const violation = String(errOf(err).cause)
-	return new DuplicateError(
-		violation.includes('devices_device_id_unique') ? DEVICE_ID_IN_USE : ASSET_TAG_IN_USE,
-	)
+/** Maps a device unique violation (the device ID is the only unique field). */
+function duplicateDeviceError(_err: unknown): Error {
+	return new DuplicateError(DEVICE_ID_IN_USE)
 }
 
 // ---------------------------------------------------------------------------
 // Devices
 // ---------------------------------------------------------------------------
 
-type DeviceListParams = Omit<DeviceListQuery, 'tenant' | 'tenant_group'> & TenantFilterParams
+type DeviceListParams = Omit<DeviceListQuery, 'tenant' | 'tenant_group'> &
+	TenantFilterParams & {
+		/** Only VMs on one of these hosts (server-side callers). */
+		hosts?: readonly number[]
+	}
 
 /**
  * Display names of a list row's related rows, so a list renders without
@@ -471,7 +470,6 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 					? or(
 							searchCondition(params.search, [
 								devices.name,
-								devices.asset_tag,
 								devices.device_id,
 								devices.serial,
 							]),
@@ -556,6 +554,9 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		? and(
 				searchCondition(params.search, [virtual_machines.name]),
 				params.host ? eq(virtual_machines.host_device_id, params.host) : undefined,
+				params.hosts
+					? inArray(virtual_machines.host_device_id, [...params.hosts])
+					: undefined,
 				roleIds ? inArray(virtual_machines.device_role_id, roleIds) : undefined,
 				params.employee
 					? inArray(virtual_machines.employee_id, params.employee)
@@ -599,7 +600,6 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			shelf_name: sql<string | null>`${shelves.name}`.as('shelf_name'),
 			shelf_position_u: sql<number | null>`${shelves.position_u}`.as('shelf_position_u'),
 			serial: devices.serial,
-			asset_tag: devices.asset_tag,
 			device_id: devices.device_id,
 			host_device_id: nullInt('host_device_id'),
 			sort_role: sql<string>`${device_roles.name}`.as('sort_role'),
@@ -682,7 +682,6 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			shelf_name: nullText('shelf_name'),
 			shelf_position_u: nullInt('shelf_position_u'),
 			serial: nullText('serial'),
-			asset_tag: nullText('asset_tag'),
 			device_id: nullText('device_id'),
 			host_device_id: virtual_machines.host_device_id,
 			sort_role: sql<string>`${device_roles.name}`.as('sort_role'),
@@ -865,7 +864,6 @@ function toListItem(row: DeviceListRow, outOfSync: Set<number>): DeviceListItem 
 		shelf_position_u: row.shelf_position_u,
 		out_of_sync: outOfSync.has(row.id),
 		serial: row.serial,
-		asset_tag: row.asset_tag,
 		device_id: row.device_id,
 	}
 }
@@ -886,11 +884,15 @@ function deviceOrder(
 		location_name: SQLWrapper
 		floorplan_name: SQLWrapper
 		serial: SQLWrapper
-		asset_tag: SQLWrapper
 		description: SQLWrapper
+		modules: SQLWrapper
 	},
 	params: DeviceListParams,
 ): SQL[] {
+	const moduleField = moduleFieldValue(rows.modules, params.sort)
+	if (moduleField) {
+		return [orderOf(moduleField, params.order)]
+	}
 	switch (params.sort) {
 		case 'employee':
 			return [orderOf(rows.sort_employee, params.order)]
@@ -904,8 +906,6 @@ function deviceOrder(
 			return [orderOf(rows.floorplan_name, params.order)]
 		case 'serial':
 			return [orderOf(rows.serial, params.order)]
-		case 'asset_tag':
-			return [orderOf(rows.asset_tag, params.order)]
 		case 'description':
 			return [orderOf(rows.description, params.order)]
 		case 'status':
@@ -956,6 +956,12 @@ export type DeviceDetail = DeviceRow &
 		/** Employees at that desk, by name. */
 		desk_employees: DeskEmployeeRef[]
 	}
+
+/** The detail page's device: `DeviceDetail` plus the target of its QR code label. */
+export type DeviceDetailJson = DeviceDetail & {
+	/** TANSS page of the device ID (see `deviceLabelUrl`); null without one. */
+	label_url: string | null
+}
 
 /**
  * The device row plus its related display fields in one statement (read
@@ -1126,7 +1132,6 @@ export async function createDevice(rawInput: DeviceCreate): Promise<Result<Devic
 		status: input.status ?? 'active',
 		name: input.name,
 		serial: input.serial ?? null,
-		asset_tag: input.asset_tag ?? null,
 		device_id: input.device_id ?? null,
 		tenant_id: input.tenant_id ?? null,
 		description: input.description ?? null,
@@ -1241,7 +1246,6 @@ export async function updateDevice(
 		'position_u',
 		'shelf_id',
 		'serial',
-		'asset_tag',
 		'device_id',
 		'tenant_id',
 		'description',
@@ -1275,6 +1279,7 @@ export async function updateDevice(
 					}
 					if (patch.tenant_id !== undefined && patch.tenant_id !== node.tenant_id) {
 						await retenantHostedVms(id, patch.tenant_id)
+						await dropRestorePlans('device', [node])
 					}
 					if (
 						(patch.site_id !== undefined && patch.site_id !== node.site_id) ||
@@ -2109,4 +2114,23 @@ export async function listOutletPage(params: OutletListParams): Promise<Page<Out
 		}),
 	)
 	return pageOf(items, total?.value ?? 0, params)
+}
+
+/** Ports of the `deviceIds` with their addresses, per device in creation order. */
+export async function listDevicePorts(
+	deviceIds: readonly number[],
+): Promise<Map<number, Pick<InterfaceRow, 'name' | 'ip_addresses'>[]>> {
+	if (deviceIds.length === 0) {
+		return new Map()
+	}
+	const rows = await getDb()
+		.select({
+			device_id: interfaces.device_id,
+			name: interfaces.name,
+			ip_addresses: interfaces.ip_addresses,
+		})
+		.from(interfaces)
+		.where(inArray(interfaces.device_id, [...deviceIds]))
+		.orderBy(asc(interfaces.id))
+	return Map.groupBy(rows, (row) => row.device_id)
 }

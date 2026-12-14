@@ -17,9 +17,7 @@ import { sessionTenantId } from './session'
 import { readStored, removeStored, writeStored } from './storage'
 
 export type TenantContext =
-	| { kind: 'all' }
-	| { kind: 'group'; id: number }
-	| { kind: 'tenant'; id: number }
+	{ kind: 'all' } | { kind: 'group'; id: number } | { kind: 'tenant'; id: number }
 
 /** List-query params derived from the context. */
 export interface TenantContextFilters {

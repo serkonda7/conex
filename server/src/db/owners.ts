@@ -41,7 +41,7 @@ export async function siteTenant(siteId: number): Promise<number | undefined> {
 }
 
 /** Tenant of a location, or `undefined` when the location is missing. */
-function locationTenant(locationId: number): Promise<Tenant> {
+export function locationTenant(locationId: number): Promise<Tenant> {
 	return tenantIdOf(locations, locationId)
 }
 

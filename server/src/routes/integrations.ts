@@ -7,6 +7,7 @@ import { createMiddleware } from 'hono/factory'
 import {
 	type AuditDeviceDetail,
 	type AuditTicketDetail,
+	ExternalAcceptMismatchSchema,
 	ExternalDeviceCreateSchema,
 	ExternalDeviceImportSchema,
 	ExternalDeviceUpdateSchema,
@@ -18,6 +19,7 @@ import {
 	ExternalIgnoreLocalSchema,
 	ExternalIgnoreSchema,
 	ExternalLinkCreateSchema,
+	ExternalPortUpdateSchema,
 	type ExternalTenantListItem,
 	ExternalTenantQuerySchema,
 	IntegrationCreateSchema,
@@ -69,6 +71,7 @@ import { setDeviceRoleIds } from '../integrations/device_scope'
 import { importExternalDevice } from '../integrations/import_device'
 import { importExternalEmployees } from '../integrations/import_employees'
 import {
+	acceptMismatch,
 	deleteLink,
 	deviceScopeLinks,
 	getLink,
@@ -95,7 +98,7 @@ import {
 	updateIntegration,
 } from '../integrations/store'
 import { getSyncRun, startSync } from '../integrations/sync'
-import { previewTerra } from '../integrations/terra'
+import { lastTerraImport, previewTerra } from '../integrations/terra'
 import {
 	createTicket,
 	downloadTicketFile,
@@ -104,7 +107,7 @@ import {
 	listTicketTargets,
 } from '../integrations/tickets'
 import type { ExternalDevice, ExternalEmployee } from '../integrations/types'
-import { updateExternalDevice } from '../integrations/update_device'
+import { updateExternalDevice, updateExternalPort } from '../integrations/update_device'
 import {
 	assignExternalEmployee,
 	deactivateExternalEmployee,
@@ -411,6 +414,11 @@ export const integrationsApp = new Hono()
 	.get('/mode', requirePermissionMiddleware('integrations.write'), (c) =>
 		c.json<IntegrationModeJson>({ mode: getConfig().integrations.mode }),
 	)
+	.get('/terra/last-import', async (c) => {
+		const denied =
+			requireGlobalPermission(c, 'integrations.manage') ?? requireGlobalPermission(c, 'edit')
+		return denied ?? sendResult(c, await lastTerraImport())
+	})
 	.post(
 		'/terra/preview',
 		bodyLimit({ maxSize: 6 * 1024 * 1024 }),
@@ -419,7 +427,11 @@ export const integrationsApp = new Hono()
 			const denied =
 				requireGlobalPermission(c, 'integrations.manage') ??
 				requireGlobalPermission(c, 'edit')
-			return denied ?? sendResult(c, await previewTerra(c.req.valid('form').file))
+			if (denied) {
+				return denied
+			}
+			const { file, modified } = c.req.valid('form')
+			return sendResult(c, await previewTerra(file, modified))
 		},
 	)
 	.get('/m365/consented', async (c) => {
@@ -513,11 +525,7 @@ export const integrationsApp = new Hono()
 				return denied
 			}
 			const body = c.req.valid('json')
-			const res = await setDeviceRoleIds(
-				c.req.valid('param').provider,
-				body.role_ids,
-				body.periphery_role_ids,
-			)
+			const res = await setDeviceRoleIds(c.req.valid('param').provider, body.role_ids)
 			return sendResult(c, res)
 		},
 	)
@@ -1003,6 +1011,28 @@ export const integrationsApp = new Hono()
 			return sendResult(c, res.map(linkJson))
 		},
 	)
+	.put(
+		'/:provider/links/accept-mismatch',
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('json', ExternalAcceptMismatchSchema, onValidationError),
+		requirePermissionMiddleware('integrations.write'),
+		async (c) => {
+			const { provider } = c.req.valid('param')
+			const input = c.req.valid('json')
+			const tenant = await loadDeviceTenant(c, input.device_id)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			const res = await acceptMismatch(
+				provider,
+				input.device_id,
+				input.field,
+				input.local,
+				input.remote,
+			)
+			return sendResult(c, res.map(linkJson))
+		},
+	)
 	.post(
 		'/:provider/devices',
 		vValidator('param', IntegrationParamsSchema, onValidationError),
@@ -1080,6 +1110,47 @@ export const integrationsApp = new Hono()
 					field: input.field,
 					from: before?.[input.field] ?? null,
 					to: res.value[input.field],
+				})
+			}
+			return sendResult(c, res)
+		},
+	)
+	.put(
+		'/:provider/devices/port',
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('json', ExternalPortUpdateSchema, onValidationError),
+		requirePermissionMiddleware('integrations.write'),
+		async (c) => {
+			const { provider } = c.req.valid('param')
+			const input = c.req.valid('json')
+			const tenant = await loadDeviceTenant(c, input.device_id)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			const link = await linkOf(provider, 'device', input.device_id)
+			if (!link) {
+				return jsonError(c, 'Device is not linked', 400)
+			}
+			const externalDenied = await checkExternalWrite(c, provider, link.external_tenant_id)
+			if (externalDenied) {
+				return externalDenied
+			}
+			const ip = peer_ip(c)
+			const before = (await readDevice(provider, link.external_id))?.port_enabled?.[
+				input.port_number
+			]
+			const res = await updateExternalPort(provider, input.device_id, input.port_number)
+			if (Result.isOk(res)) {
+				const state = (enabled: boolean | undefined): string | null =>
+					enabled === undefined ? null : enabled ? 'enabled' : 'disabled'
+				await auditDeviceWrite(c, ip, 'integration.device_update', {
+					provider,
+					device_id: input.device_id,
+					external_id: link.external_id,
+					field: 'port_enabled',
+					port_number: input.port_number,
+					from: state(before),
+					to: state(res.value.port_enabled?.[input.port_number]),
 				})
 			}
 			return sendResult(c, res)

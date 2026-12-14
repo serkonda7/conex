@@ -1,17 +1,19 @@
 import { IconChevronDown, IconChevronRight, IconSearch } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
-import type { TerraPreview, TerraTarget } from 'shared/src/schemas'
+import { backupState, type TerraPreview, type TerraTarget } from 'shared/src/schemas'
 import { type Accessor, createMemo, createSignal, For, type JSX, type Setter, Show } from 'solid-js'
 import { failed } from '../../api/client'
 import { fetch_device_list } from '../../api/devices'
-import { preview_terra } from '../../api/integrations'
+import { fetch_terra_last_import, preview_terra } from '../../api/integrations'
 import { set_object_module } from '../../api/modules'
 import { BackupJobList } from '../../components/backup_jobs'
 import { InlineError } from '../../components/feedback'
 import { useSort } from '../../components/list_page'
 import { locale, t, tp } from '../../i18n'
+import { createRecord } from '../../lib/resource'
 import { canGlobal } from '../../lib/session'
 import { formatTime } from '../../lib/time'
+import { LastImport } from './terra_card'
 
 function targetKey(target: TerraTarget): string {
 	return `${target.kind}-${target.id}`
@@ -79,16 +81,13 @@ function TargetPicker(props: { row: ReviewRow; disabled: boolean }): JSX.Element
 				return
 			}
 			setExtra(
-				result.value.items.map((row) => {
-					const current = row.modules.backup?.size_gb
-					return {
-						id: row.id,
-						kind: row.kind,
-						name: row.name,
-						tenant: row.tenant_name,
-						size_gb: typeof current === 'number' ? current : null,
-					}
-				}),
+				result.value.items.map((row) => ({
+					id: row.id,
+					kind: row.kind,
+					name: row.name,
+					tenant: row.tenant_name,
+					...backupState(row.modules.backup),
+				})),
 			)
 			if (!result.value.items.length) {
 				setError(t('terra.none'))
@@ -233,7 +232,13 @@ export function TerraPage(): JSX.Element {
 	const [rows, setRows] = createSignal<ReviewRow[]>([])
 	const [busy, setBusy] = createSignal(false)
 	const [error, setError] = createSignal<string | null>(null)
-	const { sort, order, handleSort, clearSort } = useSort<SortKey>('terra', undefined)
+	const allowed = (): boolean => canGlobal('integrations.manage') && canGlobal('edit')
+	const [last, { refetch: refetchLast }] = createRecord(
+		allowed,
+		fetch_terra_last_import,
+		setError,
+	)
+	const { sort, order, handleSort, clearSort } = useSort<SortKey>('terra', 'source')
 	const sortedRows = createMemo(() => {
 		const key = sort()
 		if (!key || !columns.includes(key)) {
@@ -264,6 +269,25 @@ export function TerraPage(): JSX.Element {
 			handleSort(key)
 		}
 	}
+	// Latest stored report among the matches: warn when this file is not newer.
+	const stale = createMemo(() => {
+		const latest = rows()
+			.flatMap((row) => row.item.matches)
+			.reduce<TerraTarget | undefined>(
+				(best, target) =>
+					target.file_modified !== null &&
+					target.file_modified > (best?.file_modified ?? -1)
+						? target
+						: best,
+				undefined,
+			)
+		const modified = rows()[0]?.item.report.file_modified
+		return latest?.file_modified != null &&
+			modified !== undefined &&
+			modified <= latest.file_modified
+			? latest
+			: undefined
+	})
 	const selected = createMemo(() => rows().filter((row) => row.target() && !row.saved()))
 	const done = createMemo(() => rows().filter((row) => row.saved()).length)
 	const duplicate = createMemo(() => {
@@ -335,16 +359,17 @@ export function TerraPage(): JSX.Element {
 			setError(t('terra.failed'))
 		} finally {
 			setBusy(false)
+			void refetchLast()
 		}
 	}
 
 	return (
 		<div class="integrations-page" aria-busy={busy()}>
 			<h2>{t('module.backup')}</h2>
-			<Show
-				when={canGlobal('integrations.manage') && canGlobal('edit')}
-				fallback={<InlineError message={t('terra.denied')} />}
-			>
+			<p class="terra-last-import">
+				<LastImport at={last.loading ? undefined : last()} detailed />
+			</p>
+			<Show when={allowed()} fallback={<InlineError message={t('terra.denied')} />}>
 				<div class="terra-toolbar">
 					<label>
 						{t('terra.file')}{' '}
@@ -374,14 +399,14 @@ export function TerraPage(): JSX.Element {
 						</Show>
 					</Show>
 				</div>
-				<Show when={rows()[0]}>
-					{(first: Accessor<ReviewRow>) => (
-						<p class="field-hint">
-							{t('terra.review')} ·{' '}
-							{t('terra.uploaded', {
-								time: formatTime(first().item.report.uploaded_at),
+				<Show when={stale()}>
+					{(latest: Accessor<TerraTarget>) => (
+						<InlineError
+							message={t('terra.stale', {
+								file: formatTime(latest().file_modified ?? 0),
+								uploaded: formatTime(latest().uploaded_at ?? 0),
 							})}
-						</p>
+						/>
 					)}
 				</Show>
 				<InlineError message={duplicate() ? t('terra.duplicate') : null} />

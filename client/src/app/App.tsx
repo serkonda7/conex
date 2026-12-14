@@ -9,6 +9,7 @@ import {
 	createSignal,
 	createUniqueId,
 	type JSX,
+	lazy,
 	Match,
 	onCleanup,
 	onMount,
@@ -21,12 +22,13 @@ import { Loading } from '../components/feedback'
 import { type Locale, locale, t } from '../i18n'
 import { loadUserPreferences } from '../lib/preferences'
 import { queryClient } from '../lib/query'
-import { goTo, navigate, path } from '../lib/router'
+import { goTo, navigate, path, routeSegments } from '../lib/router'
 import { setSessionAccess, setSessionUserHandler } from '../lib/session'
 import { homePath, refreshTenantContext, setTenantContextScoped } from '../lib/tenant_context'
 import { CreateTicketButton } from '../pages/tickets/button'
 import { APP_TITLE, LoginPage, SetupPage } from './auth_page'
 import { CommandPalette, CommandPaletteButton } from './command_palette'
+import { IntegrationErrorBanner } from './integration_error_banner'
 import { RouteContent } from './route_content'
 import { pageTitle, preloadRoute, routeDocs } from './routes'
 import { MobileSidebar, Sidebar, SidebarCorner } from './sidebar'
@@ -34,6 +36,15 @@ import { TenantContextSelector } from './tenant_context_selector'
 import { UpdateBanner } from './update_banner'
 import { HelpLink, LogoutButton, UserMenu } from './user_menu'
 import { ViewAsBanner } from './view_as_banner'
+
+/** Printable documents render on their own, without the app shell. */
+const PrintPage = lazy(async () => ({
+	default: (await import('../pages/print/document')).PrintPage,
+}))
+
+function isPrintRoute(routePath: string): boolean {
+	return routeSegments(routePath)[0] === 'print'
+}
 
 /**
  * Routes in-app anchors that have no click handler of their own through
@@ -189,6 +200,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 				</Show>
 				<div class="app-main">
 					<UpdateBanner />
+					<IntegrationErrorBanner />
 					<Show when={props.user.view_as}>
 						{(role: () => { id: number; name: string }) => (
 							<ViewAsBanner roleName={role().name} />
@@ -253,9 +265,11 @@ function App(props: {
 
 	return (
 		<div class="app-shell" onPointerDown={preloadLink} onFocusIn={preloadLink}>
-			<a class="skip-link" href="#main">
-				{t('app.skipToContent')}
-			</a>
+			<Show when={!isPrintRoute(path())}>
+				<a class="skip-link" href="#main">
+					{t('app.skipToContent')}
+				</a>
+			</Show>
 			{/* Remount everything on a language switch so labels computed once refresh. */}
 			<Show when={locale() as Locale | null} keyed>
 				{(_loc: Locale) => (
@@ -273,7 +287,15 @@ function App(props: {
 						</Match>
 						<Match when={user()}>
 							{(current: () => SessionUser) => (
-								<Workspace user={current()} onLogout={() => void handleLogout()} />
+								<Show
+									when={!isPrintRoute(path())}
+									fallback={<PrintPage routePath={path()} />}
+								>
+									<Workspace
+										user={current()}
+										onLogout={() => void handleLogout()}
+									/>
+								</Show>
 							)}
 						</Match>
 						<Match when={user() === null}>

@@ -6,6 +6,7 @@ import {
 	IconMail,
 	IconNetwork,
 	IconPhone,
+	IconPrinter,
 	IconServer,
 	IconStack3,
 	IconUsers,
@@ -19,6 +20,7 @@ import {
 	websiteUrl,
 } from 'shared/src/schemas'
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
+import { logo_file_url } from '../../api/attachments'
 import { fetch_changelog, type ObjectChangeJson } from '../../api/changelog'
 import { type FloorplanDrawingListJson, fetch_drawings } from '../../api/floorplan_drawings'
 import {
@@ -48,6 +50,7 @@ import {
 } from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { PlanButton } from '../../components/plan_tree'
+import { PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
 import { findingKindLabel, providerLabel } from '../../i18n/labels'
 import { createRecord, createRowsFor, type QueryResource } from '../../lib/resource'
@@ -65,6 +68,16 @@ import {
 import { M365TenantCard } from '../integrations/m365'
 import { TICKET_PROVIDER } from '../tickets/add'
 import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
+import { DocumentTextsCard } from './document_texts'
+
+/** Documents about a tenant, with their names in the menu and dialog. */
+const PRINT_NAMES = {
+	msp_report: 'document.mspReport',
+	backup_plan: 'document.backupPlan',
+	bcm_concept: 'document.bcmConcept',
+} as const
+type PrintKind = keyof typeof PRINT_NAMES
+const PRINT_KINDS = Object.keys(PRINT_NAMES) as PrintKind[]
 
 /** Changes listed in the "Recent changes" card. */
 const RECENT_CHANGES = 5
@@ -108,6 +121,7 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 		setError,
 	)
 	const integrations = useTenantIntegrations(id)
+	const [printing, setPrinting] = createSignal<PrintKind | null>(null)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.tenant',
@@ -194,7 +208,29 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 					name={tenant()?.name}
 					editHref={`/tenants/${props.id}/edit`}
 					onDelete={handleDelete}
+					dropdowns={[
+						{
+							key: 'export',
+							label: t('print.action'),
+							icon: IconPrinter,
+							actions: PRINT_KINDS.map((kind: PrintKind) => ({
+								label: t(PRINT_NAMES[kind]),
+								icon: IconPrinter,
+								onSelect: () => setPrinting(kind),
+							})),
+						},
+					]}
 				/>
+				<Show when={printing()}>
+					{(kind: () => PrintKind) => (
+						<PrintDialog
+							kind={kind()}
+							id={props.id}
+							name={`${t(PRINT_NAMES[kind()])} – ${tenant()?.name ?? ''}`}
+							on_close={() => setPrinting(null)}
+						/>
+					)}
+				</Show>
 				<Subheading
 					tenantId={props.id}
 					tenant={tenant()}
@@ -232,6 +268,7 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 						</Show>
 					</div>
 				</div>
+				<DocumentTextsCard tenantId={props.id} />
 			</DetailShell>
 
 			<InlineError message={error()} />
@@ -374,6 +411,20 @@ function TenantSpecSheet(props: {
 						<dd>
 							<RecordLink id={groupId()} record={props.group} base="/tenant-groups" />
 						</dd>
+					</Show>
+					<Show when={props.tenant?.logo_attachment_id}>
+						{(logo: () => number) => (
+							<>
+								<dt>{t('tenant.logo')}</dt>
+								<dd>
+									<img
+										class="tenant-logo"
+										src={logo_file_url(logo())}
+										alt={t('tenant.logo')}
+									/>
+								</dd>
+							</>
+						)}
 					</Show>
 					<dt>{tp('entity.site', 2)}</dt>
 					<dd>{props.sites}</dd>

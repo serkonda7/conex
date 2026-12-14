@@ -28,8 +28,11 @@ import {
 	trimStubPrefix,
 	WebsiteSchema,
 } from './device_type'
+import { DocumentTextKindSchema, DocumentTextSectionSchema } from './documents'
 import {
 	type BackupReport,
+	LIST_FIELD_REFS,
+	type ModuleData,
 	ModuleKeySchema,
 	type ModuleTarget,
 	SUMMABLE_FIELD_REFS,
@@ -640,6 +643,14 @@ export const LocationListQuerySchema = v.object({
 		v.pipe(CsvListSchema, v.array(LocationTypeSchema), v.transform(emptyAsUndefined)),
 		undefined,
 	),
+	/**
+	 * Types whose localized label matches `search`; their locations are search
+	 * hits too. The server does not know the UI language.
+	 */
+	search_type: v.optional(
+		v.pipe(CsvListSchema, v.array(LocationTypeSchema), v.transform(emptyAsUndefined)),
+		undefined,
+	),
 	/** Only locations with (`true`) or without (`false`) their own floor plan. */
 	has_floorplan: v.optional(looseBoolean(false), undefined),
 	sort: v.optional(v.picklist(['name', 'description', 'type', 'site', 'tenant']), 'name'),
@@ -673,6 +684,8 @@ export type EmployeeListQuery = v.InferOutput<typeof EmployeeListQuerySchema>
 export const EntityParamsSchema = v.object({ id: IdSchema })
 export const TerraUploadSchema = v.object({
 	file: v.pipe(v.file(), v.maxSize(5 * 1024 * 1024, 'CSV exceeds 5 MB')),
+	/** The file's `lastModified` in milliseconds. */
+	modified: v.pipe(v.string(), v.regex(/^\d{1,15}$/), v.transform(Number)),
 })
 
 export interface TerraTarget {
@@ -681,6 +694,29 @@ export interface TerraTarget {
 	name: string
 	tenant: string | null
 	size_gb: number | null
+	/** File modification and upload time (seconds) of the stored report. */
+	file_modified: number | null
+	uploaded_at: number | null
+}
+
+/** Current size and stored report times of a target's backup module. */
+export function backupState(
+	data: ModuleData | undefined,
+): Pick<TerraTarget, 'size_gb' | 'file_modified' | 'uploaded_at'> {
+	const size = data?.size_gb
+	const report = data?.report
+	const stored = typeof report === 'object' ? report : null
+	return {
+		size_gb: typeof size === 'number' ? size : null,
+		file_modified: stored?.file_modified ?? null,
+		uploaded_at: stored?.uploaded_at ?? null,
+	}
+}
+
+/** The most recently uploaded report stored on any device or VM (seconds). */
+export interface TerraLastImport {
+	uploaded_at: number
+	file_modified: number | null
 }
 
 export interface TerraPreview {
@@ -696,6 +732,46 @@ export const ObjectModuleParamsSchema = v.object({ id: IdSchema, module: ModuleK
  * module's own schema (`moduleDataSchema`) checks them in the service.
  */
 export const ObjectModuleDataSchema = v.record(v.string(), v.unknown())
+/** Restore fields of a device or VM (backup and restore plan), the whole record on each save. */
+const RESTORE_MAX_MINUTES = 525_600 // one year
+const restoreMinutes = v.nullish(
+	v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(RESTORE_MAX_MINUTES)),
+	null,
+)
+const restoreText = (max: number): v.GenericSchema<unknown, string | null> =>
+	v.nullish(
+		v.pipe(
+			v.string(),
+			v.trim(),
+			v.maxLength(max),
+			v.transform((text: string) => (text === '' ? null : text)),
+		),
+		null,
+	)
+export const RestorePlanSchema = v.object({
+	/** Position in the restore sequence (1 = first); nullable. */
+	restore_order: v.nullish(
+		v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(9999)),
+		null,
+	),
+	/** Recovery time objective, minutes. */
+	rto_minutes: restoreMinutes,
+	/** Recovery point objective (maximum data loss), minutes. */
+	rpo_minutes: restoreMinutes,
+	/** Who to call for the restore. */
+	contact: restoreText(200),
+	notes: restoreText(2000),
+})
+export type RestorePlanInput = v.InferOutput<typeof RestorePlanSchema>
+
+/** `GET` / `PUT` of one tenant text section: `/tenants/:id/document-texts/:kind/:section`. */
+export const DocumentTextParamsSchema = v.object({
+	id: IdSchema,
+	kind: DocumentTextKindSchema,
+	section: DocumentTextSectionSchema,
+})
+export const DocumentTextListQuerySchema = v.object({ kind: DocumentTextKindSchema })
+
 export const DeviceIfaceParamsSchema = v.object({ id: IdSchema, ifaceId: IdSchema })
 export const StubIdParamsSchema = v.object({ id: IdSchema, stubId: IdSchema })
 
@@ -1789,7 +1865,6 @@ export const DeviceCreateSchema = v.strictObject({
 	// Place on a shelf instead of a U: rack follows the shelf, no position.
 	shelf_id: NullableIdSchema,
 	serial: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
-	asset_tag: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
 	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, []),
@@ -1809,7 +1884,6 @@ export const DeviceUpdateSchema = v.strictObject({
 	position_u: v.optional(v.nullable(PositionUSchema), undefined),
 	shelf_id: NullableIdSchema,
 	serial: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
-	asset_tag: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
 	device_id: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
 	tenant_id: NullableIdSchema,
 	/** Replaces the whole assignment; omitted keeps it. */
@@ -2150,8 +2224,9 @@ export const DeviceListQuerySchema = v.object({
 			'location',
 			'floorplan',
 			'serial',
-			'asset_tag',
 			'description',
+			// A module field (`backup.size_gb`).
+			...LIST_FIELD_REFS,
 		]),
 		'name',
 	),
@@ -2395,8 +2470,11 @@ export const TraceQuerySchema = v.object({
  * tenant scope of the employee's account. `ai.use` sends prompts to the
  * configured AI provider (`[ai]` in the server config). `settings.manage`
  * edits the global settings (`/global-settings`), e.g. the default AI models.
- * `billing.manage` reads, snapshots and finalizes the monthly lot counts
- * (`/billing`). `external_links.view` shows links into the external systems'
+ * The two billing permissions are cumulative too: `billing.read` shows the
+ * monthly lot counts (`/billing`), a tenant-scoped reader only those of its
+ * own tenants; `billing.manage` (granted together with `billing.read`, global
+ * accounts only) also snapshots and finalizes them and changes the rules and
+ * billing metrics of the managed bundles (which objects a bundle bills, base price). `external_links.view` shows links into the external systems'
  * web UIs (TANSS, Octoja, UniFi, …); it only hides them in the UI, the API
  * still returns the external URLs.
  */
@@ -2414,6 +2492,7 @@ export const PERMISSIONS = [
 	'contacts.directory',
 	'ai.use',
 	'settings.manage',
+	'billing.read',
 	'billing.manage',
 	'external_links.view',
 ] as const
@@ -2613,7 +2692,9 @@ export interface AuditDeviceDetail {
 	/** Conex device name at the time of the change. */
 	device_name: string
 	external_id: string
-	field?: ExternalPushField
+	field?: ExternalPushField | 'port_enabled'
+	/** One-based port number of a `port_enabled` update. */
+	port_number?: number
 	from?: string | null
 	to?: string | null
 }
@@ -2731,10 +2812,14 @@ export type AttachmentUpdate = v.InferOutput<typeof AttachmentUpdateSchema>
 /** Attachment row on the wire (the image itself is `GET /attachments/:id/file`). */
 export interface AttachmentJson {
 	id: number
-	/** Owner: exactly one of `site_id` / `location_id` / `rack_id` is set. */
+	/**
+	 * Owner: one of `site_id` / `location_id` / `rack_id`, or `tenant_id` for a
+	 * customer logo; none is set for the MSP logo.
+	 */
 	site_id: number | null
 	location_id: number | null
 	rack_id: number | null
+	tenant_id: number | null
 	/** Original file name. */
 	filename: string
 	mime: AttachmentMime
@@ -3402,7 +3487,7 @@ export const MAX_ROOM_POINTS = 200
 
 /**
  * A room: a polygon of at least three corners (cm), optionally linked to a
- * location and labelled (the label shows instead of the location's name).
+ * location, whose name labels it.
  */
 export const FloorplanRoomSchema = v.strictObject({
 	points: v.pipe(
@@ -3411,7 +3496,6 @@ export const FloorplanRoomSchema = v.strictObject({
 		v.maxLength(MAX_ROOM_POINTS, `A room has at most ${MAX_ROOM_POINTS} corners`),
 	),
 	location_id: LinkedLocationEntry,
-	label: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
 })
 
 export type FloorplanRoom = v.InferOutput<typeof FloorplanRoomSchema>
@@ -3694,6 +3778,8 @@ export const CHANGE_OBJECT_TYPES = [
 	'priority',
 	'service_level',
 	'managed_bundle',
+	'document_text',
+	'restore_plan',
 ] as const
 
 export const ChangeObjectTypeSchema = v.picklist(CHANGE_OBJECT_TYPES)
@@ -3788,7 +3874,6 @@ const ImportDeviceStatusSchema = v.pipe(
 
 export const DeviceImportRowSchema = v.object({
 	name: NameSchema,
-	asset_tag: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
 	device_id: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
 	device_type_model: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
 	device_role_name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
@@ -4138,13 +4223,11 @@ export const IntegrationUpdateSchema = v.variant('provider', [
 
 /**
  * `PUT /integrations/:provider/device-roles`: the device roles whose devices
- * (and those of their descendant roles) the integration matches. Both empty
- * matches no device. `periphery_role_ids` (providers with
- * `periphery_roles` only) are matched too, but created as peripheries.
+ * (and those of their descendant roles) the integration matches. Empty
+ * matches no device.
  */
 export const IntegrationDeviceRolesSchema = v.strictObject({
 	role_ids: v.pipe(v.array(IdSchema), v.maxLength(500)),
-	periphery_role_ids: v.optional(v.pipe(v.array(IdSchema), v.maxLength(500)), []),
 })
 
 /**
@@ -4233,6 +4316,24 @@ export const ExternalIgnoreSchema = v.strictObject({
  * as an `ignored` link row keyed by the conex entity; see `ignoreLocal` in
  * `server/src/integrations/links.ts` for the synthetic `external_id`.
  */
+/** Device mismatch fields that may be accepted as they are (naming differences). */
+export const ACCEPTABLE_MISMATCH_FIELDS = ['manufacturer', 'model'] as const
+
+export type AcceptableMismatchField = (typeof ACCEPTABLE_MISMATCH_FIELDS)[number]
+
+/** Accepted device mismatches of a link: field → the conex and external value accepted. */
+export type AcceptedMismatches = Partial<
+	Record<AcceptableMismatchField, { local: string | null; remote: string | null }>
+>
+
+/** Hides a device mismatch from the report while both values stay unchanged. */
+export const ExternalAcceptMismatchSchema = v.strictObject({
+	device_id: IdSchema,
+	field: v.picklist(ACCEPTABLE_MISMATCH_FIELDS),
+	local: v.nullable(v.pipe(v.string(), v.maxLength(1000))),
+	remote: v.nullable(v.pipe(v.string(), v.maxLength(1000))),
+})
+
 export const ExternalIgnoreLocalSchema = v.strictObject({
 	entity_type: LinkEntityTypeSchema,
 	entity_id: IdSchema,
@@ -4260,7 +4361,7 @@ export const ExternalDeviceCreateSchema = v.strictObject({
  * Creates a conex device (`kind: 'device'`) or a virtual machine on a host
  * device of the tenant (`kind: 'vm'`) from an external device of an external
  * tenant linked to it (resolves `device_missing_in_conex`) and links the two.
- * Status (and for devices serial and asset tag) come from the external device.
+ * Status (and for devices serial and device ID) come from the external device.
  */
 export const ExternalDeviceImportSchema = v.variant('kind', [
 	v.strictObject({
@@ -4287,7 +4388,7 @@ export const EXTERNAL_PUSH_FIELDS = ['name', 'manufacturer', 'model'] as const
 export type ExternalPushField = (typeof EXTERNAL_PUSH_FIELDS)[number]
 
 /** Device fields whose external value can be taken into conex on a mismatch. */
-export const EXTERNAL_PULL_FIELDS = ['serial'] as const
+export const EXTERNAL_PULL_FIELDS = ['serial', 'device_id'] as const
 
 export type ExternalPullField = (typeof EXTERNAL_PULL_FIELDS)[number]
 
@@ -4295,6 +4396,12 @@ export type ExternalPullField = (typeof EXTERNAL_PULL_FIELDS)[number]
 export const ExternalDeviceUpdateSchema = v.strictObject({
 	device_id: IdSchema,
 	field: v.picklist(EXTERNAL_PUSH_FIELDS),
+})
+
+/** Writes the conex enabled state of one port (one-based number) to the external switch. */
+export const ExternalPortUpdateSchema = v.strictObject({
+	device_id: IdSchema,
+	port_number: v.pipe(v.number(), v.integer(), v.minValue(1)),
 })
 
 /** Employee fields whose conex value can overwrite the external one on a mismatch. */
@@ -4550,11 +4657,6 @@ export interface IntegrationCapabilities {
 	device_pull: readonly ExternalPullField[]
 	/** Creates conex devices in the external system. */
 	create_device: boolean
-	/**
-	 * Splits the device-role scope into PC/server and periphery roles; devices
-	 * of periphery roles are created as peripheries (TANSS).
-	 */
-	periphery_roles: boolean
 	/** Creates conex employees in the external system. */
 	create_employee: boolean
 	/** External tenants carry a customer number that is compared with the conex one. */
@@ -4582,11 +4684,9 @@ export interface IntegrationJson {
 	capabilities: IntegrationCapabilities
 	/**
 	 * Device roles the integration matches devices of (descendant roles
-	 * included); empty together with `periphery_role_ids` matches no device.
+	 * included); empty matches no device.
 	 */
 	device_role_ids: number[]
-	/** Matched device roles whose devices are created as peripheries (`periphery_roles`). */
-	periphery_role_ids: number[]
 	enabled: boolean
 	created_at: number
 	updated_at: number
@@ -4624,7 +4724,7 @@ export interface ExternalTenantListItem extends ExternalTenantJson {
 	ignored: boolean
 }
 
-/** Normalized external device (TANSS PC/server or periphery). */
+/** Normalized external device (e.g. TANSS PC/server). */
 export interface ExternalDeviceJson {
 	/** Type-prefixed, e.g. `pc:123`. */
 	external_id: string
@@ -4632,14 +4732,40 @@ export interface ExternalDeviceJson {
 	kind: string
 	name: string
 	serial: string | null
-	asset_tag: string | null
+	device_id: string | null
 	manufacturer: string | null
 	model: string | null
 	macs: string[]
 	ips: string[]
 	/** UniFi administrative state by one-based port number, when reported. */
 	port_enabled?: Record<string, boolean>
+	/**
+	 * UniFi: when a port last had a link (unix seconds; the sync time while
+	 * it is up), by one-based port number; ports never seen up are left out.
+	 */
+	port_last_seen?: Record<string, number>
+	/** UniFi: ports with a link at sync time (one-based numbers). */
+	ports_up?: number[]
+	/** UniFi: ports the switch uplinks through (one-based numbers). */
+	uplink_ports?: number[]
+	/** UniFi: device seen on a port (LLDP or uplink), by one-based port number. */
+	port_neighbors?: Record<string, PortNeighbor>
+	/**
+	 * UniFi: wired clients seen on a port, by one-based port number, for ports
+	 * with several and no other neighbor (likely an unmanaged switch).
+	 */
+	port_client_counts?: Record<string, number>
 	active: boolean
+}
+
+/** A device a switch port is connected to, as reported by UniFi. */
+export interface PortNeighbor {
+	/** MAC address (chassis id) of the neighbor, upper-case hex without separators. */
+	mac: string
+	/** One-based port number on the neighbor; null when unknown. */
+	port: number | null
+	/** Name the neighbor announces (LLDP system name); null when unknown. */
+	name: string | null
 }
 
 /** Normalized external employee (TANSS contact person of a company). */
@@ -4679,7 +4805,7 @@ export interface ExternalLinkJson {
 export const DEVICE_COMPARE_FIELDS = [
 	'name',
 	'serial',
-	'asset_tag',
+	'device_id',
 	'manufacturer',
 	'model',
 ] as const
@@ -4692,12 +4818,7 @@ export type DeviceCompareField = (typeof DEVICE_COMPARE_FIELDS)[number]
  * pushed or pulled; `mac` only names the key a device was matched by.
  */
 export type DeviceComparisonField =
-	| DeviceCompareField
-	| 'part_number'
-	| 'macs'
-	| 'ips'
-	| 'mac'
-	| 'port_enabled'
+	DeviceCompareField | 'part_number' | 'macs' | 'ips' | 'mac' | 'port_enabled' | 'port_peer'
 
 export const EMPLOYEE_COMPARE_FIELDS = [
 	'first_name',
@@ -4735,9 +4856,44 @@ export const FINDING_KINDS = [
 
 export type FindingKind = (typeof FINDING_KINDS)[number]
 
+/** Connection state of the port of a `port_enabled` finding or comparison. */
+export interface PortLinkState {
+	/** conex port (interface) the one-based port number maps to. */
+	interface_id: number
+	/** The conex port is cabled. */
+	cabled: boolean
+	/** When UniFi last saw a link on the port (unix seconds); null when never. */
+	last_seen: number | null
+	/** UniFi reported a link at sync time; it cannot be disabled there. */
+	up: boolean
+	/** The switch uplinks through this port; it cannot be disabled in UniFi. */
+	uplink: boolean
+}
+
+/**
+ * The two ends of a `port_peer` finding: a switch port and the conex port
+ * of the device UniFi sees connected to it.
+ */
+export interface PortPeerState {
+	/** conex port (interface) the switch's one-based port number maps to. */
+	interface_id: number
+	/** The switch port is cabled in conex. */
+	cabled: boolean
+	/** conex device UniFi sees on the port; null when its MAC is unknown in conex. */
+	peer_device_id: number | null
+	/** Its conex port; null when UniFi does not say which one. */
+	peer_interface_id: number | null
+	/** The peer port is cabled in conex. */
+	peer_cabled: boolean
+	/** Wired clients UniFi sees on the port when several (likely an unmanaged switch). */
+	clients?: number
+}
+
 /** One consistency finding. Unused fields are null. */
 export interface IntegrationFinding {
 	port_number?: number
+	port?: PortLinkState
+	peer?: PortPeerState
 	kind: FindingKind
 	tenant_id: number | null
 	tenant_name: string | null
@@ -4782,6 +4938,8 @@ export interface IntegrationReport {
 /** Side-by-side value of one compared device or employee field. */
 export interface FieldComparison {
 	port_number?: number
+	port?: PortLinkState
+	peer?: PortPeerState
 	field: DeviceComparisonField | EmployeeCompareField
 	local: string | null
 	remote: string | null
@@ -4807,7 +4965,7 @@ export interface LinkBoardLocal {
 	/** Unambiguous match candidate among the free external objects. */
 	suggestion: {
 		external_id: string
-		via: 'name' | 'serial' | 'asset_tag' | 'mac' | 'email'
+		via: 'name' | 'serial' | 'device_id' | 'mac' | 'email'
 	} | null
 }
 
@@ -4865,6 +5023,8 @@ export interface DeviceIntegrationStatus {
 	external: ExternalDeviceJson | null
 	/** Page of the linked device in the provider's web UI; null without link or deep link. */
 	url: string | null
+	/** Remote desktop page of the linked device in the provider's web UI; null without support. */
+	remote_url: string | null
 	fields: FieldComparison[]
 	/** External tenants linked to the device's tenant (to its site for `link_level: 'site'`). */
 	external_tenants: ExternalTenantJson[]
@@ -5331,6 +5491,8 @@ export interface GlobalSettingsJson {
 	billing_cutoff: BillingCutoff | null
 	/** The server config has an `[ai]` section. */
 	ai_configured: boolean
+	/** MSP logo (`GET /attachments/:id/file`); null = none uploaded. */
+	logo_attachment_id: number | null
 	updated_at: number | null
 }
 
@@ -5498,4 +5660,49 @@ export interface BillingItemJson {
 	item_repr: string
 	detail: string | null
 	change: 'added' | 'removed' | null
+}
+
+/** Average and worst time of one route pattern (`GET /devices/:id`). */
+export interface RouteTimingJson {
+	route: string
+	count: number
+	avg_ms: number
+	max_ms: number
+}
+
+/** Database figures of `GET /health/details`; null fields when the database did not answer. */
+export interface DatabaseHealthJson {
+	ok: boolean
+	/** Round trip of `select 1`. */
+	latency_ms: number | null
+	version: string | null
+	size_bytes: number | null
+	/** Connections to this database, from any client. */
+	connections: number | null
+	error: string | null
+}
+
+/** `GET /health/details`: basic profiling of the running server; global `settings.manage` only. */
+export interface HealthDetailsJson {
+	status: 'ok'
+	version: string
+	started_at: number
+	uptime_s: number
+	runtime: { bun: string; platform: string; arch: string; pid: number; cpus: number }
+	/** Bytes. */
+	memory: { rss: number; heap_used: number; heap_total: number; external: number }
+	/** CPU seconds since start; `avg_percent` of one core over the uptime. */
+	cpu: { user_s: number; system_s: number; avg_percent: number; load_avg: number[] }
+	event_loop_lag_ms: number
+	requests: {
+		total: number
+		by_status: Record<'2xx' | '3xx' | '4xx' | '5xx', number>
+		/** Requests the percentiles cover (the latest ones). */
+		sample_size: number
+		p50_ms: number
+		p95_ms: number
+		p99_ms: number
+		slowest_routes: RouteTimingJson[]
+	}
+	database: DatabaseHealthJson
 }

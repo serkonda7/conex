@@ -29,6 +29,7 @@ import {
 import { InlineError, Loading } from '../../components/feedback'
 import { FloorplanLinks } from '../../components/floorplan_links'
 import { useSort } from '../../components/list_page'
+import { ExportButton, PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
 import { faceLabel } from '../../i18n/labels'
 import { useNameOf } from '../../lib/lookup'
@@ -62,6 +63,7 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 	const [pendingU, setPendingU] = createSignal<number | null>(null)
 	const [face, setFace] = createSignal<RackFace>('front')
 	const [selectingDevice, setSelectingDevice] = createSignal(false)
+	const [printing, setPrinting] = createSignal(false)
 	/** Shelf the device selector places onto; null = the pending U. */
 	const [targetShelf, setTargetShelf] = createSignal<ElevationShelfRef | null>(null)
 
@@ -409,7 +411,16 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 					testId="rack-detail-title"
 					editHref={`/racks/${props.id}/edit`}
 					onDelete={handleDelete}
+					viewActions={<ExportButton onClick={() => setPrinting(true)} />}
 				/>
+				<Show when={printing()}>
+					<PrintDialog
+						kind="rack_sheet"
+						id={props.id}
+						name={rack()?.name ?? ''}
+						on_close={() => setPrinting(false)}
+					/>
+				</Show>
 				<DetailSubtitle description={rack()?.description} />
 
 				<div class="detail-columns">

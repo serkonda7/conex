@@ -16,6 +16,11 @@ export function tanssCredentials(
 	return Result.ok({ base_url: config.base_url, username: config.username, ...secrets })
 }
 
+/** TANSS page a device's QR code label opens, by the device ID (TANSS device ID). */
+export function tanssLabelUrl(baseUrl: string, deviceId: string): string {
+	return `${baseUrl}/?p=pc&id=${encodeURIComponent(deviceId)}`
+}
+
 export const tanssDefinition: ProviderDefinition<'tanss'> = {
 	id: 'tanss',
 	capabilities: {
@@ -24,10 +29,9 @@ export const tanssDefinition: ProviderDefinition<'tanss'> = {
 		tickets: true,
 		push: true,
 		device_push: EXTERNAL_PUSH_FIELDS,
-		device_pull: [],
+		device_pull: ['device_id'],
 		create_device: true,
 		create_employee: true,
-		periphery_roles: true,
 		customer_numbers: true,
 		link_level: 'tenant',
 	},
@@ -37,19 +41,12 @@ export const tanssDefinition: ProviderDefinition<'tanss'> = {
 	tenantUrl(baseUrl: string, externalTenantId: string): string {
 		return `${baseUrl}/index.php?section=internFirma&initFirma=1&neueFirma=${encodeURIComponent(externalTenantId)}`
 	},
-	// PCs and peripheries have their own id spaces and pages.
 	deviceUrl(baseUrl: string, externalId: string): string | null {
 		const [kind, id] = externalId.split(':', 2)
-		if (id === undefined) {
+		if (kind !== 'pc' || id === undefined) {
 			return null
 		}
-		const page =
-			kind === 'pc'
-				? 'section=garantie&sub=view'
-				: kind === 'periphery'
-					? 'section=geraete&sub=show'
-					: null
-		return page === null ? null : `${baseUrl}/index.php?${page}&id=${encodeURIComponent(id)}`
+		return `${baseUrl}/index.php?section=garantie&sub=view&id=${encodeURIComponent(id)}`
 	},
 	employeeUrl(baseUrl: string, externalId: string): string {
 		return `${baseUrl}/index.php?section=stammdaten&sub=mitarbeiter_show&maID=${encodeURIComponent(externalId)}`

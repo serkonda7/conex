@@ -1116,6 +1116,39 @@ tbody tr:last-child td {
 	margin-right: 0;
 }
 
+/* Logos (MSP and customer): scaled to fit, never stretched. The field sits
+   in the form's value column, like its hint. */
+.logo-field {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.4rem;
+	margin-left: calc(var(--label-width) + 0.75rem);
+}
+
+.logo-preview {
+	max-width: 14rem;
+	max-height: 5rem;
+	object-fit: contain;
+}
+
+.logo-empty {
+	color: var(--text-muted);
+}
+
+.logo-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.tenant-logo {
+	display: block;
+	max-width: 10rem;
+	max-height: 2.5rem;
+	object-fit: contain;
+}
+
 /* Conex login pill of an employee: key icon, then the role. */
 .login-pill {
 	display: inline-flex;
@@ -1129,6 +1162,13 @@ tbody tr:last-child td {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.3rem;
+}
+
+.external-remote-link {
+	margin-left: 0.6rem;
+	padding: 0 0.5rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
 }
 
 .external-system-link img {
@@ -1457,6 +1497,10 @@ tbody tr:last-child td {
 
 .text-success {
 	color: var(--success);
+}
+
+.text-warning {
+	color: var(--warning);
 }
 
 .text-muted {
@@ -2624,9 +2668,8 @@ tbody tr:last-child td {
 
 /* List as wide as its labels, even past the field. */
 .combobox-fit .combobox-list {
-	right: auto;
 	width: max-content;
-	min-width: 100%;
+	min-width: var(--combobox-anchor-width);
 	max-width: calc(100vw - 2rem);
 }
 
@@ -3189,10 +3232,6 @@ tbody tr:last-child td {
 	margin: 0;
 	padding: 0;
 	border: 0;
-}
-
-.modal-body:has(.combobox-list) {
-	overflow: visible;
 }
 
 .modal h3 {
@@ -3840,12 +3879,6 @@ del.diff-removed {
 
 .module-sheet dd.module-multiline {
 	white-space: pre-wrap;
-}
-
-.module-badges {
-	display: inline-flex;
-	flex-wrap: wrap;
-	gap: 0.25rem;
 }
 
 /* Location detail: site, ancestors, the location and its children, indented by depth. */
@@ -4695,6 +4728,13 @@ del.diff-removed {
 	display: grid;
 	gap: 0.2rem;
 	font-size: var(--font-size-sm);
+}
+
+/* A combobox spans the card; its list opens in the card's flow, which
+   scrolls, instead of being clipped by it. */
+.floorplan-inspector-field {
+	grid-column: 1 / -1;
+	min-width: 0;
 }
 
 .floorplan-palette {
@@ -5723,17 +5763,6 @@ a.rack-shelf-plate:hover {
 	color: var(--text-muted);
 }
 
-/* Dropdowns overflow the scrolling table: pinned to the viewport at the
-   field, positioned by `placeList` in matching.tsx. */
-.matching-scroll .combobox-list {
-	position: fixed;
-	top: var(--list-top, auto);
-	bottom: var(--list-bottom, auto);
-	left: var(--list-left, 0);
-	min-width: var(--list-width, 100%);
-	max-height: var(--list-max, 16rem);
-}
-
 /* Unsaved cell: accent bar on the left edge and an accent border. */
 .matching-cell.changed {
 	box-shadow: inset 3px 0 0 var(--primary);
@@ -5989,6 +6018,26 @@ a.rack-shelf-plate:hover {
 	min-width: 12rem;
 }
 
+.integration-error-banner {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.75rem;
+	padding: 0.5rem 1rem;
+	border-bottom: 1px solid color-mix(in srgb, var(--error) 45%, var(--border));
+	background-color: color-mix(in srgb, var(--error) 8%, var(--bg-surface));
+}
+
+.integration-error-banner > svg {
+	flex: none;
+	color: var(--error);
+}
+
+.integration-error-banner-text {
+	flex: 1;
+	min-width: 12rem;
+}
+
 .integrations-mode-banner {
 	display: flex;
 	align-items: center;
@@ -6003,6 +6052,12 @@ a.rack-shelf-plate:hover {
 .integrations-mode-banner > svg {
 	flex: none;
 	color: var(--warning);
+}
+
+/* Last import date under the page heading: full-contrast text, not muted meta. */
+.terra-last-import {
+	margin: 0 0 0.75rem;
+	font-weight: 600;
 }
 
 .terra-toolbar input {
@@ -8603,4 +8658,48 @@ span.bundle-rule-op {
 	display: flex;
 	flex-direction: column;
 	gap: 0.35rem;
+}
+
+/* Server status page: slowest routes. */
+.health-routes .num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* Device label QR code: white quiet zone, so it scans in dark mode too. */
+.device-qr {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.75rem;
+	word-break: break-all;
+	text-align: center;
+}
+
+.device-qr-code {
+	width: 16rem;
+	background: #fff;
+}
+
+.device-qr-code svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+/* Bigger QR icon in the 16px icon button's footprint (padding absorbs the difference). */
+.device-qr-btn svg {
+	margin: -4px;
+}
+
+/* Caret of a header dropdown button; flips while its menu is open. */
+.dropdown-caret {
+	margin-left: 0.25rem;
+	vertical-align: middle;
+	transition: transform 150ms ease;
+}
+
+[aria-expanded="true"] > .dropdown-caret {
+	transform: rotate(180deg);
 }

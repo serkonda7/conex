@@ -23,15 +23,17 @@ auch wenn dieser fehlgeschlagen ist. Im Modus `offline` entfällt das. Über
 
 ### TANSS-Zuordnung
 
-| conex          | TANSS                     |
-| -------------- | ------------------------- |
-| Mandant        | Firma                     |
-| Gerät          | PC / Server / Peripherie  |
-| Inventarnummer | Inventarnummer            |
-| Priorität      | Tag (gleiche Bezeichnung) |
+| conex     | TANSS                     |
+| --------- | ------------------------- |
+| Mandant   | Firma                     |
+| Gerät     | PC / Server               |
+| Geräte-ID | Geräte-ID                 |
+| Priorität | Tag (gleiche Bezeichnung) |
 
 Name, Seriennummer, Hersteller, Modell und Aktivstatus werden einzeln miteinander
-verglichen.
+verglichen. Weicht die Geräte-ID eines verknüpften Geräts von der TANSS-ID ab
+oder fehlt sie in conex, meldet der Bericht eine Abweichung; die TANSS-ID kann
+von dort übernommen werden.
 
 Ein neues Ticket erhält den Tag, der zu seiner Priorität gehört: die Bezeichnung
 `P<rank> - <name>`, z. B. `P1 - Critical` (Groß-/Kleinschreibung wird ignoriert).
@@ -76,7 +78,33 @@ aktiviert oder deaktiviert sind. Maßgeblich ist die Portnummer in der conex-Por
 auch bei umbenannten Ports. Ein Port ohne Verbindung kann aktiviert sein.
 Der Vergleich berücksichtigt nur Ports, für die die Network-Anwendung über den
 Cloud-Connector einen Aktivierungsstatus liefert. Die Synchronisierung ändert
-keine Porteinstellungen.
+keine Porteinstellungen. Eine Abweichung lässt sich mit **In conex übernehmen**
+oder **In UniFi aktualisieren** beheben; in UniFi setzt conex dafür eine
+Port-Überschreibung (deaktiviert) bzw. entfernt sie wieder. Würde der Port dabei
+deaktiviert, zeigt die Schaltfläche ein Warnsymbol und fragt nach, wenn der Port
+in conex verkabelt ist oder UniFi in den letzten 30 Tagen einen Link gesehen hat;
+sonst ein Häkchen. In UniFi deaktiviert conex nie einen Port mit aktivem Link
+oder den Uplink-Port des Switches; die Schaltfläche ist dann gesperrt, und conex
+prüft den aktuellen Zustand vor dem Schreiben erneut bei der Konsole.
+
+Außerdem vergleicht der Bericht die Verbindungen der Ports: Welches Gerät UniFi
+an einem Port sieht (per LLDP, als Uplink eines anderen UniFi-Geräts oder als
+kabelgebundener Client wie PC oder Drucker), wird
+mit dem Gerät am anderen Ende des Kabels in conex verglichen, auch über
+Patchfelder hinweg. conex erkennt einen Nachbarn als verknüpftes UniFi-Gerät
+oder als Gerät mit dieser MAC-Adresse an einem Port. Kennt conex den Nachbarn
+nicht, meldet der Bericht immer eine Abweichung mit dessen Namen und
+MAC-Adresse. Drahtlos verbundene Geräte werden nicht verglichen. Clients zählen
+nur, solange sie in UniFi aktiv sind. Sieht UniFi mehrere Clients an einem Port,
+warnt der Bericht vor einem nicht verwalteten Switch dazwischen; endet das Kabel
+in conex schon an einem Gerät mit mehreren Ports, entfällt die Warnung.
+Nennt UniFi den Port des Nachbarn nicht, genügt das richtige Gerät. Eine
+Verbindung zwischen zwei verknüpften Switches erscheint nur einmal. Sind beide
+Ports in conex frei, legt **Verbindung in conex anlegen** das Kabel direkt
+zwischen ihnen an. Nennt UniFi den Port des Nachbarn nicht und hat das Gerät
+mehrere Ports, öffnet sich stattdessen der Verbindungsdialog mit dem Gerät
+vorausgewählt, und man wählt den Port aus. Ist einer der Ports schon verkabelt,
+muss das Kabel zuerst von Hand entfernt werden.
 
 Als Seriennummer eines UniFi-Geräts gilt
 seine MAC-Adresse (ohne Trennzeichen, in Großbuchstaben), wie sie Ubiquiti auf das

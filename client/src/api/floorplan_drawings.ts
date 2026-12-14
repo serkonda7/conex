@@ -96,10 +96,7 @@ export async function fetch_outlets(
 
 /** What a floor-plan link lookup is about: exactly one of the four ids. */
 export type FloorplanLinkTarget =
-	| { location: number }
-	| { rack: number }
-	| { device: number }
-	| { interface: number }
+	{ location: number } | { rack: number } | { device: number } | { interface: number }
 
 /**
  * Floor plans referencing an object: the plan a rack, device or outlet port

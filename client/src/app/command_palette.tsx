@@ -39,7 +39,7 @@ function modifierKey(): string {
 interface PaletteItem {
 	key: string
 	label: string
-	/** Secondary text right of the label (e.g. a device's asset tag). */
+	/** Secondary text right of the label (e.g. a device's device ID). */
 	detail?: string
 	/** Owning tenant of an object hit, at the right end. */
 	tenant?: string
@@ -173,7 +173,7 @@ function resultGroups(res: GlobalSearchResponse): PaletteGroup[] {
 			'devices',
 			'entity.device',
 			'/devices',
-			res.devices.items.map((d) => ({ ...d, detail: d.asset_tag })),
+			res.devices.items.map((d) => ({ ...d, detail: d.device_id })),
 		),
 		group('vms', 'entity.virtualMachine', '/devices/vm', res.virtual_machines.items),
 		group('racks', 'entity.rack', '/racks', res.racks.items),

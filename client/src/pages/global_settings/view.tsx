@@ -1,7 +1,8 @@
 /**
  * /global-settings — installation-wide settings for global `settings.manage`
- * holders: the default AI model (a free OpenCode model) and variant, the model
- * and variant pairs users may pick instead, and the cutoff of the billing periods.
+ * holders: the MSP logo, the default AI model (a free OpenCode model) and
+ * variant, the model and variant pairs users may pick instead, and the cutoff
+ * of the billing periods.
  */
 import { Result } from 'better-result'
 import {
@@ -16,11 +17,14 @@ import {
 	fetch_ai_models,
 	fetch_global_settings,
 	type GlobalSettingsJson,
+	remove_msp_logo,
 	save_global_settings,
+	upload_msp_logo,
 } from '../../api/global_settings'
 import { ContactListField, RowSelect } from '../../components/contacts'
 import { InlineError, Loading } from '../../components/feedback'
 import { type FormOption, Hint, SelectField, TextField } from '../../components/form'
+import { LogoField } from '../../components/logo_field'
 import { t } from '../../i18n'
 import { aiVariantLabel } from '../../i18n/labels'
 import { useAction } from '../../lib/resource'
@@ -276,6 +280,7 @@ function SettingsForm(props: {
 	const [variant, setVariant] = createSignal(props.settings.ai_variant ?? '')
 	const [choices, setChoices] = createSignal(props.settings.ai_choices)
 	const [cutoff, setCutoff] = createSignal(cutoffValue(props.settings.billing_cutoff))
+	const [logoId, setLogoId] = createSignal(props.settings.logo_attachment_id)
 	const [error, setError] = createSignal<string | null>(null)
 	const [saved, setSaved] = createSignal(false)
 	const action = useAction(setError)
@@ -305,6 +310,20 @@ function SettingsForm(props: {
 
 	return (
 		<div class="integration-settings">
+			<SettingsSection title={t('globalSettings.sectionLogo')}>
+				<LogoField
+					id="global-settings-logo"
+					alt={t('logo.msp')}
+					logoId={logoId()}
+					hint={t('globalSettings.logoHint')}
+					upload={upload_msp_logo}
+					remove={remove_msp_logo}
+					onChanged={(next: GlobalSettingsJson) => {
+						setLogoId(next.logo_attachment_id)
+						props.onSaved(next)
+					}}
+				/>
+			</SettingsSection>
 			<form class="form-stacked" onSubmit={(e: SubmitEvent) => void handleSave(e)}>
 				<SettingsSection
 					title={t('globalSettings.sectionAi')}

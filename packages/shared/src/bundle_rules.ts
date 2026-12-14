@@ -76,9 +76,14 @@ export function matchesBundleRules(rules: BundleRules, s: BundleRuleSubject): bo
 	return rules.some((group) => matchesGroup(group, s))
 }
 
-/** Object metrics the matching groups bill `s` as. */
-export function matchedMetrics(rules: BundleRules, s: BundleRuleSubject): Set<ObjectBillingMetric> {
-	return new Set(rules.flatMap((group) => (matchesGroup(group, s) ? group.metrics : [])))
+/** The groups of `rules` that match `s`, in rule order. */
+export function matchingGroups(rules: BundleRules, s: BundleRuleSubject): BundleRuleGroup[] {
+	return rules.filter((group) => matchesGroup(group, s))
+}
+
+/** Object metrics the (matching) groups bill. */
+export function metricsOf(groups: readonly BundleRuleGroup[]): Set<ObjectBillingMetric> {
+	return new Set(groups.flatMap((group) => group.metrics))
 }
 
 /** Line name of a group's flat rate: its custom name, or empty for the metric's own. */
@@ -86,21 +91,15 @@ export function presenceLine(group: BundleRuleGroup): string {
 	return group.presence_name ?? ''
 }
 
-/** Flat-rate lines (`presenceLine`) the matching groups bill `s` in. */
-export function matchedPresenceLines(rules: BundleRules, s: BundleRuleSubject): Set<string> {
-	return new Set(
-		rules
-			.filter((group) => group.metrics.includes('presence') && matchesGroup(group, s))
-			.map(presenceLine),
-	)
+/** Flat-rate lines (`presenceLine`) the (matching) groups bill in. */
+export function presenceLinesOf(groups: readonly BundleRuleGroup[]): Set<string> {
+	return new Set(groups.filter((group) => group.metrics.includes('presence')).map(presenceLine))
 }
 
-/** Fields (`module.field`) the matching groups bill the sum of for `s`. */
-export function matchedSumFields(rules: BundleRules, s: BundleRuleSubject): Set<string> {
+/** Fields (`module.field`) the (matching) groups bill the sum of. */
+export function sumFieldsOf(groups: readonly BundleRuleGroup[]): Set<string> {
 	return new Set(
-		rules.flatMap((group) =>
-			group.sum_field !== undefined && matchesGroup(group, s) ? [group.sum_field] : [],
-		),
+		groups.flatMap((group) => (group.sum_field === undefined ? [] : [group.sum_field])),
 	)
 }
 

@@ -20,6 +20,8 @@ import {
 	UnifiApiError,
 } from '@serkonda7/unifi-api'
 import { Result } from 'better-result'
+import type { PortNeighbor } from 'shared/src/schemas'
+import { ConflictError } from '../../db/errors'
 import { externalCall, trimmedText } from '../external_call'
 import type {
 	DeviceUpdate,
@@ -65,9 +67,181 @@ interface LegacyResponse<T> {
 	data?: T[]
 }
 
+interface NetworkPort {
+	port_idx: number
+	enable?: boolean
+	/** Carrier status, independent of administrative enablement. */
+	up?: boolean
+	is_uplink?: boolean
+	/** Reported by newer Network versions: the last client seen on the port. */
+	last_connection?: { last_seen?: number }
+}
+
+/** Per-port settings of a device; `forward: 'disabled'` turns a port off. */
+type PortOverride = Record<string, unknown> & { port_idx: number; forward?: string }
+
 interface NetworkDevice {
+	_id?: string
 	mac?: string
-	port_table?: { port_idx: number; enable?: boolean }[]
+	port_table?: NetworkPort[]
+	port_overrides?: PortOverride[]
+	/**
+	 * Wired uplink of a switch: the port it reaches the gateway through, and
+	 * the device (`uplink_mac`) and port (`uplink_remote_port`) at the other end.
+	 */
+	uplink?: {
+		port_idx?: number
+		uplink_mac?: string
+		uplink_remote_port?: number
+		type?: string
+	}
+	/** LLDP neighbors by local port. */
+	lldp_table?: {
+		local_port_idx?: number
+		chassis_id?: string
+		port_id?: string
+		system_name?: string
+		is_wired?: boolean
+	}[]
+}
+
+function portIndex(raw: unknown): number | null {
+	return typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? raw : null
+}
+
+/** One-based port number of an LLDP port id (`5`, `Port 5`); null for other forms (`eth0`). */
+export function lldpPortNumber(raw: string | undefined): number | null {
+	const match = /^(?:port\s*)?(\d+)$/i.exec(raw?.trim() ?? '')
+	return match ? portIndex(Number(match[1])) : null
+}
+
+/**
+ * Devices seen on the ports of `row`, by one-based port number: its wired
+ * uplink and its LLDP neighbors (the uplink wins on the same port).
+ */
+export function portNeighbors(row: NetworkDevice): Map<number, PortNeighbor> {
+	const out = new Map<number, PortNeighbor>()
+	for (const entry of Array.isArray(row.lldp_table) ? row.lldp_table : []) {
+		const local = portIndex(entry?.local_port_idx)
+		const mac = serialFromMac(trimmedText(entry?.chassis_id))
+		if (local !== null && mac !== null && entry.is_wired !== false) {
+			out.set(local, {
+				mac,
+				port: lldpPortNumber(entry.port_id),
+				name: trimmedText(entry.system_name),
+			})
+		}
+	}
+	const up = row.uplink
+	const local = portIndex(up?.port_idx)
+	const mac = serialFromMac(trimmedText(up?.uplink_mac))
+	if (local !== null && mac !== null && up?.type !== 'wireless') {
+		out.set(local, {
+			mac,
+			port: portIndex(up?.uplink_remote_port),
+			name: out.get(local)?.name ?? null,
+		})
+	}
+	return out
+}
+
+/** An active client of a Network site (`stat/sta`). */
+interface NetworkClient {
+	mac?: string
+	is_wired?: boolean
+	/** Switch (MAC) and one-based port a wired client is seen on. */
+	sw_mac?: string
+	sw_port?: number
+	/** Alias set in UniFi, else the hostname the client announces. */
+	name?: string
+	hostname?: string
+}
+
+/** Wired clients of one switch port: the client when alone, else their count. */
+export type PortClients = PortNeighbor | number
+
+/**
+ * Wired clients by switch MAC and one-based port. Several on one port mean a
+ * switch (or phone) in between, so only their count is kept.
+ */
+export function clientNeighbors(rows: NetworkClient[]): Map<string, Map<number, PortClients>> {
+	const out = new Map<string, Map<number, PortClients>>()
+	for (const row of rows) {
+		const mac = serialFromMac(trimmedText(row?.mac))
+		const sw = serialFromMac(trimmedText(row?.sw_mac))
+		const port = portIndex(row?.sw_port)
+		if (row?.is_wired !== true || mac === null || sw === null || port === null) {
+			continue
+		}
+		const ports = out.get(sw) ?? new Map<number, PortClients>()
+		out.set(sw, ports)
+		const prev = ports.get(port)
+		ports.set(
+			port,
+			prev === undefined
+				? { mac, port: null, name: trimmedText(row.name) ?? trimmedText(row.hostname) }
+				: typeof prev === 'number'
+					? prev + 1
+					: 2,
+		)
+	}
+	return out
+}
+
+/** Ports a device uplinks through (`uplink.port_idx` or flagged in `port_table`). */
+function uplinkPorts(row: NetworkDevice): Set<number> {
+	const ports = new Set<number>()
+	const idx = row.uplink?.port_idx
+	if (typeof idx === 'number' && Number.isSafeInteger(idx) && idx > 0) {
+		ports.add(idx)
+	}
+	for (const port of Array.isArray(row.port_table) ? row.port_table : []) {
+		if (port?.is_uplink === true && Number.isSafeInteger(port.port_idx)) {
+			ports.add(port.port_idx)
+		}
+	}
+	return ports
+}
+
+/** Why `port` must not be disabled: the uplink or a live link; null when it may be. */
+export function portDisableBlocked(row: NetworkDevice, port: number): Error | null {
+	if (uplinkPorts(row).has(port)) {
+		return new ConflictError(`Port ${port} is the uplink of the switch`)
+	}
+	if (row.port_table?.some((p) => p?.port_idx === port && p.up === true)) {
+		return new ConflictError(`Port ${port} has a link`)
+	}
+	return null
+}
+
+/** When a port last had a link (unix seconds): `now` while it is up. */
+function portLastSeen(port: NetworkPort, now: number): number | null {
+	if (port.up === true) {
+		return now
+	}
+	const seen = port.last_connection?.last_seen
+	return typeof seen === 'number' && Number.isFinite(seen) && seen > 0 ? seen : null
+}
+
+/**
+ * `overrides` with port `port` enabled or disabled. Enabling drops the
+ * `disabled` forwarding so the port follows its profile again.
+ */
+export function withPortEnabled(
+	overrides: readonly PortOverride[],
+	port: number,
+	enabled: boolean,
+): PortOverride[] {
+	const others = overrides.filter((o) => o.port_idx !== port)
+	const current = overrides.find((o) => o.port_idx === port)
+	if (enabled) {
+		if (!current) {
+			return others
+		}
+		const { forward, ...rest } = current
+		return [...others, forward === 'disabled' ? rest : current]
+	}
+	return [...others, { ...(current ?? { port_idx: port }), forward: 'disabled' }]
 }
 
 /** `data` of a legacy response, or its error message. */
@@ -180,7 +354,7 @@ export function toDevice(device: Device, externalTenantId: string): ExternalDevi
 		kind: trimmedText(device.productLine) ?? 'network',
 		name: trimmedText(device.name) ?? trimmedText(device.model) ?? mac ?? id ?? '',
 		serial: serialFromMac(mac),
-		asset_tag: null,
+		device_id: null,
 		manufacturer: 'Ubiquiti',
 		model: trimmedText(device.model) ?? trimmedText(device.shortname),
 		macs: mac === null ? [] : [mac],
@@ -265,6 +439,14 @@ export class UnifiProvider implements IntegrationProvider {
 		return response.andThen((res) => legacyData('port list', res))
 	}
 
+	private async siteClients(host: string, site: string): Promise<Result<NetworkClient[], Error>> {
+		const network = this.unifi.connector.forConsole(host, 'network/api')
+		const response = await this.call('client list', () =>
+			network.get<LegacyResponse<NetworkClient>>(`/s/${encodeURIComponent(site)}/stat/sta`),
+		)
+		return response.andThen((res) => legacyData('client list', res))
+	}
+
 	async fetchDevices(externalTenantId: string): Promise<Result<ExternalDevice[], Error>> {
 		const devices = await this.consoleDevices(externalTenantId)
 		if (Result.isError(devices)) {
@@ -278,10 +460,19 @@ export class UnifiProvider implements IntegrationProvider {
 			return Result.ok(mapped)
 		}
 		// Older or unreachable consoles still sync via Site Manager.
+		const now = Math.floor(Date.now() / 1000)
+		const neighbors = new Map<ExternalDevice, Map<number, PortNeighbor>>()
 		const sites =
 			this.siteSlugs.get(externalTenantId) ??
 			(await this.networkSites(externalTenantId)).unwrapOr([])
+		const clients = new Map<string, Map<number, PortClients>>()
 		for (const site of sites) {
+			const siteClients = await this.siteClients(externalTenantId, site)
+			if (Result.isOk(siteClients)) {
+				for (const [sw, ports] of clientNeighbors(siteClients.value)) {
+					clients.set(sw, ports)
+				}
+			}
 			const rows = await this.siteDevices(externalTenantId, site)
 			if (Result.isError(rows)) {
 				continue
@@ -289,11 +480,18 @@ export class UnifiProvider implements IntegrationProvider {
 			for (const row of rows.value) {
 				const mac = serialFromMac(row?.mac ?? null)
 				const device = mac && byMac.get(mac)
-				if (!device || !Array.isArray(row.port_table)) {
+				if (!device) {
 					continue
 				}
+				neighbors.set(device, portNeighbors(row))
+				if (!Array.isArray(row.port_table)) {
+					continue
+				}
+				const uplinks = [...uplinkPorts(row)]
+				if (uplinks.length > 0) {
+					device.uplink_ports = uplinks
+				}
 				for (const port of row.port_table) {
-					// `up` is carrier status, independent of administrative enablement.
 					if (
 						Number.isSafeInteger(port?.port_idx) &&
 						port.port_idx > 0 &&
@@ -301,18 +499,57 @@ export class UnifiProvider implements IntegrationProvider {
 					) {
 						device.port_enabled ??= {}
 						device.port_enabled[port.port_idx] = port.enable
+						if (port.up === true) {
+							device.ports_up ??= []
+							device.ports_up.push(port.port_idx)
+						}
+						const seen = portLastSeen(port, now)
+						if (seen !== null) {
+							device.port_last_seen ??= {}
+							device.port_last_seen[port.port_idx] = seen
+						}
 					}
 				}
+			}
+		}
+		// The device a switch uplinks to rarely reports it via LLDP: take the
+		// uplink in reverse as well.
+		for (const [device, ports] of [...neighbors]) {
+			for (const [local, neighbor] of ports) {
+				const upstream = byMac.get(neighbor.mac)
+				const own = device.serial
+				if (upstream && own !== null && neighbor.port !== null) {
+					const theirs = neighbors.get(upstream) ?? new Map<number, PortNeighbor>()
+					if (!theirs.has(neighbor.port)) {
+						theirs.set(neighbor.port, { mac: own, port: local, name: device.name })
+						neighbors.set(upstream, theirs)
+					}
+				}
+			}
+		}
+		// Wired clients (PCs, printers) last: LLDP and uplinks name the port better.
+		for (const [device, ports] of [...neighbors]) {
+			for (const [port, client] of clients.get(device.serial ?? '') ?? []) {
+				if (ports.has(port)) {
+					continue
+				}
+				if (typeof client === 'number') {
+					device.port_client_counts ??= {}
+					device.port_client_counts[port] = client
+				} else {
+					ports.set(port, client)
+				}
+			}
+		}
+		for (const [device, ports] of neighbors) {
+			if (ports.size > 0) {
+				device.port_neighbors = Object.fromEntries(ports)
 			}
 		}
 		return Result.ok(mapped)
 	}
 
-	/**
-	 * Renames a device on its console: the legacy Network API is the only one
-	 * that writes device settings. The device is looked up by MAC in every
-	 * site of the console, since Site Manager does not say which one it is in.
-	 */
+	/** Renames a device on its console (see {@link UnifiProvider.writeNetworkDevice}). */
 	async updateDevice(
 		externalId: string,
 		changes: DeviceUpdate,
@@ -333,6 +570,59 @@ export class UnifiProvider implements IntegrationProvider {
 		if (name === undefined) {
 			return Result.ok(toDevice(device, externalTenantId))
 		}
+		const saved = await this.writeNetworkDevice(device, externalTenantId, 'device rename', () =>
+			Result.ok({ name }),
+		)
+		// Site Manager reports the new name only after the console syncs it.
+		return saved.map(() => ({ ...toDevice(device, externalTenantId), name }))
+	}
+
+	/**
+	 * Disables a port via a port override (`forward: 'disabled'`), or enables
+	 * it by dropping that again; other overrides stay as they are.
+	 */
+	async setPortEnabled(
+		externalId: string,
+		port: number,
+		enabled: boolean,
+		externalTenantId: string,
+	): Promise<Result<void, Error>> {
+		const devices = await this.consoleDevices(externalTenantId)
+		if (Result.isError(devices)) {
+			return devices
+		}
+		const device = devices.value.find((d) => `device:${trimmedText(d.id)}` === externalId)
+		if (!device) {
+			return Result.err(new Error('UniFi device not found on its console'))
+		}
+		const what = enabled ? 'port enable' : 'port disable'
+		return this.writeNetworkDevice(device, externalTenantId, what, (row) => {
+			// Checked against the live state: never cut a link or the uplink.
+			const blocked = enabled ? null : portDisableBlocked(row, port)
+			return blocked !== null
+				? Result.err(blocked)
+				: Result.ok({
+						port_overrides: withPortEnabled(
+							Array.isArray(row.port_overrides) ? row.port_overrides : [],
+							port,
+							enabled,
+						),
+					})
+		})
+	}
+
+	/**
+	 * Writes device settings through the legacy Network API, the only one
+	 * that writes them. The device is looked up by MAC in every site of the
+	 * console, since Site Manager does not say which one it is in; `body`
+	 * builds the change from the device as the Network API reports it.
+	 */
+	private async writeNetworkDevice(
+		device: Device,
+		externalTenantId: string,
+		what: string,
+		body: (row: NetworkDevice) => Result<Record<string, unknown>, Error>,
+	): Promise<Result<void, Error>> {
 		const mac = legacyMac(trimmedText(device.mac))
 		if (mac === null) {
 			return Result.err(new Error('UniFi device has no MAC address'))
@@ -344,25 +634,25 @@ export class UnifiProvider implements IntegrationProvider {
 		}
 		for (const site of siteNames.value) {
 			const found = await this.call('device lookup', () =>
-				network.get<LegacyResponse<{ _id?: string }>>(`/s/${site}/stat/device/${mac}`),
+				network.get<LegacyResponse<NetworkDevice>>(`/s/${site}/stat/device/${mac}`),
 			)
 			const rows = found.andThen((res) => legacyData('device lookup', res))
 			if (Result.isError(rows)) {
 				return rows
 			}
-			const id = trimmedText(rows.value[0]?._id)
-			if (id === null) {
+			const row = rows.value[0]
+			const id = trimmedText(row?._id)
+			if (!row || id === null) {
 				continue
 			}
-			const updated = await this.call('device rename', () =>
-				network.put<LegacyResponse<unknown>>(`/s/${site}/rest/device/${id}`, { name }),
-			)
-			const saved = updated.andThen((res) => legacyData('device rename', res))
-			if (Result.isError(saved)) {
-				return saved
+			const change = body(row)
+			if (Result.isError(change)) {
+				return change
 			}
-			// Site Manager reports the new name only after the console syncs it.
-			return Result.ok({ ...toDevice(device, externalTenantId), name })
+			const updated = await this.call(what, () =>
+				network.put<LegacyResponse<unknown>>(`/s/${site}/rest/device/${id}`, change.value),
+			)
+			return updated.andThen((res) => legacyData(what, res)).map(() => undefined)
 		}
 		return Result.err(new Error('UniFi device not found in any site of its console'))
 	}

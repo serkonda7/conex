@@ -8,10 +8,10 @@ import { Result } from 'better-result'
 import { and, asc, eq, inArray, isNull, notInArray } from 'drizzle-orm'
 import {
 	bundleMetrics,
-	matchedMetrics,
-	matchedPresenceLines,
-	matchedSumFields,
-	matchesBundleRules,
+	matchingGroups,
+	metricsOf,
+	presenceLinesOf,
+	sumFieldsOf,
 } from 'shared/src/bundle_rules'
 import { OTHER_PORT_KINDS } from 'shared/src/ports'
 import {
@@ -144,14 +144,10 @@ export async function computeBilling(): Promise<Result<BillingData, Error>> {
 
 async function compute(): Promise<BillingData> {
 	const db = getDb()
-	const roleName = new Map(
-		(await db.select({ id: device_roles.id, name: device_roles.name }).from(device_roles)).map(
-			(r) => [r.id, r.name],
-		),
-	)
-
-	const bundleRows = (
-		await db
+	// Independent reads: one round trip of latency instead of five.
+	const [roleRows, rawBundles, tenantRows, contracts, objects] = await Promise.all([
+		db.select({ id: device_roles.id, name: device_roles.name }).from(device_roles),
+		db
 			.select({
 				id: managed_bundles.id,
 				name: managed_bundles.name,
@@ -159,17 +155,26 @@ async function compute(): Promise<BillingData> {
 				rules: managed_bundles.device_rules,
 			})
 			.from(managed_bundles)
-			.orderBy(asc(managed_bundles.name), asc(managed_bundles.id))
-	).map((b) => ({ ...b, metrics: bundleMetrics(b.contract_metrics, b.rules) }))
+			.orderBy(asc(managed_bundles.name), asc(managed_bundles.id)),
+		db
+			.select({
+				id: tenants.id,
+				name: tenants.name,
+				billing_ignored: tenants.billing_ignored,
+			})
+			.from(tenants),
+		selectContracts(),
+		loadRuleObjects({ statuses: BILLABLE_STATUSES }),
+	])
+	const roleName = new Map(roleRows.map((r) => [r.id, r.name]))
+	const bundleRows = rawBundles.map((b) => ({
+		...b,
+		metrics: bundleMetrics(b.contract_metrics, b.rules),
+	}))
 	const bundles = new Map(bundleRows.map((b) => [b.id, b]))
-
-	const tenantRows = await db
-		.select({ id: tenants.id, name: tenants.name, billing_ignored: tenants.billing_ignored })
-		.from(tenants)
 	const tenantName = new Map(tenantRows.map((t) => [t.id, t.name]))
 	const ignoredTenants = new Set(tenantRows.filter((t) => t.billing_ignored).map((t) => t.id))
 
-	const contracts = await selectContracts()
 	const contracted = new Set(contracts.map((c) => `${c.tenant_id}:${c.bundle_id}`))
 
 	const items: ItemRow[] = []
@@ -209,15 +214,15 @@ async function compute(): Promise<BillingData> {
 			ids: number[]
 		}
 	>()
-	for (const o of await loadRuleObjects({ statuses: BILLABLE_STATUSES })) {
+	for (const o of objects) {
 		const type = o.kind
 		const ref = { item_type: type, ref_id: o.id, item_repr: o.name }
 		for (const bundle of bundleRows) {
-			if (!matchesBundleRules(bundle.rules, o)) {
+			// Each group is tested once; metrics, flat rates and sums derive from the hits.
+			const groups = matchingGroups(bundle.rules, o)
+			if (groups.length === 0) {
 				continue
 			}
-			const metrics = matchedMetrics(bundle.rules, o)
-			const presenceLines = matchedPresenceLines(bundle.rules, o)
 			if (o.tenant_id === null) {
 				exception('no_tenant', { ...ref, bundle_id: bundle.id })
 				continue
@@ -239,6 +244,8 @@ async function compute(): Promise<BillingData> {
 			}
 			// Objects and flat rates list the object itself, a flat rate once per
 			// line name of the groups it matches.
+			const metrics = metricsOf(groups)
+			const presenceLines = presenceLinesOf(groups)
 			const objectLines = [
 				...(metrics.has('objects') ? [{ metric: 'objects' as const, line_name: '' }] : []),
 				...[...presenceLines].map((line_name) => ({
@@ -259,7 +266,7 @@ async function compute(): Promise<BillingData> {
 						o.device_role_id === null ? null : (roleName.get(o.device_role_id) ?? null),
 				})
 			}
-			for (const sumField of matchedSumFields(bundle.rules, o)) {
+			for (const sumField of sumFieldsOf(groups)) {
 				const parsed = parseFieldRef(sumField)
 				const data = parsed ? o.module_data?.[parsed.module] : undefined
 				if (!parsed || !data) {
@@ -325,12 +332,19 @@ async function compute(): Promise<BillingData> {
 				),
 			)
 			.orderBy(asc(devices.name), asc(interfaces.id))
+		// Grouped by device, so each line visits only its own devices' ports;
+		// the query's position keeps a line's ports in query order.
+		const portsByDevice = new Map<number, { at: number; port: (typeof ports)[number] }[]>()
+		for (const [at, port] of ports.entries()) {
+			const list = portsByDevice.get(port.device_id) ?? []
+			list.push({ at, port })
+			portsByDevice.set(port.device_id, list)
+		}
 		for (const entry of portDevices.values()) {
-			const ids = new Set(entry.ids)
-			for (const p of ports) {
-				if (!ids.has(p.device_id)) {
-					continue
-				}
+			const linePorts = entry.ids
+				.flatMap((id) => portsByDevice.get(id) ?? [])
+				.sort((a, b) => a.at - b.at)
+			for (const { port: p } of linePorts) {
 				items.push({
 					tenant_id: entry.tenant_id,
 					bundle_id: entry.bundle_id,

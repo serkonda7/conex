@@ -73,3 +73,8 @@ export async function delete_attachment(id: number): Promise<Result<unknown, Err
 export function attachment_file_url(attachment: AttachmentJson): string {
 	return `/api/attachments/${attachment.id}/file?v=${encodeURIComponent(attachment.storage_key)}`
 }
+
+/** Logo image by attachment id: a new logo is a new attachment, so the id busts the cache. */
+export function logo_file_url(id: number): string {
+	return `/api/attachments/${id}/file`
+}

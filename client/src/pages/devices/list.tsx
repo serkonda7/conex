@@ -1,7 +1,14 @@
 import { IconArrowsExchange, IconCloudPlus } from '@tabler/icons-solidjs'
-import { DEVICE_STATUSES, MODULE_KEYS } from 'shared/src/schemas'
+import {
+	DEVICE_STATUSES,
+	LIST_FIELD_REFS,
+	MODULE_KEYS,
+	MODULES,
+	type ModuleField,
+	parseFieldRef,
+} from 'shared/src/schemas'
 import type { DeviceListKind, DeviceStatus, ModuleKey } from 'shared/src/types'
-import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
+import { createMemo, createSignal, type JSX, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
 import {
 	type DeviceListItem,
@@ -25,7 +32,12 @@ import {
 } from '../../components/list_page'
 import { treeIcons, treePaths } from '../../components/tree_name'
 import { t, tp } from '../../i18n'
-import { deviceRoleLabel, deviceStatusLabel, moduleLabel } from '../../i18n/labels'
+import {
+	deviceRoleLabel,
+	deviceStatusLabel,
+	moduleColumnLabel,
+	moduleLabel,
+} from '../../i18n/labels'
 import { floorplanHref } from '../../lib/floorplan_link'
 import { deviceRoleIcon } from '../../lib/icons'
 import { createRows } from '../../lib/resource'
@@ -34,6 +46,7 @@ import { can, canGlobal } from '../../lib/session'
 import { tenantContext, tenantContextFilters } from '../../lib/tenant_context'
 import { EmployeeLinks } from './employee_assignment'
 import { deviceListHref } from './links'
+import { displayValue } from './modules'
 import { MoveTenantDialog } from './move_tenant_dialog'
 import { DeviceStatusBadge } from './status'
 
@@ -259,28 +272,25 @@ export function DevicesPage(): JSX.Element {
 			sortable: true,
 			getValue: (d: DeviceListItem): string => (d.kind === 'device' && d.serial) || '—',
 		},
-		{
-			key: 'asset_tag',
-			label: t('device.assetTag'),
-			sortable: true,
-			getValue: (d: DeviceListItem): string => (d.kind === 'device' && d.asset_tag) || '—',
-		},
-		{
-			key: 'modules',
-			label: t('module.column'),
-			getValue: (d: DeviceListItem): JSX.Element => (
-				<Show
-					when={MODULE_KEYS.some((key) => d.modules[key] !== undefined)}
-					fallback={<span>—</span>}
-				>
-					<span class="module-badges">
-						<For each={MODULE_KEYS.filter((key) => d.modules[key] !== undefined)}>
-							{(key: ModuleKey) => <span class="badge">{moduleLabel(key)}</span>}
-						</For>
-					</span>
-				</Show>
-			),
-		},
+		// A column per listed module field (`backup.size_gb`, `rental.end_date`).
+		...LIST_FIELD_REFS.flatMap((ref: string): DataTableColumn<DeviceListItem>[] => {
+			const parsed = parseFieldRef(ref)
+			const field = parsed
+				? MODULES[parsed.module].fields.find((f: ModuleField) => f.key === parsed.field)
+				: undefined
+			if (!parsed || !field) {
+				return []
+			}
+			return [
+				{
+					key: ref,
+					label: moduleColumnLabel(ref),
+					sortable: true,
+					getValue: (d: DeviceListItem): string =>
+						displayValue(field, d.modules[parsed.module]?.[field.key]),
+				},
+			]
+		}),
 		descriptionColumn({ sortable: true }),
 	]
 

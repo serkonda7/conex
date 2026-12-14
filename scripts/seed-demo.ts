@@ -331,7 +331,7 @@ async function addDevice(
 	rackId: number | null,
 	tenantId: number | null,
 	name: string,
-	assetTag: string,
+	deviceId: string,
 	serial: string,
 	positionU: number | null,
 ): Promise<typeof devices.$inferSelect> {
@@ -348,7 +348,7 @@ async function addDevice(
 				tenant_id: tenantId,
 				face: positionU === null ? null : 'front',
 				name,
-				asset_tag: assetTag,
+				device_id: deviceId,
 				serial,
 			})
 			.returning(),

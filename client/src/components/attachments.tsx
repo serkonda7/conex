@@ -47,7 +47,7 @@ export function formatSize(bytes: number): string {
 }
 
 /** Client-side pre-check; returns the message for a file the server would reject. */
-function checkFile(file: File): string | null {
+export function checkFile(file: File): string | null {
 	if (!(ATTACHMENT_MIMES as readonly string[]).includes(file.type)) {
 		return t('attachment.unsupportedType', { name: file.name })
 	}
@@ -58,7 +58,7 @@ function checkFile(file: File): string | null {
 }
 
 /** Opens the browser's file picker; `multiple` for uploads, single for a replace. */
-function pickFiles(multiple: boolean, onPick: (files: File[]) => void): void {
+export function pickFiles(multiple: boolean, onPick: (files: File[]) => void): void {
 	const input = document.createElement('input')
 	input.type = 'file'
 	input.accept = ACCEPT

@@ -39,6 +39,7 @@ const baseLocationsApp = makeTenantApp({
 		site: q.site,
 		parent: q.parent,
 		type: q.type,
+		search_type: q.search_type,
 		has_floorplan: q.has_floorplan,
 	}),
 })

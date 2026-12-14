@@ -35,6 +35,7 @@ import type {
 	ExternalTag,
 	ExternalTicket,
 	ExternalTicketDetail,
+	ExternalTicketRecord,
 	IntegrationConfig,
 	IntegrationProvider,
 	TicketInput,
@@ -72,24 +73,45 @@ const ExternalDeviceSchema: v.GenericSchema<unknown, ExternalDeviceJson> = v.obj
 	kind: v.string(),
 	name: v.string(),
 	serial: v.nullable(v.string()),
-	asset_tag: v.nullable(v.string()),
+	device_id: v.nullable(v.string()),
 	manufacturer: v.nullable(v.string()),
 	model: v.nullable(v.string()),
 	macs: v.array(v.string()),
 	ips: v.array(v.string()),
 	port_enabled: v.optional(v.record(v.string(), v.boolean())),
+	port_last_seen: v.optional(v.record(v.string(), v.number())),
+	ports_up: v.optional(v.array(v.number())),
+	uplink_ports: v.optional(v.array(v.number())),
+	port_client_counts: v.optional(v.record(v.string(), v.number())),
+	port_neighbors: v.optional(
+		v.record(
+			v.string(),
+			v.object({
+				mac: v.string(),
+				port: v.nullable(v.number()),
+				name: v.nullable(v.string()),
+			}),
+		),
+	),
 	active: v.boolean(),
 })
 
-/** Normalized ticket without the locally resolved priority (see `ExternalTicket`). */
-const ExternalTicketSchema: v.GenericSchema<unknown, ExternalTicket> = v.object({
+/**
+ * Normalized ticket without the locally resolved priority (see `ExternalTicket`);
+ * done tickets of a snapshot have `closed_at`.
+ */
+const ExternalTicketSchema: v.GenericSchema<unknown, MockTicket> = v.object({
 	id: v.number(),
 	title: v.string(),
 	status: v.nullable(v.string()),
 	created_at: v.nullable(v.number()),
 	modified_at: v.nullable(v.number()),
 	tags: v.array(v.string()),
+	type: v.optional(v.nullable(v.string())),
+	closed_at: v.optional(v.nullable(v.number())),
 })
+
+type MockTicket = ExternalTicket & { type?: string | null; closed_at?: number | null }
 
 const ExternalTagSchema: v.GenericSchema<unknown, ExternalTag> = v.object({
 	external_id: v.string(),
@@ -228,7 +250,21 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 		instance.listTickets = async (
 			externalTenantId: string,
 		): Promise<Result<ExternalTicket[], Error>> =>
-			loadSnapshot(provider).map((state) => state.snapshot.tickets?.[externalTenantId] ?? [])
+			loadSnapshot(provider).map((state) =>
+				(state.snapshot.tickets?.[externalTenantId] ?? [])
+					.filter((ticket) => !ticket.closed_at)
+					.map(({ type: _type, closed_at: _closed, ...ticket }) => ticket),
+			)
+		instance.listTicketHistory = async (
+			externalTenantId: string,
+		): Promise<Result<ExternalTicketRecord[], Error>> =>
+			loadSnapshot(provider).map((state) =>
+				(state.snapshot.tickets?.[externalTenantId] ?? []).map((ticket) => ({
+					...ticket,
+					type: ticket.type ?? null,
+					closed_at: ticket.closed_at ?? null,
+				})),
+			)
 		instance.listTags = async (): Promise<Result<ExternalTag[], Error>> =>
 			loadSnapshot(provider).map((state) => state.snapshot.tags ?? [])
 		instance.createTicket = async (input: TicketInput): Promise<Result<TicketCreated, Error>> =>
@@ -324,6 +360,28 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 			return Result.err(new Error(`Mock device ${externalId} not found`))
 		}
 	}
+	if (provider === 'unifi') {
+		instance.setPortEnabled = async (
+			externalId: string,
+			port: number,
+			enabled: boolean,
+		): Promise<Result<void, Error>> => {
+			const state = loadSnapshot(provider)
+			if (Result.isError(state)) {
+				return state
+			}
+			for (const list of Object.values(state.value.snapshot.devices)) {
+				const device = list.find(
+					(row: ExternalDeviceJson) => row.external_id === externalId,
+				)
+				if (device?.port_enabled?.[port] !== undefined) {
+					device.port_enabled[port] = enabled
+					return Result.ok(undefined)
+				}
+			}
+			return Result.err(new Error(`Mock port ${port} of ${externalId} not found`))
+		}
+	}
 	if (capabilities.push) {
 		instance.updateEmployee = async (
 			externalId: string,
@@ -398,14 +456,13 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 		): Promise<Result<ExternalDeviceJson, Error>> =>
 			loadSnapshot(provider).map((state) => {
 				// Type-prefixed like real ids (`pc:123`), so code splitting them keeps working.
-				const prefix = input.kind === 'periphery' ? 'periphery' : 'pc'
 				const device: ExternalDeviceJson = {
-					external_id: `${prefix}:mock-${state.nextDevice++}`,
+					external_id: `pc:mock-${state.nextDevice++}`,
 					external_tenant_id: input.externalTenantId,
 					kind: input.kind,
 					name: input.name,
 					serial: input.serial,
-					asset_tag: input.asset_tag,
+					device_id: input.device_id,
 					manufacturer: input.manufacturer,
 					model: input.model,
 					macs: [],

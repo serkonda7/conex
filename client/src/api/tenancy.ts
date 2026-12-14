@@ -40,6 +40,7 @@ import type {
 	TenantListQuery,
 	TenantUpdate,
 } from 'shared/src/types'
+import { t } from '../i18n'
 import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
 
 export type {
@@ -155,6 +156,20 @@ export async function update_tenant(
 	return to_result<TenantDetail>(res, failed.update('noun.tenant'))
 }
 
+/** Uploads the customer logo, replacing the current one. */
+export async function upload_tenant_logo(
+	id: number,
+	file: File,
+): Promise<Result<TenantDetail, Error>> {
+	const res = await client.tenants[':id'].logo.$put({ ...by_id(id), form: { file } })
+	return to_result<TenantDetail>(res, t('logo.uploadFailed'))
+}
+
+export async function remove_tenant_logo(id: number): Promise<Result<TenantDetail, Error>> {
+	const res = await client.tenants[':id'].logo.$delete(by_id(id))
+	return to_result<TenantDetail>(res, t('logo.removeFailed'))
+}
+
 /** `opts.confirm` also deletes the tenant's sites and site groups (see `DeleteImpactError`). */
 export async function delete_tenant(
 	id: number,
@@ -246,6 +261,7 @@ export async function fetch_locations(
 				tenant_group: filters?.tenant_group,
 				parent: filters?.parent,
 				type: filters?.type,
+				search_type: filters?.search_type,
 				has_floorplan: filters?.has_floorplan,
 				sort: filters?.sort ?? 'name',
 				order: filters?.order ?? 'asc',

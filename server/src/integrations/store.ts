@@ -4,7 +4,7 @@
  * returned: the JSON shape only says whether they are set.
  */
 import { Result } from 'better-result'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, lt, or } from 'drizzle-orm'
 import {
 	INTEGRATION_SECRET_FIELDS,
 	type IntegrationCreate,
@@ -26,6 +26,7 @@ import { deviceRoleIds } from './device_scope'
 import { buildProvider } from './mock'
 import { providerDefinition } from './registry'
 import { decryptSecrets, emptySecrets, encryptSecrets, type IntegrationSecrets } from './secrets'
+import { tanssLabelUrl } from './tanss/definition'
 import type { ExternalTenant, IntegrationConfig, IntegrationProvider } from './types'
 
 export type IntegrationRow = typeof integrations.$inferSelect
@@ -93,9 +94,8 @@ async function toJson(row: IntegrationRow, last?: SyncRunJson | null): Promise<I
 
 async function roleScopeJson(
 	integrationId: number,
-): Promise<Pick<IntegrationJson, 'device_role_ids' | 'periphery_role_ids'>> {
-	const ids = await deviceRoleIds(integrationId)
-	return { device_role_ids: ids.role_ids, periphery_role_ids: ids.periphery_role_ids }
+): Promise<Pick<IntegrationJson, 'device_role_ids'>> {
+	return { device_role_ids: await deviceRoleIds(integrationId) }
 }
 
 export async function listIntegrations(): Promise<IntegrationJson[]> {
@@ -139,6 +139,16 @@ export function webBaseUrl(row: IntegrationRow): string | null {
 	return row.base_url?.replace(/\/+$/, '').replace(/\/backend$/i, '') ?? null
 }
 
+/** URL a device's QR code label points to: its TANSS page by device ID; null without either. */
+export async function deviceLabelUrl(deviceId: string | null): Promise<string | null> {
+	if (!deviceId) {
+		return null
+	}
+	const row = await getIntegrationRow('tanss')
+	const base = Result.isOk(row) ? webBaseUrl(row.value) : null
+	return base ? tanssLabelUrl(base, deviceId) : null
+}
+
 /** Page of a linked external tenant in the provider's web UI; null when unsupported. */
 export function externalTenantUrl(
 	provider: ProviderId,
@@ -162,6 +172,17 @@ export function externalRecordUrl(
 	const definition = providerDefinition(provider)
 	const recordUrl = entity === 'device' ? definition.deviceUrl : definition.employeeUrl
 	return base !== null && recordUrl ? recordUrl(base, externalId) : null
+}
+
+/** Remote desktop page of a linked external device in the provider's web UI; null when unsupported. */
+export function externalRemoteUrl(
+	provider: ProviderId,
+	row: IntegrationRow,
+	externalId: string,
+): string | null {
+	const base = webBaseUrl(row)
+	const remoteUrl = providerDefinition(provider).deviceRemoteUrl
+	return base !== null && remoteUrl ? remoteUrl(base, externalId) : null
 }
 
 /** Start time of the last successful run; reused as the incremental cursor. */
@@ -495,9 +516,11 @@ type OptionalMethod =
 	| 'createDevice'
 	| 'createEmployee'
 	| 'updateDevice'
+	| 'setPortEnabled'
 	| 'updateEmployee'
 	| 'createTicket'
 	| 'listTickets'
+	| 'listTicketHistory'
 	| 'getTicket'
 	| 'downloadTicketFile'
 	| 'listTags'
@@ -551,4 +574,27 @@ export async function enabledProviderMethod<M extends OptionalMethod>(
 > {
 	const built = await enabledProvider(provider)
 	return Result.isError(built) ? built : providerMethod(built.value, method, action)
+}
+
+/**
+ * Failed sync runs started from `since` up to before `until`: those of the
+ * tenant and those over all tenants (`tenant_id` null).
+ */
+export async function failedSyncRuns(
+	tenantId: number,
+	since: number,
+	until: number,
+): Promise<SyncRunRow[]> {
+	return getDb()
+		.select()
+		.from(sync_runs)
+		.where(
+			and(
+				eq(sync_runs.state, 'error'),
+				gte(sync_runs.started_at, since),
+				lt(sync_runs.started_at, until),
+				or(eq(sync_runs.tenant_id, tenantId), isNull(sync_runs.tenant_id)),
+			),
+		)
+		.orderBy(desc(sync_runs.started_at))
 }

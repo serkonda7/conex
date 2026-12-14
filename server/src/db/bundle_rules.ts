@@ -3,7 +3,7 @@
  * employees fall under which bundle (billing, the rule preview) and the
  * delete guards of the catalog rows the rules reference.
  */
-import { and, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { type BundleRuleSubject, matchesBundleRules } from 'shared/src/bundle_rules'
 import {
 	BILLABLE_STATUSES,
@@ -25,6 +25,7 @@ import {
 	managed_bundles,
 	manufacturers,
 	sites,
+	tenant_bundles,
 	tenants,
 	virtual_machines,
 } from '../schema'
@@ -59,6 +60,8 @@ export interface RuleObject extends BundleRuleSubject {
  */
 interface ObjectFilter {
 	statuses?: readonly DeviceStatus[]
+	/** Only devices and VMs of this tenant, and no employees. */
+	tenantId?: number
 }
 
 /** Each role's id followed by its ancestors' (cycle-safe). */
@@ -90,36 +93,56 @@ function moduleKeys(data: ObjectModules): ModuleKey[] {
  */
 export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleObject[]> {
 	const db = getDb()
-	const lineages = await roleLineages()
-	const deviceRows = await db
-		.select({
-			id: devices.id,
-			name: devices.name,
-			status: devices.status,
-			tenant_id: devices.tenant_id,
-			device_role_id: devices.device_role_id,
-			device_type_id: devices.device_type_id,
-			manufacturer_id: device_types.manufacturer_id,
-			site_id: devices.site_id,
-			module_data: modulesOf('device', sql`${devices}."id"`),
-		})
-		.from(devices)
-		.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
-		.where(filter.statuses ? inArray(devices.status, [...filter.statuses]) : undefined)
-	const vmRows = await db
-		.select({
-			id: virtual_machines.id,
-			name: virtual_machines.name,
-			status: virtual_machines.status,
-			tenant_id: virtual_machines.tenant_id,
-			device_role_id: virtual_machines.device_role_id,
-			host_device_id: virtual_machines.host_device_id,
-			site_id: devices.site_id,
-			module_data: modulesOf('vm', sql`${virtual_machines}."id"`),
-		})
-		.from(virtual_machines)
-		.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))
-		.where(filter.statuses ? inArray(virtual_machines.status, [...filter.statuses]) : undefined)
+	// Independent reads: run together rather than one after another.
+	const [lineages, deviceRows, vmRows, employeeObjects] = await Promise.all([
+		roleLineages(),
+		db
+			.select({
+				id: devices.id,
+				name: devices.name,
+				status: devices.status,
+				tenant_id: devices.tenant_id,
+				device_role_id: devices.device_role_id,
+				device_type_id: devices.device_type_id,
+				manufacturer_id: device_types.manufacturer_id,
+				site_id: devices.site_id,
+				module_data: modulesOf('device', sql`${devices}."id"`),
+			})
+			.from(devices)
+			.innerJoin(device_types, eq(device_types.id, devices.device_type_id))
+			.where(
+				and(
+					filter.statuses ? inArray(devices.status, [...filter.statuses]) : undefined,
+					filter.tenantId === undefined
+						? undefined
+						: eq(devices.tenant_id, filter.tenantId),
+				),
+			),
+		db
+			.select({
+				id: virtual_machines.id,
+				name: virtual_machines.name,
+				status: virtual_machines.status,
+				tenant_id: virtual_machines.tenant_id,
+				device_role_id: virtual_machines.device_role_id,
+				host_device_id: virtual_machines.host_device_id,
+				site_id: devices.site_id,
+				module_data: modulesOf('vm', sql`${virtual_machines}."id"`),
+			})
+			.from(virtual_machines)
+			.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))
+			.where(
+				and(
+					filter.statuses
+						? inArray(virtual_machines.status, [...filter.statuses])
+						: undefined,
+					filter.tenantId === undefined
+						? undefined
+						: eq(virtual_machines.tenant_id, filter.tenantId),
+				),
+			),
+		filter.tenantId === undefined ? loadEmployeeObjects(filter) : Promise.resolve([]),
+	])
 	const roleIds = (roleId: number): number[] => lineages.get(roleId) ?? [roleId]
 	return [
 		...deviceRows.map(
@@ -143,7 +166,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				m365_linked: null,
 			}),
 		),
-		...(await loadEmployeeObjects(filter)),
+		...employeeObjects,
 	]
 }
 
@@ -339,13 +362,42 @@ export async function checkRuleIds(rules: BundleRules): Promise<string | null> {
 		device_role: [device_roles, 'Device role not found'],
 		manufacturer: [manufacturers, 'Manufacturer not found'],
 	} as const
-	for (const [field, set] of wanted) {
-		const [table, message] = tables[field]
-		const ids = [...set]
-		const found = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids))
-		if (found.length !== ids.length) {
-			return message
-		}
-	}
-	return null
+	// One query per field, all at once; the first missing field in rule order wins.
+	const missing = await Promise.all(
+		[...wanted].map(async ([field, set]) => {
+			const [table, message] = tables[field]
+			const ids = [...set]
+			const found = await db
+				.select({ id: table.id })
+				.from(table)
+				.where(inArray(table.id, ids))
+			return found.length === ids.length ? null : message
+		}),
+	)
+	return missing.find((message) => message !== null) ?? null
+}
+
+/**
+ * Names of the tenant's contracted bundles each of its devices and VMs falls
+ * into, keyed `device:<id>` / `vm:<id>`.
+ */
+export async function contractedBundlesOfObjects(tenantId: number): Promise<Map<string, string[]>> {
+	const bundles = await getDb()
+		.select({ name: managed_bundles.name, rules: managed_bundles.device_rules })
+		.from(tenant_bundles)
+		.innerJoin(managed_bundles, eq(managed_bundles.id, tenant_bundles.managed_bundle_id))
+		.where(eq(tenant_bundles.tenant_id, tenantId))
+		.orderBy(asc(managed_bundles.name))
+	const objects =
+		bundles.length === 0 ? [] : await loadRuleObjects({ statuses: BILLABLE_STATUSES, tenantId })
+	return new Map(
+		objects
+			.filter((object) => object.tenant_id === tenantId && object.kind !== 'employee')
+			.map((object) => [
+				`${object.kind}:${object.id}`,
+				bundles
+					.filter((bundle) => matchesBundleRules(bundle.rules, object))
+					.map((bundle) => bundle.name),
+			]),
+	)
 }

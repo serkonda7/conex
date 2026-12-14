@@ -17,6 +17,7 @@ import {
 	auditEventLabel,
 	auditEventOptions,
 	compareFieldLabel,
+	compareValueLabel,
 	permissionLabel,
 	providerLabel,
 } from '../../i18n/labels'
@@ -48,10 +49,10 @@ function DeviceDetail(props: { detail: AuditDeviceDetail }): JSX.Element {
 			<span class="text-muted">
 				{d().field
 					? t('audit.deviceUpdated', {
-							field: compareFieldLabel(d().field ?? ''),
+							field: compareFieldLabel(d().field ?? '', d().port_number),
 							provider: providerLabel(d().provider),
-							from: value(d().from),
-							to: value(d().to),
+							from: value(compareValueLabel(d().field ?? null, d().from ?? null)),
+							to: value(compareValueLabel(d().field ?? null, d().to ?? null)),
 						})
 					: t('audit.deviceCreated', { provider: providerLabel(d().provider) })}
 			</span>

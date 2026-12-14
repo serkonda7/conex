@@ -17,6 +17,7 @@ import {
 	IconFilter,
 	IconFlag,
 	IconFolder,
+	IconHeartbeat,
 	IconHistory,
 	IconLayoutColumns,
 	IconLayoutDashboard,
@@ -118,6 +119,7 @@ const FloorplanDetailPage = lazyPage(() =>
 const GlobalSettingsPage = lazyPage(() =>
 	import('../pages/global_settings/view').then((m) => m.GlobalSettingsPage),
 )
+const HealthPage = lazyPage(() => import('../pages/health/view').then((m) => m.HealthPage))
 const IntegrationAddPage = lazyPage(() =>
 	import('../pages/integrations/add').then((m) => m.IntegrationAddPage),
 )
@@ -582,7 +584,7 @@ export const SECTIONS: readonly Section[] = [
 		path: 'billing',
 		noun: (): string => t('billing.title'),
 		icon: IconReceipt2,
-		permission: 'billing.manage',
+		permission: 'billing.read',
 		hideAddInNav: true,
 		list: BillingPage,
 	},
@@ -610,6 +612,15 @@ export const SECTIONS: readonly Section[] = [
 		hideAddInNav: true,
 		list: ChangelogPage,
 		detail: ChangeDetailPage,
+	},
+	{
+		// Server status and basic profiling.
+		path: 'health',
+		noun: (): string => t('health.title'),
+		icon: IconHeartbeat,
+		permission: 'settings.manage',
+		hideAddInNav: true,
+		list: HealthPage,
 	},
 	{
 		// Filters are saved from each list's "Saved filters" tab.

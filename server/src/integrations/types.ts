@@ -24,6 +24,12 @@ export type {
 /** Ticket as fetched from the external system; the priority is resolved locally. */
 export type ExternalTicket = Omit<ExternalTicketJson, 'priority'>
 
+/** A ticket of any state; `closed_at` is null while it is open. */
+export type ExternalTicketRecord = ExternalTicket & {
+	type: string | null
+	closed_at: number | null
+}
+
 /** One ticket with its customer-visible files; `external_tenant_id` is its company. */
 export type ExternalTicketDetail = Omit<TicketDetailJson, 'priority'> & {
 	external_tenant_id: string
@@ -53,6 +59,8 @@ export interface IntegrationProvider {
 	createTicket?(input: TicketInput): Promise<Result<TicketCreated, Error>>
 	/** Open tickets of one external tenant; absent without a ticket system. */
 	listTickets?(externalTenantId: string): Promise<Result<ExternalTicket[], Error>>
+	/** All tickets of one external tenant, done ones included; absent without a ticket system. */
+	listTicketHistory?(externalTenantId: string): Promise<Result<ExternalTicketRecord[], Error>>
 	/**
 	 * One ticket of any company, open or closed, without internal files; the
 	 * caller checks `external_tenant_id`. Absent without a ticket system.
@@ -74,6 +82,16 @@ export interface IntegrationProvider {
 		changes: DeviceUpdate,
 		externalTenantId: string,
 	): Promise<Result<ExternalDeviceJson, Error>>
+	/**
+	 * Enables or disables one switch port (one-based number) of a device;
+	 * absent when unsupported. `externalTenantId` as for `updateDevice`.
+	 */
+	setPortEnabled?(
+		externalId: string,
+		port: number,
+		enabled: boolean,
+		externalTenantId: string,
+	): Promise<Result<void, Error>>
 	/** Creates an employee and returns it as fetched by a sync; absent when unsupported. */
 	createEmployee?(input: EmployeeInput): Promise<Result<ExternalEmployeeJson, Error>>
 	/** Overwrites fields of an employee; absent when unsupported. */
@@ -121,6 +139,8 @@ export interface ProviderDefinition<P extends ProviderId = ProviderId> {
 	tenantUrl?(baseUrl: string, externalTenantId: string, tenant: ExternalTenantJson | null): string
 	/** Page of a linked external device in the provider's web UI; absent or null: no deep link. */
 	deviceUrl?(baseUrl: string, externalId: string): string | null
+	/** Remote desktop page of a linked external device in the provider's web UI; absent or null: none. */
+	deviceRemoteUrl?(baseUrl: string, externalId: string): string | null
 	/** Page of a linked external employee in the provider's web UI; absent or null: no deep link. */
 	employeeUrl?(baseUrl: string, externalId: string): string | null
 	/** Provider instance; fails when required configuration is missing. */
@@ -149,17 +169,12 @@ export interface DeviceInput {
 	externalTenantId: string
 	name: string
 	serial: string | null
-	asset_tag: string | null
+	device_id: string | null
 	/** Matched by name; omitted when the external system does not know it. */
 	manufacturer: string | null
 	model: string | null
-	/**
-	 * `periphery`: the role is one of the integration's periphery roles;
-	 * `server`: the built-in `server` role; else `pc`.
-	 */
-	kind: 'pc' | 'server' | 'periphery'
-	/** Device role name; TANSS matches it to a periphery type by name. */
-	role: string | null
+	/** `server`: the built-in `server` role; else `pc`. */
+	kind: 'pc' | 'server'
 	active: boolean
 }
 

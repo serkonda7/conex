@@ -3,7 +3,7 @@
  *
  * Two credentials, two isolated client instances (never the shared
  * `client` singleton, so no auth state leaks between integrations):
- * - user API (`/api/v1/...`, PCs, peripheries and manufacturers): JWT from
+ * - user API (`/api/v1/...`, PCs and manufacturers): JWT from
  *   `POST /api/v1/login`, valid ~4 h with a 2 min idle timeout. A session
  *   logs in lazily and re-logs in once on 401.
  * - ERP API (`/api/erp/v1/...`, company list): the ERP role token.
@@ -24,7 +24,6 @@ import {
 	createTanssClient,
 	type EmployeeCreate,
 	TanssApiError as FacadeError,
-	getApiV1PeripheriesTypes,
 	type PutApiErpV1EmployeesIdData,
 	postApiV1Login,
 	type TanssClient,
@@ -32,8 +31,6 @@ import {
 	type TicketList,
 	type TnsEmployeeCompanyAssignmentSettingsValue,
 	type TnsEmployeeSettingsUpdateResult,
-	type TnsPeripheryWithIpGuarantee,
-	type TnsPeripheryWithIpGuaranteeWritable,
 	type TnsPersonalComputer,
 	type TnsPersonalComputerWithDetails,
 	type TnsPersonalComputerWithIpGuarantee,
@@ -92,8 +89,6 @@ export type TanssEmployeeCreate = EmployeeCreate
 
 export type TanssPc = TnsPersonalComputerWithDetails
 
-export type TanssPeriphery = TnsPeripheryWithIpGuarantee
-
 /** Open ticket with its status name resolved from the linked entities. */
 export interface TanssTicket {
 	ticket: TicketList
@@ -149,19 +144,18 @@ const TicketResponseSchema = v.object({
 	content: v.object({ id: v.pipe(v.number(), v.integer()) }),
 })
 
-/** Single PC/server or periphery response. */
+/** Single PC/server response. */
 const DeviceResponseSchema = v.object({
 	content: v.looseObject({ id: v.pipe(v.number(), v.integer()) }),
 })
 
 /** TANSS link types (`linkTypeId` of tickets and assignments). */
 export const PC_LINK_TYPE = 1
-export const PERIPHERY_LINK_TYPE = 3
 const TICKET_LINK_TYPE = 11
 
 export interface TanssTicketInput {
 	companyId: number
-	/** Device (PC/server or periphery) the ticket is about. */
+	/** Device (PC/server) the ticket is about. */
 	link?: { typeId: number; id: number }
 	/** TANSS employee (contact person) who reports the issue. */
 	remitterId?: number
@@ -642,22 +636,6 @@ export class TanssSession {
 		return res.map((data) => listContent(data) as TanssPc[])
 	}
 
-	/** Peripheries of exactly one company (branches are their own tenants). */
-	async listPeripheries(companyId: number): Promise<Result<TanssPeriphery[], Error>> {
-		const res = await this.userCall('periphery list', (tanss) =>
-			tanss.devices.peripheries.list({
-				companyId,
-				branches: 'COMPANY_ONLY',
-				active: 'ACTIVE_AND_INACTIVE',
-			}),
-		)
-		if (Result.isError(res)) {
-			return res
-		}
-		await saveRawResponse(`peripheries-company-${companyId}`, res.value)
-		return res.map((data) => listContent(data) as TanssPeriphery[])
-	}
-
 	/** Manufacturer id → name. */
 	async manufacturerNames(): Promise<Result<Map<number, string>, Error>> {
 		const res = await this.userCall('manufacturer list', (tanss) => tanss.manufacturers.list())
@@ -665,14 +643,6 @@ export class TanssSession {
 			return res
 		}
 		await saveRawResponse('manufacturers', res.value)
-		return res.map(idNames)
-	}
-
-	/** Periphery type id → name. */
-	async peripheryTypeNames(): Promise<Result<Map<number, string>, Error>> {
-		const res = await this.userCall('periphery type list', (tanss) =>
-			rawCall(() => getApiV1PeripheriesTypes({ client: tanss.instance })),
-		)
 		return res.map(idNames)
 	}
 
@@ -740,6 +710,29 @@ export class TanssSession {
 				ticket,
 				statusName:
 					ticket.statusId !== undefined ? (states.get(ticket.statusId) ?? null) : null,
+			})),
+		)
+	}
+
+	/** All tickets of exactly one company, done ones included. */
+	async listAllTickets(
+		companyId: number,
+	): Promise<Result<(TanssTicket & { typeName: string | null })[], Error>> {
+		const res = await this.userCall('ticket history', (tanss) =>
+			tanss.tickets.list({ companies: [companyId], includeDoneTickets: true }),
+		)
+		if (Result.isError(res)) {
+			return res
+		}
+		await saveRawResponse(`tickets-history-company-${companyId}`, res.value)
+		const states = linkedNames(res.value, 'ticketStates')
+		const types = linkedNames(res.value, 'ticketTypes')
+		return Result.ok(
+			(listContent(res.value) as TicketList[]).map((ticket) => ({
+				ticket,
+				statusName:
+					ticket.statusId !== undefined ? (states.get(ticket.statusId) ?? null) : null,
+				typeName: ticket.typeId !== undefined ? (types.get(ticket.typeId) ?? null) : null,
 			})),
 		)
 	}
@@ -1026,34 +1019,6 @@ export class TanssSession {
 	): Promise<Result<TanssPc, Error>> {
 		const res = await this.userCall('PC update', (tanss) => tanss.devices.pcs.update(pcId, pc))
 		return parseDevice<TanssPc>('PC update', res)
-	}
-
-	/** Creates a periphery and returns it as stored by TANSS. */
-	async createPeriphery(
-		periphery: TnsPeripheryWithIpGuaranteeWritable,
-	): Promise<Result<TanssPeriphery, Error>> {
-		const res = await this.userCall('periphery create', (tanss) =>
-			tanss.devices.peripheries.create(periphery),
-		)
-		return parseDevice<TanssPeriphery>('periphery create', res)
-	}
-
-	async getPeriphery(peripheryId: number): Promise<Result<TanssPeriphery, Error>> {
-		const res = await this.userCall('periphery fetch', (tanss) =>
-			tanss.devices.peripheries.get(peripheryId),
-		)
-		return parseDevice<TanssPeriphery>('periphery fetch', res)
-	}
-
-	/** Saves a periphery; like `updatePc`, `periphery` must be complete. */
-	async updatePeriphery(
-		peripheryId: number,
-		periphery: TanssPeriphery,
-	): Promise<Result<TanssPeriphery, Error>> {
-		const res = await this.userCall('periphery update', (tanss) =>
-			tanss.devices.peripheries.update(peripheryId, periphery),
-		)
-		return parseDevice<TanssPeriphery>('periphery update', res)
 	}
 }
 

@@ -10,6 +10,7 @@ import { parseCutoff } from '../billing/period'
 import { getConfig } from '../config'
 import { global_settings } from '../schema'
 import { nowSeconds } from '../util/time'
+import { type AttachmentUpload, setLogo } from './attachments'
 import { getDb } from './connection'
 import { errOf, pickDefined, tryWrite } from './list'
 
@@ -19,6 +20,8 @@ export interface GlobalSettings {
 	ai_variant: string | null
 	ai_choices: AiChoiceJson[]
 	billing_cutoff: BillingCutoff | null
+	/** The MSP logo attachment; null = none uploaded. */
+	logo_attachment_id: number | null
 	updated_at: number | null
 }
 
@@ -29,6 +32,7 @@ const EMPTY: GlobalSettings = {
 	ai_variant: null,
 	ai_choices: [],
 	billing_cutoff: null,
+	logo_attachment_id: null,
 	updated_at: null,
 }
 
@@ -49,6 +53,7 @@ export async function getGlobalSettings(): Promise<Result<GlobalSettings, Error>
 						ai_variant: row.ai_variant,
 						ai_choices: row.ai_choices,
 						billing_cutoff: parseCutoff(row.billing_cutoff),
+						logo_attachment_id: row.logo_attachment_id,
 						updated_at: row.updated_at,
 					}
 				: EMPTY,
@@ -82,6 +87,47 @@ export async function updateGlobalSettings(
 	return getGlobalSettings()
 }
 
+/**
+ * Replaces (`upload`) or removes (`null`) the MSP logo, deleting the previous
+ * logo image. Returns the stored settings.
+ */
+export async function setMspLogo(
+	upload: AttachmentUpload | null,
+	createdBy: number | null,
+): Promise<Result<GlobalSettings, Error>> {
+	const set = await setLogo({
+		current: lockMspLogo,
+		upload,
+		created_by: createdBy,
+		link: linkMspLogo,
+	})
+	return Result.isError(set) ? set : getGlobalSettings()
+}
+
+/** The MSP logo id, its settings row locked. Runs on the caller's transaction. */
+async function lockMspLogo(): Promise<number | null> {
+	// The row may not exist yet: create it so there is something to lock.
+	await getDb()
+		.insert(global_settings)
+		.values({ id: SETTINGS_ID, updated_at: nowSeconds() })
+		.onConflictDoNothing()
+	const [row] = await getDb()
+		.select({ logo: global_settings.logo_attachment_id })
+		.from(global_settings)
+		.where(eq(global_settings.id, SETTINGS_ID))
+		.for('update')
+	return row?.logo ?? null
+}
+
+/** Points the MSP logo at an attachment (`null`: none). Runs on the caller's transaction. */
+async function linkMspLogo(id: number | null): Promise<void> {
+	const values = { logo_attachment_id: id, updated_at: nowSeconds() }
+	await getDb()
+		.insert(global_settings)
+		.values({ id: SETTINGS_ID, ...values })
+		.onConflictDoUpdate({ target: global_settings.id, set: values })
+}
+
 /** API shape: the stored values, and whether the AI is configured at all. */
 export function globalSettingsJson(settings: GlobalSettings): GlobalSettingsJson {
 	return {
@@ -90,6 +136,7 @@ export function globalSettingsJson(settings: GlobalSettings): GlobalSettingsJson
 		ai_choices: settings.ai_choices,
 		billing_cutoff: settings.billing_cutoff,
 		ai_configured: getConfig().ai !== undefined,
+		logo_attachment_id: settings.logo_attachment_id,
 		updated_at: settings.updated_at,
 	}
 }

@@ -1,8 +1,11 @@
 import { Result } from 'better-result'
-import { eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, ne, sql } from 'drizzle-orm'
+import type { ModuleData } from 'shared/src/modules'
 import {
 	type BackupReport,
 	BackupReportSchema,
+	backupState,
+	type TerraLastImport,
 	type TerraPreview,
 	type TerraTarget,
 } from 'shared/src/schemas'
@@ -11,7 +14,7 @@ import { getDb } from '../db/connection'
 import { ValidationError } from '../db/errors'
 import { errOf } from '../db/list'
 import { modulesOf } from '../db/object_modules'
-import { devices, tenants, virtual_machines } from '../schema'
+import { devices, object_modules, tenants, virtual_machines } from '../schema'
 import { parseCsv } from '../util/csv'
 
 const columns = [
@@ -41,7 +44,7 @@ function bytes(value: string): number | null {
 	return Number.isSafeInteger(amount) ? amount : null
 }
 
-export function parseTerra(text: string): Result<TerraPreview[], Error> {
+export function parseTerra(text: string, modified: number): Result<TerraPreview[], Error> {
 	const parsed = parseCsv(text.replace(/^\uFEFF/, ''))
 	if (Result.isError(parsed)) {
 		return Result.err(new ValidationError(parsed.error.message))
@@ -56,6 +59,7 @@ export function parseTerra(text: string): Result<TerraPreview[], Error> {
 	}
 	const groups = new Map<string, { report: BackupReport; totalBytes: number | null }>()
 	const uploaded_at = Math.floor(Date.now() / 1000)
+	const file_modified = Math.floor(modified / 1000)
 	const indices = columns.map((col) => header.indexOf(col))
 	const seen = new Set<string>()
 	for (const [index, row] of rows.entries()) {
@@ -83,7 +87,14 @@ export function parseTerra(text: string): Result<TerraPreview[], Error> {
 		}
 		seen.add(jobKey)
 		const group = groups.get(key) ?? {
-			report: { computer, site, parent, uploaded_at, jobs: [] as BackupReport['jobs'] },
+			report: {
+				computer,
+				site,
+				parent,
+				uploaded_at,
+				file_modified,
+				jobs: [] as BackupReport['jobs'],
+			},
 			totalBytes: 0,
 		}
 		group.report.jobs.push({ name, type, date, status, skipped, completed, size, agent })
@@ -115,9 +126,12 @@ export function parseTerra(text: string): Result<TerraPreview[], Error> {
 	return Result.ok(preview)
 }
 
-export async function previewTerra(file: File): Promise<Result<TerraPreview[], Error>> {
+export async function previewTerra(
+	file: File,
+	modified: number,
+): Promise<Result<TerraPreview[], Error>> {
 	try {
-		const parsed = parseTerra(await file.text())
+		const parsed = parseTerra(await file.text(), modified)
 		if (Result.isError(parsed)) {
 			return parsed
 		}
@@ -138,8 +152,7 @@ export async function previewTerra(file: File): Promise<Result<TerraPreview[], E
 			for (const { modules, ...row } of rows) {
 				const key = row.name.trim().toLowerCase()
 				const targets = matches.get(key) ?? []
-				const size = modules.backup?.size_gb
-				targets.push({ ...row, kind, size_gb: typeof size === 'number' ? size : null })
+				targets.push({ ...row, kind, ...backupState(modules.backup) })
 				matches.set(key, targets)
 			}
 		}
@@ -147,6 +160,72 @@ export async function previewTerra(file: File): Promise<Result<TerraPreview[], E
 			item.matches = matches.get(item.report.computer.toLowerCase()) ?? []
 		}
 		return parsed
+	} catch (error) {
+		return Result.err(errOf(error))
+	}
+}
+
+/** Upload and file time of the newest stored report; null before the first import. */
+export async function lastTerraImport(): Promise<Result<TerraLastImport | null, Error>> {
+	try {
+		const uploaded = sql<number>`(${object_modules.data}->'report'->>'uploaded_at')::bigint`
+		const [row] = await getDb()
+			.select({
+				uploaded_at: uploaded.mapWith(Number),
+				file_modified: sql<
+					number | null
+				>`(${object_modules.data}->'report'->>'file_modified')::bigint`.mapWith(Number),
+			})
+			.from(object_modules)
+			.where(sql`${object_modules.module} = 'backup' and ${uploaded} is not null`)
+			.orderBy(sql`${uploaded} desc`)
+			.limit(1)
+		return Result.ok(
+			row
+				? {
+						uploaded_at: row.uploaded_at,
+						file_modified: Number.isFinite(row.file_modified)
+							? row.file_modified
+							: null,
+					}
+				: null,
+		)
+	} catch (error) {
+		return Result.err(errOf(error))
+	}
+}
+
+/** A device or VM of a tenant that is backed up with Terra Cloud. */
+export interface TenantBackup {
+	name: string
+	/** The latest imported report; null before the first one. */
+	report: BackupReport | null
+}
+
+/** Objects of the tenant in use (not decommissioned) with the backup module, by name. */
+export async function tenantBackups(tenantId: number): Promise<Result<TenantBackup[], Error>> {
+	try {
+		const out: TenantBackup[] = []
+		for (const table of [devices, virtual_machines]) {
+			const owner =
+				table === devices ? object_modules.device_id : object_modules.virtual_machine_id
+			const rows = await getDb()
+				.select({ name: table.name, data: object_modules.data })
+				.from(table)
+				.innerJoin(
+					object_modules,
+					and(eq(owner, table.id), eq(object_modules.module, 'backup')),
+				)
+				.where(and(eq(table.tenant_id, tenantId), ne(table.status, 'decommissioned')))
+			for (const row of rows) {
+				const report = (row.data as ModuleData).report
+				out.push({
+					name: row.name,
+					report: typeof report === 'object' ? report : null,
+				})
+			}
+		}
+		return Result.ok(out.sort((a, b) => a.name.localeCompare(b.name)))
 	} catch (error) {
 		return Result.err(errOf(error))
 	}

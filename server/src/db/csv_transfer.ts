@@ -31,7 +31,6 @@ import { createDeviceType, createStub } from './templates'
 
 const DEVICE_CSV_HEADER = [
 	'name',
-	'asset_tag',
 	'device_id',
 	'device_type_model',
 	'device_role_name',
@@ -296,7 +295,6 @@ export async function exportDevicesCsv(scopeTenantIds?: readonly number[]): Prom
 	const rows = await db
 		.select({
 			name: devices.name,
-			asset_tag: devices.asset_tag,
 			device_id: devices.device_id,
 			type_model: device_types.model,
 			role_name: device_roles.name,
@@ -316,7 +314,6 @@ export async function exportDevicesCsv(scopeTenantIds?: readonly number[]): Prom
 		DEVICE_CSV_HEADER,
 		rows.map((r) => [
 			r.name,
-			r.asset_tag,
 			r.device_id,
 			r.type_model,
 			r.role_name,
@@ -483,7 +480,6 @@ export async function importDevicesCsv(
 			site_id: site?.id,
 			rack_id: rack?.id,
 			position_u: input.position_u,
-			asset_tag: input.asset_tag,
 			device_id: input.device_id,
 			...(tenantId !== undefined ? { tenant_id: tenantId } : {}),
 			// The CSV format carries no employee assignment.

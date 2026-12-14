@@ -30,7 +30,7 @@ export interface GlobalSearchResponse {
 	tenants: SearchGroup<{ id: number; name: string }>
 	sites: SearchGroup<TenantHit>
 	racks: SearchGroup<TenantHit>
-	devices: SearchGroup<TenantHit & { asset_tag: string | null }>
+	devices: SearchGroup<TenantHit & { device_id: string | null }>
 	virtual_machines: SearchGroup<TenantHit>
 }
 
@@ -55,7 +55,7 @@ function groupOf<T>(items: T[]): SearchGroup<T> {
 }
 
 /**
- * Cross-entity substring search over name/asset_tag/serial columns, backing
+ * Cross-entity substring search over name/device_id/serial columns, backing
  * the client's command palette. Only entities with a detail page are searched.
  * Tenants are documentation labels only, so one flat query spans every
  * group — no row-level isolation applies. Each group caps at 10 hits;
@@ -114,7 +114,7 @@ export async function globalSearch(
 			.select({
 				id: devices.id,
 				name: devices.name,
-				asset_tag: devices.asset_tag,
+				device_id: devices.device_id,
 				tenant_name: tenants.name,
 			})
 			.from(devices)
@@ -122,12 +122,7 @@ export async function globalSearch(
 			.where(
 				and(
 					or(
-						searchCondition(query, [
-							devices.name,
-							devices.asset_tag,
-							devices.device_id,
-							devices.serial,
-						]),
+						searchCondition(query, [devices.name, devices.device_id, devices.serial]),
 						exists(
 							db
 								.select({ one: sql`1` })

@@ -15,7 +15,6 @@ export const octojaDefinition: ProviderDefinition<'octoja'> = {
 		device_pull: [],
 		create_device: false,
 		create_employee: false,
-		periphery_roles: false,
 		customer_numbers: true,
 		link_level: 'tenant',
 	},
@@ -27,6 +26,12 @@ export const octojaDefinition: ProviderDefinition<'octoja'> = {
 	deviceUrl(baseUrl: string, externalId: string): string | null {
 		const id = externalId.startsWith('asset:') ? externalId.slice('asset:'.length) : null
 		return id === null ? null : `${baseUrl}/devices/${encodeURIComponent(id)}/system`
+	},
+	deviceRemoteUrl(baseUrl: string, externalId: string): string | null {
+		const id = externalId.startsWith('asset:') ? externalId.slice('asset:'.length) : null
+		return id === null
+			? null
+			: `${baseUrl}/devices/${encodeURIComponent(id)}/toolbox?tab=remote-desktop`
 	},
 	build(
 		config: IntegrationConfig,

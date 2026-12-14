@@ -1,5 +1,5 @@
 import { Result } from 'better-result'
-import { and, asc, eq, getTableColumns, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import type {
 	ElevationDeviceRef,
 	ElevationResponse,
@@ -11,8 +11,10 @@ import type {
 } from 'shared/src/schemas'
 import { shelfBlockedRange } from 'shared/src/shelves'
 import {
+	device_roles,
 	device_types,
 	devices,
+	interfaces,
 	locations,
 	rack_types,
 	racks,
@@ -449,4 +451,78 @@ export async function getElevation(id: number): Promise<Result<ElevationResponse
 		reserved_u: blockers.reduce((sum, s) => sum + s.height_u, 0),
 		shelves: shelfDetails,
 	})
+}
+
+/** A device in a rack (U-mounted or on a shelf) with what documents list of it. */
+export interface RackDeviceRow {
+	id: number
+	name: string
+	tenant_id: number | null
+	role_name: string
+	role_key: string | null
+	device_type_model: string
+	u_height: number
+	position_u: number | null
+	shelf_id: number | null
+	/** Position of the shelf the device sits on. */
+	shelf_position_u: number | null
+	ports: {
+		name: string
+		kind: string
+		side: string | null
+		ip_addresses: string[]
+	}[]
+}
+
+/** Mounted and shelved devices of a rack, top-down, with their ports. */
+export async function listRackDevices(rackId: number): Promise<RackDeviceRow[]> {
+	const rows = await getDb()
+		.select({
+			id: devices.id,
+			name: devices.name,
+			tenant_id: devices.tenant_id,
+			role_name: device_roles.name,
+			role_key: device_roles.key,
+			device_type_model: device_types.model,
+			u_height: device_types.u_height,
+			position_u: devices.position_u,
+			shelf_id: devices.shelf_id,
+			shelf_position_u: shelves.position_u,
+		})
+		.from(devices)
+		.innerJoin(device_types, eq(devices.device_type_id, device_types.id))
+		.innerJoin(device_roles, eq(devices.device_role_id, device_roles.id))
+		.leftJoin(shelves, eq(devices.shelf_id, shelves.id))
+		.where(
+			and(
+				eq(devices.rack_id, rackId),
+				or(isNotNull(devices.position_u), isNotNull(devices.shelf_id)),
+			),
+		)
+		.orderBy(
+			desc(sql`coalesce(${devices.position_u}, ${shelves.position_u})`),
+			asc(devices.name),
+			asc(devices.id),
+		)
+	if (rows.length === 0) {
+		return []
+	}
+	const ports = await getDb()
+		.select({
+			device_id: interfaces.device_id,
+			name: interfaces.name,
+			kind: interfaces.kind,
+			side: interfaces.side,
+			ip_addresses: interfaces.ip_addresses,
+		})
+		.from(interfaces)
+		.where(
+			inArray(
+				interfaces.device_id,
+				rows.map((row) => row.id),
+			),
+		)
+		.orderBy(asc(interfaces.id))
+	const byDevice = Map.groupBy(ports, (port) => port.device_id)
+	return rows.map((row) => ({ ...row, ports: byDevice.get(row.id) ?? [] }))
 }

@@ -25,8 +25,11 @@ export const MODULE_TARGETS = ['device', 'vm'] as const
 export type ModuleTarget = (typeof MODULE_TARGETS)[number]
 
 const reportText = v.pipe(v.string(), v.maxLength(500))
+const reportTime = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(253402300799))
 export const BackupReportSchema = v.object({
-	uploaded_at: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(253402300799)),
+	uploaded_at: reportTime,
+	/** Modification time of the uploaded CSV (seconds); absent in older reports. */
+	file_modified: v.optional(reportTime),
 	computer: reportText,
 	site: reportText,
 	parent: reportText,
@@ -143,6 +146,12 @@ export function addMonths(date: string, months: number): string {
 export const SUMMABLE_FIELD_REFS: readonly string[] = MODULE_KEYS.flatMap((key) =>
 	MODULES[key].fields.filter((f) => f.summable).map((f) => `${key}.${f.key}`),
 )
+
+/**
+ * `module.field` references of the fields the device list can show and sort
+ * by as columns, in column order.
+ */
+export const LIST_FIELD_REFS: readonly string[] = ['backup.size_gb', 'rental.end_date']
 
 /** Module and field of a `module.field` reference; null when it names none. */
 export function parseFieldRef(ref: string): { module: ModuleKey; field: string } | null {

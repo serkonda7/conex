@@ -71,3 +71,35 @@ export function integrationAccess(permissions: Iterable<Permission>): Integratio
 	}
 	return set.has('integrations.write') ? 'write' : ''
 }
+
+/**
+ * The billing permissions are cumulative the same way:
+ * `read` = `billing.read` (the billing page, scoped readers their own tenants),
+ * `manage` = read + `billing.manage` (snapshots, finalizing, bundle rules and base price).
+ */
+export const BILLING_ACCESS_LEVELS = ['read', 'manage'] as const
+
+export type BillingAccess = (typeof BILLING_ACCESS_LEVELS)[number] | ''
+
+/** Permissions covered by the billing access level. */
+export const BILLING_PERMISSIONS: readonly Permission[] = ['billing.read', 'billing.manage']
+
+const BILLING_GRANTS: Record<BillingAccess, readonly Permission[]> = {
+	'': [],
+	read: ['billing.read'],
+	manage: ['billing.read', 'billing.manage'],
+}
+
+/** Billing permissions granted by `level`. */
+export function billingPermissions(level: BillingAccess): readonly Permission[] {
+	return BILLING_GRANTS[level]
+}
+
+/** Highest billing level a permission set reaches. */
+export function billingAccess(permissions: Iterable<Permission>): BillingAccess {
+	const set = new Set(permissions)
+	if (set.has('billing.manage')) {
+		return 'manage'
+	}
+	return set.has('billing.read') ? 'read' : ''
+}

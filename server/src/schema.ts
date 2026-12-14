@@ -18,7 +18,9 @@ import {
 	unique,
 	uniqueIndex,
 } from 'drizzle-orm/pg-core'
+import { DOCUMENT_TEXT_KINDS } from 'shared/src/documents'
 import {
+	type AcceptedMismatches,
 	type AiChoiceJson,
 	ATTACHMENT_MIMES,
 	type BillingExceptionJson,
@@ -255,6 +257,11 @@ export const tenants = pgTable(
 		// Not a billed customer: objects without a contract are no billing
 		// finding (`not_contracted`).
 		billing_ignored: boolean('billing_ignored').notNull().default(false),
+		// Customer logo: a tenant-owned attachment, removed with the tenant.
+		logo_attachment_id: integer('logo_attachment_id').references(
+			(): AnyPgColumn => attachments.id,
+			{ onDelete: 'set null' },
+		),
 	},
 	(table) => [
 		index('tenants_name_idx').on(table.name),
@@ -748,7 +755,6 @@ export const devices = pgTable(
 		status: text('status', { enum: DEVICE_STATUSES }).notNull().default('active'),
 		name: text('name').notNull(),
 		serial: text('serial'),
-		asset_tag: text('asset_tag').unique(),
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		// Assigned contacts live in `device_employees`, modules in `object_modules`.
@@ -766,9 +772,8 @@ export const devices = pgTable(
 		index('devices_tenant_id_idx').on(table.tenant_id),
 		index('devices_status_idx').on(table.status),
 		index('devices_name_idx').on(table.name),
-		// Device list and global search: name, asset tag, device id, serial.
+		// Device list and global search: name, device id, serial.
 		trigramIndex('devices_name_trgm_idx', table.name),
-		trigramIndex('devices_asset_tag_trgm_idx', table.asset_tag),
 		trigramIndex('devices_device_id_trgm_idx', table.device_id),
 		trigramIndex('devices_serial_trgm_idx', table.serial),
 	],
@@ -918,6 +923,66 @@ export const object_modules = pgTable(
 		check(
 			'object_modules_one_object',
 			sql`num_nonnulls(${table.device_id}, ${table.virtual_machine_id}) = 1`,
+		),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// Backup and restore plan: restore fields of one device or VM (at most one
+// row per object, removed with it). Exactly one of the two object columns is
+// set, as in `object_modules`.
+// ---------------------------------------------------------------------------
+
+export const restore_plans = pgTable(
+	'restore_plans',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		device_id: integer('device_id').references(() => devices.id, { onDelete: 'cascade' }),
+		virtual_machine_id: integer('virtual_machine_id').references(() => virtual_machines.id, {
+			onDelete: 'cascade',
+		}),
+		restore_order: integer('restore_order'),
+		rto_minutes: integer('rto_minutes'),
+		rpo_minutes: integer('rpo_minutes'),
+		contact: text('contact'),
+		notes: text('notes'),
+	},
+	(table) => [
+		// NULL object columns never collide, so each index covers one kind.
+		uniqueIndex('restore_plans_device_idx').on(table.device_id),
+		uniqueIndex('restore_plans_vm_idx').on(table.virtual_machine_id),
+		check(
+			'restore_plans_one_object',
+			sql`num_nonnulls(${table.device_id}, ${table.virtual_machine_id}) = 1`,
+		),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// Text chapters of a tenant's printed documents (backup and restore plan,
+// BCM concept), one Markdown body per kind and section. An empty body means
+// no row. Removed with the tenant.
+// ---------------------------------------------------------------------------
+
+export const document_texts = pgTable(
+	'document_texts',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id, { onDelete: 'cascade' }),
+		kind: text('kind', { enum: DOCUMENT_TEXT_KINDS }).notNull(),
+		section: text('section').notNull(),
+		body: text('body').notNull(),
+		updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
+		updated_by: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+	},
+	(table) => [
+		// The unique constraint leads with `tenant_id`, so it also serves tenant lookups.
+		unique('document_texts_tenant_kind_section_unique').on(
+			table.tenant_id,
+			table.kind,
+			table.section,
 		),
 	],
 )
@@ -1114,9 +1179,10 @@ export const cables = pgTable(
 
 // ---------------------------------------------------------------------------
 // Attachments and floor plans. An attachment is an image (PNG / JPEG) owned
-// by exactly one site, location or rack; tenant scope comes from that owner. The
-// file lives on disk (`storage.ts`, named by `storage_key`), the row only
-// holds metadata. Owner deletes remove their attachments and files in the
+// by exactly one site, location or rack, or by a tenant (its customer logo);
+// tenant scope comes from that owner. The MSP logo has no owner (`global_settings`
+// points at it). The file lives on disk (`storage.ts`, named by `storage_key`), the row
+// only holds metadata. Owner deletes remove their attachments and files in the
 // service layer, so the owner FKs carry no cascade. A floor plan may use an
 // image of its owner as its reference image.
 // ---------------------------------------------------------------------------
@@ -1128,6 +1194,7 @@ export const attachments = pgTable(
 		site_id: integer('site_id').references(() => sites.id),
 		location_id: integer('location_id').references(() => locations.id),
 		rack_id: integer('rack_id').references(() => racks.id),
+		tenant_id: integer('tenant_id').references(() => tenants.id),
 		// Original file name, for display and download.
 		filename: text('filename').notNull(),
 		// `image/png` | `image/jpeg`, detected from the magic bytes.
@@ -1144,11 +1211,12 @@ export const attachments = pgTable(
 	(table) => [
 		check(
 			'attachments_owner_check',
-			sql`num_nonnulls(${table.site_id}, ${table.location_id}, ${table.rack_id}) = 1`,
+			sql`num_nonnulls(${table.site_id}, ${table.location_id}, ${table.rack_id}, ${table.tenant_id}) <= 1`,
 		),
 		index('attachments_site_id_idx').on(table.site_id),
 		index('attachments_location_id_idx').on(table.location_id),
 		index('attachments_rack_id_idx').on(table.rack_id),
+		index('attachments_tenant_id_idx').on(table.tenant_id),
 	],
 )
 
@@ -1349,8 +1417,6 @@ export const integrations = pgTable('integrations', {
 // Device roles an integration matches (each with its descendant roles):
 // devices of other roles are left off its matching board, report and auto
 // links, unless already linked. No rows: no device is matched.
-// `periphery`: devices of the role are created as peripheries (TANSS), not
-// as PCs/servers; they are matched like the others.
 export const integration_device_roles = pgTable(
 	'integration_device_roles',
 	{
@@ -1360,7 +1426,6 @@ export const integration_device_roles = pgTable(
 		device_role_id: integer('device_role_id')
 			.notNull()
 			.references(() => device_roles.id, { onDelete: 'cascade' }),
-		periphery: boolean('periphery').notNull().default(false),
 	},
 	(table) => [
 		primaryKey({ columns: [table.integration_id, table.device_role_id] }),
@@ -1382,6 +1447,9 @@ export const external_links = pgTable(
 		// `linked` | `ignored`; `method` is `manual` | `auto`.
 		state: text('state').notNull().default('linked'),
 		method: text('method').notNull().default('manual'),
+		// Device mismatches accepted as they are, per field: hidden from the
+		// report while both values stay the same.
+		accepted: jsonb('accepted').$type<AcceptedMismatches>().notNull().default(sql`'{}'::jsonb`),
 		created_by: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
 		created_at: bigint('created_at', { mode: 'number' }).notNull(),
 	},
@@ -1597,6 +1665,10 @@ export const global_settings = pgTable('global_settings', {
 	// When the billing period ends: a day of month ("1"–"28") or "last_friday";
 	// null = the last day of the month.
 	billing_cutoff: text('billing_cutoff'),
+	// The MSP logo: an attachment without owner; null = none uploaded.
+	logo_attachment_id: integer('logo_attachment_id').references(() => attachments.id, {
+		onDelete: 'set null',
+	}),
 	updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
 })
 

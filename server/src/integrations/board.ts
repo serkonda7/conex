@@ -281,7 +281,7 @@ async function localVms(
 		...r,
 		site_id: null,
 		serial: null,
-		asset_tag: null,
+		device_id: null,
 		macs: (byVm.get(String(r.id)) ?? []).flatMap((p) => (p.mac ? [p.mac] : [])),
 	}))
 }

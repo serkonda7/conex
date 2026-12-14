@@ -489,6 +489,8 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	device_role: 'entity.deviceRole.one',
 	attachment: 'changeObject.attachment',
 	floorplan_drawing: 'changeObject.floorplanDrawing',
+	document_text: 'changeObject.documentText',
+	restore_plan: 'changeObject.restorePlan',
 	priority: 'entity.priority.one',
 	service_level: 'entity.serviceLevel.one',
 	managed_bundle: 'entity.managedBundle.one',
@@ -520,6 +522,7 @@ const PERMISSION_KEYS: Record<Permission, MessageKey> = {
 	'contacts.directory': 'permission.contactsDirectory',
 	'ai.use': 'permission.aiUse',
 	'settings.manage': 'permission.settingsManage',
+	'billing.read': 'permission.billingRead',
 	'billing.manage': 'permission.billingManage',
 	'external_links.view': 'permission.externalLinksView',
 }
@@ -543,6 +546,7 @@ const PERMISSION_SHORT_KEYS: Record<Permission, MessageKey> = {
 	'contacts.directory': 'permissionShort.contactsDirectory',
 	'ai.use': 'permissionShort.aiUse',
 	'settings.manage': 'permissionShort.settingsManage',
+	'billing.read': 'permissionShort.billingRead',
 	'billing.manage': 'permissionShort.billingManage',
 	'external_links.view': 'permissionShort.externalLinksView',
 }
@@ -760,7 +764,7 @@ const COMPARE_FIELD_KEYS: Record<
 	site: 'entity.site.one',
 	status: 'common.status',
 	serial: 'device.serial',
-	asset_tag: 'compareField.asset_tag',
+	device_id: 'compareField.device_id',
 	mac: 'compareField.mac',
 	macs: 'compareField.macs',
 	ips: 'compareField.ips',
@@ -768,6 +772,7 @@ const COMPARE_FIELD_KEYS: Record<
 	model: 'common.model',
 	part_number: 'deviceType.partNumber',
 	port_enabled: 'device.portNumber',
+	port_peer: 'device.portNumber',
 	first_name: 'employee.firstName',
 	last_name: 'employee.lastName',
 	salutation: 'employee.salutation',
@@ -781,6 +786,9 @@ const COMPARE_FIELD_KEYS: Record<
 export function compareFieldLabel(value: string, portNumber?: number): string {
 	if (value === 'port_enabled' && portNumber !== undefined) {
 		return t('compareField.port', { number: portNumber })
+	}
+	if (value === 'port_peer' && portNumber !== undefined) {
+		return t('compareField.portPeer', { number: portNumber })
 	}
 	return lookup(COMPARE_FIELD_KEYS, value)
 }
@@ -930,6 +938,26 @@ export function sumFieldLabel(ref: string): string {
 	return parsed
 		? `${moduleLabel(parsed.module)} · ${moduleFieldLabel(parsed.module, parsed.field)}`
 		: ref
+}
+
+/**
+ * Device list header of a module field column: short and naming its module
+ * (`Rental end`); the field label where it already does (`Backup size (GB)`).
+ */
+const MODULE_COLUMN_KEYS: Partial<Record<ModuleKey, Record<string, MessageKey>>> = {
+	rental: {
+		end_date: 'module.rental.column.endDate',
+	},
+}
+
+/** Header of a device list column for a `module.field` reference. */
+export function moduleColumnLabel(ref: string): string {
+	const parsed = parseFieldRef(ref)
+	if (!parsed) {
+		return ref
+	}
+	const key = MODULE_COLUMN_KEYS[parsed.module]?.[parsed.field]
+	return key ? t(key) : moduleFieldLabel(parsed.module, parsed.field)
 }
 
 /** `<select>` options for the fields a bundle rule can sum. */

@@ -9,6 +9,8 @@ import { t, tp } from '../../i18n'
 import { objectAccessLabel, permissionLabel, permissionShortLabel } from '../../i18n/labels'
 import { userTabs } from '../users/list'
 import {
+	BILLING_PERMISSIONS,
+	billingAccess,
 	INTEGRATION_PERMISSIONS,
 	integrationAccess,
 	OBJECT_PERMISSIONS,
@@ -73,7 +75,7 @@ export function RolesPage(): JSX.Element {
 /**
  * Permissions as short pills (full label as tooltip): view/edit/delete
  * collapse to one object access pill and the integration permissions to
- * one integration access pill, matching the role form, and a role
+ * one integration access pill, the billing permissions to one billing pill, matching the role form, and a role
  * granting every permission to a single "All permissions" pill.
  */
 function PermissionPills(props: { list: Permission[] }): JSX.Element {
@@ -85,9 +87,13 @@ function PermissionPills(props: { list: Permission[] }): JSX.Element {
 	}
 	const level = (): string => objectAccess(props.list)
 	const integrations = (): string => integrationAccess(props.list)
+	const billing = (): string => billingAccess(props.list)
 	const others = (): Permission[] =>
 		props.list.filter(
-			(p) => !OBJECT_PERMISSIONS.includes(p) && !INTEGRATION_PERMISSIONS.includes(p),
+			(p) =>
+				!OBJECT_PERMISSIONS.includes(p) &&
+				!INTEGRATION_PERMISSIONS.includes(p) &&
+				!BILLING_PERMISSIONS.includes(p),
 		)
 	return (
 		<ul class="pill-list">
@@ -104,6 +110,13 @@ function PermissionPills(props: { list: Permission[] }): JSX.Element {
 						{t('role.integrationAccessBadge', {
 							level: objectAccessLabel(integrations()),
 						})}
+					</Pill>
+				</li>
+			</Show>
+			<Show when={billing() !== ''}>
+				<li>
+					<Pill variant="neutral">
+						{t('role.billingAccessBadge', { level: objectAccessLabel(billing()) })}
 					</Pill>
 				</li>
 			</Show>

@@ -1,3 +1,4 @@
+import type { LocationListQuery } from 'shared/src/schemas'
 import type { JSX } from 'solid-js'
 import {
 	delete_location,
@@ -41,6 +42,17 @@ export function LocationTreeName(props: {
 	)
 }
 
+/** Location list whose search also finds locations by their type label. */
+function searchLocations(query: Partial<LocationListQuery>): ReturnType<typeof fetch_locations> {
+	const needle = query.search?.trim().toLocaleLowerCase()
+	const types = needle
+		? locationTypeOptions()
+				.filter((o) => o.label.toLocaleLowerCase().includes(needle))
+				.map((o) => o.value)
+		: []
+	return fetch_locations({ ...query, search_type: types.length > 0 ? types : undefined })
+}
+
 /**
  * /locations — NetBox-style location list: search, sortable columns, nested
  * locations indented under their parent and collapsible, type, site and
@@ -65,7 +77,7 @@ export function LocationsPage(): JSX.Element {
 			has_floorplan: filterPlan().length === 1 ? filterPlan()[0] === 'true' : undefined,
 			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
 		}),
-		fetch: fetch_locations,
+		fetch: searchLocations,
 		remove: delete_location,
 	})
 	// Site options follow the tenant (page `?tenant=` or tenant context).

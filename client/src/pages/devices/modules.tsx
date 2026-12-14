@@ -62,8 +62,8 @@ export function moduleMenuActions(
 	}))
 }
 
-/** A stored value as shown in the sheet; `—` when empty. */
-function displayValue(field: ModuleField, value: ModuleValue | undefined): string {
+/** A stored value as shown in the sheet and the device list; `—` when empty. */
+export function displayValue(field: ModuleField, value: ModuleValue | undefined): string {
 	if (value === null || value === undefined || value === '') {
 		return '—'
 	}

@@ -238,7 +238,7 @@ if (e2eSite && e2eRackType) {
 				status: 'active',
 				name: device.name,
 				serial: null,
-				asset_tag: null,
+				device_id: null,
 				tenant_id: tenant.id,
 				description: null,
 			}
@@ -267,7 +267,7 @@ if (e2eSite && e2eRackType) {
 			status: 'active',
 			name: 'E2E Floor Switch',
 			serial: null,
-			asset_tag: null,
+			device_id: null,
 			tenant_id: tenant.id,
 			description: null,
 		}

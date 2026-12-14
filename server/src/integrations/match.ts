@@ -1,7 +1,7 @@
 /**
  * Device and employee matching inside one tenant ↔ external-tenant pair.
  *
- * Devices: 1. serial number, 2. asset tag ↔ inventory number, 3. MAC address
+ * Devices: 1. serial number, 2. device ID ↔ inventory number, 3. MAC address
  * (any port); employees:
  * email. Linked automatically when the key is unique on both sides,
  * otherwise suggested. Name: suggestion only, never linked automatically.
@@ -35,7 +35,7 @@ export function normalizeSerial(raw: string | null | undefined): string | null {
 	return key
 }
 
-/** Asset tags: trimmed, upper case; null when empty. */
+/** Device IDs: trimmed, upper case; null when empty. */
 export function normalizeTag(raw: string | null | undefined): string | null {
 	const key = (raw ?? '').trim().toUpperCase()
 	return key === '' ? null : key
@@ -51,7 +51,7 @@ export interface LocalDevice {
 	id: number
 	name: string
 	serial: string | null
-	asset_tag: string | null
+	device_id: string | null
 	/** MACs of the device's ports. */
 	macs: string[]
 }
@@ -62,7 +62,7 @@ export interface LocalEmployee {
 	emails: EmployeeEmail[]
 }
 
-type MatchKey = 'serial' | 'asset_tag' | 'mac' | 'name'
+type MatchKey = 'serial' | 'device_id' | 'mac' | 'name'
 type EmployeeMatchKey = 'email' | 'name'
 
 interface MatchPair {
@@ -234,9 +234,9 @@ export function matchDevices(locals: LocalDevice[], externals: ExternalDevice[])
 				(e: ExternalDevice): string[] => single(normalizeSerial(e.serial)),
 			],
 			[
-				'asset_tag',
-				(d: LocalDevice): string[] => single(normalizeTag(d.asset_tag)),
-				(e: ExternalDevice): string[] => single(normalizeTag(e.asset_tag)),
+				'device_id',
+				(d: LocalDevice): string[] => single(normalizeTag(d.device_id)),
+				(e: ExternalDevice): string[] => single(normalizeTag(e.device_id)),
 			],
 			[
 				'mac',

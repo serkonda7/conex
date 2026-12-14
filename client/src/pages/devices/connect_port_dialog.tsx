@@ -41,6 +41,8 @@ const GROUP_HEADINGS = {
 export interface ConnectPortDialogProps {
 	/** Local port the cable starts at. */
 	iface: InterfaceJson
+	/** Peer device to preselect. */
+	peer_device_id?: number
 	on_connected: () => void
 	on_close: () => void
 }
@@ -60,7 +62,9 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 	/** Local port the next cable starts at; advanced by connect & next. */
 	const [local, setLocal] = createSignal(props.iface)
 	/** Selected peer device id as the combobox value; `''` while none is picked. */
-	const [peerId, setPeerId] = createSignal('')
+	const [peerId, setPeerId] = createSignal(
+		props.peer_device_id === undefined ? '' : String(props.peer_device_id),
+	)
 	const [peerIface, setPeerIface] = createSignal<InterfaceJson | null>(null)
 	const [portFilter, setPortFilter] = createSignal('')
 	const [freeOnly, setFreeOnly] = createSignal(true)

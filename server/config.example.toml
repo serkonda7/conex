@@ -15,6 +15,14 @@ appKey = "REPLACE-ME-with-at-least-32-chars-long-random-secret"
 # Must be included in backups.
 attachmentsDir = "attachments"
 
+# PDF export of documents (server-side, needs Chrome or Chromium on the server).
+# Leave the section out to disable it; printing from the browser still works.
+# [documents]
+# # Address the server itself opens the client at (the Vite dev server:
+# # http://localhost:5371). The requester's session cookie is sent there.
+# appUrl = "https://conex.example.com"
+# chromePath = "/usr/bin/chromium"   # else BUN_CHROME_PATH or auto-detected
+
 [integrations]
 # Safety switch for every outbound integration request (TANSS, Microsoft Graph).
 # "mock" serves captured snapshots instead of contacting the external systems.

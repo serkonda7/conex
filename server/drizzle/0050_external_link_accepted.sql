@@ -1,0 +1,1 @@
+ALTER TABLE "external_links" ADD COLUMN "accepted" jsonb DEFAULT '{}'::jsonb NOT NULL;

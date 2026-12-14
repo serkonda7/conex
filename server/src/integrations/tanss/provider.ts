@@ -13,6 +13,7 @@ import type {
 	ExternalTenant,
 	ExternalTicket,
 	ExternalTicketDetail,
+	ExternalTicketRecord,
 	IntegrationProvider,
 	TicketCreated,
 	TicketInput,
@@ -20,12 +21,10 @@ import type {
 } from '../types'
 import {
 	PC_LINK_TYPE,
-	PERIPHERY_LINK_TYPE,
 	type TanssCompany,
 	type TanssCredentials,
 	type TanssEmployee,
 	type TanssPc,
-	type TanssPeriphery,
 	TanssSession,
 	type TanssTicket,
 	type TanssTicketFile,
@@ -86,38 +85,13 @@ function toDevice(
 		kind: pc.server === true ? 'server' : 'pc',
 		name: trimmedText(pc.name) ?? `#${pc.id}`,
 		serial: trimmedText(pc.serialNumber),
-		asset_tag: trimmedText(pc.inventoryNumber),
+		device_id: String(pc.id),
 		manufacturer:
 			pc.manufacturerId !== undefined ? (manufacturers.get(pc.manufacturerId) ?? null) : null,
 		model: trimmedText(pc.model),
 		macs,
 		ips,
 		active: pc.active !== false,
-	}
-}
-
-/** `type` is the free-text description TANSS shows in lists; used as model. */
-function peripheryToDevice(
-	periphery: TanssPeriphery,
-	companyId: string,
-	manufacturers: Map<number, string>,
-): ExternalDevice {
-	const { macs, ips } = addresses(periphery.ips)
-	return {
-		external_id: `periphery:${periphery.id}`,
-		external_tenant_id: companyId,
-		kind: 'periphery',
-		name: trimmedText(periphery.name) ?? trimmedText(periphery.type) ?? `#${periphery.id}`,
-		serial: trimmedText(periphery.serialNumber),
-		asset_tag: trimmedText(periphery.inventoryNumber),
-		manufacturer:
-			periphery.manufacturerId !== undefined
-				? (manufacturers.get(periphery.manufacturerId) ?? null)
-				: null,
-		model: trimmedText(periphery.type),
-		macs,
-		ips,
-		active: periphery.active !== false,
 	}
 }
 
@@ -151,15 +125,13 @@ function toFiles(rows: TanssTicketFile[], kind: TicketFileKind): TicketFileJson[
 		}))
 }
 
-/** Device ids are `pc:<id>` or `periphery:<id>` (see `toDevice`). */
-function parseDeviceId(
-	externalId: string,
-): Result<{ type: 'pc' | 'periphery'; id: number }, Error> {
-	const match = /^(pc|periphery):(\d+)$/.exec(externalId)
+/** Device ids are `pc:<id>` (see `toDevice`). */
+function parseDeviceId(externalId: string): Result<number, Error> {
+	const match = /^pc:(\d+)$/.exec(externalId)
 	if (!match) {
 		return Result.err(new Error(`Invalid TANSS device id ${externalId}`))
 	}
-	return Result.ok({ type: match[1] as 'pc' | 'periphery', id: Number(match[2]) })
+	return Result.ok(Number(match[1]))
 }
 
 /** Parses a TANSS company or employee id, rejecting non-integers. */
@@ -179,8 +151,8 @@ function idByName(names: Map<number, string>, name: string | null): number | und
 
 /**
  * TANSS: tenant ↔ company (branches are companies of their own), device ↔
- * PC/server or periphery, employee ↔ employee (contact person) of the
- * company. Components are out of scope for now.
+ * PC/server, employee ↔ employee (contact person) of the
+ * company. Peripheries and components are out of scope.
  */
 export class TanssProvider implements IntegrationProvider {
 	readonly id = 'tanss' as const
@@ -225,20 +197,11 @@ export class TanssProvider implements IntegrationProvider {
 		if (Result.isError(pcs)) {
 			return pcs
 		}
-		const peripheries = await this.session.listPeripheries(companyId)
-		if (Result.isError(peripheries)) {
-			return peripheries
-		}
-		return Result.ok([
-			...pcs.value
+		return Result.ok(
+			pcs.value
 				.filter((pc) => pc.id !== undefined)
 				.map((pc) => toDevice(pc, externalTenantId, manufacturers.value)),
-			...peripheries.value
-				.filter((periphery) => periphery.id !== undefined)
-				.map((periphery) =>
-					peripheryToDevice(periphery, externalTenantId, manufacturers.value),
-				),
-		])
+		)
 	}
 
 	/** Manufacturer id → name, fetched once per provider instance. */
@@ -254,8 +217,8 @@ export class TanssProvider implements IntegrationProvider {
 	}
 
 	/**
-	 * Creates a PC/server or a periphery (`input.kind`); the manufacturer is
-	 * matched by name (case-insensitive). A periphery's model is its `type`.
+	 * Creates a PC/server (`input.kind`); the manufacturer is matched by name
+	 * (case-insensitive).
 	 */
 	async createDevice(input: DeviceInput): Promise<Result<ExternalDevice, Error>> {
 		const parsedCompany = tanssId(input.externalTenantId, 'company')
@@ -268,37 +231,12 @@ export class TanssProvider implements IntegrationProvider {
 			return manufacturers
 		}
 		const manufacturerId = idByName(manufacturers.value, input.manufacturer)
-		const common = {
+		const created = await this.session.createPc({
 			companyId,
 			name: input.name,
 			active: input.active,
 			...(input.serial !== null ? { serialNumber: input.serial } : {}),
-			...(input.asset_tag !== null ? { inventoryNumber: input.asset_tag } : {}),
 			...(manufacturerId !== undefined ? { manufacturerId } : {}),
-		}
-		if (input.kind === 'periphery') {
-			// TANSS rejects peripheries without a type (INVALID_PARAMETER_VALUE).
-			const types = await this.session.peripheryTypeNames()
-			if (Result.isError(types)) {
-				return types
-			}
-			const peripheryTypeId = idByName(types.value, input.role)
-			if (peripheryTypeId === undefined) {
-				return Result.err(
-					new Error(`Periphery type "${input.role ?? ''}" does not exist in TANSS`),
-				)
-			}
-			const created = await this.session.createPeriphery({
-				...common,
-				peripheryTypeId,
-				...(input.model !== null ? { type: input.model } : {}),
-			})
-			return created.map((periphery) =>
-				peripheryToDevice(periphery, input.externalTenantId, manufacturers.value),
-			)
-		}
-		const created = await this.session.createPc({
-			...common,
 			server: input.kind === 'server',
 			...(input.model !== null ? { model: input.model } : {}),
 		})
@@ -317,10 +255,7 @@ export class TanssProvider implements IntegrationProvider {
 			if (Result.isError(device)) {
 				return device
 			}
-			link = {
-				typeId: device.value.type === 'pc' ? PC_LINK_TYPE : PERIPHERY_LINK_TYPE,
-				id: device.value.id,
-			}
+			link = { typeId: PC_LINK_TYPE, id: device.value }
 		}
 		let remitterId: number | undefined
 		if (input.externalEmployeeId !== undefined) {
@@ -388,6 +323,39 @@ export class TanssProvider implements IntegrationProvider {
 		return res.map((tickets) => tickets.filter((t) => t.ticket.id !== undefined).map(toTicket))
 	}
 
+	/**
+	 * TANSS marks no ticket as done: done are those the open list leaves out,
+	 * closed with their last state change.
+	 */
+	async listTicketHistory(
+		externalTenantId: string,
+	): Promise<Result<ExternalTicketRecord[], Error>> {
+		const parsedCompany = tanssId(externalTenantId, 'company')
+		if (Result.isError(parsedCompany)) {
+			return parsedCompany
+		}
+		const all = await this.session.listAllTickets(parsedCompany.value)
+		if (Result.isError(all)) {
+			return all
+		}
+		const open = await this.session.listOpenTickets(parsedCompany.value)
+		if (Result.isError(open)) {
+			return open
+		}
+		const openIds = new Set(open.value.map((row) => row.ticket.id))
+		return Result.ok(
+			all.value
+				.filter((row) => row.ticket.id !== undefined)
+				.map((row) => ({
+					...toTicket(row),
+					type: row.typeName,
+					closed_at: openIds.has(row.ticket.id)
+						? null
+						: row.ticket.lastStateChangeDate || row.ticket.modified || null,
+				})),
+		)
+	}
+
 	async getTicket(ticketId: number): Promise<Result<ExternalTicketDetail, Error>> {
 		const res = await this.session.getTicket(ticketId)
 		if (Result.isError(res)) {
@@ -419,17 +387,17 @@ export class TanssProvider implements IntegrationProvider {
 
 	/**
 	 * Read-modify-write: TANSS replaces the whole object on update, so the
-	 * current one is fetched and only the given fields are changed. A
-	 * periphery's model is its `type`.
+	 * current one is fetched and only the given fields are changed.
 	 */
 	async updateDevice(
 		externalId: string,
 		changes: DeviceUpdate,
 	): Promise<Result<ExternalDevice, Error>> {
-		const device = parseDeviceId(externalId)
-		if (Result.isError(device)) {
-			return device
+		const parsed = parseDeviceId(externalId)
+		if (Result.isError(parsed)) {
+			return parsed
 		}
+		const id = parsed.value
 		const manufacturers = await this.manufacturerNames()
 		if (Result.isError(manufacturers)) {
 			return manufacturers
@@ -443,42 +411,20 @@ export class TanssProvider implements IntegrationProvider {
 				)
 			}
 		}
-		const common = {
-			...(changes.name !== undefined ? { name: changes.name } : {}),
-			...(manufacturerId !== undefined ? { manufacturerId } : {}),
-		}
-		const { id } = device.value
-		if (device.value.type === 'pc') {
-			const current = await this.session.getPc(id)
-			if (Result.isError(current)) {
-				return current
-			}
-			// Details are read-only lists, not part of the update body.
-			const { serviceIcons, components, peripheries, softwarelicenses, ...pc } = current.value
-			const updated = await this.session.updatePc(id, {
-				...pc,
-				...common,
-				...(changes.model !== undefined ? { model: changes.model } : {}),
-			})
-			return updated.map((row) =>
-				toDevice(row, String(row.companyId ?? pc.companyId), manufacturers.value),
-			)
-		}
-		const current = await this.session.getPeriphery(id)
+		const current = await this.session.getPc(id)
 		if (Result.isError(current)) {
 			return current
 		}
-		const updated = await this.session.updatePeriphery(id, {
-			...current.value,
-			...common,
-			...(changes.model !== undefined ? { type: changes.model } : {}),
+		// Details are read-only lists, not part of the update body.
+		const { serviceIcons, components, peripheries, softwarelicenses, ...pc } = current.value
+		const updated = await this.session.updatePc(id, {
+			...pc,
+			...(changes.name !== undefined ? { name: changes.name } : {}),
+			...(manufacturerId !== undefined ? { manufacturerId } : {}),
+			...(changes.model !== undefined ? { model: changes.model } : {}),
 		})
 		return updated.map((row) =>
-			peripheryToDevice(
-				row,
-				String(row.companyId ?? current.value.companyId),
-				manufacturers.value,
-			),
+			toDevice(row, String(row.companyId ?? pc.companyId), manufacturers.value),
 		)
 	}
 

@@ -28,6 +28,7 @@ import {
 	tryWrite,
 } from './list'
 import { type ModuleOwner, modulesOf, removeObjectModule, setObjectModule } from './object_modules'
+import { dropRestorePlans } from './restore_plans'
 
 type VirtualMachineColumns = typeof virtual_machines.$inferSelect
 /** A VM with its modules. */
@@ -213,6 +214,9 @@ export async function updateVirtualMachine(
 		}
 		const [row] = written.value
 		updated = row ? Result.ok(row) : Result.err(new NotFoundError('Virtual machine not found'))
+		if (row && tenantChanged) {
+			await dropRestorePlans('vm', [node])
+		}
 	}
 	return await logUpdate('virtual_machine', node, updated)
 }
@@ -274,6 +278,7 @@ export async function retenantHostedVms(hostId: number, tenantId: number | null)
 		.set({ tenant_id: tenantId, employee_id: null })
 		.where(hosted)
 		.returning(virtualMachineColumns)
+	await dropRestorePlans('vm', moved)
 	const after = new Map(updated.map((vm) => [vm.id, vm]))
 	await logUpdates(
 		'virtual_machine',

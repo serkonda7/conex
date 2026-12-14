@@ -23,6 +23,7 @@ import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm'
 import { normalizePhone } from 'shared/src/phone'
 import { priorityLabel } from 'shared/src/priority'
 import type {
+	AcceptableMismatchField,
 	DeviceCompareField,
 	DeviceIntegrationStatus,
 	EmployeeCompareField,
@@ -84,6 +85,7 @@ import {
 	normalizeSerial,
 	normalizeTag,
 } from './match'
+import { comparePortPeers } from './port_peers'
 import { providerDefinition } from './registry'
 import {
 	readDevice,
@@ -94,14 +96,14 @@ import {
 	readTenant,
 	readTenants,
 } from './snapshot'
-import { externalRecordUrl, externalTenantUrl, getIntegrationRow } from './store'
+import { externalRecordUrl, externalRemoteUrl, externalTenantUrl, getIntegrationRow } from './store'
 import type { ExternalDevice, ExternalEmployee } from './types'
 
 export interface LocalDeviceRow {
 	id: number
 	name: string
 	serial: string | null
-	asset_tag: string | null
+	device_id: string | null
 	status: string
 	tenant_id: number | null
 	site_id: number | null
@@ -122,7 +124,7 @@ export async function localDevices(where: SQL | undefined): Promise<LocalDeviceR
 			id: devices.id,
 			name: devices.name,
 			serial: devices.serial,
-			asset_tag: devices.asset_tag,
+			device_id: devices.device_id,
 			status: devices.status,
 			tenant_id: devices.tenant_id,
 			site_id: devices.site_id,
@@ -145,7 +147,7 @@ export async function localDevices(where: SQL | undefined): Promise<LocalDeviceR
 const NORMALIZERS: Record<DeviceCompareField, (raw: string | null) => string | null> = {
 	name: normalizeName,
 	serial: normalizeSerial,
-	asset_tag: normalizeTag,
+	device_id: normalizeTag,
 	manufacturer: normalizeName,
 	model: normalizeName,
 }
@@ -164,18 +166,30 @@ function normalizeUnifiModel(raw: string | null): string | null {
 	return key === '' ? null : key
 }
 
+/** A conex network port as compared to a UniFi switch port. */
+export interface LocalPortState {
+	id: number
+	name: string
+	enabled: boolean
+	/** Cabled in conex. */
+	connected: boolean
+}
+
 /** Same one-based numbering as DevicePortTable, independent of custom port names. */
-async function localPortStates(deviceIds: number[]): Promise<Map<number, boolean[]>> {
-	const states = new Map<number, boolean[]>()
+export async function localPortStates(deviceIds: number[]): Promise<Map<number, LocalPortState[]>> {
+	const states = new Map<number, LocalPortState[]>()
 	if (deviceIds.length === 0) {
 		return states
 	}
 	const rows = await getDb()
 		.select({
+			id: interfaces.id,
+			name: interfaces.name,
 			device_id: interfaces.device_id,
 			kind: interfaces.kind,
 			side: interfaces.side,
 			enabled: interfaces.enabled,
+			connected: interfaces.connected,
 		})
 		.from(interfaces)
 		.where(inArray(interfaces.device_id, deviceIds))
@@ -185,7 +199,7 @@ async function localPortStates(deviceIds: number[]): Promise<Map<number, boolean
 			continue
 		}
 		const ports = states.get(row.device_id) ?? []
-		ports.push(row.enabled)
+		ports.push({ id: row.id, name: row.name, enabled: row.enabled, connected: row.connected })
 		states.set(row.device_id, ports)
 	}
 	return states
@@ -202,7 +216,7 @@ function compareFields(
 	local: LocalDeviceRow,
 	remote: ExternalDevice,
 	pull: readonly DeviceCompareField[],
-	ports: boolean[] = [],
+	ports: LocalPortState[] = [],
 ): FieldComparison[] {
 	return [
 		...compareScalarFields(provider, local, remote, pull, ports),
@@ -239,7 +253,7 @@ function compareScalarFields(
 	local: LocalDeviceRow,
 	remote: ExternalDevice,
 	pull: readonly DeviceCompareField[],
-	ports: boolean[],
+	ports: LocalPortState[],
 ): FieldComparison[] {
 	const fields: FieldComparison[] = DEVICE_COMPARE_FIELDS.map((field) => {
 		const unifiModel = provider === 'unifi' && field === 'model'
@@ -263,15 +277,22 @@ function compareScalarFields(
 		}
 	})
 	if (provider === 'unifi' && remote.port_enabled) {
-		for (const [index, enabled] of ports.entries()) {
+		for (const [index, port] of ports.entries()) {
 			const reported = remote.port_enabled[index + 1]
 			if (reported !== undefined) {
 				fields.push({
 					field: 'port_enabled',
 					port_number: index + 1,
-					local: enabled ? 'enabled' : 'disabled',
+					port: {
+						interface_id: port.id,
+						cabled: port.connected,
+						last_seen: remote.port_last_seen?.[index + 1] ?? null,
+						up: remote.ports_up?.includes(index + 1) ?? false,
+						uplink: remote.uplink_ports?.includes(index + 1) ?? false,
+					},
+					local: port.enabled ? 'enabled' : 'disabled',
 					remote: reported ? 'enabled' : 'disabled',
-					equal: enabled === reported,
+					equal: port.enabled === reported,
 				})
 			}
 		}
@@ -502,7 +523,7 @@ function tenantFindings(
 			const remoteNumber = external.display_id?.trim() || null
 			// Customer numbers identify the company: a missing number on either
 			// side counts as a difference (only both-empty is equal). Compared
-			// case-insensitively, like asset tags.
+			// case-insensitively, like device IDs.
 			if ((localNumber?.toUpperCase() ?? null) !== (remoteNumber?.toUpperCase() ?? null)) {
 				findings.push(
 					finding('tenant_customer_number_mismatch', {
@@ -689,6 +710,21 @@ export async function buildReport(
 				})
 			: [],
 	)
+	const peers =
+		provider === 'unifi'
+			? await comparePortPeers(
+					locals.flatMap((device) => {
+						const link = linkByDevice.get(device.id)
+						const external = link && externalById.get(link.external_id)
+						return external ? [{ device, external }] : []
+					}),
+					externalDevices,
+					new Map(
+						[...linkByDevice].map(([deviceId, link]) => [link.external_id, deviceId]),
+					),
+					locals,
+				)
+			: new Map<number, FieldComparison[]>()
 	const unlinkedByGroup = new Map<number, LocalDeviceRow[]>()
 	for (const device of locals) {
 		const tenantId = device.tenant_id
@@ -752,19 +788,29 @@ export async function buildReport(
 				}),
 			)
 		}
-		for (const cmp of compareFields(
-			provider,
-			device,
-			external,
-			capabilities.device_pull,
-			ports.get(device.id),
-		)) {
-			if (!cmp.equal) {
+		for (const cmp of [
+			...compareFields(
+				provider,
+				device,
+				external,
+				capabilities.device_pull,
+				ports.get(device.id),
+			),
+			...(peers.get(device.id) ?? []),
+		]) {
+			const accepted = link.accepted[cmp.field as AcceptableMismatchField]
+			const isAccepted =
+				accepted !== undefined &&
+				accepted.local === cmp.local &&
+				accepted.remote === cmp.remote
+			if (!cmp.equal && !isAccepted) {
 				findings.push(
 					finding('device_mismatch', {
 						...withExternal,
 						field: cmp.field,
 						port_number: cmp.port_number,
+						port: cmp.port,
+						peer: cmp.peer,
 						local: cmp.local,
 						remote: cmp.remote,
 					}),
@@ -1166,6 +1212,7 @@ export async function deviceStatus(
 		link: link ? linkJson(link) : null,
 		external,
 		url: link ? await recordUrl(provider, 'device', link.external_id) : null,
+		remote_url: link ? await remoteUrl(provider, link.external_id) : null,
 		fields:
 			local && external
 				? compareFields(
@@ -1191,6 +1238,12 @@ async function recordUrl(
 ): Promise<string | null> {
 	const row = await getIntegrationRow(provider)
 	return Result.isOk(row) ? externalRecordUrl(provider, row.value, entity, externalId) : null
+}
+
+/** Remote desktop page of a linked device; null without base URL or support. */
+async function remoteUrl(provider: ProviderId, externalId: string): Promise<string | null> {
+	const row = await getIntegrationRow(provider)
+	return Result.isOk(row) ? externalRemoteUrl(provider, row.value, externalId) : null
 }
 
 /** Employee detail card: link, field comparison and link candidates. */

@@ -90,6 +90,8 @@
  *   sheet or clicked to place them in the center, like on image plans.
  * - Undo / redo (Ctrl + Z, Ctrl + Shift + Z or Ctrl + Y, and the buttons).
  */
+
+import { Combobox, type ComboboxOption } from '@serkonda7/solid-components'
 import {
 	IconArmchair,
 	IconArrowBackUp,
@@ -172,6 +174,7 @@ import {
 import {
 	type Accessor,
 	batch,
+	createEffect,
 	createMemo,
 	createSignal,
 	For,
@@ -1103,7 +1106,6 @@ function toPut(state: Snapshot): FloorplanDrawingPut {
 		rooms: state.rooms.map((room: EditRoom) => ({
 			points: room.points.map(roundPoint),
 			...(room.location_id === undefined ? {} : { location_id: room.location_id }),
-			...(room.label ? { label: room.label } : {}),
 		})),
 		placements: state.placements.map((placement: FloorplanDrawingPlacementJson) => ({
 			...(placement.rack_id !== null
@@ -1250,31 +1252,6 @@ function PillarFields(props: {
 	)
 }
 
-/** A text field of the selection card that commits on change. */
-function TextField(props: {
-	label: string
-	value: string
-	placeholder?: string
-	max: number
-	on_commit: (value: string) => void
-}): JSX.Element {
-	return (
-		<label>
-			<span>{props.label}</span>
-			<input
-				type="text"
-				class="drawn-plan-control"
-				value={props.value}
-				placeholder={props.placeholder}
-				maxLength={props.max}
-				onChange={(e: Event & { currentTarget: HTMLInputElement }) =>
-					props.on_commit(e.currentTarget.value.trim())
-				}
-			/>
-		</label>
-	)
-}
-
 /** The location a desk or room links to, picked from the owner's locations. */
 function LocationField(props: {
 	/** Field label; "Location" without one. */
@@ -1321,6 +1298,71 @@ function LocationField(props: {
 				</For>
 			</select>
 		</label>
+	)
+}
+
+/**
+ * The room location a drawn room links to: the owner's rooms no other room of
+ * the plan links to, searchable, each with its parent (the floor) beside it.
+ */
+function RoomLocationField(props: {
+	value: number | undefined
+	locations: FloorplanLinkLocationJson[]
+	/** Names of linked locations missing from `locations` (hidden or deleted). */
+	known: Map<number, string>
+	/** Locations other rooms of the plan link to. */
+	taken: ReadonlySet<number>
+	on_commit: (value: number | undefined) => void
+}): JSX.Element {
+	const options = (): ComboboxOption[] => {
+		const names = new Map(
+			props.locations.map((location: FloorplanLinkLocationJson) => [
+				location.id,
+				location.name,
+			]),
+		)
+		const rooms = props.locations.flatMap((location: FloorplanLinkLocationJson) =>
+			location.type === 'room' &&
+			(location.id === props.value || !props.taken.has(location.id))
+				? [
+						{
+							value: String(location.id),
+							label: location.name,
+							detail:
+								location.parent_id === null
+									? ''
+									: (names.get(location.parent_id) ?? ''),
+						},
+					]
+				: [],
+		)
+		const current = props.value
+		return current === undefined || rooms.some((option) => option.value === String(current))
+			? rooms
+			: [
+					{
+						value: String(current),
+						label:
+							props.known.get(current) ??
+							t('drawnPlan.unknownLocation', { id: current }),
+						detail: '',
+					},
+					...rooms,
+				]
+	}
+	return (
+		<div class="floorplan-inspector-field">
+			<Combobox
+				ariaLabel={t('locationType.room')}
+				autofocus
+				value={props.value === undefined ? '' : String(props.value)}
+				onChange={(raw: string) => props.on_commit(raw === '' ? undefined : Number(raw))}
+				options={options()}
+				emptyLabel={t('drawnPlan.noRoom')}
+				searchLabel={t('common.search')}
+				noMatchesLabel={t('common.noMatchingObjects')}
+			/>
+		</div>
 	)
 }
 
@@ -3409,7 +3451,12 @@ export function DrawnPlanEditor(props: {
 	/** Duplicates the selection beside it (markers stand for one object each and are not copied) and selects the copy. */
 	function duplicateSelected(): void {
 		const current = selected()
-		if (!current || current.kind === 'marker' || selectionPoints(current).length === 0) {
+		if (
+			!current ||
+			current.kind === 'marker' ||
+			current.kind === 'room' ||
+			selectionPoints(current).length === 0
+		) {
 			return
 		}
 		const offset = copyOffset(current)
@@ -3468,12 +3515,9 @@ export function DrawnPlanEditor(props: {
 				...all,
 				{ ...group, id: copyId, location_ids: [null, null, null] },
 			])
-		} else if (current.kind === 'room') {
-			const room = rooms().find((x: EditRoom) => x.id === id) as EditRoom
-			setRooms((all: EditRoom[]) => [...all, { id: copyId, points: room.points }])
 		}
 		const copy: Selected = { kind: current.kind, id: copyId }
-		// Pillars, stairs, desks, desk groups and rooms move into place like a nudge, kept on the sheet.
+		// Pillars, stairs, desks and desk groups move into place like a nudge, kept on the sheet.
 		if (current.kind !== 'wall' && current.kind !== 'tray' && current.kind !== 'partition') {
 			translate(copy, offset)
 		}
@@ -3634,7 +3678,6 @@ export function DrawnPlanEditor(props: {
 		(current.kind === 'pillar' && selectedPillar()?.shape === 'rect') ||
 		current.kind === 'desk' ||
 		current.kind === 'deskGroup' ||
-		current.kind === 'room' ||
 		current.kind === 'stair'
 	const canFlip = (current: Selected): boolean =>
 		current.kind === 'desk' ||
@@ -3671,10 +3714,6 @@ export function DrawnPlanEditor(props: {
 			const box = boxOf(stairShape(stair).outline)
 			const next = movedStair(stair, turn([(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2]))
 			patchStair(id, movedStair(next, onSheet(stairShape(next).outline)))
-		} else if (current.kind === 'room') {
-			const room = rooms().find((x: EditRoom) => x.id === id) as EditRoom
-			const turned = room.points.map(turn(polygonCenter(room.points)))
-			patchRoom(id, { points: turned.map(onSheet(turned)) })
 		} else {
 			const group = deskGroups().find((x: EditDeskGroup) => x.id === id) as EditDeskGroup
 			const next = { ...group, rotation: normalDegrees(group.rotation + 90) }
@@ -4504,6 +4543,29 @@ export function DrawnPlanEditor(props: {
 		}
 	}
 	onMount(() => window.addEventListener('beforeunload', warnUnload))
+
+	/**
+	 * A press on the plan drops focus left in the selection card (e.g. the
+	 * rotate button after tabbing): the stage's handlers prevent the default
+	 * focus change.
+	 */
+	const dropCardFocus = (e: PointerEvent): void => {
+		const focused = document.activeElement
+		if (
+			focused instanceof HTMLElement &&
+			focused.closest('.drawn-plan-card') &&
+			!(e.target instanceof Element && e.target.closest('.drawn-plan-card'))
+		) {
+			focused.blur()
+		}
+	}
+	createEffect(() => {
+		const element = stage()
+		if (element) {
+			element.addEventListener('pointerdown', dropCardFocus, true)
+			onCleanup(() => element.removeEventListener('pointerdown', dropCardFocus, true))
+		}
+	})
 	onCleanup(() => window.removeEventListener('beforeunload', warnUnload))
 	useLeaveGuard(dirty, () => t('floorplan.confirmCancel'))
 
@@ -4676,10 +4738,9 @@ export function DrawnPlanEditor(props: {
 		return from && at && distance(from, at) >= MIN_WALL ? { a: from, b: at } : null
 	}
 
-	/** Label of a room or desk in the editor: the room's label, else the location's name. */
-	const labelOf = (item: { location_id?: number; label?: string | null }): string | undefined =>
-		item.label ||
-		(item.location_id === undefined ? undefined : knownLocations().get(item.location_id))
+	/** Label of a room or desk in the editor: the linked location's name. */
+	const labelOf = (item: { location_id?: number }): string | undefined =>
+		item.location_id === undefined ? undefined : knownLocations().get(item.location_id)
 
 	const calibrationLine = (): { a: Point; b: Point } | null => {
 		const current = calibration()
@@ -5078,17 +5139,19 @@ export function DrawnPlanEditor(props: {
 										</button>
 									)}
 								</Show>
-								<button
-									type="button"
-									class="drawn-plan-action"
-									aria-label={t('drawnPlan.duplicate')}
-									title={t('drawnPlan.duplicate')}
-									onClick={() =>
-										multiple() ? duplicateItems() : duplicateSelected()
-									}
-								>
-									<IconCopy size={16} />
-								</button>
+								<Show when={multiple() || selected()?.kind !== 'room'}>
+									<button
+										type="button"
+										class="drawn-plan-action"
+										aria-label={t('drawnPlan.duplicate')}
+										title={t('drawnPlan.duplicate')}
+										onClick={() =>
+											multiple() ? duplicateItems() : duplicateSelected()
+										}
+									>
+										<IconCopy size={16} />
+									</button>
+								</Show>
 								<button
 									type="button"
 									class="drawn-plan-action drawn-plan-action-danger"
@@ -5902,29 +5965,27 @@ export function DrawnPlanEditor(props: {
 				<Match when={selectedRoom()}>
 					{(room: () => EditRoom) => (
 						<div class="floorplan-inspector">
-							<LocationField
-								value={room().location_id}
-								locations={linkLocations() ?? []}
-								known={knownLocations()}
-								on_commit={(location_id: number | undefined) => {
-									checkpoint()
-									patchRoom(room().id, { location_id })
-								}}
-							/>
-							<TextField
-								label={t('drawnPlan.roomLabel')}
-								value={room().label ?? ''}
-								placeholder={
-									room().location_id === undefined
-										? undefined
-										: knownLocations().get(room().location_id as number)
-								}
-								max={100}
-								on_commit={(label: string) => {
-									checkpoint()
-									patchRoom(room().id, { label: label || undefined })
-								}}
-							/>
+							{/* Keyed: switching rooms remounts the field, so it takes focus again. */}
+							<Show when={room().id} keyed>
+								<RoomLocationField
+									value={room().location_id}
+									locations={linkLocations() ?? []}
+									known={knownLocations()}
+									taken={
+										new Set(
+											rooms().flatMap((other: EditRoom) =>
+												other.id === room().id
+													? []
+													: (other.location_id ?? []),
+											),
+										)
+									}
+									on_commit={(location_id: number | undefined) => {
+										checkpoint()
+										patchRoom(room().id, { location_id })
+									}}
+								/>
+							</Show>
 						</div>
 					)}
 				</Match>

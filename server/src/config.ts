@@ -48,6 +48,17 @@ const configSchema = v.strictObject({
 			),
 		}),
 	),
+	// PDF export of the printable documents with a headless Chrome.
+	documents: v.optional(
+		v.strictObject({
+			// Origin the server opens the client at; absent = no PDF export. The
+			// headless browser sends the requester's session cookie there.
+			appUrl: v.optional(v.pipe(v.string(), v.url(), v.regex(/^https?:\/\//i))),
+			// Chrome/Chromium executable; else BUN_CHROME_PATH or auto-detected.
+			chromePath: v.optional(v.pipe(v.string(), v.minLength(1))),
+		}),
+		{},
+	),
 	frontendUrl: v.optional(v.string()),
 	integrations: v.optional(
 		v.strictObject({

@@ -337,6 +337,55 @@
       "when": 1797240299035,
       "tag": "0047_lookup_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797259999274,
+      "tag": "0048_room_drop_label",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797264213227,
+      "tag": "0049_device_drop_asset_tag",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797264522338,
+      "tag": "0050_external_link_accepted",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797270000000,
+      "tag": "0051_billing_read",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797284090116,
+      "tag": "0052_tanss_drop_peripheries",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797285118593,
+      "tag": "0053_attachments_tenant_owner_and_logos",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797285151075,
+      "tag": "0054_document_texts_restore_plans",
+      "breakpoints": true
     }
   ]
 }
