@@ -246,6 +246,7 @@ export async function fetch_locations(
 				tenant_group: filters?.tenant_group,
 				parent: filters?.parent,
 				type: filters?.type,
+				search_type: filters?.search_type,
 				has_floorplan: filters?.has_floorplan,
 				sort: filters?.sort ?? 'name',
 				order: filters?.order ?? 'asc',

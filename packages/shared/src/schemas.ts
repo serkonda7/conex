@@ -640,6 +640,14 @@ export const LocationListQuerySchema = v.object({
 		v.pipe(CsvListSchema, v.array(LocationTypeSchema), v.transform(emptyAsUndefined)),
 		undefined,
 	),
+	/**
+	 * Types whose localized label matches `search`; their locations are search
+	 * hits too. The server does not know the UI language.
+	 */
+	search_type: v.optional(
+		v.pipe(CsvListSchema, v.array(LocationTypeSchema), v.transform(emptyAsUndefined)),
+		undefined,
+	),
 	/** Only locations with (`true`) or without (`false`) their own floor plan. */
 	has_floorplan: v.optional(looseBoolean(false), undefined),
 	sort: v.optional(v.picklist(['name', 'description', 'type', 'site', 'tenant']), 'name'),

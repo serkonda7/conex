@@ -1291,6 +1291,8 @@ export interface LocationListParams extends ListParams, TenantFilterParams {
 	site?: number[]
 	parent?: number
 	type?: LocationType[]
+	/** Locations of these types match `search` as well. */
+	search_type?: LocationType[]
 	/** Only locations with (`true`) or without (`false`) their own floor plan. */
 	has_floorplan?: boolean
 	sort: 'name' | 'description' | 'type' | 'site' | 'tenant'
@@ -1299,7 +1301,12 @@ export interface LocationListParams extends ListParams, TenantFilterParams {
 
 export async function listLocations(params: LocationListParams): Promise<Page<LocationListRow>> {
 	const where = and(
-		searchCondition(params.search, [locations.name, locations.description]),
+		params.search
+			? or(
+					searchCondition(params.search, [locations.name, locations.description]),
+					params.search_type ? inArray(locations.type, params.search_type) : undefined,
+				)
+			: undefined,
 		params.site ? inArray(locations.site_id, params.site) : undefined,
 		params.parent ? eq(locations.parent_id, params.parent) : undefined,
 		params.type ? inArray(locations.type, params.type) : undefined,
