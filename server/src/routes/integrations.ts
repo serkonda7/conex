@@ -18,6 +18,7 @@ import {
 	ExternalIgnoreLocalSchema,
 	ExternalIgnoreSchema,
 	ExternalLinkCreateSchema,
+	ExternalPortUpdateSchema,
 	type ExternalTenantListItem,
 	ExternalTenantQuerySchema,
 	IntegrationCreateSchema,
@@ -104,7 +105,7 @@ import {
 	listTicketTargets,
 } from '../integrations/tickets'
 import type { ExternalDevice, ExternalEmployee } from '../integrations/types'
-import { updateExternalDevice } from '../integrations/update_device'
+import { updateExternalDevice, updateExternalPort } from '../integrations/update_device'
 import {
 	assignExternalEmployee,
 	deactivateExternalEmployee,
@@ -1089,6 +1090,47 @@ export const integrationsApp = new Hono()
 					field: input.field,
 					from: before?.[input.field] ?? null,
 					to: res.value[input.field],
+				})
+			}
+			return sendResult(c, res)
+		},
+	)
+	.put(
+		'/:provider/devices/port',
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('json', ExternalPortUpdateSchema, onValidationError),
+		requirePermissionMiddleware('integrations.write'),
+		async (c) => {
+			const { provider } = c.req.valid('param')
+			const input = c.req.valid('json')
+			const tenant = await loadDeviceTenant(c, input.device_id)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			const link = await linkOf(provider, 'device', input.device_id)
+			if (!link) {
+				return jsonError(c, 'Device is not linked', 400)
+			}
+			const externalDenied = await checkExternalWrite(c, provider, link.external_tenant_id)
+			if (externalDenied) {
+				return externalDenied
+			}
+			const ip = peer_ip(c)
+			const before = (await readDevice(provider, link.external_id))?.port_enabled?.[
+				input.port_number
+			]
+			const res = await updateExternalPort(provider, input.device_id, input.port_number)
+			if (Result.isOk(res)) {
+				const state = (enabled: boolean | undefined): string | null =>
+					enabled === undefined ? null : enabled ? 'enabled' : 'disabled'
+				await auditDeviceWrite(c, ip, 'integration.device_update', {
+					provider,
+					device_id: input.device_id,
+					external_id: link.external_id,
+					field: 'port_enabled',
+					port_number: input.port_number,
+					from: state(before),
+					to: state(res.value.port_enabled?.[input.port_number]),
 				})
 			}
 			return sendResult(c, res)

@@ -1,5 +1,12 @@
 import { SegmentedControl, type SegmentedControlOption } from '@serkonda7/solid-components'
-import { IconArrowsJoin2, IconInfoCircle, IconLinkPlus, IconUnlink } from '@tabler/icons-solidjs'
+import {
+	IconAlertTriangle,
+	IconArrowsJoin2,
+	IconCircleCheck,
+	IconInfoCircle,
+	IconLinkPlus,
+	IconUnlink,
+} from '@tabler/icons-solidjs'
 import type { Result } from 'better-result'
 import {
 	EMPLOYEE_PUSH_FIELDS,
@@ -10,10 +17,11 @@ import {
 	type FindingKind,
 	type IntegrationFinding,
 	type IntegrationReport,
+	type PortLinkState,
 } from 'shared/src/schemas'
 import type { Accessor, JSX } from 'solid-js'
 import { createEffect, createMemo, createSignal, mapArray, on, Show } from 'solid-js'
-import { update_device } from '../../api/devices'
+import { update_device, update_interface } from '../../api/devices'
 import {
 	assign_external_employee,
 	create_external_device,
@@ -29,6 +37,7 @@ import {
 	unlink_external,
 	update_external_device,
 	update_external_employee,
+	update_external_port,
 } from '../../api/integrations'
 import { DataTable, type DataTableColumn } from '../../components/data_table'
 import { Empty, InlineError, Loading } from '../../components/feedback'
@@ -62,6 +71,7 @@ import {
 	tenantContext,
 	tenantContextFilters,
 } from '../../lib/tenant_context'
+import { formatRelative } from '../../lib/time'
 import { ExternalTenantPicker } from './external_tenant_picker'
 import { DataAsOf } from './integration_card'
 
@@ -107,6 +117,39 @@ function assignTarget(f: IntegrationFinding): string | null {
 		f.employee_id !== null
 		? f.local
 		: null
+}
+
+/** A link seen this recently counts as the port being in use. */
+const RECENT_LINK_SECONDS = 30 * 86_400
+
+/** Why disabling a port may cut a connection; empty when nothing uses it. */
+function portInUse(port: PortLinkState, provider: IntegrationProvider): string[] {
+	const reasons: string[] = []
+	const block = portDisableBlock(port, provider)
+	if (block !== null) {
+		reasons.push(block)
+	}
+	if (port.cabled) {
+		reasons.push(t('integration.portLinkCabled'))
+	}
+	const seen = port.last_seen
+	if (!port.up && seen !== null && Date.now() / 1000 - seen < RECENT_LINK_SECONDS) {
+		reasons.push(
+			t('integration.portLinkSeen', {
+				provider: providerLabel(provider),
+				time: formatRelative(seen),
+			}),
+		)
+	}
+	return reasons
+}
+
+/** Why the switch port must not be disabled in the external system; null when it may be. */
+function portDisableBlock(port: PortLinkState, provider: IntegrationProvider): string | null {
+	if (port.uplink) {
+		return t('integration.portUplink')
+	}
+	return port.up ? t('integration.portLinkUp', { provider: providerLabel(provider) }) : null
 }
 
 function findingKey(f: IntegrationFinding): string {
@@ -304,6 +347,104 @@ export function IntegrationReportPage(): JSX.Element {
 		void run(() => link_external(row.provider, tenantLevel(), tenant, item.external_id))
 	}
 
+	/**
+	 * Fix buttons of a port state mismatch: take the external state into
+	 * conex, or write the conex state to the switch. A button that disables
+	 * the port warns (and asks) when it is cabled or recently had a link, and
+	 * shows a check when it is unused. The switch port is never disabled
+	 * while it has a link or is the uplink (the server refuses it as well).
+	 */
+	function portActions(
+		f: IntegrationFinding,
+		port: PortLinkState,
+		portNumber: number,
+		provider: IntegrationProvider,
+	): JSX.Element {
+		const reasons = portInUse(port, provider)
+		const disableHint = (): string =>
+			reasons.length > 0
+				? reasons.join(', ')
+				: t('integration.portNoLink', { provider: providerLabel(provider) })
+		const confirmed = (enable: boolean): boolean =>
+			enable ||
+			reasons.length === 0 ||
+			window.confirm(
+				t('integration.confirmDisablePort', {
+					port: portNumber,
+					device: f.device_name ?? '',
+					reasons: reasons.join(', '),
+				}),
+			)
+		const label = (enable: boolean, text: string): JSX.Element =>
+			enable ? (
+				text
+			) : (
+				<>
+					<span
+						aria-hidden="true"
+						class={reasons.length > 0 ? 'text-warning' : 'text-success'}
+					>
+						{reasons.length > 0 ? (
+							<IconAlertTriangle size={14} />
+						) : (
+							<IconCircleCheck size={14} />
+						)}
+					</span>{' '}
+					{text}
+				</>
+			)
+		const pullEnable = f.remote === 'enabled'
+		const pushEnable = f.local === 'enabled'
+		const block = pushEnable ? null : portDisableBlock(port, provider)
+		return (
+			<Show when={can('integrations.write')}>
+				<Show when={can('edit')}>
+					<button
+						type="button"
+						class="btn-small"
+						disabled={action.pending()}
+						title={pullEnable ? undefined : disableHint()}
+						onClick={(): void => {
+							if (confirmed(pullEnable)) {
+								void run(() =>
+									update_interface(f.device_id ?? 0, port.interface_id, {
+										enabled: pullEnable,
+									}),
+								)
+							}
+						}}
+					>
+						{label(pullEnable, t('integration.updateConex'))}
+					</button>
+				</Show>
+				<button
+					type="button"
+					class="btn-small"
+					disabled={action.pending() || block !== null}
+					title={
+						block !== null
+							? t('integration.portDisableBlocked', {
+									reason: block,
+									provider: providerLabel(provider),
+								})
+							: pushEnable
+								? undefined
+								: disableHint()
+					}
+					onClick={(): void => {
+						if (confirmed(pushEnable)) {
+							void runUpdateExternal(f, () =>
+								update_external_port(provider, f.device_id ?? 0, portNumber),
+							)
+						}
+					}}
+				>
+					{label(pushEnable, updateExternalLabel(f, provider))}
+				</button>
+			</Show>
+		)
+	}
+
 	function actions(f: IntegrationFinding): JSX.Element {
 		const row = integration()
 		if (!row) {
@@ -435,6 +576,9 @@ export function IntegrationReportPage(): JSX.Element {
 			case 'device_stale':
 				return <Show when={can('integrations.write')}>{unlink}</Show>
 			case 'device_mismatch': {
+				if (f.field === 'port_enabled' && f.port && f.port_number !== undefined) {
+					return portActions(f, f.port, f.port_number, provider)
+				}
 				const field = pushField(f, capabilities.device_push)
 				const pull = pullField(f, capabilities.device_pull)
 				return (

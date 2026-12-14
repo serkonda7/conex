@@ -74,6 +74,16 @@ export interface IntegrationProvider {
 		changes: DeviceUpdate,
 		externalTenantId: string,
 	): Promise<Result<ExternalDeviceJson, Error>>
+	/**
+	 * Enables or disables one switch port (one-based number) of a device;
+	 * absent when unsupported. `externalTenantId` as for `updateDevice`.
+	 */
+	setPortEnabled?(
+		externalId: string,
+		port: number,
+		enabled: boolean,
+		externalTenantId: string,
+	): Promise<Result<void, Error>>
 	/** Creates an employee and returns it as fetched by a sync; absent when unsupported. */
 	createEmployee?(input: EmployeeInput): Promise<Result<ExternalEmployeeJson, Error>>
 	/** Overwrites fields of an employee; absent when unsupported. */

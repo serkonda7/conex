@@ -420,6 +420,19 @@ export async function update_external_device(
 	return to_result<ExternalDeviceJson>(res, t('integration.updateExternalFailed'))
 }
 
+/** Writes the conex enabled state of one port (one-based number) to the linked switch. */
+export async function update_external_port(
+	provider: IntegrationProvider,
+	device_id: number,
+	port_number: number,
+): Promise<Result<ExternalDeviceJson, Error>> {
+	const res = await client.integrations[':provider'].devices.port.$put({
+		param: { provider },
+		json: { device_id, port_number },
+	})
+	return to_result<ExternalDeviceJson>(res, t('integration.updateExternalFailed'))
+}
+
 export async function unlink_external(
 	provider: IntegrationProvider,
 	linkId: number,

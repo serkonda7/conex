@@ -76,7 +76,14 @@ aktiviert oder deaktiviert sind. Maßgeblich ist die Portnummer in der conex-Por
 auch bei umbenannten Ports. Ein Port ohne Verbindung kann aktiviert sein.
 Der Vergleich berücksichtigt nur Ports, für die die Network-Anwendung über den
 Cloud-Connector einen Aktivierungsstatus liefert. Die Synchronisierung ändert
-keine Porteinstellungen.
+keine Porteinstellungen. Eine Abweichung lässt sich mit **In conex übernehmen**
+oder **In UniFi aktualisieren** beheben; in UniFi setzt conex dafür eine
+Port-Überschreibung (deaktiviert) bzw. entfernt sie wieder. Würde der Port dabei
+deaktiviert, zeigt die Schaltfläche ein Warnsymbol und fragt nach, wenn der Port
+in conex verkabelt ist oder UniFi in den letzten 30 Tagen einen Link gesehen hat;
+sonst ein Häkchen. In UniFi deaktiviert conex nie einen Port mit aktivem Link
+oder den Uplink-Port des Switches; die Schaltfläche ist dann gesperrt, und conex
+prüft den aktuellen Zustand vor dem Schreiben erneut bei der Konsole.
 
 Als Seriennummer eines UniFi-Geräts gilt
 seine MAC-Adresse (ohne Trennzeichen, in Großbuchstaben), wie sie Ubiquiti auf das

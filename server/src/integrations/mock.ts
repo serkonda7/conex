@@ -78,6 +78,9 @@ const ExternalDeviceSchema: v.GenericSchema<unknown, ExternalDeviceJson> = v.obj
 	macs: v.array(v.string()),
 	ips: v.array(v.string()),
 	port_enabled: v.optional(v.record(v.string(), v.boolean())),
+	port_last_seen: v.optional(v.record(v.string(), v.number())),
+	ports_up: v.optional(v.array(v.number())),
+	uplink_ports: v.optional(v.array(v.number())),
 	active: v.boolean(),
 })
 
@@ -322,6 +325,28 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 				}
 			}
 			return Result.err(new Error(`Mock device ${externalId} not found`))
+		}
+	}
+	if (provider === 'unifi') {
+		instance.setPortEnabled = async (
+			externalId: string,
+			port: number,
+			enabled: boolean,
+		): Promise<Result<void, Error>> => {
+			const state = loadSnapshot(provider)
+			if (Result.isError(state)) {
+				return state
+			}
+			for (const list of Object.values(state.value.snapshot.devices)) {
+				const device = list.find(
+					(row: ExternalDeviceJson) => row.external_id === externalId,
+				)
+				if (device?.port_enabled?.[port] !== undefined) {
+					device.port_enabled[port] = enabled
+					return Result.ok(undefined)
+				}
+			}
+			return Result.err(new Error(`Mock port ${port} of ${externalId} not found`))
 		}
 	}
 	if (capabilities.push) {

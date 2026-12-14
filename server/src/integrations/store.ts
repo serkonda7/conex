@@ -506,6 +506,7 @@ type OptionalMethod =
 	| 'createDevice'
 	| 'createEmployee'
 	| 'updateDevice'
+	| 'setPortEnabled'
 	| 'updateEmployee'
 	| 'createTicket'
 	| 'listTickets'

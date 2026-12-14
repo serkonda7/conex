@@ -1703,6 +1703,14 @@ export const de: Messages = {
 	'integration.createExternalEmployeeFailed': 'Mitarbeiter konnte extern nicht angelegt werden',
 	'integration.updateConex': 'In conex übernehmen',
 	'integration.updateExternal': 'In {provider} aktualisieren',
+	'integration.portLinkCabled': 'In conex verkabelt',
+	'integration.portLinkUp': 'Link aktiv in {provider}',
+	'integration.portUplink': 'Uplink des Switches',
+	'integration.portDisableBlocked': '{reason}: in {provider} nicht deaktivierbar',
+	'integration.portLinkSeen': 'Letzter Link in {provider}: {time}',
+	'integration.portNoLink': 'Kein Link in conex oder {provider}',
+	'integration.confirmDisablePort':
+		'Port {port} von {device} deaktivieren? Er wird genutzt: {reasons}.',
 	'integration.updatingExternal': 'Wird aktualisiert…',
 	'integration.updateExternalFailed': 'Gerät konnte extern nicht aktualisiert werden',
 	'integration.updateExternalEmployeeFailed':

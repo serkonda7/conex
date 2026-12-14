@@ -164,18 +164,28 @@ function normalizeUnifiModel(raw: string | null): string | null {
 	return key === '' ? null : key
 }
 
+/** A conex network port as compared to a UniFi switch port. */
+export interface LocalPortState {
+	id: number
+	enabled: boolean
+	/** Cabled in conex. */
+	connected: boolean
+}
+
 /** Same one-based numbering as DevicePortTable, independent of custom port names. */
-async function localPortStates(deviceIds: number[]): Promise<Map<number, boolean[]>> {
-	const states = new Map<number, boolean[]>()
+export async function localPortStates(deviceIds: number[]): Promise<Map<number, LocalPortState[]>> {
+	const states = new Map<number, LocalPortState[]>()
 	if (deviceIds.length === 0) {
 		return states
 	}
 	const rows = await getDb()
 		.select({
+			id: interfaces.id,
 			device_id: interfaces.device_id,
 			kind: interfaces.kind,
 			side: interfaces.side,
 			enabled: interfaces.enabled,
+			connected: interfaces.connected,
 		})
 		.from(interfaces)
 		.where(inArray(interfaces.device_id, deviceIds))
@@ -185,7 +195,7 @@ async function localPortStates(deviceIds: number[]): Promise<Map<number, boolean
 			continue
 		}
 		const ports = states.get(row.device_id) ?? []
-		ports.push(row.enabled)
+		ports.push({ id: row.id, enabled: row.enabled, connected: row.connected })
 		states.set(row.device_id, ports)
 	}
 	return states
@@ -202,7 +212,7 @@ function compareFields(
 	local: LocalDeviceRow,
 	remote: ExternalDevice,
 	pull: readonly DeviceCompareField[],
-	ports: boolean[] = [],
+	ports: LocalPortState[] = [],
 ): FieldComparison[] {
 	return [
 		...compareScalarFields(provider, local, remote, pull, ports),
@@ -239,7 +249,7 @@ function compareScalarFields(
 	local: LocalDeviceRow,
 	remote: ExternalDevice,
 	pull: readonly DeviceCompareField[],
-	ports: boolean[],
+	ports: LocalPortState[],
 ): FieldComparison[] {
 	const fields: FieldComparison[] = DEVICE_COMPARE_FIELDS.map((field) => {
 		const unifiModel = provider === 'unifi' && field === 'model'
@@ -263,15 +273,22 @@ function compareScalarFields(
 		}
 	})
 	if (provider === 'unifi' && remote.port_enabled) {
-		for (const [index, enabled] of ports.entries()) {
+		for (const [index, port] of ports.entries()) {
 			const reported = remote.port_enabled[index + 1]
 			if (reported !== undefined) {
 				fields.push({
 					field: 'port_enabled',
 					port_number: index + 1,
-					local: enabled ? 'enabled' : 'disabled',
+					port: {
+						interface_id: port.id,
+						cabled: port.connected,
+						last_seen: remote.port_last_seen?.[index + 1] ?? null,
+						up: remote.ports_up?.includes(index + 1) ?? false,
+						uplink: remote.uplink_ports?.includes(index + 1) ?? false,
+					},
+					local: port.enabled ? 'enabled' : 'disabled',
 					remote: reported ? 'enabled' : 'disabled',
-					equal: enabled === reported,
+					equal: port.enabled === reported,
 				})
 			}
 		}
@@ -765,6 +782,7 @@ export async function buildReport(
 						...withExternal,
 						field: cmp.field,
 						port_number: cmp.port_number,
+						port: cmp.port,
 						local: cmp.local,
 						remote: cmp.remote,
 					}),

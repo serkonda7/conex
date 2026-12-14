@@ -2647,7 +2647,9 @@ export interface AuditDeviceDetail {
 	/** Conex device name at the time of the change. */
 	device_name: string
 	external_id: string
-	field?: ExternalPushField
+	field?: ExternalPushField | 'port_enabled'
+	/** One-based port number of a `port_enabled` update. */
+	port_number?: number
 	from?: string | null
 	to?: string | null
 }
@@ -4330,6 +4332,12 @@ export const ExternalDeviceUpdateSchema = v.strictObject({
 	field: v.picklist(EXTERNAL_PUSH_FIELDS),
 })
 
+/** Writes the conex enabled state of one port (one-based number) to the external switch. */
+export const ExternalPortUpdateSchema = v.strictObject({
+	device_id: IdSchema,
+	port_number: v.pipe(v.number(), v.integer(), v.minValue(1)),
+})
+
 /** Employee fields whose conex value can overwrite the external one on a mismatch. */
 export const EMPLOYEE_PUSH_FIELDS = ['first_name', 'last_name', 'email', 'phone', 'mobile'] as const
 
@@ -4672,6 +4680,15 @@ export interface ExternalDeviceJson {
 	ips: string[]
 	/** UniFi administrative state by one-based port number, when reported. */
 	port_enabled?: Record<string, boolean>
+	/**
+	 * UniFi: when a port last had a link (unix seconds; the sync time while
+	 * it is up), by one-based port number; ports never seen up are left out.
+	 */
+	port_last_seen?: Record<string, number>
+	/** UniFi: ports with a link at sync time (one-based numbers). */
+	ports_up?: number[]
+	/** UniFi: ports the switch uplinks through (one-based numbers). */
+	uplink_ports?: number[]
 	active: boolean
 }
 
@@ -4763,9 +4780,24 @@ export const FINDING_KINDS = [
 
 export type FindingKind = (typeof FINDING_KINDS)[number]
 
+/** Connection state of the port of a `port_enabled` finding or comparison. */
+export interface PortLinkState {
+	/** conex port (interface) the one-based port number maps to. */
+	interface_id: number
+	/** The conex port is cabled. */
+	cabled: boolean
+	/** When UniFi last saw a link on the port (unix seconds); null when never. */
+	last_seen: number | null
+	/** UniFi reported a link at sync time; it cannot be disabled there. */
+	up: boolean
+	/** The switch uplinks through this port; it cannot be disabled in UniFi. */
+	uplink: boolean
+}
+
 /** One consistency finding. Unused fields are null. */
 export interface IntegrationFinding {
 	port_number?: number
+	port?: PortLinkState
 	kind: FindingKind
 	tenant_id: number | null
 	tenant_name: string | null
@@ -4810,6 +4842,7 @@ export interface IntegrationReport {
 /** Side-by-side value of one compared device or employee field. */
 export interface FieldComparison {
 	port_number?: number
+	port?: PortLinkState
 	field: DeviceComparisonField | EmployeeCompareField
 	local: string | null
 	remote: string | null
