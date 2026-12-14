@@ -1718,6 +1718,9 @@ export const de: Messages = {
 	'integration.portNoLink': 'Kein Link in conex oder {provider}',
 	'integration.confirmDisablePort':
 		'Port {port} von {device} deaktivieren? Er wird genutzt: {reasons}.',
+	'integration.createConnection': 'Verbindung in conex anlegen',
+	'integration.connectionCabled': 'Port in conex bereits verkabelt',
+	'integration.connectionPeerUnknown': 'Gegenport in {provider} unbekannt',
 	'integration.updatingExternal': 'Wird aktualisiert…',
 	'integration.updateExternalFailed': 'Gerät konnte extern nicht aktualisiert werden',
 	'integration.updateExternalEmployeeFailed':
@@ -1797,6 +1800,7 @@ export const de: Messages = {
 	'finding.tenant_domain_unverified': 'Mail-Domain im {tenant} nicht verifiziert',
 	'finding.employee_inactive_in_external': 'Extern inaktiv, in conex noch aktiv',
 	'compareField.port': 'Port {number}',
+	'compareField.portPeer': 'Port {number} Verbindung',
 	'compareField.domain': 'Mail-Domain',
 	'm365.clientId': 'Anwendungs-ID (Client-ID)',
 	'm365.clientIdHint':

@@ -770,6 +770,7 @@ const COMPARE_FIELD_KEYS: Record<
 	model: 'common.model',
 	part_number: 'deviceType.partNumber',
 	port_enabled: 'device.portNumber',
+	port_peer: 'device.portNumber',
 	first_name: 'employee.firstName',
 	last_name: 'employee.lastName',
 	salutation: 'employee.salutation',
@@ -783,6 +784,9 @@ const COMPARE_FIELD_KEYS: Record<
 export function compareFieldLabel(value: string, portNumber?: number): string {
 	if (value === 'port_enabled' && portNumber !== undefined) {
 		return t('compareField.port', { number: portNumber })
+	}
+	if (value === 'port_peer' && portNumber !== undefined) {
+		return t('compareField.portPeer', { number: portNumber })
 	}
 	return lookup(COMPARE_FIELD_KEYS, value)
 }

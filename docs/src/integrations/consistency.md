@@ -85,6 +85,17 @@ sonst ein Häkchen. In UniFi deaktiviert conex nie einen Port mit aktivem Link
 oder den Uplink-Port des Switches; die Schaltfläche ist dann gesperrt, und conex
 prüft den aktuellen Zustand vor dem Schreiben erneut bei der Konsole.
 
+Außerdem vergleicht der Bericht die Verbindungen der Ports: Welches Gerät UniFi
+an einem Port sieht (per LLDP oder als Uplink eines anderen UniFi-Geräts), wird
+mit dem Gerät am anderen Ende des Kabels in conex verglichen, auch über
+Patchfelder hinweg. Berücksichtigt werden nur Nachbarn, die conex kennt: ein
+verknüpftes UniFi-Gerät oder ein Gerät mit dieser MAC-Adresse an einem Port.
+Nennt UniFi den Port des Nachbarn nicht, genügt das richtige Gerät. Eine
+Verbindung zwischen zwei verknüpften Switches erscheint nur einmal. Sind beide
+Ports in conex frei, legt **Verbindung in conex anlegen** das Kabel direkt
+zwischen ihnen an; ist einer schon verkabelt, muss das Kabel zuerst von Hand
+entfernt werden.
+
 Als Seriennummer eines UniFi-Geräts gilt
 seine MAC-Adresse (ohne Trennzeichen, in Großbuchstaben), wie sie Ubiquiti auf das
 Gerät druckt. Fehlt sie in conex, meldet der Bericht eine Abweichung, die

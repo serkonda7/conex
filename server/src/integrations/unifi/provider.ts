@@ -20,6 +20,7 @@ import {
 	UnifiApiError,
 } from '@serkonda7/unifi-api'
 import { Result } from 'better-result'
+import type { PortNeighbor } from 'shared/src/schemas'
 import { ConflictError } from '../../db/errors'
 import { externalCall, trimmedText } from '../external_call'
 import type {
@@ -84,8 +85,64 @@ interface NetworkDevice {
 	mac?: string
 	port_table?: NetworkPort[]
 	port_overrides?: PortOverride[]
-	/** Wired uplink of a switch: the port it reaches the gateway through. */
-	uplink?: { port_idx?: number }
+	/**
+	 * Wired uplink of a switch: the port it reaches the gateway through, and
+	 * the device (`uplink_mac`) and port (`uplink_remote_port`) at the other end.
+	 */
+	uplink?: {
+		port_idx?: number
+		uplink_mac?: string
+		uplink_remote_port?: number
+		type?: string
+	}
+	/** LLDP neighbors by local port. */
+	lldp_table?: {
+		local_port_idx?: number
+		chassis_id?: string
+		port_id?: string
+		system_name?: string
+		is_wired?: boolean
+	}[]
+}
+
+function portIndex(raw: unknown): number | null {
+	return typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? raw : null
+}
+
+/** One-based port number of an LLDP port id (`5`, `Port 5`); null for other forms (`eth0`). */
+export function lldpPortNumber(raw: string | undefined): number | null {
+	const match = /^(?:port\s*)?(\d+)$/i.exec(raw?.trim() ?? '')
+	return match ? portIndex(Number(match[1])) : null
+}
+
+/**
+ * Devices seen on the ports of `row`, by one-based port number: its wired
+ * uplink and its LLDP neighbors (the uplink wins on the same port).
+ */
+export function portNeighbors(row: NetworkDevice): Map<number, PortNeighbor> {
+	const out = new Map<number, PortNeighbor>()
+	for (const entry of Array.isArray(row.lldp_table) ? row.lldp_table : []) {
+		const local = portIndex(entry?.local_port_idx)
+		const mac = serialFromMac(trimmedText(entry?.chassis_id))
+		if (local !== null && mac !== null && entry.is_wired !== false) {
+			out.set(local, {
+				mac,
+				port: lldpPortNumber(entry.port_id),
+				name: trimmedText(entry.system_name),
+			})
+		}
+	}
+	const up = row.uplink
+	const local = portIndex(up?.port_idx)
+	const mac = serialFromMac(trimmedText(up?.uplink_mac))
+	if (local !== null && mac !== null && up?.type !== 'wireless') {
+		out.set(local, {
+			mac,
+			port: portIndex(up?.uplink_remote_port),
+			name: out.get(local)?.name ?? null,
+		})
+	}
+	return out
 }
 
 /** Ports a device uplinks through (`uplink.port_idx` or flagged in `port_table`). */
@@ -353,6 +410,7 @@ export class UnifiProvider implements IntegrationProvider {
 		}
 		// Older or unreachable consoles still sync via Site Manager.
 		const now = Math.floor(Date.now() / 1000)
+		const neighbors = new Map<ExternalDevice, Map<number, PortNeighbor>>()
 		const sites =
 			this.siteSlugs.get(externalTenantId) ??
 			(await this.networkSites(externalTenantId)).unwrapOr([])
@@ -364,7 +422,11 @@ export class UnifiProvider implements IntegrationProvider {
 			for (const row of rows.value) {
 				const mac = serialFromMac(row?.mac ?? null)
 				const device = mac && byMac.get(mac)
-				if (!device || !Array.isArray(row.port_table)) {
+				if (!device) {
+					continue
+				}
+				neighbors.set(device, portNeighbors(row))
+				if (!Array.isArray(row.port_table)) {
 					continue
 				}
 				const uplinks = [...uplinkPorts(row)]
@@ -390,6 +452,26 @@ export class UnifiProvider implements IntegrationProvider {
 						}
 					}
 				}
+			}
+		}
+		// The device a switch uplinks to rarely reports it via LLDP: take the
+		// uplink in reverse as well.
+		for (const [device, ports] of [...neighbors]) {
+			for (const [local, neighbor] of ports) {
+				const upstream = byMac.get(neighbor.mac)
+				const own = device.serial
+				if (upstream && own !== null && neighbor.port !== null) {
+					const theirs = neighbors.get(upstream) ?? new Map<number, PortNeighbor>()
+					if (!theirs.has(neighbor.port)) {
+						theirs.set(neighbor.port, { mac: own, port: local, name: device.name })
+						neighbors.set(upstream, theirs)
+					}
+				}
+			}
+		}
+		for (const [device, ports] of neighbors) {
+			if (ports.size > 0) {
+				device.port_neighbors = Object.fromEntries(ports)
 			}
 		}
 		return Result.ok(mapped)

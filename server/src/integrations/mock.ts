@@ -81,6 +81,16 @@ const ExternalDeviceSchema: v.GenericSchema<unknown, ExternalDeviceJson> = v.obj
 	port_last_seen: v.optional(v.record(v.string(), v.number())),
 	ports_up: v.optional(v.array(v.number())),
 	uplink_ports: v.optional(v.array(v.number())),
+	port_neighbors: v.optional(
+		v.record(
+			v.string(),
+			v.object({
+				mac: v.string(),
+				port: v.nullable(v.number()),
+				name: v.nullable(v.string()),
+			}),
+		),
+	),
 	active: v.boolean(),
 })
 

@@ -85,6 +85,7 @@ import {
 	normalizeSerial,
 	normalizeTag,
 } from './match'
+import { comparePortPeers } from './port_peers'
 import { providerDefinition } from './registry'
 import {
 	readDevice,
@@ -168,6 +169,7 @@ function normalizeUnifiModel(raw: string | null): string | null {
 /** A conex network port as compared to a UniFi switch port. */
 export interface LocalPortState {
 	id: number
+	name: string
 	enabled: boolean
 	/** Cabled in conex. */
 	connected: boolean
@@ -182,6 +184,7 @@ export async function localPortStates(deviceIds: number[]): Promise<Map<number, 
 	const rows = await getDb()
 		.select({
 			id: interfaces.id,
+			name: interfaces.name,
 			device_id: interfaces.device_id,
 			kind: interfaces.kind,
 			side: interfaces.side,
@@ -196,7 +199,7 @@ export async function localPortStates(deviceIds: number[]): Promise<Map<number, 
 			continue
 		}
 		const ports = states.get(row.device_id) ?? []
-		ports.push({ id: row.id, enabled: row.enabled, connected: row.connected })
+		ports.push({ id: row.id, name: row.name, enabled: row.enabled, connected: row.connected })
 		states.set(row.device_id, ports)
 	}
 	return states
@@ -707,6 +710,21 @@ export async function buildReport(
 				})
 			: [],
 	)
+	const peers =
+		provider === 'unifi'
+			? await comparePortPeers(
+					locals.flatMap((device) => {
+						const link = linkByDevice.get(device.id)
+						const external = link && externalById.get(link.external_id)
+						return external ? [{ device, external }] : []
+					}),
+					externalDevices,
+					new Map(
+						[...linkByDevice].map(([deviceId, link]) => [link.external_id, deviceId]),
+					),
+					locals,
+				)
+			: new Map<number, FieldComparison[]>()
 	const unlinkedByGroup = new Map<number, LocalDeviceRow[]>()
 	for (const device of locals) {
 		const tenantId = device.tenant_id
@@ -770,13 +788,16 @@ export async function buildReport(
 				}),
 			)
 		}
-		for (const cmp of compareFields(
-			provider,
-			device,
-			external,
-			capabilities.device_pull,
-			ports.get(device.id),
-		)) {
+		for (const cmp of [
+			...compareFields(
+				provider,
+				device,
+				external,
+				capabilities.device_pull,
+				ports.get(device.id),
+			),
+			...(peers.get(device.id) ?? []),
+		]) {
 			const accepted = link.accepted[cmp.field as AcceptableMismatchField]
 			const isAccepted =
 				accepted !== undefined &&
@@ -789,6 +810,7 @@ export async function buildReport(
 						field: cmp.field,
 						port_number: cmp.port_number,
 						port: cmp.port,
+						peer: cmp.peer,
 						local: cmp.local,
 						remote: cmp.remote,
 					}),

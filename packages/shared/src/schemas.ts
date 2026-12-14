@@ -4707,7 +4707,19 @@ export interface ExternalDeviceJson {
 	ports_up?: number[]
 	/** UniFi: ports the switch uplinks through (one-based numbers). */
 	uplink_ports?: number[]
+	/** UniFi: device seen on a port (LLDP or uplink), by one-based port number. */
+	port_neighbors?: Record<string, PortNeighbor>
 	active: boolean
+}
+
+/** A device a switch port is connected to, as reported by UniFi. */
+export interface PortNeighbor {
+	/** MAC address (chassis id) of the neighbor, upper-case hex without separators. */
+	mac: string
+	/** One-based port number on the neighbor; null when unknown. */
+	port: number | null
+	/** Name the neighbor announces (LLDP system name); null when unknown. */
+	name: string | null
 }
 
 /** Normalized external employee (TANSS contact person of a company). */
@@ -4760,7 +4772,7 @@ export type DeviceCompareField = (typeof DEVICE_COMPARE_FIELDS)[number]
  * pushed or pulled; `mac` only names the key a device was matched by.
  */
 export type DeviceComparisonField =
-	DeviceCompareField | 'part_number' | 'macs' | 'ips' | 'mac' | 'port_enabled'
+	DeviceCompareField | 'part_number' | 'macs' | 'ips' | 'mac' | 'port_enabled' | 'port_peer'
 
 export const EMPLOYEE_COMPARE_FIELDS = [
 	'first_name',
@@ -4812,10 +4824,28 @@ export interface PortLinkState {
 	uplink: boolean
 }
 
+/**
+ * The two ends of a `port_peer` finding: a switch port and the conex port
+ * of the device UniFi sees connected to it.
+ */
+export interface PortPeerState {
+	/** conex port (interface) the switch's one-based port number maps to. */
+	interface_id: number
+	/** The switch port is cabled in conex. */
+	cabled: boolean
+	/** conex device UniFi sees on the port. */
+	peer_device_id: number
+	/** Its conex port; null when UniFi does not say which one. */
+	peer_interface_id: number | null
+	/** The peer port is cabled in conex. */
+	peer_cabled: boolean
+}
+
 /** One consistency finding. Unused fields are null. */
 export interface IntegrationFinding {
 	port_number?: number
 	port?: PortLinkState
+	peer?: PortPeerState
 	kind: FindingKind
 	tenant_id: number | null
 	tenant_name: string | null
@@ -4861,6 +4891,7 @@ export interface IntegrationReport {
 export interface FieldComparison {
 	port_number?: number
 	port?: PortLinkState
+	peer?: PortPeerState
 	field: DeviceComparisonField | EmployeeCompareField
 	local: string | null
 	remote: string | null

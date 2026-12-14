@@ -19,9 +19,11 @@ import {
 	type IntegrationFinding,
 	type IntegrationReport,
 	type PortLinkState,
+	type PortPeerState,
 } from 'shared/src/schemas'
 import type { Accessor, JSX } from 'solid-js'
 import { createEffect, createMemo, createSignal, mapArray, on, Show } from 'solid-js'
+import { create_cable } from '../../api/cables'
 import { update_device, update_interface } from '../../api/devices'
 import {
 	accept_mismatch,
@@ -447,6 +449,43 @@ export function IntegrationReportPage(): JSX.Element {
 		)
 	}
 
+	/**
+	 * Fix of a port connection mismatch: cable the switch port to the port
+	 * UniFi sees at the other end. Only when both ports are free in conex;
+	 * a differing cable has to be removed by hand first.
+	 */
+	function peerActions(peer: PortPeerState, provider: IntegrationProvider): JSX.Element {
+		const peerPort = peer.peer_interface_id
+		const blocked =
+			peer.cabled || peer.peer_cabled
+				? t('integration.connectionCabled')
+				: peerPort === null
+					? t('integration.connectionPeerUnknown', { provider: providerLabel(provider) })
+					: null
+		return (
+			<Show when={can('integrations.write') && can('edit')}>
+				<button
+					type="button"
+					class="btn-small"
+					disabled={action.pending() || blocked !== null}
+					title={blocked ?? undefined}
+					onClick={(): void => {
+						if (peerPort !== null) {
+							void run(() =>
+								create_cable({
+									a_interface_id: peer.interface_id,
+									b_interface_id: peerPort,
+								}),
+							)
+						}
+					}}
+				>
+					{t('integration.createConnection')}
+				</button>
+			</Show>
+		)
+	}
+
 	function actions(f: IntegrationFinding): JSX.Element {
 		const row = integration()
 		if (!row) {
@@ -580,6 +619,9 @@ export function IntegrationReportPage(): JSX.Element {
 			case 'device_mismatch': {
 				if (f.field === 'port_enabled' && f.port && f.port_number !== undefined) {
 					return portActions(f, f.port, f.port_number, provider)
+				}
+				if (f.field === 'port_peer' && f.peer) {
+					return peerActions(f.peer, provider)
 				}
 				const field = pushField(f, capabilities.device_push)
 				const pull = pullField(f, capabilities.device_pull)
