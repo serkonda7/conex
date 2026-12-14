@@ -160,6 +160,7 @@ export function TextAreaField(props: {
 	placeholder?: string
 	rows?: number
 	maxLength?: number
+	disabled?: boolean
 	hint?: JSX.Element
 }): JSX.Element {
 	return (
@@ -169,6 +170,7 @@ export function TextAreaField(props: {
 				placeholder={props.placeholder}
 				rows={props.rows ?? 4}
 				maxLength={props.maxLength}
+				disabled={props.disabled}
 				value={props.value}
 				onInput={(e: InputEvent & { currentTarget: HTMLTextAreaElement }) =>
 					props.onInput(e.currentTarget.value)

@@ -379,6 +379,13 @@
       "when": 1797285118593,
       "tag": "0053_attachments_tenant_owner_and_logos",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797285151075,
+      "tag": "0054_document_texts_restore_plans",
+      "breakpoints": true
     }
   ]
 }

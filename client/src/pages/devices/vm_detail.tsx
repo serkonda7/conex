@@ -28,6 +28,7 @@ import { can, canGlobal } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
 import { type ModuleObject, ModuleSheet, moduleMenuActions } from './modules'
 import { MoveTenantDialog, moveTenantAction } from './move_tenant_dialog'
+import { RestorePlanSheet } from './restore_plan'
 import { DeviceStatusBadge } from './status'
 import { VmNetworkPorts } from './vm_network_ports'
 
@@ -128,6 +129,7 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 					editing={editingModule()}
 					onEdit={setEditingModule}
 				/>
+				<RestorePlanSheet target="vm" id={props.id} name={vm()?.name ?? ''} />
 			</DetailShell>
 			<Show when={vm()}>
 				<div class="detail-sections">

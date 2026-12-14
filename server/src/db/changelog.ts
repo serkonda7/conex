@@ -126,6 +126,10 @@ async function tenantOf(
 				ownerTenant(owner),
 			)
 		}
+		// Snapshots carry their tenant directly (the tenant or the owner's).
+		case 'document_text':
+		case 'restore_plan':
+			return ref('tenant_id')
 		case 'shelf': {
 			const rack = ref('rack_id')
 			return rack === null ? null : cached(`rack:${rack}`, () => rackTenant(rack))

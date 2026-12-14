@@ -18,6 +18,7 @@ import {
 	unique,
 	uniqueIndex,
 } from 'drizzle-orm/pg-core'
+import { DOCUMENT_TEXT_KINDS } from 'shared/src/documents'
 import {
 	type AcceptedMismatches,
 	type AiChoiceJson,
@@ -922,6 +923,66 @@ export const object_modules = pgTable(
 		check(
 			'object_modules_one_object',
 			sql`num_nonnulls(${table.device_id}, ${table.virtual_machine_id}) = 1`,
+		),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// Backup and restore plan: restore fields of one device or VM (at most one
+// row per object, removed with it). Exactly one of the two object columns is
+// set, as in `object_modules`.
+// ---------------------------------------------------------------------------
+
+export const restore_plans = pgTable(
+	'restore_plans',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		device_id: integer('device_id').references(() => devices.id, { onDelete: 'cascade' }),
+		virtual_machine_id: integer('virtual_machine_id').references(() => virtual_machines.id, {
+			onDelete: 'cascade',
+		}),
+		restore_order: integer('restore_order'),
+		rto_minutes: integer('rto_minutes'),
+		rpo_minutes: integer('rpo_minutes'),
+		contact: text('contact'),
+		notes: text('notes'),
+	},
+	(table) => [
+		// NULL object columns never collide, so each index covers one kind.
+		uniqueIndex('restore_plans_device_idx').on(table.device_id),
+		uniqueIndex('restore_plans_vm_idx').on(table.virtual_machine_id),
+		check(
+			'restore_plans_one_object',
+			sql`num_nonnulls(${table.device_id}, ${table.virtual_machine_id}) = 1`,
+		),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// Text chapters of a tenant's printed documents (backup and restore plan,
+// BCM concept), one Markdown body per kind and section. An empty body means
+// no row. Removed with the tenant.
+// ---------------------------------------------------------------------------
+
+export const document_texts = pgTable(
+	'document_texts',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id, { onDelete: 'cascade' }),
+		kind: text('kind', { enum: DOCUMENT_TEXT_KINDS }).notNull(),
+		section: text('section').notNull(),
+		body: text('body').notNull(),
+		updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
+		updated_by: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+	},
+	(table) => [
+		// The unique constraint leads with `tenant_id`, so it also serves tenant lookups.
+		unique('document_texts_tenant_kind_section_unique').on(
+			table.tenant_id,
+			table.kind,
+			table.section,
 		),
 	],
 )

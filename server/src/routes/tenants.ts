@@ -1,15 +1,19 @@
 import { vValidator } from '@hono/valibot-validator'
 import { Result } from 'better-result'
 import { Hono } from 'hono'
+import { DocumentTextBodySchema } from 'shared/src/documents'
 import {
 	AttachmentFileReplaceSchema,
 	DeleteQuerySchema,
+	DocumentTextListQuerySchema,
+	DocumentTextParamsSchema,
 	EntityParamsSchema,
 	TenantCreateSchema,
 	TenantListQuerySchema,
 	TenantUpdateSchema,
 } from 'shared/src/schemas'
 import { checkTenant, requestScope, requestUser, requireGlobalScope } from '../authz'
+import { listDocumentTexts, setDocumentText } from '../db/document_texts'
 import {
 	createTenant,
 	deleteTenant,
@@ -93,6 +97,43 @@ export const tenantsApp = new Hono()
 					await setTenantLogo(
 						c.req.valid('param').id,
 						await uploadOf(c.req.valid('form').file),
+						requestUser(c).id,
+					),
+				)
+			)
+		},
+	)
+	// Text chapters of the backup and restore plan and the BCM concept. Read
+	// with the tenant's view; written by global users with edit.
+	.get(
+		'/:id/document-texts',
+		vValidator('param', EntityParamsSchema, onValidationError),
+		vValidator('query', DocumentTextListQuerySchema, onValidationError),
+		async (c) => {
+			const id = c.req.valid('param').id
+			return (
+				checkTenant(c, id) ??
+				sendResult(c, await listDocumentTexts(id, c.req.valid('query').kind))
+			)
+		},
+	)
+	.put(
+		'/:id/document-texts/:kind/:section',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', DocumentTextParamsSchema, onValidationError),
+		vValidator('json', DocumentTextBodySchema, onValidationError),
+		async (c) => {
+			const { id, kind, section } = c.req.valid('param')
+			return (
+				requireGlobalScope(c, 'Tenant-scoped users cannot edit document texts') ??
+				checkTenant(c, id) ??
+				sendResult(
+					c,
+					await setDocumentText(
+						id,
+						kind,
+						section,
+						c.req.valid('json').body,
 						requestUser(c).id,
 					),
 				)

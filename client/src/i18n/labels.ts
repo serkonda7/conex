@@ -489,6 +489,8 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	device_role: 'entity.deviceRole.one',
 	attachment: 'changeObject.attachment',
 	floorplan_drawing: 'changeObject.floorplanDrawing',
+	document_text: 'changeObject.documentText',
+	restore_plan: 'changeObject.restorePlan',
 	priority: 'entity.priority.one',
 	service_level: 'entity.serviceLevel.one',
 	managed_bundle: 'entity.managedBundle.one',

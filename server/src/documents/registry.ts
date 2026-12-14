@@ -11,6 +11,8 @@ import {
 import type * as v from 'valibot'
 import { deviceTenant, locationTenant, rackTenant, siteTenant } from '../db/owners'
 import type { CurrentUser, Permission } from '../types'
+import { buildBackupPlan } from './builders/backup_plan'
+import { buildBcmConcept } from './builders/bcm_concept'
 import { buildMspReport } from './builders/msp_report'
 import { buildPanelSheet } from './builders/panel_sheet'
 import { buildRackSheet } from './builders/rack_sheet'
@@ -77,5 +79,17 @@ export const DOCUMENTS: Record<DocumentKind, DocumentDefinition> = {
 		// The documented object is the tenant itself.
 		tenant: async (id: number): Promise<number> => id,
 		build: buildMspReport,
+	},
+	backup_plan: {
+		options: DocumentOptionsSchema,
+		permission: 'view',
+		tenant: async (id: number): Promise<number> => id,
+		build: buildBackupPlan,
+	},
+	bcm_concept: {
+		options: DocumentOptionsSchema,
+		permission: 'view',
+		tenant: async (id: number): Promise<number> => id,
+		build: buildBcmConcept,
 	},
 }
