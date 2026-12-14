@@ -4,6 +4,7 @@
  * `Result.err` with the server's `{ error }` message.
  */
 import { Result } from 'better-result'
+import type { TerraPreview } from 'shared/src/schemas'
 import type {
 	DeviceIntegrationStatus,
 	EmployeeIntegrationStatus,
@@ -490,4 +491,9 @@ export async function connect_m365_tenant(
 ): Promise<Result<{ ms_tenant_id: string }, Error>> {
 	const res = await client.integrations.m365.connect.$post({ json: { tenant_id, ms_tenant } })
 	return to_result<{ ms_tenant_id: string }>(res, t('m365.connectFailed'))
+}
+
+export async function preview_terra(file: File): Promise<Result<TerraPreview[], Error>> {
+	const res = await client.integrations.terra.preview.$post({ form: { file } })
+	return to_result<TerraPreview[]>(res, t('api.uploadFailed', { name: file.name }))
 }

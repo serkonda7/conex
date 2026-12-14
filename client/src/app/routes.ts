@@ -121,6 +121,7 @@ const GlobalSettingsPage = lazyPage(() =>
 const IntegrationAddPage = lazyPage(() =>
 	import('../pages/integrations/add').then((m) => m.IntegrationAddPage),
 )
+const TerraPage = lazyPage(() => import('../pages/integrations/terra').then((m) => m.TerraPage))
 const CalendarSyncDetailPage = lazyPage(() =>
 	import('../pages/integrations/calendar_sync').then((m) => m.CalendarSyncDetailPage),
 )
@@ -509,6 +510,14 @@ export const SECTIONS: readonly Section[] = [
 		add: IntegrationAddPage,
 		// Settings are a tab of the detail page (design decision 0006): no edit route.
 		detail: IntegrationDetailPage,
+	},
+	{
+		path: 'integrations/terra',
+		parent: 'integrations',
+		noun: (): string => t('module.backup'),
+		permission: 'integrations.manage',
+		hideInNav: true,
+		list: TerraPage,
 	},
 	{
 		// Detail page of the calendar sync (no id: there is only one), opened from its card.

@@ -28,7 +28,12 @@ import {
 	trimStubPrefix,
 	WebsiteSchema,
 } from './device_type'
-import { ModuleKeySchema, SUMMABLE_FIELD_REFS } from './modules'
+import {
+	type BackupReport,
+	ModuleKeySchema,
+	type ModuleTarget,
+	SUMMABLE_FIELD_REFS,
+} from './modules'
 import {
 	hasValidIpConfig,
 	hasValidIpPatch,
@@ -666,6 +671,24 @@ export const EmployeeListQuerySchema = v.object({
 export type EmployeeListQuery = v.InferOutput<typeof EmployeeListQuerySchema>
 
 export const EntityParamsSchema = v.object({ id: IdSchema })
+export const TerraUploadSchema = v.object({
+	file: v.pipe(v.file(), v.maxSize(5 * 1024 * 1024, 'CSV exceeds 5 MB')),
+})
+
+export interface TerraTarget {
+	kind: ModuleTarget
+	id: number
+	name: string
+	tenant: string | null
+	size_gb: number | null
+}
+
+export interface TerraPreview {
+	report: BackupReport
+	size_gb: number | null
+	matches: TerraTarget[]
+}
+
 /** A module of a device or VM (`/devices/:id/modules/:module`). */
 export const ObjectModuleParamsSchema = v.object({ id: IdSchema, module: ModuleKeySchema })
 /**

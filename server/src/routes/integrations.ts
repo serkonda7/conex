@@ -36,6 +36,7 @@ import {
 	M365TenantParamsSchema,
 	type IntegrationProvider as ProviderId,
 	supportsVmMatching,
+	TerraUploadSchema,
 	TICKET_FILE_MAX_BYTES,
 	TICKET_FILES_MAX,
 	TicketCreateSchema,
@@ -94,6 +95,7 @@ import {
 	updateIntegration,
 } from '../integrations/store'
 import { getSyncRun, startSync } from '../integrations/sync'
+import { previewTerra } from '../integrations/terra'
 import {
 	createTicket,
 	downloadTicketFile,
@@ -408,6 +410,17 @@ export const integrationsApp = new Hono()
 	)
 	.get('/mode', requirePermissionMiddleware('integrations.write'), (c) =>
 		c.json<IntegrationModeJson>({ mode: getConfig().integrations.mode }),
+	)
+	.post(
+		'/terra/preview',
+		bodyLimit({ maxSize: 6 * 1024 * 1024 }),
+		vValidator('form', TerraUploadSchema, onValidationError),
+		async (c) => {
+			const denied =
+				requireGlobalPermission(c, 'integrations.manage') ??
+				requireGlobalPermission(c, 'edit')
+			return denied ?? sendResult(c, await previewTerra(c.req.valid('form').file))
+		},
 	)
 	.get('/m365/consented', async (c) => {
 		const denied = requireGlobalPermission(c, 'integrations.manage')

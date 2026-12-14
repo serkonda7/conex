@@ -900,6 +900,7 @@ const MODULE_KEYS_I18N: Record<ModuleKey, MessageKey> = {
 const MODULE_FIELD_KEYS: Record<ModuleKey, Record<string, MessageKey>> = {
 	backup: {
 		size_gb: 'module.backup.sizeGb',
+		report: 'terra.jobs',
 	},
 	rental: {
 		start_date: 'module.rental.startDate',

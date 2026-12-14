@@ -24,11 +24,43 @@ export const MODULE_TARGETS = ['device', 'vm'] as const
 
 export type ModuleTarget = (typeof MODULE_TARGETS)[number]
 
+const reportText = v.pipe(v.string(), v.maxLength(500))
+export const BackupReportSchema = v.object({
+	uploaded_at: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(253402300799)),
+	computer: reportText,
+	site: reportText,
+	parent: reportText,
+	jobs: v.pipe(
+		v.array(
+			v.object({
+				name: reportText,
+				type: reportText,
+				date: reportText,
+				status: reportText,
+				skipped: reportText,
+				completed: reportText,
+				size: reportText,
+				agent: reportText,
+			}),
+		),
+		v.minLength(1),
+		v.maxLength(500),
+	),
+})
+export type BackupReport = v.InferOutput<typeof BackupReportSchema>
+
 /**
  * Field kinds: single-line text, multi-line text, a calendar date
- * (`YYYY-MM-DD`), a decimal number or a whole number (both not negative).
+ * (`YYYY-MM-DD`), a nonnegative decimal or integer, or an imported backup report.
  */
-export const MODULE_FIELD_KINDS = ['text', 'multiline', 'date', 'number', 'integer'] as const
+export const MODULE_FIELD_KINDS = [
+	'text',
+	'multiline',
+	'date',
+	'number',
+	'integer',
+	'backup_report',
+] as const
 
 export type ModuleFieldKind = (typeof MODULE_FIELD_KINDS)[number]
 
@@ -45,7 +77,7 @@ export interface ModuleField {
 }
 
 /** A field value; every field is optional and stored as null when empty. */
-export type ModuleValue = string | number | null
+export type ModuleValue = string | number | BackupReport | null
 
 /** Stored data of one attached module: a value per field of its definition. */
 export type ModuleData = Record<string, ModuleValue>
@@ -67,7 +99,10 @@ export const MODULES: Record<ModuleKey, ModuleDefinition> = {
 	// rules can bill the sum of its sizes.
 	backup: {
 		targets: ['device', 'vm'],
-		fields: [{ key: 'size_gb', kind: 'number', summable: true }],
+		fields: [
+			{ key: 'size_gb', kind: 'number', summable: true },
+			{ key: 'report', kind: 'backup_report' },
+		],
 	},
 	// Rented hardware: start and term; the end is its planned replacement.
 	rental: {
@@ -139,6 +174,8 @@ function fieldSchema(kind: ModuleFieldKind): v.GenericSchema<unknown, ModuleValu
 			v.transform((s: string) => (s === '' ? null : s)),
 		)
 	switch (kind) {
+		case 'backup_report':
+			return BackupReportSchema
 		case 'text':
 			return text(TEXT_MAX)
 		case 'multiline':
