@@ -767,6 +767,7 @@ const COMPARE_FIELD_KEYS: Record<
 	manufacturer: 'entity.manufacturer.one',
 	model: 'common.model',
 	part_number: 'deviceType.partNumber',
+	port_enabled: 'device.portNumber',
 	first_name: 'employee.firstName',
 	last_name: 'employee.lastName',
 	salutation: 'employee.salutation',
@@ -777,7 +778,10 @@ const COMPARE_FIELD_KEYS: Record<
 }
 
 /** Compared device or employee field (`serial`, `email`, …). */
-export function compareFieldLabel(value: string): string {
+export function compareFieldLabel(value: string, portNumber?: number): string {
+	if (value === 'port_enabled' && portNumber !== undefined) {
+		return t('compareField.port', { number: portNumber })
+	}
 	return lookup(COMPARE_FIELD_KEYS, value)
 }
 
@@ -829,6 +833,9 @@ export function phoneTypeOptions(): { value: PhoneType; label: string }[] {
 
 /** A compared field value for display: enum values (salutation) are localized. */
 export function compareValueLabel(field: string | null, value: string | null): string | null {
+	if (field === 'port_enabled' && (value === 'enabled' || value === 'disabled')) {
+		return t(value === 'enabled' ? 'device.enabled' : 'device.disabled')
+	}
 	return field === 'salutation' && value !== null ? employeeSalutationLabel(value) : value
 }
 

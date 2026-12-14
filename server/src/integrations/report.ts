@@ -47,6 +47,7 @@ import {
 	emailDomain,
 	ipHost,
 	normalizeIpAddress,
+	OTHER_PORT_KINDS,
 } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { employeeTenantIds, memberCondition } from '../db/employees'
@@ -56,6 +57,7 @@ import {
 	devices,
 	employee_tenants,
 	employees,
+	interfaces,
 	manufacturers,
 	priorities,
 	sites,
@@ -162,6 +164,33 @@ function normalizeUnifiModel(raw: string | null): string | null {
 	return key === '' ? null : key
 }
 
+/** Same one-based numbering as DevicePortTable, independent of custom port names. */
+async function localPortStates(deviceIds: number[]): Promise<Map<number, boolean[]>> {
+	const states = new Map<number, boolean[]>()
+	if (deviceIds.length === 0) {
+		return states
+	}
+	const rows = await getDb()
+		.select({
+			device_id: interfaces.device_id,
+			kind: interfaces.kind,
+			side: interfaces.side,
+			enabled: interfaces.enabled,
+		})
+		.from(interfaces)
+		.where(inArray(interfaces.device_id, deviceIds))
+		.orderBy(asc(interfaces.id))
+	for (const row of rows) {
+		if (row.side !== null || OTHER_PORT_KINDS.has(row.kind)) {
+			continue
+		}
+		const ports = states.get(row.device_id) ?? []
+		ports.push(row.enabled)
+		states.set(row.device_id, ports)
+	}
+	return states
+}
+
 /**
  * Field-by-field comparison. A value missing on either side is shown but not
  * counted as a mismatch (`equal: true`), except a value missing in conex for a
@@ -173,9 +202,10 @@ function compareFields(
 	local: LocalDeviceRow,
 	remote: ExternalDevice,
 	pull: readonly DeviceCompareField[],
+	ports: boolean[] = [],
 ): FieldComparison[] {
 	return [
-		...compareScalarFields(provider, local, remote, pull),
+		...compareScalarFields(provider, local, remote, pull, ports),
 		...compareAddresses(local, remote),
 	]
 }
@@ -209,8 +239,9 @@ function compareScalarFields(
 	local: LocalDeviceRow,
 	remote: ExternalDevice,
 	pull: readonly DeviceCompareField[],
+	ports: boolean[],
 ): FieldComparison[] {
-	return DEVICE_COMPARE_FIELDS.map((field) => {
+	const fields: FieldComparison[] = DEVICE_COMPARE_FIELDS.map((field) => {
 		const unifiModel = provider === 'unifi' && field === 'model'
 		const r = remoteValue(remote, field)
 		const normalize = unifiModel ? normalizeUnifiModel : NORMALIZERS[field]
@@ -231,6 +262,21 @@ function compareScalarFields(
 			equal: missing || nl === nr,
 		}
 	})
+	if (provider === 'unifi' && remote.port_enabled) {
+		for (const [index, enabled] of ports.entries()) {
+			const reported = remote.port_enabled[index + 1]
+			if (reported !== undefined) {
+				fields.push({
+					field: 'port_enabled',
+					port_number: index + 1,
+					local: enabled ? 'enabled' : 'disabled',
+					remote: reported ? 'enabled' : 'disabled',
+					equal: enabled === reported,
+				})
+			}
+		}
+	}
+	return fields
 }
 
 export interface LocalEmployeeRow {
@@ -635,6 +681,14 @@ export async function buildReport(
 	const externalDevices = await readDevices(provider)
 	const externalById = new Map(externalDevices.map((d) => [d.external_id, d]))
 
+	const ports = await localPortStates(
+		provider === 'unifi'
+			? locals.flatMap(({ id }) => {
+					const link = linkByDevice.get(id)
+					return link && externalById.get(link.external_id)?.port_enabled ? [id] : []
+				})
+			: [],
+	)
 	const unlinkedByGroup = new Map<number, LocalDeviceRow[]>()
 	for (const device of locals) {
 		const tenantId = device.tenant_id
@@ -698,12 +752,19 @@ export async function buildReport(
 				}),
 			)
 		}
-		for (const cmp of compareFields(provider, device, external, capabilities.device_pull)) {
+		for (const cmp of compareFields(
+			provider,
+			device,
+			external,
+			capabilities.device_pull,
+			ports.get(device.id),
+		)) {
 			if (!cmp.equal) {
 				findings.push(
 					finding('device_mismatch', {
 						...withExternal,
 						field: cmp.field,
+						port_number: cmp.port_number,
 						local: cmp.local,
 						remote: cmp.remote,
 					}),
@@ -1112,6 +1173,9 @@ export async function deviceStatus(
 						local,
 						external,
 						providerDefinition(provider).capabilities.device_pull,
+						provider === 'unifi' && external.port_enabled
+							? (await localPortStates([deviceId])).get(deviceId)
+							: undefined,
 					)
 				: [],
 		external_tenants,

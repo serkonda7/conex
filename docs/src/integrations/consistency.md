@@ -70,6 +70,14 @@ verglichen, aber nicht in UniFi angelegt. Das UniFi-Modell wird mit der Artikeln
 des conex-Gerätetyps verglichen; Groß-/Kleinschreibung, Leerzeichen und Bindestriche
 werden dabei ignoriert. Fehlt die Artikelnummer, meldet der Bericht eine Abweichung,
 sofern UniFi ein Modell liefert.
+
+Bei verknüpften Geräten vergleicht der Bericht zusätzlich, welche Netzwerkports
+aktiviert oder deaktiviert sind. Maßgeblich ist die Portnummer in der conex-Portliste,
+auch bei umbenannten Ports. Ein Port ohne Verbindung kann aktiviert sein.
+Der Vergleich berücksichtigt nur Ports, für die die Network-Anwendung über den
+Cloud-Connector einen Aktivierungsstatus liefert. Die Synchronisierung ändert
+keine Porteinstellungen.
+
 Als Seriennummer eines UniFi-Geräts gilt
 seine MAC-Adresse (ohne Trennzeichen, in Großbuchstaben), wie sie Ubiquiti auf das
 Gerät druckt. Fehlt sie in conex, meldet der Bericht eine Abweichung, die

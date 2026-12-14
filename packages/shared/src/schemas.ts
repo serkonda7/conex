@@ -4614,6 +4614,8 @@ export interface ExternalDeviceJson {
 	model: string | null
 	macs: string[]
 	ips: string[]
+	/** UniFi administrative state by one-based port number, when reported. */
+	port_enabled?: Record<string, boolean>
 	active: boolean
 }
 
@@ -4666,7 +4668,13 @@ export type DeviceCompareField = (typeof DEVICE_COMPARE_FIELDS)[number]
  * number. `macs` and `ips` (comma-separated lists) are display-only and never
  * pushed or pulled; `mac` only names the key a device was matched by.
  */
-export type DeviceComparisonField = DeviceCompareField | 'part_number' | 'macs' | 'ips' | 'mac'
+export type DeviceComparisonField =
+	| DeviceCompareField
+	| 'part_number'
+	| 'macs'
+	| 'ips'
+	| 'mac'
+	| 'port_enabled'
 
 export const EMPLOYEE_COMPARE_FIELDS = [
 	'first_name',
@@ -4706,6 +4714,7 @@ export type FindingKind = (typeof FINDING_KINDS)[number]
 
 /** One consistency finding. Unused fields are null. */
 export interface IntegrationFinding {
+	port_number?: number
 	kind: FindingKind
 	tenant_id: number | null
 	tenant_name: string | null
@@ -4749,6 +4758,7 @@ export interface IntegrationReport {
 
 /** Side-by-side value of one compared device or employee field. */
 export interface FieldComparison {
+	port_number?: number
 	field: DeviceComparisonField | EmployeeCompareField
 	local: string | null
 	remote: string | null

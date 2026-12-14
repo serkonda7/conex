@@ -1778,6 +1778,7 @@ export const de: Messages = {
 	'externalTenant.m365.other': 'Entra-Mandanten',
 	'finding.tenant_domain_unverified': 'Mail-Domain im {tenant} nicht verifiziert',
 	'finding.employee_inactive_in_external': 'Extern inaktiv, in conex noch aktiv',
+	'compareField.port': 'Port {number}',
 	'compareField.domain': 'Mail-Domain',
 	'm365.clientId': 'Anwendungs-ID (Client-ID)',
 	'm365.clientIdHint':

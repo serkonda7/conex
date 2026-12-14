@@ -1753,6 +1753,7 @@ export const en = {
 	'externalTenant.m365.other': 'Entra tenants',
 	'finding.tenant_domain_unverified': 'Mail domain not verified in {tenant}',
 	'finding.employee_inactive_in_external': 'Inactive externally, still active in conex',
+	'compareField.port': 'Port {number}',
 	'compareField.domain': 'Mail domain',
 	'm365.clientId': 'Application (client) ID',
 	'm365.clientIdHint': "Of the MSP's multi-tenant app registration in Entra ID.",
