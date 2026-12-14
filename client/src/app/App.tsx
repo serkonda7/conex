@@ -27,6 +27,7 @@ import { homePath, refreshTenantContext, setTenantContextScoped } from '../lib/t
 import { CreateTicketButton } from '../pages/tickets/button'
 import { APP_TITLE, LoginPage, SetupPage } from './auth_page'
 import { CommandPalette, CommandPaletteButton } from './command_palette'
+import { IntegrationErrorBanner } from './integration_error_banner'
 import { RouteContent } from './route_content'
 import { pageTitle, preloadRoute, routeDocs } from './routes'
 import { MobileSidebar, Sidebar, SidebarCorner } from './sidebar'
@@ -189,6 +190,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 				</Show>
 				<div class="app-main">
 					<UpdateBanner />
+					<IntegrationErrorBanner />
 					<Show when={props.user.view_as}>
 						{(role: () => { id: number; name: string }) => (
 							<ViewAsBanner roleName={role().name} />

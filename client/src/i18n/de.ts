@@ -284,6 +284,7 @@ export const de: Messages = {
 	'update.banner':
 		'Eine neue Version von CoNex ist verfügbar. Mit {mod} + Umschalt + R ohne Cache neu laden.',
 	'update.dismiss': 'Update-Hinweis ausblenden',
+	'integrationErrors.banner': 'Integrationsfehler:',
 	'globalSettings.title': 'Globale Einstellungen',
 	'globalSettings.subtitle': 'Einstellungen, die für die gesamte Installation gelten.',
 	'globalSettings.loadFailed': 'Globale Einstellungen konnten nicht geladen werden.',

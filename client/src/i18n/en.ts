@@ -281,6 +281,7 @@ export const en = {
 	'update.banner':
 		'A new version of CoNex is available. Press {mod} + Shift + R to reload without cache.',
 	'update.dismiss': 'Dismiss update notice',
+	'integrationErrors.banner': 'Integration error:',
 	'globalSettings.title': 'Global settings',
 	'globalSettings.subtitle': 'Settings that apply to the whole installation.',
 	'globalSettings.loadFailed': 'Could not load the global settings.',
