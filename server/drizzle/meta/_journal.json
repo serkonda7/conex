@@ -365,6 +365,13 @@
       "when": 1797270000000,
       "tag": "0051_billing_read",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797284090116,
+      "tag": "0052_tanss_drop_peripheries",
+      "breakpoints": true
     }
   ]
 }

@@ -94,9 +94,8 @@ async function toJson(row: IntegrationRow, last?: SyncRunJson | null): Promise<I
 
 async function roleScopeJson(
 	integrationId: number,
-): Promise<Pick<IntegrationJson, 'device_role_ids' | 'periphery_role_ids'>> {
-	const ids = await deviceRoleIds(integrationId)
-	return { device_role_ids: ids.role_ids, periphery_role_ids: ids.periphery_role_ids }
+): Promise<Pick<IntegrationJson, 'device_role_ids'>> {
+	return { device_role_ids: await deviceRoleIds(integrationId) }
 }
 
 export async function listIntegrations(): Promise<IntegrationJson[]> {

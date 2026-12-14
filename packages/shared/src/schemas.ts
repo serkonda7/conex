@@ -4176,13 +4176,11 @@ export const IntegrationUpdateSchema = v.variant('provider', [
 
 /**
  * `PUT /integrations/:provider/device-roles`: the device roles whose devices
- * (and those of their descendant roles) the integration matches. Both empty
- * matches no device. `periphery_role_ids` (providers with
- * `periphery_roles` only) are matched too, but created as peripheries.
+ * (and those of their descendant roles) the integration matches. Empty
+ * matches no device.
  */
 export const IntegrationDeviceRolesSchema = v.strictObject({
 	role_ids: v.pipe(v.array(IdSchema), v.maxLength(500)),
-	periphery_role_ids: v.optional(v.pipe(v.array(IdSchema), v.maxLength(500)), []),
 })
 
 /**
@@ -4343,7 +4341,7 @@ export const EXTERNAL_PUSH_FIELDS = ['name', 'manufacturer', 'model'] as const
 export type ExternalPushField = (typeof EXTERNAL_PUSH_FIELDS)[number]
 
 /** Device fields whose external value can be taken into conex on a mismatch. */
-export const EXTERNAL_PULL_FIELDS = ['serial'] as const
+export const EXTERNAL_PULL_FIELDS = ['serial', 'device_id'] as const
 
 export type ExternalPullField = (typeof EXTERNAL_PULL_FIELDS)[number]
 
@@ -4612,11 +4610,6 @@ export interface IntegrationCapabilities {
 	device_pull: readonly ExternalPullField[]
 	/** Creates conex devices in the external system. */
 	create_device: boolean
-	/**
-	 * Splits the device-role scope into PC/server and periphery roles; devices
-	 * of periphery roles are created as peripheries (TANSS).
-	 */
-	periphery_roles: boolean
 	/** Creates conex employees in the external system. */
 	create_employee: boolean
 	/** External tenants carry a customer number that is compared with the conex one. */
@@ -4644,11 +4637,9 @@ export interface IntegrationJson {
 	capabilities: IntegrationCapabilities
 	/**
 	 * Device roles the integration matches devices of (descendant roles
-	 * included); empty together with `periphery_role_ids` matches no device.
+	 * included); empty matches no device.
 	 */
 	device_role_ids: number[]
-	/** Matched device roles whose devices are created as peripheries (`periphery_roles`). */
-	periphery_role_ids: number[]
 	enabled: boolean
 	created_at: number
 	updated_at: number
@@ -4686,7 +4677,7 @@ export interface ExternalTenantListItem extends ExternalTenantJson {
 	ignored: boolean
 }
 
-/** Normalized external device (TANSS PC/server or periphery). */
+/** Normalized external device (e.g. TANSS PC/server). */
 export interface ExternalDeviceJson {
 	/** Type-prefixed, e.g. `pc:123`. */
 	external_id: string

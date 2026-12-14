@@ -1661,8 +1661,6 @@ export const en = {
 	'integration.connection': 'Connection',
 	'integration.deviceScope': 'Matched devices',
 	'integration.deviceScopeRoles': 'Device roles',
-	'integration.deviceScopePcRoles': 'PC/server roles',
-	'integration.deviceScopePeripheryRoles': 'Periphery roles',
 	'integration.test': 'Test connection',
 	'integration.testing': 'Testing…',
 	'integration.testOk': 'Login and ERP token work.',

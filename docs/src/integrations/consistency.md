@@ -23,15 +23,17 @@ auch wenn dieser fehlgeschlagen ist. Im Modus `offline` entfällt das. Über
 
 ### TANSS-Zuordnung
 
-| conex          | TANSS                     |
-| -------------- | ------------------------- |
-| Mandant        | Firma                     |
-| Gerät          | PC / Server / Peripherie  |
-| Inventarnummer | Inventarnummer            |
-| Priorität      | Tag (gleiche Bezeichnung) |
+| conex     | TANSS                     |
+| --------- | ------------------------- |
+| Mandant   | Firma                     |
+| Gerät     | PC / Server               |
+| Geräte-ID | Geräte-ID                 |
+| Priorität | Tag (gleiche Bezeichnung) |
 
 Name, Seriennummer, Hersteller, Modell und Aktivstatus werden einzeln miteinander
-verglichen.
+verglichen. Weicht die Geräte-ID eines verknüpften Geräts von der TANSS-ID ab
+oder fehlt sie in conex, meldet der Bericht eine Abweichung; die TANSS-ID kann
+von dort übernommen werden.
 
 Ein neues Ticket erhält den Tag, der zu seiner Priorität gehört: die Bezeichnung
 `P<rank> - <name>`, z. B. `P1 - Critical` (Groß-/Kleinschreibung wird ignoriert).

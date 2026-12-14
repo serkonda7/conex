@@ -525,11 +525,7 @@ export const integrationsApp = new Hono()
 				return denied
 			}
 			const body = c.req.valid('json')
-			const res = await setDeviceRoleIds(
-				c.req.valid('param').provider,
-				body.role_ids,
-				body.periphery_role_ids,
-			)
+			const res = await setDeviceRoleIds(c.req.valid('param').provider, body.role_ids)
 			return sendResult(c, res)
 		},
 	)

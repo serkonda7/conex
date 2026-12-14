@@ -100,11 +100,9 @@ export async function update_integration(
 
 export interface IntegrationDeviceRoles {
 	role_ids: number[]
-	/** Matched too, but created as peripheries (`periphery_roles` capability). */
-	periphery_role_ids: number[]
 }
 
-/** Replaces the device roles the integration matches devices of (both empty: no device). */
+/** Replaces the device roles the integration matches devices of (empty: no device). */
 export async function update_integration_device_roles(
 	provider: IntegrationProvider,
 	roles: IntegrationDeviceRoles,

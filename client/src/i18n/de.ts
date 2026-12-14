@@ -1684,8 +1684,6 @@ export const de: Messages = {
 	'integration.connection': 'Verbindung',
 	'integration.deviceScope': 'Abgeglichene Geräte',
 	'integration.deviceScopeRoles': 'Geräterollen',
-	'integration.deviceScopePcRoles': 'PC-/Server-Rollen',
-	'integration.deviceScopePeripheryRoles': 'Peripherie-Rollen',
 	'integration.test': 'Verbindung testen',
 	'integration.testing': 'Wird getestet…',
 	'integration.testOk': 'Anmeldung und ERP-Token funktionieren.',
