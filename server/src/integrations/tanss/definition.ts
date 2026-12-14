@@ -16,6 +16,11 @@ export function tanssCredentials(
 	return Result.ok({ base_url: config.base_url, username: config.username, ...secrets })
 }
 
+/** TANSS page a device's QR code label opens, by the device ID (inventory number). */
+export function tanssLabelUrl(baseUrl: string, deviceId: string): string {
+	return `${baseUrl}/?p=pc&id=${encodeURIComponent(deviceId)}`
+}
+
 export const tanssDefinition: ProviderDefinition<'tanss'> = {
 	id: 'tanss',
 	capabilities: {

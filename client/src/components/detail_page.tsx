@@ -5,7 +5,7 @@
  * foreign-key link pattern, the related-object sections and tabs, and the
  * confirm-then-delete flow.
  */
-import { IconCopy, IconPencil } from '@tabler/icons-solidjs'
+import { IconChevronDown, IconCopy, IconPencil } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { type Component, createSignal, For, type JSX, type Setter, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
@@ -18,7 +18,7 @@ import { DataTable, type DataTableColumn } from './data_table'
 import { type ExternalPage, ExternalPageLinks } from './external_system_link'
 import { Empty, Loading } from './feedback'
 import { IconLabel } from './icon_label'
-import { RowMenu, type RowMenuAction, useRowMenu } from './list_page'
+import { RowMenu, type RowMenuAction, type RowMenuAnchor, useRowMenu } from './list_page'
 import { Markdown } from './markdown'
 import { MoreActionsButton } from './more_actions_button'
 import { ScrollLink } from './scroll_link'
@@ -66,25 +66,60 @@ export function DetailHeader(props: {
 	actions?: JSX.Element
 	/** Items of the ⋯ menu before Delete; the caller gates them on permissions. */
 	menuActions?: readonly RowMenuAction[]
+	/** Buttons right before Edit, after `actions`; shown even without edit permission. */
+	viewActions?: JSX.Element
+	/** Dropdown buttons after Edit; one without items is hidden. */
+	dropdowns?: readonly DetailDropdown[]
+	/** "Clone" goes into the ⋯ menu instead of its own button. */
+	cloneInMenu?: boolean
 }): JSX.Element {
 	const { openMenu, closeMenu, toggleMenu } = useRowMenu()
 	const canDelete = (): boolean => can('delete') && props.deletable !== false
-	const hasMenu = (): boolean => canDelete() || (props.menuActions ?? []).length > 0
+	const menuClone = (): string | undefined =>
+		props.cloneInMenu && can('edit') ? props.cloneHref : undefined
+	const hasMenu = (): boolean =>
+		canDelete() || menuClone() !== undefined || (props.menuActions ?? []).length > 0
+	const dropdowns = (): DetailDropdown[] =>
+		(props.dropdowns ?? []).filter((d) => d.actions.length > 0)
+	const isMoreMenu = (menu: RowMenuAnchor): boolean => menu.key === MORE_MENU
 	return (
 		<div class="page-header detail-header">
 			<h2 data-testid={props.testId}>
 				{props.name}
 				<Show when={props.extra}> {props.extra}</Show>
 			</h2>
-			<Show when={can('edit') || hasMenu()}>
+			<Show when={can('edit') || hasMenu() || props.viewActions || dropdowns().length > 0}>
 				<div class="form-actions">
 					{props.actions}
+					{props.viewActions}
 					<Show when={can('edit')}>
 						<button type="button" onClick={() => navigate(props.editHref)}>
 							<IconLabel icon={IconPencil}>{t('common.edit')}</IconLabel>
 						</button>
 					</Show>
-					<Show when={can('edit') && props.cloneHref}>
+					<For each={dropdowns()}>
+						{(dropdown: DetailDropdown) => (
+							<div class="row-menu-wrap">
+								<button
+									type="button"
+									aria-haspopup="menu"
+									aria-expanded={openMenu()?.key === dropdown.key}
+									onClick={(
+										e: MouseEvent & { currentTarget: HTMLButtonElement },
+									) => toggleMenu(e, dropdown.key, dropdown.label)}
+									onKeyDown={(e: KeyboardEvent): void => {
+										if (e.key === 'Escape') {
+											closeMenu()
+										}
+									}}
+								>
+									<IconLabel icon={dropdown.icon}>{dropdown.label}</IconLabel>
+									<IconChevronDown class="dropdown-caret" size={14} />
+								</button>
+							</div>
+						)}
+					</For>
+					<Show when={can('edit') && !props.cloneInMenu && props.cloneHref}>
 						{(href: () => string) => (
 							<button type="button" onClick={() => navigate(href())}>
 								<IconLabel icon={IconCopy}>{t('common.clone')}</IconLabel>
@@ -94,9 +129,9 @@ export function DetailHeader(props: {
 					<Show when={hasMenu()}>
 						<MoreActionsButton
 							name={props.name ?? ''}
-							open={openMenu() !== null}
+							open={openMenu()?.key === MORE_MENU}
 							onToggle={(e: MouseEvent & { currentTarget: HTMLButtonElement }) =>
-								toggleMenu(e, 'detail', props.name ?? '')
+								toggleMenu(e, MORE_MENU, props.name ?? '')
 							}
 							onClose={closeMenu}
 						/>
@@ -106,14 +141,29 @@ export function DetailHeader(props: {
 			<RowMenu
 				menu={openMenu}
 				onClose={closeMenu}
-				cloneHref={() => undefined}
-				actions={() => props.menuActions ?? []}
-				deletable={canDelete}
+				cloneHref={(menu: RowMenuAnchor) => (isMoreMenu(menu) ? menuClone() : undefined)}
+				actions={(menu: RowMenuAnchor) =>
+					isMoreMenu(menu)
+						? (props.menuActions ?? [])
+						: (dropdowns().find((d) => d.key === menu.key)?.actions ?? [])
+				}
+				deletable={(menu: RowMenuAnchor) => isMoreMenu(menu) && canDelete()}
 				onDelete={props.onDelete}
 			/>
 		</div>
 	)
 }
+
+/** A labelled header button that opens a menu of `actions`. */
+export interface DetailDropdown {
+	key: string
+	label: string
+	icon: Component<{ size?: number }>
+	actions: readonly RowMenuAction[]
+}
+
+/** Menu key of the header's ⋯ button. */
+const MORE_MENU = 'detail'
 
 /**
  * Muted one-liner under the header: optional leading parts (e.g. salutation,

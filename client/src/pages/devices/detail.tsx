@@ -1,4 +1,4 @@
-import { IconPencil } from '@tabler/icons-solidjs'
+import { IconPencil, IconPuzzle, IconQrcode } from '@tabler/icons-solidjs'
 import { OTHER_PORT_KINDS } from 'shared/src/ports'
 import type { ModuleKey, TraceEndToEnd, TraceLink } from 'shared/src/types'
 import { type Accessor, createMemo, createSignal, type JSX, Show } from 'solid-js'
@@ -6,6 +6,7 @@ import { Dynamic } from 'solid-js/web'
 import { delete_cable, fetch_trace } from '../../api/cables'
 import {
 	type DeviceDetail,
+	type DeviceDetailJson,
 	type DeviceListItem,
 	delete_device,
 	fetch_device,
@@ -51,6 +52,7 @@ import { MoveTenantDialog, moveTenantAction } from './move_tenant_dialog'
 import { PanelPortTable, type PanelRow, panelRowsOf } from './panel_ports'
 import { PanelRowDialog } from './panel_row_dialog'
 import { DevicePortTable } from './port_table'
+import { DeviceQrDialog } from './qr_dialog'
 import { DeviceStatusBadge } from './status'
 
 /** The device's role as `deviceRoleLabel` reads it. */
@@ -111,6 +113,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const [managingJacks, setManagingJacks] = createSignal(false)
 	const [movingTenant, setMovingTenant] = createSignal(false)
 	const [migrating, setMigrating] = createSignal(false)
+	const [showingQr, setShowingQr] = createSignal(false)
 	const [editingModule, setEditingModule] = createSignal<ModuleKey | null>(null)
 	const id = (): number => props.id
 	const externalPages = useDevicePages(id)
@@ -382,6 +385,30 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					}
 					editHref={`/devices/${props.id}/edit`}
 					cloneHref={`/devices/add?clone=${props.id}`}
+					cloneInMenu
+					viewActions={
+						<Show when={device()?.device_id && device()?.label_url}>
+							<button
+								type="button"
+								class="icon-btn device-qr-btn"
+								title={t('device.qrCode')}
+								aria-label={t('device.qrCode')}
+								onClick={(): void => {
+									setShowingQr(true)
+								}}
+							>
+								<IconQrcode size={24} />
+							</button>
+						</Show>
+					}
+					dropdowns={[
+						{
+							key: 'modules',
+							label: t('module.sheet'),
+							icon: IconPuzzle,
+							actions: moduleMenuActions(moduleObject(), setEditingModule),
+						},
+					]}
 					onDelete={handleDelete}
 					menuActions={[
 						...(can('edit')
@@ -395,7 +422,6 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 						...(canGlobal('edit')
 							? [moveTenantAction(() => setMovingTenant(true))]
 							: []),
-						...moduleMenuActions(moduleObject(), setEditingModule),
 					]}
 				/>
 				<DetailSubtitle
@@ -693,6 +719,17 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 						row={{ kind: 'device', ...row() }}
 						on_moved={() => setMovingTenant(false)}
 						on_close={() => setMovingTenant(false)}
+					/>
+				)}
+			</Show>
+			<Show when={showingQr() ? device() : undefined}>
+				{(row: () => DeviceDetailJson): JSX.Element => (
+					<DeviceQrDialog
+						deviceId={row().device_id ?? ''}
+						url={row().label_url ?? ''}
+						on_close={(): void => {
+							setShowingQr(false)
+						}}
 					/>
 				)}
 			</Show>

@@ -949,6 +949,12 @@ export type DeviceDetail = DeviceRow &
 		desk_employees: DeskEmployeeRef[]
 	}
 
+/** The detail page's device: `DeviceDetail` plus the target of its QR code label. */
+export type DeviceDetailJson = DeviceDetail & {
+	/** TANSS page of the device ID (see `deviceLabelUrl`); null without one. */
+	label_url: string | null
+}
+
 /**
  * The device row plus its related display fields in one statement (read
  * path only; writes and changelog snapshots keep using `getDevice`).

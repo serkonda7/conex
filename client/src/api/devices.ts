@@ -6,6 +6,7 @@
 import type { Result } from 'better-result'
 import type {
 	DeviceDetail,
+	DeviceDetailJson,
 	DeviceListItem,
 	DevicePortJson,
 	DeviceRow,
@@ -40,6 +41,7 @@ import {
 
 export type {
 	DeviceDetail,
+	DeviceDetailJson,
 	DeviceListItem,
 	DevicePortJson,
 	DeviceRow,
@@ -92,9 +94,9 @@ export async function fetch_all_devices_of_type(
 }
 
 /** A device with the display names of its related rows (see `getDeviceDetail`). */
-export async function fetch_device(id: number): Promise<Result<DeviceDetail, Error>> {
+export async function fetch_device(id: number): Promise<Result<DeviceDetailJson, Error>> {
 	const res = await client.devices[':id'].$get(by_id(id))
-	return to_result<DeviceDetail>(res, failed.load('noun.device'))
+	return to_result<DeviceDetailJson>(res, failed.load('noun.device'))
 }
 
 /**

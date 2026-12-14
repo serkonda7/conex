@@ -54,6 +54,7 @@ import { createJack, deleteJack, listJacks, updateJack } from '../db/jacks'
 import { deviceTenant, interfaceTenant } from '../db/owners'
 import { applyTemplateSync, getTemplateSync } from '../db/template_sync'
 import { getDeviceTrace, getInterfaceTrace } from '../db/trace'
+import { deviceLabelUrl } from '../integrations/store'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
@@ -109,7 +110,16 @@ export const devicesApp = new Hono()
 		},
 	)
 	.get('/:id', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
-		return sendTenantRow(c, await getDeviceDetail(c.req.valid('param').id, requestScope(c)))
+		const detail = await getDeviceDetail(c.req.valid('param').id, requestScope(c))
+		return sendTenantRow(
+			c,
+			Result.isError(detail)
+				? detail
+				: Result.ok({
+						...detail.value,
+						label_url: await deviceLabelUrl(detail.value.device_id),
+					}),
+		)
 	})
 	.patch(
 		'/:id',
