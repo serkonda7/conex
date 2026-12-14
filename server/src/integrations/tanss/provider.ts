@@ -86,7 +86,7 @@ function toDevice(
 		kind: pc.server === true ? 'server' : 'pc',
 		name: trimmedText(pc.name) ?? `#${pc.id}`,
 		serial: trimmedText(pc.serialNumber),
-		asset_tag: trimmedText(pc.inventoryNumber),
+		device_id: trimmedText(pc.inventoryNumber),
 		manufacturer:
 			pc.manufacturerId !== undefined ? (manufacturers.get(pc.manufacturerId) ?? null) : null,
 		model: trimmedText(pc.model),
@@ -109,7 +109,7 @@ function peripheryToDevice(
 		kind: 'periphery',
 		name: trimmedText(periphery.name) ?? trimmedText(periphery.type) ?? `#${periphery.id}`,
 		serial: trimmedText(periphery.serialNumber),
-		asset_tag: trimmedText(periphery.inventoryNumber),
+		device_id: trimmedText(periphery.inventoryNumber),
 		manufacturer:
 			periphery.manufacturerId !== undefined
 				? (manufacturers.get(periphery.manufacturerId) ?? null)
@@ -273,7 +273,7 @@ export class TanssProvider implements IntegrationProvider {
 			name: input.name,
 			active: input.active,
 			...(input.serial !== null ? { serialNumber: input.serial } : {}),
-			...(input.asset_tag !== null ? { inventoryNumber: input.asset_tag } : {}),
+			...(input.device_id !== null ? { inventoryNumber: input.device_id } : {}),
 			...(manufacturerId !== undefined ? { manufacturerId } : {}),
 		}
 		if (input.kind === 'periphery') {

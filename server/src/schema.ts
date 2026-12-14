@@ -748,7 +748,6 @@ export const devices = pgTable(
 		status: text('status', { enum: DEVICE_STATUSES }).notNull().default('active'),
 		name: text('name').notNull(),
 		serial: text('serial'),
-		asset_tag: text('asset_tag').unique(),
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		// Assigned contacts live in `device_employees`, modules in `object_modules`.
@@ -766,9 +765,8 @@ export const devices = pgTable(
 		index('devices_tenant_id_idx').on(table.tenant_id),
 		index('devices_status_idx').on(table.status),
 		index('devices_name_idx').on(table.name),
-		// Device list and global search: name, asset tag, device id, serial.
+		// Device list and global search: name, device id, serial.
 		trigramIndex('devices_name_trgm_idx', table.name),
-		trigramIndex('devices_asset_tag_trgm_idx', table.asset_tag),
 		trigramIndex('devices_device_id_trgm_idx', table.device_id),
 		trigramIndex('devices_serial_trgm_idx', table.serial),
 	],

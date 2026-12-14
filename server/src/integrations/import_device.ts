@@ -2,7 +2,7 @@
  * Creates a conex device from an external device of an external tenant
  * linked to the device's tenant and links the two, so the report no longer
  * lists it as missing. The device type and role are picked by the user (the
- * board suggests a type by model); name, serial, asset tag and status come
+ * board suggests a type by model); name, serial, device ID and status come
  * from the external device. For site-level providers (UniFi) the device is
  * placed on the site linked to its console.
  *
@@ -117,7 +117,7 @@ export async function importExternalDevice(
 			name: input.name,
 			status,
 			serial: clip(external.serial, 100),
-			asset_tag: clip(external.asset_tag, 100),
+			device_id: clip(external.device_id, 100),
 			tenant_id: input.tenant_id,
 			...(scope.site_id !== null ? { site_id: scope.site_id } : {}),
 			employee_ids: [],

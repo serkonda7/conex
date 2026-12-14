@@ -260,12 +260,6 @@ export function DevicesPage(): JSX.Element {
 			getValue: (d: DeviceListItem): string => (d.kind === 'device' && d.serial) || '—',
 		},
 		{
-			key: 'asset_tag',
-			label: t('device.assetTag'),
-			sortable: true,
-			getValue: (d: DeviceListItem): string => (d.kind === 'device' && d.asset_tag) || '—',
-		},
-		{
 			key: 'modules',
 			label: t('module.column'),
 			getValue: (d: DeviceListItem): JSX.Element => (

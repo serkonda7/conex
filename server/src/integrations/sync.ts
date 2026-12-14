@@ -163,7 +163,7 @@ async function autoLink(
 				id: devices.id,
 				name: devices.name,
 				serial: devices.serial,
-				asset_tag: devices.asset_tag,
+				device_id: devices.device_id,
 				device_role_id: devices.device_role_id,
 			})
 			.from(devices)

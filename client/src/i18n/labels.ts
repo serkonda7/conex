@@ -760,7 +760,7 @@ const COMPARE_FIELD_KEYS: Record<
 	site: 'entity.site.one',
 	status: 'common.status',
 	serial: 'device.serial',
-	asset_tag: 'compareField.asset_tag',
+	device_id: 'compareField.device_id',
 	mac: 'compareField.mac',
 	macs: 'compareField.macs',
 	ips: 'compareField.ips',

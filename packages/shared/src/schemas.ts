@@ -1823,7 +1823,6 @@ export const DeviceCreateSchema = v.strictObject({
 	// Place on a shelf instead of a U: rack follows the shelf, no position.
 	shelf_id: NullableIdSchema,
 	serial: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
-	asset_tag: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
 	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, []),
@@ -1843,7 +1842,6 @@ export const DeviceUpdateSchema = v.strictObject({
 	position_u: v.optional(v.nullable(PositionUSchema), undefined),
 	shelf_id: NullableIdSchema,
 	serial: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
-	asset_tag: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
 	device_id: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
 	tenant_id: NullableIdSchema,
 	/** Replaces the whole assignment; omitted keeps it. */
@@ -2184,7 +2182,6 @@ export const DeviceListQuerySchema = v.object({
 			'location',
 			'floorplan',
 			'serial',
-			'asset_tag',
 			'description',
 		]),
 		'name',
@@ -3823,7 +3820,6 @@ const ImportDeviceStatusSchema = v.pipe(
 
 export const DeviceImportRowSchema = v.object({
 	name: NameSchema,
-	asset_tag: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
 	device_id: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
 	device_type_model: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
 	device_role_name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
@@ -4295,7 +4291,7 @@ export const ExternalDeviceCreateSchema = v.strictObject({
  * Creates a conex device (`kind: 'device'`) or a virtual machine on a host
  * device of the tenant (`kind: 'vm'`) from an external device of an external
  * tenant linked to it (resolves `device_missing_in_conex`) and links the two.
- * Status (and for devices serial and asset tag) come from the external device.
+ * Status (and for devices serial and device ID) come from the external device.
  */
 export const ExternalDeviceImportSchema = v.variant('kind', [
 	v.strictObject({
@@ -4673,7 +4669,7 @@ export interface ExternalDeviceJson {
 	kind: string
 	name: string
 	serial: string | null
-	asset_tag: string | null
+	device_id: string | null
 	manufacturer: string | null
 	model: string | null
 	macs: string[]
@@ -4729,7 +4725,7 @@ export interface ExternalLinkJson {
 export const DEVICE_COMPARE_FIELDS = [
 	'name',
 	'serial',
-	'asset_tag',
+	'device_id',
 	'manufacturer',
 	'model',
 ] as const
@@ -4868,7 +4864,7 @@ export interface LinkBoardLocal {
 	/** Unambiguous match candidate among the free external objects. */
 	suggestion: {
 		external_id: string
-		via: 'name' | 'serial' | 'asset_tag' | 'mac' | 'email'
+		via: 'name' | 'serial' | 'device_id' | 'mac' | 'email'
 	} | null
 }
 

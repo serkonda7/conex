@@ -953,7 +953,6 @@ export const de: Messages = {
 	'device.positionInvalid':
 		'Die Rackposition muss eine positive ganze Zahl sein oder leer bleiben.',
 	'device.serial': 'Seriennummer',
-	'device.assetTag': 'Inventarnummer',
 	'device.assignedEmployee': 'Mitarbeiter',
 	'device.assignedEmployees': 'Mitarbeiter',
 	'device.viaDesk': 'Über Arbeitsplatz',
@@ -1934,7 +1933,7 @@ export const de: Messages = {
 	'finding.employee_stale': 'Mitarbeiter existiert nicht mehr',
 	'finding.employee_mismatch': 'Mitarbeiter-Abweichung',
 	'finding.priority_tag_missing': 'Prioritäts-Tag fehlt',
-	'compareField.asset_tag': 'Inventarnummer',
+	'compareField.device_id': 'Geräte-ID',
 	'compareField.mac': 'MAC-Adresse',
 	'compareField.macs': 'MAC-Adressen',
 	'compareField.ips': 'IP-Adressen',

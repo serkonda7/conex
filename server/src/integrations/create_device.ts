@@ -55,7 +55,7 @@ export async function createExternalDevice(
 		externalTenantId: company.external_id,
 		name: device.name,
 		serial: device.serial,
-		asset_tag: device.asset_tag,
+		device_id: device.device_id,
 		manufacturer: device.manufacturer,
 		model: device.model,
 		kind,

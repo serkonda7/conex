@@ -254,7 +254,7 @@ export function toDevice(device: Device, externalTenantId: string): ExternalDevi
 		kind: trimmedText(device.productLine) ?? 'network',
 		name: trimmedText(device.name) ?? trimmedText(device.model) ?? mac ?? id ?? '',
 		serial: serialFromMac(mac),
-		asset_tag: null,
+		device_id: null,
 		manufacturer: 'Ubiquiti',
 		model: trimmedText(device.model) ?? trimmedText(device.shortname),
 		macs: mac === null ? [] : [mac],

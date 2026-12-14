@@ -101,7 +101,7 @@ export interface LocalDeviceRow {
 	id: number
 	name: string
 	serial: string | null
-	asset_tag: string | null
+	device_id: string | null
 	status: string
 	tenant_id: number | null
 	site_id: number | null
@@ -122,7 +122,7 @@ export async function localDevices(where: SQL | undefined): Promise<LocalDeviceR
 			id: devices.id,
 			name: devices.name,
 			serial: devices.serial,
-			asset_tag: devices.asset_tag,
+			device_id: devices.device_id,
 			status: devices.status,
 			tenant_id: devices.tenant_id,
 			site_id: devices.site_id,
@@ -145,7 +145,7 @@ export async function localDevices(where: SQL | undefined): Promise<LocalDeviceR
 const NORMALIZERS: Record<DeviceCompareField, (raw: string | null) => string | null> = {
 	name: normalizeName,
 	serial: normalizeSerial,
-	asset_tag: normalizeTag,
+	device_id: normalizeTag,
 	manufacturer: normalizeName,
 	model: normalizeName,
 }
@@ -519,7 +519,7 @@ function tenantFindings(
 			const remoteNumber = external.display_id?.trim() || null
 			// Customer numbers identify the company: a missing number on either
 			// side counts as a difference (only both-empty is equal). Compared
-			// case-insensitively, like asset tags.
+			// case-insensitively, like device IDs.
 			if ((localNumber?.toUpperCase() ?? null) !== (remoteNumber?.toUpperCase() ?? null)) {
 				findings.push(
 					finding('tenant_customer_number_mismatch', {

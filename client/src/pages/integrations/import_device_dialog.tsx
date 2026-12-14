@@ -34,7 +34,7 @@ export interface ImportDeviceDialogProps {
  * Creates a conex device of the tenant from an external device and links the
  * two. External devices carry no conex device type or role, so both are
  * picked here: the type is preselected when one matches the external model,
- * the role follows the type's default. Serial, asset tag and status come
+ * the role follows the type's default. Serial, device ID and status come
  * from the external device (server side). As a virtual machine it needs a
  * host device of the tenant instead of a type.
  */

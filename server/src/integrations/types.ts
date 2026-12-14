@@ -161,7 +161,7 @@ export interface DeviceInput {
 	externalTenantId: string
 	name: string
 	serial: string | null
-	asset_tag: string | null
+	device_id: string | null
 	/** Matched by name; omitted when the external system does not know it. */
 	manufacturer: string | null
 	model: string | null
