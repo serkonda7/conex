@@ -16,7 +16,6 @@ import {
 	IconX,
 } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
-import { supportsVmMatching } from 'shared/src/schemas'
 import type { Accessor, JSX } from 'solid-js'
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import {
@@ -29,7 +28,6 @@ import {
 	type LinkBoard,
 	type LinkBoardExternal,
 	type LinkBoardLocal,
-	type LinkEntityType,
 	link_external,
 	start_sync,
 	unlink_external,
@@ -46,7 +44,7 @@ import { contextTenantRows, newObjectTenantId } from '../../lib/tenant_context'
 import { ImportDeviceDialog } from './import_device_dialog'
 import { DataAsOf } from './integration_card'
 
-type Kind = LinkEntityType
+type Kind = LinkBoard['entity_type']
 
 /** Tenants and sites: linked to external tenants, listed in full for global users. */
 function isTopLevel(kind: Kind): boolean {
@@ -67,13 +65,15 @@ interface Column {
 	usable: boolean
 	/** Device board limited to the integration's device roles (Settings). */
 	scoped: boolean
-	local: Map<number, LinkBoardLocal>
+	local: Map<string, LinkBoardLocal>
 	external: Map<string, LinkBoardExternal>
 	options: ComboboxOption[]
 }
 
 /** One conex object with its row on every board. */
 interface MatchRow {
+	key: string
+	vm: boolean
 	id: number
 	name: string
 	detail: string | null
@@ -97,7 +97,7 @@ interface ImportTarget {
 
 /** URL anchor of a level's tab (`#devices`). */
 function kindAnchor(kind: Kind): string {
-	return kind === 'virtual_machine' ? 'vms' : `${kind}s`
+	return `${kind}s`
 }
 
 /** Anchor suffix that scrolls to the external objects section (`#devices/external`). */
@@ -105,9 +105,6 @@ const EXTERNAL_ANCHOR = 'external'
 
 function parseKind(anchor: string): Kind {
 	const raw = anchor.split('/')[0]
-	if (raw === 'vms') {
-		return 'virtual_machine'
-	}
 	return raw === 'devices'
 		? 'device'
 		: raw === 'employees'
@@ -123,8 +120,6 @@ function kindNoun(kind: Kind, count: number): string {
 			return tp('entity.tenant', count)
 		case 'site':
 			return tp('entity.site', count)
-		case 'virtual_machine':
-			return tp('entity.virtualMachine', count)
 		case 'device':
 			return tp('entity.device', count)
 		case 'employee':
@@ -132,7 +127,11 @@ function kindNoun(kind: Kind, count: number): string {
 	}
 }
 
-function cellKey(provider: IntegrationProvider, id: number): string {
+function rowKey(id: number, vm?: boolean): string {
+	return vm ? `vm-${id}` : String(id)
+}
+
+function cellKey(provider: IntegrationProvider, id: string): string {
 	return `${provider}:${id}`
 }
 
@@ -291,9 +290,7 @@ export function MatchingPage(): JSX.Element {
 				i.enabled &&
 				(kind() === 'employee'
 					? i.capabilities.employees
-					: kind() === 'virtual_machine'
-						? supportsVmMatching(i.provider)
-						: kind() === 'device' || i.capabilities.link_level === kind()),
+					: kind() === 'device' || i.capabilities.link_level === kind()),
 		),
 	)
 	// Sites are a level of their own only while an integration links them.
@@ -335,7 +332,7 @@ export function MatchingPage(): JSX.Element {
 					board,
 					usable: isTopLevel(board.entity_type) || board.external_tenants.length > 0,
 					scoped: board.entity_type === 'device',
-					local: new Map(board.local.map((r) => [r.id, r])),
+					local: new Map(board.local.map((r) => [rowKey(r.id, r.vm), r])),
 					external: new Map(board.external.map((r) => [r.external_id, r])),
 					options: externalOptions(board),
 				},
@@ -355,7 +352,7 @@ export function MatchingPage(): JSX.Element {
 					for (const [key, v] of prev) {
 						const [provider, id] = key.split(':')
 						const column = byProvider.get(provider as IntegrationProvider)
-						const local = column?.local.get(Number(id))
+						const local = id ? column?.local.get(id) : undefined
 						if (local && serverValue(local) !== v) {
 							out.set(key, v)
 						}
@@ -371,11 +368,14 @@ export function MatchingPage(): JSX.Element {
 
 	/** Union of the active conex rows of all boards, by name. */
 	const rows = createMemo((): MatchRow[] => {
-		const byId = new Map<number, MatchRow>()
+		const byId = new Map<string, MatchRow>()
 		for (const column of columns()) {
 			for (const local of column.board.local) {
-				if (local.active && !byId.has(local.id)) {
-					byId.set(local.id, {
+				const key = rowKey(local.id, local.vm)
+				if (local.active && !byId.has(key)) {
+					byId.set(key, {
+						key,
+						vm: local.vm === true,
 						id: local.id,
 						name: local.name,
 						detail: local.detail,
@@ -387,19 +387,19 @@ export function MatchingPage(): JSX.Element {
 		return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
 	})
 
-	function value(column: Column, rowId: number): string {
+	function value(column: Column, rowId: string): string {
 		return drafts().get(cellKey(column.provider, rowId)) ?? serverValue(column.local.get(rowId))
 	}
 
 	/** External ids taken per provider, drafts applied. */
 	const taken = createMemo(() => {
-		const out = new Map<IntegrationProvider, Map<string, number>>()
+		const out = new Map<IntegrationProvider, Map<string, string>>()
 		for (const column of usableColumns()) {
-			const used = new Map<string, number>()
+			const used = new Map<string, string>()
 			for (const row of rows()) {
-				const v = value(column, row.id)
+				const v = value(column, row.key)
 				if (v !== '' && v !== IGNORE) {
-					used.set(v, row.id)
+					used.set(v, row.key)
 				}
 			}
 			out.set(column.provider, used)
@@ -410,7 +410,7 @@ export function MatchingPage(): JSX.Element {
 	/** Unambiguous suggestion of an open cell whose partner is still free. */
 	function suggestion(
 		column: Column,
-		rowId: number,
+		rowId: string,
 	): { external: LinkBoardExternal; via: string } | null {
 		const local = column.local.get(rowId)
 		const s = local?.suggestion
@@ -427,7 +427,7 @@ export function MatchingPage(): JSX.Element {
 	}
 
 	/** A cell offers its own value and the external objects no other row has taken. */
-	function cellOptions(column: Column, rowId: number): ComboboxOption[] {
+	function cellOptions(column: Column, rowId: string): ComboboxOption[] {
 		const current = value(column, rowId)
 		const used = taken().get(column.provider)
 		return column.options.filter((o) => {
@@ -443,15 +443,15 @@ export function MatchingPage(): JSX.Element {
 			return !(
 				e?.state === 'linked' &&
 				e.entity_id !== null &&
-				!column.local.has(e.entity_id)
+				!column.local.has(rowKey(e.entity_id, e.vm))
 			)
 		})
 	}
 
-	function setCell(column: Column, rowId: number, next: string): void {
+	function setCell(column: Column, rowId: string, next: string): void {
 		setDrafts((prev) => {
 			const out = new Map(prev)
-			const put = (id: number, v: string): void => {
+			const put = (id: string, v: string): void => {
 				const key = cellKey(column.provider, id)
 				if (v === serverValue(column.local.get(id))) {
 					out.delete(key)
@@ -474,20 +474,20 @@ export function MatchingPage(): JSX.Element {
 	function acceptSuggestions(targets: Column[]): void {
 		for (const column of targets) {
 			for (const row of visibleRows()) {
-				const s = suggestion(column, row.id)
+				const s = suggestion(column, row.key)
 				if (s) {
-					setCell(column, row.id, s.external.external_id)
+					setCell(column, row.key, s.external.external_id)
 				}
 			}
 		}
 	}
 
-	function rowStates(rowId: number): CellState[] {
+	function rowStates(rowId: string): CellState[] {
 		return usableColumns()
 			.filter((c) => c.local.has(rowId))
 			.map((c) => stateOf(value(c, rowId)))
 	}
-	function rowDone(rowId: number): boolean {
+	function rowDone(rowId: string): boolean {
 		return rowStates(rowId).every((s) => s !== 'open')
 	}
 
@@ -499,13 +499,13 @@ export function MatchingPage(): JSX.Element {
 				row.name,
 				row.detail,
 				row.serial,
-				...usableColumns().map((c) => c.external.get(value(c, row.id))?.name),
+				...usableColumns().map((c) => c.external.get(value(c, row.key))?.name),
 			),
 		),
 	)
 	const visibleRows = createMemo(() =>
 		searchedRows().filter((row) =>
-			filter() === 'all' ? true : (filter() === 'done') === rowDone(row.id),
+			filter() === 'all' ? true : (filter() === 'done') === rowDone(row.key),
 		),
 	)
 	const { sort, order, handleSort } = useSort<SortKey>('matching', 'name')
@@ -527,7 +527,7 @@ export function MatchingPage(): JSX.Element {
 			return [...visibleRows()].sort((a, b) => dir * byName(a, b))
 		}
 		const key = (row: MatchRow): { rank: number; name: string } => {
-			const local = column.local.get(row.id)
+			const local = column.local.get(row.key)
 			if (!local) {
 				return { rank: 4, name: '' }
 			}
@@ -562,7 +562,7 @@ export function MatchingPage(): JSX.Element {
 			</button>
 		)
 	}
-	const doneCount = createMemo(() => rows().filter((row) => rowDone(row.id)).length)
+	const doneCount = createMemo(() => rows().filter((row) => rowDone(row.key)).length)
 	// Freshly loaded boards open on "Incomplete" while any row is, until the
 	// user picks a filter themselves.
 	const [filterChosen, setFilterChosen] = createSignal(false)
@@ -577,16 +577,16 @@ export function MatchingPage(): JSX.Element {
 	// Declared after `visibleRows`: memos evaluate at once, and with cached
 	// boards (a revisit) the columns are already there.
 	function suggestionCount(column: Column): number {
-		return visibleRows().filter((row) => suggestion(column, row.id) !== null).length
+		return visibleRows().filter((row) => suggestion(column, row.key) !== null).length
 	}
 	const totalSuggestions = createMemo(() =>
 		usableColumns().reduce((sum, c) => sum + suggestionCount(c), 0),
 	)
 
 	function columnProgress(column: Column): { done: number; total: number } {
-		const ids = rows().filter((row) => column.local.has(row.id))
+		const ids = rows().filter((row) => column.local.has(row.key))
 		return {
-			done: ids.filter((row) => stateOf(value(column, row.id)) !== 'open').length,
+			done: ids.filter((row) => stateOf(value(column, row.key)) !== 'open').length,
 			total: ids.length,
 		}
 	}
@@ -600,7 +600,11 @@ export function MatchingPage(): JSX.Element {
 				e.state !== 'ignored' &&
 				used?.has(e.external_id) !== true &&
 				// Linked to a conex object outside this board (another tenant).
-				!(e.state === 'linked' && e.entity_id !== null && !column.local.has(e.entity_id)),
+				!(
+					e.state === 'linked' &&
+					e.entity_id !== null &&
+					!column.local.has(rowKey(e.entity_id, e.vm))
+				),
 		)
 	}
 	function leftover(column: Column): number {
@@ -673,8 +677,8 @@ export function MatchingPage(): JSX.Element {
 		const out: Change[] = []
 		for (const column of usableColumns()) {
 			for (const row of rows()) {
-				const local = column.local.get(row.id)
-				const key = cellKey(column.provider, row.id)
+				const local = column.local.get(row.key)
+				const key = cellKey(column.provider, row.key)
 				const to = drafts().get(key)
 				if (local && to !== undefined && saved().get(key) !== to) {
 					out.push({ column, local, from: serverValue(local), to })
@@ -734,9 +738,18 @@ export function MatchingPage(): JSX.Element {
 				}
 				res = await unlink_external(provider, linkId)
 			} else if (change.to === IGNORE) {
-				res = await ignore_local(provider, kind(), change.local.id)
+				res = await ignore_local(
+					provider,
+					change.local.vm ? 'virtual_machine' : kind(),
+					change.local.id,
+				)
 			} else {
-				res = await link_external(provider, kind(), change.local.id, change.to)
+				res = await link_external(
+					provider,
+					change.local.vm ? 'virtual_machine' : kind(),
+					change.local.id,
+					change.to,
+				)
 			}
 			if (Result.isError(res)) {
 				setError(res.error.message)
@@ -749,7 +762,10 @@ export function MatchingPage(): JSX.Element {
 		setSaved((prev) => {
 			const out = new Map(prev)
 			for (const change of done) {
-				out.set(cellKey(change.column.provider, change.local.id), change.to)
+				out.set(
+					cellKey(change.column.provider, rowKey(change.local.id, change.local.vm)),
+					change.to,
+				)
 			}
 			return out
 		})
@@ -781,16 +797,13 @@ export function MatchingPage(): JSX.Element {
 			...(isScoped() ? [] : (['tenant'] as const)),
 			...(!isScoped() && hasSiteLevel() ? (['site'] as const) : []),
 			'device' as const,
-			...((integrations() ?? []).some((i) => i.enabled && supportsVmMatching(i.provider))
-				? (['virtual_machine'] as const)
-				: []),
 			'employee' as const,
 		].map((k: Kind) => ({ value: k, label: kindNoun(k, 2) })),
 	)
 
 	const filterOptions = createMemo((): SegmentedControlOption<Filter>[] => {
 		const shown = searchedRows()
-		const done = shown.filter((r) => rowDone(r.id)).length
+		const done = shown.filter((r) => rowDone(r.key)).length
 		return [
 			{ value: 'all', label: t('matching.filterAll'), badge: shown.length },
 			{ value: 'open', label: t('matching.filterOpen'), badge: shown.length - done },
@@ -849,10 +862,10 @@ export function MatchingPage(): JSX.Element {
 	}
 
 	function cell(column: Column, row: MatchRow): JSX.Element {
-		const local = (): LinkBoardLocal | undefined => column.local.get(row.id)
-		const current = (): string => value(column, row.id)
+		const local = (): LinkBoardLocal | undefined => column.local.get(row.key)
+		const current = (): string => value(column, row.key)
 		const changed = (): boolean => {
-			const key = cellKey(column.provider, row.id)
+			const key = cellKey(column.provider, row.key)
 			return drafts().has(key) && saved().get(key) !== drafts().get(key)
 		}
 		const label = providerLabel(column.provider)
@@ -879,17 +892,17 @@ export function MatchingPage(): JSX.Element {
 							value={current()}
 							onChange={
 								editable()
-									? (next: string): void => setCell(column, row.id, next)
+									? (next: string): void => setCell(column, row.key, next)
 									: undefined
 							}
-							options={cellOptions(column, row.id)}
+							options={cellOptions(column, row.key)}
 							ariaLabel={t('matching.pickLabel', { name: row.name, provider: label })}
 							placeholder={t('matching.select')}
 							searchLabel={t('common.search')}
 							noMatchesLabel={t('common.noMatchingObjects')}
 						/>
 					</div>
-					<Show when={suggestion(column, row.id)}>
+					<Show when={suggestion(column, row.key)}>
 						{(s: () => { external: LinkBoardExternal; via: string }): JSX.Element => (
 							<div class="matching-suggestion">
 								<button
@@ -898,7 +911,7 @@ export function MatchingPage(): JSX.Element {
 									disabled={!editable()}
 									title={t('matching.acceptSuggestion')}
 									onClick={(): void =>
-										setCell(column, row.id, s().external.external_id)
+										setCell(column, row.key, s().external.external_id)
 									}
 								>
 									<IconSparkles size={14} />
@@ -919,7 +932,9 @@ export function MatchingPage(): JSX.Element {
 										aria-label={t('integration.dismissSuggestion')}
 										onClick={(): void => {
 											setDismissed((prev) =>
-												new Set(prev).add(cellKey(column.provider, row.id)),
+												new Set(prev).add(
+													cellKey(column.provider, row.key),
+												),
 											)
 										}}
 									>
@@ -935,7 +950,7 @@ export function MatchingPage(): JSX.Element {
 	}
 
 	function rowStatus(row: MatchRow): JSX.Element {
-		const open = (): number => rowStates(row.id).filter((s) => s === 'open').length
+		const open = (): number => rowStates(row.key).filter((s) => s === 'open').length
 		return (
 			<Show
 				when={open() === 0}
@@ -954,8 +969,7 @@ export function MatchingPage(): JSX.Element {
 		)
 	}
 
-	const objectPath = (id: number): string =>
-		kind() === 'virtual_machine' ? `/devices/vm/${id}` : `/${kind()}s/${id}`
+	const objectPath = (id: number): string => `/${kind()}s/${id}`
 
 	// Fixed dropdowns follow their field while anything scrolls or resizes.
 	document.addEventListener('scroll', placeFocusedList, true)
@@ -1002,7 +1016,18 @@ export function MatchingPage(): JSX.Element {
 								<th class="matching-object" scope="row">
 									<div class="matching-object-line">
 										{rowStatus(row)}
-										<a href={objectPath(row.id)}>{row.name}</a>
+										<a
+											href={
+												row.vm
+													? `/devices/vm/${row.id}`
+													: objectPath(row.id)
+											}
+										>
+											{row.name}
+										</a>
+										<Show when={row.vm}>
+											<span class="badge">{t('matching.vmBadge')}</span>
+										</Show>
 									</div>
 									<Show when={row.detail || row.serial}>
 										<small class="link-board-detail">
@@ -1154,9 +1179,7 @@ export function MatchingPage(): JSX.Element {
 									{t(
 										kind() === 'device'
 											? 'matching.tenantScopeDevices'
-											: kind() === 'virtual_machine'
-												? 'matching.tenantScopeVms'
-												: 'matching.tenantScopeEmployees',
+											: 'matching.tenantScopeEmployees',
 										{ tenant: name() },
 									)}
 								</IconLabel>

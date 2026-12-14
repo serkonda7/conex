@@ -1731,7 +1731,7 @@ export const de: Messages = {
 	// cross-integration matching
 	'matching.title': 'Zuordnung',
 	'matching.kind': 'Objekttyp',
-	'matching.tenantScopeVms': 'Zeigt nur virtuelle Maschinen von {tenant}',
+	'matching.vmBadge': 'VM',
 	'matching.tenantScopeDevices': 'Zeigt nur Geräte von {tenant}',
 	'matching.tenantScopeEmployees': 'Zeigt nur Mitarbeiter von {tenant}',
 	'matching.pickTenant':

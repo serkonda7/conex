@@ -14,7 +14,7 @@ import type {
 	LinkBoardLocal,
 	IntegrationProvider as ProviderId,
 } from 'shared/src/schemas'
-import { primaryEmail } from 'shared/src/schemas'
+import { primaryEmail, supportsVmMatching } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { memberOf } from '../db/employees'
 import {
@@ -286,56 +286,58 @@ async function localVms(
 	}))
 }
 
-export async function deviceBoard(
-	provider: ProviderId,
-	tenantId: number,
-	kind: 'device' | 'virtual_machine' = 'device',
-): Promise<LinkBoard> {
-	const vm = kind === 'virtual_machine'
-	const otherLinks = await listLinks(provider, vm ? 'device' : 'virtual_machine')
-	const links = await listLinks(provider, kind)
-	// External ignores belong to the shared external device list.
-	if (vm) {
-		links.push(...otherLinks.filter((l) => l.entity_id === null))
-	}
-	const {
-		byExternal: linkByExternal,
-		linked: linkByDevice,
-		ignored: ignoredByDevice,
-	} = indexLinks(links)
-	// Devices outside the integration's role scope are left off, unless linked.
-	const roleScope = vm ? null : await deviceRoleScope(provider)
-	const locals = (
-		roleScope === null
-			? await localVms(tenantId)
-			: (await localDevices(eq(devices.tenant_id, tenantId))).filter(
-					(d) => linkByDevice.has(d.id) || inDeviceScope(roleScope, d.device_role_id),
-				)
-	).sort((a, b) => a.name.localeCompare(b.name))
-	const companies = await linkedExternalTenants(provider, tenantId)
-	const reserved = new Set(
-		otherLinks.filter((l) => l.state === 'linked').map((l) => l.external_id),
+export async function deviceBoard(provider: ProviderId, tenantId: number): Promise<LinkBoard> {
+	const deviceLinks = indexLinks(await listLinks(provider, 'device'))
+	const vmLinks = indexLinks(await listLinks(provider, 'virtual_machine'))
+	const includeVms = supportsVmMatching(provider)
+	const linkByExternal = new Map([...deviceLinks.byExternal, ...vmLinks.byExternal])
+	const roleScope = await deviceRoleScope(provider)
+	const physical = (await localDevices(eq(devices.tenant_id, tenantId))).filter(
+		(d) => deviceLinks.linked.has(d.id) || inDeviceScope(roleScope, d.device_role_id),
 	)
+	const vms = includeVms ? await localVms(tenantId) : []
+	// Matching needs unique numeric IDs across both tables. Keep the database ID for links.
+	const locals = [...physical, ...vms].map((d, index) => {
+		const vm = 'host' in d
+		const links = vm ? vmLinks : deviceLinks
+		return {
+			...d,
+			id: index,
+			entityId: d.id,
+			vm,
+			detail: vm ? d.host : joinDetail(d.manufacturer, d.model),
+			link: links.linked.get(d.id),
+			ignored: links.ignored.get(d.id),
+		}
+	})
+	const companies = await linkedExternalTenants(provider, tenantId)
 	const externals = (
 		await readDevices(
 			provider,
 			companies.map((c) => c.external_id),
 		)
 	)
-		.filter((e) => !reserved.has(e.external_id))
+		.filter((e) => includeVms || !vmLinks.byExternal.has(e.external_id))
 		.sort((a, b) => a.name.localeCompare(b.name))
-
-	const table = vm ? virtual_machines : devices
-	const localName = new Map(locals.map((d) => [d.id, d.name]))
-	await addForeignNames(localName, externals, linkByExternal, (ids) =>
+	const deviceNames = new Map(physical.map((d) => [d.id, d.name]))
+	const vmNames = new Map(vms.map((d) => [d.id, d.name]))
+	await addForeignNames(deviceNames, externals, deviceLinks.byExternal, (ids) =>
 		getDb()
-			.select({ id: table.id, name: table.name })
-			.from(table)
-			.where(inArray(table.id, ids)),
+			.select({ id: devices.id, name: devices.name })
+			.from(devices)
+			.where(inArray(devices.id, ids)),
 	)
+	if (includeVms) {
+		await addForeignNames(vmNames, externals, vmLinks.byExternal, (ids) =>
+			getDb()
+				.select({ id: virtual_machines.id, name: virtual_machines.name })
+				.from(virtual_machines)
+				.where(inArray(virtual_machines.id, ids)),
+		)
+	}
 	const externalById = new Map(externals.map((e) => [e.external_id, e]))
 	const foreignExternal = locals
-		.map((d) => linkByDevice.get(d.id)?.external_id)
+		.map((d) => d.link?.external_id)
 		.filter((id): id is string => id !== undefined && !externalById.has(id))
 	for (const e of await readDevicesByIds(provider, foreignExternal)) {
 		externalById.set(e.external_id, e)
@@ -345,9 +347,7 @@ export async function deviceBoard(
 	const { auto, suggestions } = await boardDeviceMatches(
 		provider,
 		tenantId,
-		locals.filter(
-			(d) => d.status === 'active' && !linkByDevice.has(d.id) && !ignoredByDevice.has(d.id),
-		),
+		locals.filter((d) => d.status === 'active' && !d.link && !d.ignored),
 		externals.filter((e) => e.active && !linkByExternal.has(e.external_id)),
 	)
 	// Only offer a suggestion when the device has exactly one candidate.
@@ -355,8 +355,7 @@ export async function deviceBoard(
 
 	const local: LinkBoardLocal[] = locals
 		.map((d): LinkBoardLocal => {
-			const link = linkByDevice.get(d.id)
-			const ignored = ignoredByDevice.get(d.id)
+			const { link, ignored } = d
 			// Inactive devices are ignored by default (no link row, so no
 			// restore button); linking one still works via pick/drop.
 			const defaultIgnored =
@@ -364,9 +363,10 @@ export async function deviceBoard(
 			const pairs = candidates.get(d.id) ?? []
 			const pair = pairs.length === 1 && !ignored && !defaultIgnored ? pairs[0] : undefined
 			return {
-				id: d.id,
+				id: d.entityId,
+				vm: d.vm,
 				name: d.name,
-				detail: 'host' in d ? d.host : joinDetail(d.manufacturer, d.model),
+				detail: d.detail,
 				serial: d.serial,
 				active: d.status === 'active',
 				link_id: link?.id ?? ignored?.id ?? null,
@@ -378,9 +378,11 @@ export async function deviceBoard(
 		})
 		.sort(compareLocal)
 	// Preselects the device type when the device is imported into conex.
-	const typeOf = vm ? (): null => null : await deviceTypeMatcher()
+	const typeOf = await deviceTypeMatcher()
 	const external = externals
 		.map((e) => {
+			const link = linkByExternal.get(e.external_id)
+			const vm = link?.entity_type === 'virtual_machine'
 			const row = externalRow(
 				{
 					external_id: e.external_id,
@@ -389,9 +391,10 @@ export async function deviceBoard(
 					serial: e.serial,
 					active: e.active,
 					device_type_id: typeOf(e),
+					vm,
 				},
-				linkByExternal.get(e.external_id),
-				(id) => localName.get(id) ?? null,
+				link,
+				(id) => (vm ? vmNames : deviceNames).get(id) ?? null,
 			)
 			// Inactive devices are ignored by default (no link row, so no
 			// restore button); linked ones stay visible as linked.
@@ -400,7 +403,7 @@ export async function deviceBoard(
 		.sort(compareExternal)
 	return {
 		provider,
-		entity_type: kind,
+		entity_type: 'device',
 		synced_at: await lastSyncedAt(provider),
 		external_tenants: companies,
 		local,

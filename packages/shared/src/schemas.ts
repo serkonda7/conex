@@ -4330,7 +4330,7 @@ export const IntegrationReportQuerySchema = v.object({
 
 /** Link board: tenants or sites (per `link_level`), or the devices/employees of one conex tenant. */
 export const LinkBoardQuerySchema = v.object({
-	entity_type: LinkEntityTypeSchema,
+	entity_type: v.picklist(['tenant', 'site', 'device', 'employee']),
 	/** Device/employee board only: the conex tenant whose objects are shown. */
 	tenant: OptionalIdEntry,
 })
@@ -4757,6 +4757,8 @@ export interface FieldComparison {
 
 /** conex side of the link board. */
 export interface LinkBoardLocal {
+	/** Device board only: identifies a VM rather than a physical device. */
+	vm?: boolean
 	id: number
 	name: string
 	/** Tenant group, site tenant, device manufacturer + model, or employee title + email. */
@@ -4778,6 +4780,8 @@ export interface LinkBoardLocal {
 
 /** External side of the link board. */
 export interface LinkBoardExternal {
+	/** Device board only: identifies a VM rather than a physical device. */
+	vm?: boolean
 	external_id: string
 	name: string
 	/** Customer number, device manufacturer + model, or employee title + email. */
@@ -4796,7 +4800,7 @@ export interface LinkBoardExternal {
 /** Both sides of one link level, for side-by-side linking. */
 export interface LinkBoard {
 	provider: IntegrationProvider
-	entity_type: LinkEntityType
+	entity_type: v.InferOutput<typeof LinkBoardQuerySchema>['entity_type']
 	/** Finish time of the last successful sync (unix seconds), null = never. */
 	synced_at: number | null
 	/** Device/employee board: external tenants linked to the tenant (empty = not linked). */

@@ -733,9 +733,6 @@ export const integrationsApp = new Hono()
 		async (c) => {
 			const { provider } = c.req.valid('param')
 			const query = c.req.valid('query')
-			if (query.entity_type === 'virtual_machine' && !supportsVmMatching(provider)) {
-				return jsonError(c, 'VM matching is unavailable for this provider', 400)
-			}
 			if (isTenantLevel(query.entity_type)) {
 				// Lists every external company: global users only.
 				return (
@@ -753,7 +750,7 @@ export const integrationsApp = new Hono()
 				c.json(
 					query.entity_type === 'employee'
 						? await employeeBoard(provider, tenantId)
-						: await deviceBoard(provider, tenantId, query.entity_type),
+						: await deviceBoard(provider, tenantId),
 				)
 			)
 		},

@@ -279,7 +279,7 @@ export async function fetch_integration_report(
 /** Link board of tenants, or of one tenant's devices or employees. */
 export async function fetch_link_board(
 	provider: IntegrationProvider,
-	entity_type: LinkEntityType,
+	entity_type: LinkBoard['entity_type'],
 	tenant?: number,
 ): Promise<Result<LinkBoard, Error>> {
 	const res = await client.integrations[':provider'].board.$get({
