@@ -11,7 +11,7 @@ import { NONE, position, surroundings } from './rack_sheet'
 
 export async function buildPanelSheet(
 	id: number,
-	options: DocumentOptions,
+	_options: DocumentOptions,
 	{ scope }: BuildContext,
 ): Promise<Result<DocumentModel, Error>> {
 	const found = await getDevice(id)
@@ -46,7 +46,6 @@ export async function buildPanelSheet(
 		title: { key: 'document.panelSheet' },
 		subject: device.name,
 		generated_at: Date.now(),
-		language: options.lang,
 		orientation: 'landscape',
 		header: { tenant_name: names.tenant, site_name: names.site, tenant_id: names.tenantId },
 		blocks: [

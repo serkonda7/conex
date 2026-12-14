@@ -14,6 +14,7 @@ import type {
 	MspReportOptions,
 	TableBlock,
 } from 'shared/src/documents'
+import { DOCUMENT_LOCALE } from 'shared/src/documents'
 import { priorityLabel } from 'shared/src/priority'
 import { CHANGE_ACTIONS, type ExternalTicketJson, INTEGRATION_PROVIDERS } from 'shared/src/schemas'
 import { cutoffAt, shiftPeriod } from '../../billing/period'
@@ -67,12 +68,10 @@ const notice = (name: DocumentMessageKey, tone: 'info' | 'warning' = 'info'): Bl
 	text: key(name),
 })
 
-const locale = (options: MspReportOptions): string => (options.lang === 'de' ? 'de-DE' : 'en-GB')
-
-function formatDate(report: Report, seconds: number | null): string {
+function formatDate(seconds: number | null): string {
 	return seconds === null
 		? NONE
-		: new Intl.DateTimeFormat(locale(report.options), {
+		: new Intl.DateTimeFormat(DOCUMENT_LOCALE, {
 				dateStyle: 'medium',
 				timeZone: TIME_ZONE,
 			}).format(seconds * 1000)
@@ -275,7 +274,7 @@ async function ticketsPart(report: Report, context: BuildContext): Promise<Part 
 						String(ticket.id),
 						ticket.title,
 						ticket.priority ? priorityLabel(ticket.priority) : NONE,
-						formatDate(report, ticket.closed_at),
+						formatDate(ticket.closed_at),
 					]),
 				'document.noClosedTickets',
 			),
@@ -294,7 +293,7 @@ async function ticketsPart(report: Report, context: BuildContext): Promise<Part 
 }
 
 const ticketsBasis = (report: Report): DocumentText =>
-	key('document.ticketsBasis', { date: formatDate(report, report.now) })
+	key('document.ticketsBasis', { date: formatDate(report.now) })
 
 type Job = NonNullable<TenantBackup['report']>['jobs'][number]
 
@@ -334,7 +333,7 @@ async function backupPart(report: Report): Promise<Result<Part | null, Error>> {
 		part.blocks.push({
 			type: 'notice',
 			tone: 'info',
-			text: key('document.backupState', { date: formatDate(report, latest) }),
+			text: key('document.backupState', { date: formatDate(latest) }),
 		})
 	}
 	part.blocks.push(
@@ -411,7 +410,7 @@ async function billingPart(report: Report, context: BuildContext): Promise<Part 
 			tone: 'info',
 			// The cutoff is the midnight after the counted day.
 			text: key('document.billingAsOf', {
-				date: formatDate(report, billing.value.cutoff_at - 1),
+				date: formatDate(billing.value.cutoff_at - 1),
 			}),
 		},
 	)
@@ -513,7 +512,7 @@ async function syncPart(report: Report, context: BuildContext): Promise<Part | n
 				['document.date', 'document.syncSystem', 'document.syncMessage'],
 				[
 					...own.map((run) => [
-						formatDate(report, run.started_at),
+						formatDate(run.started_at),
 						provider(run.provider),
 						run.error ?? NONE,
 					]),
@@ -551,7 +550,7 @@ export async function buildMspReport(
 		to: cutoffAt(options.period, null),
 		previousFrom: cutoffAt(shiftPeriod(options.period, -2), null),
 	}
-	const month = new Intl.DateTimeFormat(locale(options), {
+	const month = new Intl.DateTimeFormat(DOCUMENT_LOCALE, {
 		month: 'long',
 		year: 'numeric',
 		timeZone: 'UTC',
@@ -578,7 +577,7 @@ export async function buildMspReport(
 						type: 'notice' as const,
 						tone: 'warning' as const,
 						text: key('document.periodRunning', {
-							date: formatDate(report, report.now),
+							date: formatDate(report.now),
 						}),
 					},
 				]
@@ -598,7 +597,7 @@ export async function buildMspReport(
 					value: tenant.value.customer_number?.trim() || NONE,
 				},
 				{ label: key('document.reportPeriod'), value: month },
-				{ label: key('document.date'), value: formatDate(report, report.now) },
+				{ label: key('document.date'), value: formatDate(report.now) },
 				{ label: key('document.author'), value: author },
 			],
 		},
@@ -620,7 +619,6 @@ export async function buildMspReport(
 		title: key('document.mspReport'),
 		subject: `${tenant.value.name} – ${month}`,
 		generated_at: now.getTime(),
-		language: options.lang,
 		orientation: 'portrait',
 		header: { tenant_name: tenant.value.name, site_name: null, tenant_id: tenant.value.id },
 		blocks,

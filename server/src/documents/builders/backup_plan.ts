@@ -90,10 +90,7 @@ function backupStatusChapter(data: Continuity): Chapter[] {
 		if (!report) {
 			return [[system.item.name, NONE, key('document.noBackupReport'), NONE, NONE]]
 		}
-		const imported = formatDate(
-			data,
-			new Date((report.file_modified ?? report.uploaded_at) * 1000),
-		)
+		const imported = formatDate(new Date((report.file_modified ?? report.uploaded_at) * 1000))
 		return report.jobs.map((job) => [
 			system.item.name,
 			`${job.name} (${job.type})`,

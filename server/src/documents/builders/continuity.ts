@@ -5,6 +5,7 @@
 import { Result } from 'better-result'
 import {
 	type Block,
+	DOCUMENT_LOCALE,
 	DOCUMENT_TEXT_SECTIONS,
 	type DocumentMessageKey,
 	type DocumentModel,
@@ -143,11 +144,8 @@ export function subsection(heading: DocumentMessageKey, blocks: Block[]): Block 
 	return { type: 'section', heading: key(heading), level: 2, toc: true, blocks }
 }
 
-export const locale = (options: DocumentOptions): string =>
-	options.lang === 'de' ? 'de-DE' : 'en-GB'
-
-export function formatDate(data: Continuity, date: Date): string {
-	return new Intl.DateTimeFormat(locale(data.options), {
+export function formatDate(date: Date): string {
+	return new Intl.DateTimeFormat(DOCUMENT_LOCALE, {
 		dateStyle: 'medium',
 		timeZone: 'Europe/Berlin',
 	}).format(date)
@@ -241,14 +239,13 @@ export function continuityDocument(
 		chapters: Chapter[]
 	},
 ): DocumentModel {
-	const { tenant, options, now } = data
+	const { tenant, now } = data
 	const title = key(document.title)
 	return {
 		kind: document.kind,
 		title,
 		subject: tenant.name,
 		generated_at: now.getTime(),
-		language: options.lang,
 		orientation: 'portrait',
 		header: { tenant_name: tenant.name, site_name: null, tenant_id: tenant.id },
 		blocks: [
@@ -262,7 +259,7 @@ export function continuityDocument(
 						label: key('document.customerNumber'),
 						value: tenant.customer_number?.trim() || NONE,
 					},
-					{ label: key('document.date'), value: formatDate(data, now) },
+					{ label: key('document.date'), value: formatDate(now) },
 					{ label: key('document.author'), value: data.author },
 				],
 			},

@@ -17,14 +17,13 @@ export const DOCUMENT_KINDS = [
 export const DocumentKindSchema = v.picklist(DOCUMENT_KINDS)
 export type DocumentKind = v.InferOutput<typeof DocumentKindSchema>
 
-export const DOCUMENT_LANGUAGES = ['de', 'en'] as const
-export const DocumentLanguageSchema = v.picklist(DOCUMENT_LANGUAGES)
-export type DocumentLanguage = v.InferOutput<typeof DocumentLanguageSchema>
+/** Documents are German only: their texts, dates and numbers. */
+export const DOCUMENT_LANGUAGE = 'de'
+/** `Intl` locale of the dates the server formats into documents. */
+export const DOCUMENT_LOCALE = 'de-DE'
 
 /** Query options every kind takes; a kind's own options extend these. */
-export const DocumentOptionsSchema = v.object({
-	lang: v.optional(DocumentLanguageSchema, 'de'),
-})
+export const DocumentOptionsSchema = v.object({})
 export type DocumentOptions = v.InferOutput<typeof DocumentOptionsSchema>
 
 /** Selectable parts of the site documentation; cover and contents are always in. */
@@ -146,8 +145,8 @@ export const DocumentParamsSchema = v.object({
 })
 
 /**
- * Message keys builders may use; the client's `t()` translates them in the
- * document language, so each needs an entry in `client/src/i18n`.
+ * Message keys builders may use; the client's `t()` translates them in German
+ * (`DOCUMENT_LANGUAGE`), so each needs an entry in `client/src/i18n`.
  */
 export const DOCUMENT_MESSAGE_KEYS = [
 	'entity.rack.one',
@@ -676,7 +675,6 @@ export const DocumentModelSchema = v.object({
 	subject: v.string(),
 	/** Milliseconds since the epoch. */
 	generated_at: v.number(),
-	language: DocumentLanguageSchema,
 	orientation: v.picklist(['portrait', 'landscape']),
 	header: v.object({
 		tenant_name: v.nullable(v.string()),

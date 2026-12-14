@@ -3,7 +3,6 @@ import {
 	IconDevices,
 	IconLocation,
 	IconNetwork,
-	IconPrinter,
 	IconServer,
 	IconStack3,
 } from '@tabler/icons-solidjs'
@@ -28,7 +27,7 @@ import {
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
-import { PrintDialog } from '../../components/print_dialog'
+import { ExportButton, PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
 import { createDerived, createRecord, createRowsFor } from '../../lib/resource'
 import { siteGroupTrail } from '../../lib/trails'
@@ -160,13 +159,7 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 					name={site()?.name}
 					editHref={`/sites/${props.id}/edit`}
 					onDelete={handleDelete}
-					menuActions={[
-						{
-							label: t('print.action'),
-							icon: IconPrinter,
-							onSelect: () => setPrinting(true),
-						},
-					]}
+					viewActions={<ExportButton onClick={() => setPrinting(true)} />}
 				/>
 				<Show when={printing()}>
 					<PrintDialog

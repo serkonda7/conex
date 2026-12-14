@@ -135,7 +135,7 @@ export function deviceTables(
 
 export async function buildRackSheet(
 	id: number,
-	options: DocumentOptions,
+	_options: DocumentOptions,
 	{ scope }: BuildContext,
 ): Promise<Result<DocumentModel, Error>> {
 	const rack = await getRack(id)
@@ -186,7 +186,6 @@ export async function buildRackSheet(
 		title: { key: 'document.rackSheet' },
 		subject: rack.value.name,
 		generated_at: Date.now(),
-		language: options.lang,
 		orientation: beside ? 'landscape' : 'portrait',
 		header: { tenant_name: names.tenant, site_name: names.site, tenant_id: names.tenantId },
 		blocks: content,

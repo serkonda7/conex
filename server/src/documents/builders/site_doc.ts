@@ -2,6 +2,7 @@
 import { Result } from 'better-result'
 import {
 	type Block,
+	DOCUMENT_LOCALE,
 	type DocumentMessageKey,
 	type DocumentModel,
 	type DocumentText,
@@ -74,8 +75,8 @@ interface SiteData {
 
 const text = (value: string | null | undefined): string => value?.trim() || NONE
 
-function formatDate(data: Pick<SiteData, 'options'>, date: Date, time = false): string {
-	return new Intl.DateTimeFormat(data.options.lang === 'de' ? 'de-DE' : 'en-GB', {
+function formatDate(date: Date, time = false): string {
+	return new Intl.DateTimeFormat(DOCUMENT_LOCALE, {
 		dateStyle: 'medium',
 		...(time ? { timeStyle: 'short' } : {}),
 		timeZone: 'Europe/Berlin',
@@ -147,7 +148,7 @@ function coverBlock(data: SiteData): Block {
 				value: text(data.tenant.customer_number),
 			},
 			{ label: { key: 'entity.site.one' }, value: data.site.name },
-			{ label: { key: 'document.date' }, value: formatDate(data, data.now) },
+			{ label: { key: 'document.date' }, value: formatDate(data.now) },
 			{ label: { key: 'document.version' }, value: version(data.now) },
 			{ label: { key: 'document.author' }, value: data.author },
 		],
@@ -490,7 +491,7 @@ async function changeLog(data: SiteData): Promise<Block[]> {
 			changes
 				.slice(0, MAX_CHANGES)
 				.map((change) => [
-					formatDate(data, new Date(change.created_at * 1000), true),
+					formatDate(new Date(change.created_at * 1000), true),
 					text(change.username),
 					{ label: 'change_action', value: change.action },
 					{ label: 'change_object', value: change.object_type },
@@ -516,7 +517,7 @@ async function appendixSection(data: SiteData): Promise<Block[]> {
 	const info: Block = {
 		type: 'key_values',
 		items: [
-			{ label: { key: 'document.exportedAt' }, value: formatDate(data, data.now, true) },
+			{ label: { key: 'document.exportedAt' }, value: formatDate(data.now, true) },
 			{ label: { key: 'document.author' }, value: data.author },
 			{ label: { key: 'document.version' }, value: version(data.now) },
 			{
@@ -670,7 +671,6 @@ export async function buildSiteDoc(
 		title: { key: 'document.siteDoc' },
 		subject: site.value.name,
 		generated_at: data.now.getTime(),
-		language: options.lang,
 		orientation: 'portrait',
 		header: {
 			tenant_name: tenant.value.name,

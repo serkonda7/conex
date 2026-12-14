@@ -177,7 +177,7 @@ function pairs(blocks: Block[]): Block[] {
 
 export async function buildRoomSheet(
 	id: number,
-	options: DocumentOptions,
+	_options: DocumentOptions,
 	{ scope }: BuildContext,
 ): Promise<Result<DocumentModel, Error>> {
 	const found = await getLocation(id)
@@ -304,7 +304,6 @@ export async function buildRoomSheet(
 		title: { key: 'document.roomSheet' },
 		subject: room.name,
 		generated_at: Date.now(),
-		language: options.lang,
 		orientation: onePage ? 'landscape' : 'portrait',
 		header: { tenant_name: names.tenant, site_name: names.site },
 		blocks: content,

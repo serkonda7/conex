@@ -3,7 +3,13 @@
  * with the critical systems, contacts, escalation matrix and service levels.
  */
 import { Result } from 'better-result'
-import type { Block, DocumentModel, DocumentOptions, DocumentText } from 'shared/src/documents'
+import {
+	type Block,
+	DOCUMENT_LOCALE,
+	type DocumentModel,
+	type DocumentOptions,
+	type DocumentText,
+} from 'shared/src/documents'
 import { type ServiceWindow, WEEKDAYS } from 'shared/src/schemas'
 import { getServiceLevel, listPriorities } from '../../db/service_catalog'
 import type { BuildContext } from '../registry'
@@ -16,7 +22,6 @@ import {
 	duration,
 	key,
 	loadContinuity,
-	locale,
 	notice,
 	phoneNumber,
 	restoreOrder,
@@ -102,13 +107,13 @@ function escalationMatrix(data: Continuity): Block[] {
 }
 
 /** `Mo–Fr 08:00–17:00, Sa 09:00–12:00`. */
-function serviceHours(data: Continuity, windows: readonly ServiceWindow[]): DocumentText {
+function serviceHours(windows: readonly ServiceWindow[]): DocumentText {
 	if (windows.length === 0) {
 		return NONE
 	}
 	// 2024-01-01 was a Monday, so day N falls on January N.
 	const weekday = (day: number): string =>
-		new Intl.DateTimeFormat(locale(data.options), {
+		new Intl.DateTimeFormat(DOCUMENT_LOCALE, {
 			weekday: 'short',
 			timeZone: 'UTC',
 		}).format(new Date(Date.UTC(2024, 0, day)))
@@ -160,7 +165,7 @@ async function serviceLevels(data: Continuity): Promise<Result<Chapter[], Error>
 		overview.push([
 			bundle.managed_bundle_name,
 			name,
-			serviceHours(data, service_hours),
+			serviceHours(service_hours),
 			holiday_region ? { label: 'holiday_region', value: holiday_region } : NONE,
 		])
 		if (done.has(id)) {

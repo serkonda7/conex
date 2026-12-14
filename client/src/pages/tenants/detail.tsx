@@ -208,11 +208,18 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 					name={tenant()?.name}
 					editHref={`/tenants/${props.id}/edit`}
 					onDelete={handleDelete}
-					menuActions={PRINT_KINDS.map((kind: PrintKind) => ({
-						label: t('print.actionFor', { name: t(PRINT_NAMES[kind]) }),
-						icon: IconPrinter,
-						onSelect: () => setPrinting(kind),
-					}))}
+					dropdowns={[
+						{
+							key: 'export',
+							label: t('print.action'),
+							icon: IconPrinter,
+							actions: PRINT_KINDS.map((kind: PrintKind) => ({
+								label: t(PRINT_NAMES[kind]),
+								icon: IconPrinter,
+								onSelect: () => setPrinting(kind),
+							})),
+						},
+					]}
 				/>
 				<Show when={printing()}>
 					{(kind: () => PrintKind) => (

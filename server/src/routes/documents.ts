@@ -22,7 +22,7 @@ import { contentDisposition, jsonError } from '../util/http'
 import { sendResult } from '../util/result_response'
 
 // Each kind validates its own options; this only types the RPC client.
-const QuerySchema = v.looseObject({ lang: v.optional(v.string()) })
+const QuerySchema = v.looseObject({})
 
 /** The document after the permission and tenant checks: the model, or the error response. */
 async function buildDocument(
@@ -64,7 +64,7 @@ async function buildDocument(
 
 /**
  * The print page of the client with the requested options: only the kind's
- * own ones, as they were passed, plus the language.
+ * own ones, as they were passed.
  */
 function printPath(
 	kind: DocumentKind,
@@ -79,7 +79,6 @@ function printPath(
 			search.set(key, value)
 		}
 	}
-	search.set('lang', options.lang)
 	return `/print/${kind}/${id}?${search}`
 }
 

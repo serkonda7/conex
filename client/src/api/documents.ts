@@ -1,14 +1,14 @@
 /** Documents API: the models the print pages render. */
 import { Result } from 'better-result'
-import type { DocumentKind, DocumentLanguage, DocumentModel } from 'shared/src/documents'
+import type { DocumentKind, DocumentModel } from 'shared/src/documents'
 import { t } from '../i18n'
 import { client, to_result } from './client'
 
 export async function fetch_document(
 	kind: DocumentKind,
 	id: number,
-	/** The language and the kind's own options. */
-	query: { lang: DocumentLanguage } & Record<string, string>,
+	/** The kind's own options. */
+	query: Record<string, string>,
 ): Promise<Result<DocumentModel, Error>> {
 	const res = await client.documents[':kind'][':id'].$get({
 		param: { kind, id: String(id) },
@@ -28,7 +28,7 @@ export async function fetch_pdf_available(): Promise<boolean> {
 export async function download_document_pdf(
 	kind: DocumentKind,
 	id: number,
-	/** The language and the kind's own options. */
+	/** The kind's own options. */
 	query: Record<string, string>,
 ): Promise<Result<void, Error>> {
 	// A long render may lose its connection (proxy timeout): an error, not a rejection.

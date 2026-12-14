@@ -1,5 +1,5 @@
 import { Pill } from '@serkonda7/solid-components'
-import { IconDevices, IconPlugConnected, IconPrinter, IconStack3 } from '@tabler/icons-solidjs'
+import { IconDevices, IconPlugConnected, IconStack3 } from '@tabler/icons-solidjs'
 import { locationHasFloorplan } from 'shared/src/schemas'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import { fetch_device_list } from '../../api/devices'
@@ -26,7 +26,7 @@ import { useCreateDrawing } from '../../components/drawn_plan_link'
 import { InlineError } from '../../components/feedback'
 import { LocationName } from '../../components/location_name'
 import { PlanButton, storeyTopDown, treeIndent } from '../../components/plan_tree'
-import { PrintDialog } from '../../components/print_dialog'
+import { ExportButton, PrintDialog } from '../../components/print_dialog'
 import { t } from '../../i18n'
 import { locationTypeLabel } from '../../i18n/labels'
 import { locationTypeIcon } from '../../lib/icons'
@@ -217,16 +217,10 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 					name={location()?.name}
 					editHref={`/locations/${props.id}/edit`}
 					onDelete={handleDelete}
-					menuActions={
-						location()?.type === 'room'
-							? [
-									{
-										label: t('print.action'),
-										icon: IconPrinter,
-										onSelect: () => setPrinting(true),
-									},
-								]
-							: []
+					viewActions={
+						<Show when={location()?.type === 'room'}>
+							<ExportButton onClick={() => setPrinting(true)} />
+						</Show>
 					}
 				/>
 				<Show when={printing()}>

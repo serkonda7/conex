@@ -1,5 +1,5 @@
 /**
- * /print/:kind/:id?lang=&… — a document without the app shell: fetches the
+ * /print/:kind/:id?… — a document without the app shell: fetches the
  * model, renders its blocks, lays them out into pages and offers printing.
  */
 import { IconDownload, IconPrinter } from '@tabler/icons-solidjs'
@@ -7,7 +7,7 @@ import { Result } from 'better-result'
 import {
 	type Block,
 	DOCUMENT_KINDS,
-	DOCUMENT_LANGUAGES,
+	DOCUMENT_LANGUAGE,
 	type DocumentKind,
 	type DocumentModel,
 } from 'shared/src/documents'
@@ -16,7 +16,7 @@ import { download_document_pdf, fetch_document, fetch_pdf_available } from '../.
 import { InlineError, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
 import { locale, setLocale, t } from '../../i18n'
-import { parseId, queryParam, routeSegments } from '../../lib/router'
+import { parseId, routeSegments } from '../../lib/router'
 import { BlockView } from './blocks/block'
 import { DocumentContext, documentContext } from './context'
 import { DocumentLogos } from './logos'
@@ -47,10 +47,7 @@ export function PrintPage(props: { routePath: string }): JSX.Element {
 		setPdfError(null)
 		setCreatingPdf(true)
 		const query = new URL(props.routePath, window.location.origin).searchParams
-		const result = await download_document_pdf(kind, id, {
-			...Object.fromEntries(query),
-			lang: locale(),
-		})
+		const result = await download_document_pdf(kind, id, Object.fromEntries(query))
 		setCreatingPdf(false)
 		if (Result.isError(result)) {
 			setPdfError(result.error.message)
@@ -75,20 +72,18 @@ export function PrintPage(props: { routePath: string }): JSX.Element {
 			setError(t('print.notFound'))
 			return
 		}
-		const requested = queryParam('lang', props.routePath)
-		const lang = DOCUMENT_LANGUAGES.find((l) => l === requested) ?? locale()
-		if (lang !== locale()) {
-			// Remounts the page in the document language.
-			await setLocale(lang, { persist: false })
+		if (locale() !== DOCUMENT_LANGUAGE) {
+			// Remounts the page in German, the only document language.
+			await setLocale(DOCUMENT_LANGUAGE, { persist: false })
 			// A dictionary that failed to load keeps the old locale (no remount).
-			if (!disposed && locale() !== lang) {
+			if (!disposed && locale() !== DOCUMENT_LANGUAGE) {
 				setError(t('print.failed'))
 			}
 			return
 		}
 		// The kind's options are the query as it is.
 		const query = new URL(props.routePath, window.location.origin).searchParams
-		const result = await fetch_document(kind, id, { ...Object.fromEntries(query), lang })
+		const result = await fetch_document(kind, id, Object.fromEntries(query))
 		if (disposed) {
 			return
 		}

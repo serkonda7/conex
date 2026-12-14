@@ -1,4 +1,3 @@
-import { IconPrinter } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import type {
 	ElevationDeviceRef,
@@ -30,7 +29,7 @@ import {
 import { InlineError, Loading } from '../../components/feedback'
 import { FloorplanLinks } from '../../components/floorplan_links'
 import { useSort } from '../../components/list_page'
-import { PrintDialog } from '../../components/print_dialog'
+import { ExportButton, PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
 import { faceLabel } from '../../i18n/labels'
 import { useNameOf } from '../../lib/lookup'
@@ -412,13 +411,7 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 					testId="rack-detail-title"
 					editHref={`/racks/${props.id}/edit`}
 					onDelete={handleDelete}
-					menuActions={[
-						{
-							label: t('print.action'),
-							icon: IconPrinter,
-							onSelect: () => setPrinting(true),
-						},
-					]}
+					viewActions={<ExportButton onClick={() => setPrinting(true)} />}
 				/>
 				<Show when={printing()}>
 					<PrintDialog
