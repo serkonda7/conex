@@ -21,6 +21,7 @@ import {
 	listInterfaces,
 } from './devices'
 import { ConflictError } from './errors'
+import { isNetworkPort, NO_IP_CONFIG } from './ip_config'
 import { removeEmptyJacks } from './jacks'
 import { tryWrite } from './list'
 import { type DeviceTypeRow, getDeviceType, stubsOf } from './templates'
@@ -255,7 +256,12 @@ async function writePlan(deviceId: number, state: SyncState, plan: SyncPlan): Pr
 		const outletLost = fields.positions > 1 && port.positions === 1
 		await db
 			.update(interfaces)
-			.set({ ...fields, ...(outletLost ? { location_id: null, jack_id: null } : {}) })
+			.set({
+				...fields,
+				...(outletLost ? { location_id: null, jack_id: null } : {}),
+				// Addresses stay with a port that remains a network port.
+				...(isNetworkPort(fields.kind, port.side) ? {} : NO_IP_CONFIG),
+			})
 			.where(eq(interfaces.id, port.id))
 		if (outletLost) {
 			unplaced.push(port.id)

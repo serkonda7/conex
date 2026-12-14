@@ -21,7 +21,7 @@ import {
 	type TenantFilterParams,
 	tenantConditions,
 } from './list'
-import { cableTenants, deviceTenant, ownerTenant, rackTenant } from './owners'
+import { cableTenants, deviceTenant, ownerTenant, rackTenant, vmTenant } from './owners'
 
 /** Changes older than this are dropped by the periodic session sweep. */
 const CHANGELOG_RETENTION_S = 365 * 24 * 60 * 60
@@ -128,6 +128,10 @@ async function tenantOf(
 		case 'panel_jack': {
 			const device = ref('device_id')
 			return device === null ? null : cached(`device:${device}`, () => deviceTenant(device))
+		}
+		case 'vm_interface': {
+			const vm = ref('vm_id')
+			return vm === null ? null : cached(`vm:${vm}`, () => vmTenant(vm))
 		}
 		case 'cable': {
 			const a = ref('a_interface_id')

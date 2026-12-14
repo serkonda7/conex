@@ -7,16 +7,23 @@ import {
 	ObjectModuleParamsSchema,
 	VirtualMachineCreateSchema,
 	VirtualMachineUpdateSchema,
+	VmInterfaceCreateSchema,
+	VmInterfaceParamsSchema,
+	VmInterfaceUpdateSchema,
 } from 'shared/src/schemas'
 import { checkTenant, checkUpdateTenant, resolveCreateTenant, sendTenantRow } from '../authz'
-import { deviceTenant } from '../db/owners'
+import { deviceTenant, vmTenant } from '../db/owners'
 import {
+	addVmInterface,
 	createVirtualMachine,
 	deleteVirtualMachine,
+	deleteVmInterface,
 	getVirtualMachine,
+	listVmInterfaces,
 	removeVirtualMachineModule,
 	setVirtualMachineModule,
 	updateVirtualMachine,
+	updateVmInterface,
 } from '../db/virtual_machines'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
@@ -121,6 +128,53 @@ export const virtualMachinesApp = new Hono()
 			return (
 				checkTenant(c, current.value.tenant_id) ??
 				sendResult(c, await removeVirtualMachineModule(id, module))
+			)
+		},
+	)
+	// Network ports (MAC / IP) of a VM; gated by the VM's tenant.
+	.get(
+		'/:id/interfaces',
+		vValidator('param', EntityParamsSchema, onValidationError),
+		async (c) => {
+			const id = c.req.valid('param').id
+			return checkTenant(c, await vmTenant(id)) ?? sendResult(c, await listVmInterfaces(id))
+		},
+	)
+	.post(
+		'/:id/interfaces',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', EntityParamsSchema, onValidationError),
+		vValidator('json', VmInterfaceCreateSchema, onValidationError),
+		async (c) => {
+			const id = c.req.valid('param').id
+			return (
+				checkTenant(c, await vmTenant(id)) ??
+				sendCreated(c, await addVmInterface(id, c.req.valid('json')))
+			)
+		},
+	)
+	.patch(
+		'/:id/interfaces/:ifaceId',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', VmInterfaceParamsSchema, onValidationError),
+		vValidator('json', VmInterfaceUpdateSchema, onValidationError),
+		async (c) => {
+			const param = c.req.valid('param')
+			return (
+				checkTenant(c, await vmTenant(param.id)) ??
+				sendResult(c, await updateVmInterface(param.id, param.ifaceId, c.req.valid('json')))
+			)
+		},
+	)
+	.delete(
+		'/:id/interfaces/:ifaceId',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', VmInterfaceParamsSchema, onValidationError),
+		async (c) => {
+			const param = c.req.valid('param')
+			return (
+				checkTenant(c, await vmTenant(param.id)) ??
+				sendResult(c, await deleteVmInterface(param.id, param.ifaceId))
 			)
 		},
 	)

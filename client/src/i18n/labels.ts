@@ -33,6 +33,7 @@ import {
 	HOLIDAY_REGIONS,
 	type HolidayRegion,
 	type IntegrationProvider,
+	type IpMode,
 	LOCATION_TYPES,
 	type LocationType,
 	MODULE_KEYS,
@@ -225,6 +226,16 @@ const POE_MODE_KEYS: Record<PoeMode, MessageKey> = {
 /** PoE mode (`pse` / `pd`). */
 export function poeModeLabel(value: string): string {
 	return lookup(POE_MODE_KEYS, value)
+}
+
+const IP_MODE_KEYS: Record<IpMode, MessageKey> = {
+	dhcp: 'address.mode.dhcp',
+	static: 'address.mode.static',
+}
+
+/** IP mode of a network port (`dhcp` / `static`); no mode reads as none. */
+export function ipModeLabel(value: IpMode | null): string {
+	return value === null ? t('address.mode.none') : t(IP_MODE_KEYS[value])
 }
 
 /** PoE type (`type2-ieee802.3at`, …): an untranslated display name, like NetBox interface types. */
@@ -468,6 +479,7 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	device: 'entity.device.one',
 	virtual_machine: 'entity.virtualMachine.one',
 	interface: 'changeObject.interface',
+	vm_interface: 'changeObject.vmInterface',
 	panel_jack: 'entity.jack.one',
 	cable: 'changeObject.cable',
 	manufacturer: 'entity.manufacturer.one',
@@ -749,6 +761,9 @@ const COMPARE_FIELD_KEYS: Record<
 	status: 'common.status',
 	serial: 'device.serial',
 	asset_tag: 'compareField.asset_tag',
+	mac: 'compareField.mac',
+	macs: 'compareField.macs',
+	ips: 'compareField.ips',
 	manufacturer: 'entity.manufacturer.one',
 	model: 'common.model',
 	part_number: 'deviceType.partNumber',

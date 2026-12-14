@@ -29,9 +29,19 @@ import {
 	WebsiteSchema,
 } from './device_type'
 import { ModuleKeySchema, SUMMABLE_FIELD_REFS } from './modules'
+import {
+	hasValidIpConfig,
+	hasValidIpPatch,
+	IP_CONFIG_MESSAGE,
+	IpAddressListSchema,
+	type IpMode,
+	IpModeSchema,
+	MacSchema,
+} from './network'
 
 export * from './device_type'
 export * from './modules'
+export * from './network'
 
 // Username identity for local auth. Stored lowercase (see
 // `normalizeLogin` in `shared/src/login.ts`); 1-254 chars of letters, digits, dot,
@@ -1852,7 +1862,11 @@ export const InterfaceCreateSchema = v.pipe(
 		positions: v.optional(PortPositionsSchema, undefined),
 		rear_port_id: v.optional(IdSchema, undefined),
 		rear_port_position: v.optional(PortPositionsSchema, undefined),
+		mac: MacSchema,
+		ip_mode: IpModeSchema,
+		ip_addresses: IpAddressListSchema,
 	}),
+	v.check((body) => hasValidIpConfig(body), IP_CONFIG_MESSAGE),
 	v.check(
 		(i) => i.positions === undefined || i.positions === 1 || i.side === 'rear',
 		'Positions are only allowed on rear ports',
@@ -1870,20 +1884,27 @@ export const InterfaceCreateSchema = v.pipe(
 )
 
 /** Port patch; the side is fixed after create. */
-export const InterfaceUpdateSchema = v.strictObject({
-	// `connected` is owned by P5 cables, never edited directly.
-	name: v.optional(InterfaceNameSchema, undefined),
-	kind: v.optional(InterfaceKindSchema, undefined),
-	enabled: v.optional(v.boolean(), undefined),
-	positions: v.optional(PortPositionsSchema, undefined),
-	rear_port_id: v.optional(IdSchema, undefined),
-	rear_port_position: v.optional(PortPositionsSchema, undefined),
-	// Outlets (single-position rear ports) only: the room the cable ends in.
-	// A placed outlet takes it from its floor plan and rejects it here.
-	location_id: NullableIdSchema,
-	// Patch-panel ports only: wired up, or just part of the panel.
-	patched: v.optional(v.boolean(), undefined),
-})
+export const InterfaceUpdateSchema = v.pipe(
+	v.strictObject({
+		// `connected` is owned by P5 cables, never edited directly.
+		name: v.optional(InterfaceNameSchema, undefined),
+		kind: v.optional(InterfaceKindSchema, undefined),
+		enabled: v.optional(v.boolean(), undefined),
+		positions: v.optional(PortPositionsSchema, undefined),
+		rear_port_id: v.optional(IdSchema, undefined),
+		rear_port_position: v.optional(PortPositionsSchema, undefined),
+		// Outlets (single-position rear ports) only: the room the cable ends in.
+		// A placed outlet takes it from its floor plan and rejects it here.
+		location_id: NullableIdSchema,
+		// Patch-panel ports only: wired up, or just part of the panel.
+		patched: v.optional(v.boolean(), undefined),
+		// Addresses: only network ports (not patch-panel or power/display ports).
+		mac: MacSchema,
+		ip_mode: IpModeSchema,
+		ip_addresses: IpAddressListSchema,
+	}),
+	v.check((body) => hasValidIpPatch(body), IP_CONFIG_MESSAGE),
+)
 
 export const OutletListQuerySchema = v.object({
 	...ListQueryEntries,
@@ -2004,6 +2025,42 @@ export const VirtualMachineUpdateSchema = v.strictObject({
 	employee_id: NullableIdSchema,
 	description: NullableDescriptionSchema,
 })
+
+/** Network port of a VM (a VM has no interfaces): name plus addresses. */
+export const VmInterfaceCreateSchema = v.pipe(
+	v.strictObject({
+		name: InterfaceNameSchema,
+		mac: MacSchema,
+		ip_mode: IpModeSchema,
+		ip_addresses: IpAddressListSchema,
+	}),
+	v.check((body) => hasValidIpConfig(body), IP_CONFIG_MESSAGE),
+)
+
+export const VmInterfaceUpdateSchema = v.pipe(
+	v.strictObject({
+		name: v.optional(InterfaceNameSchema, undefined),
+		mac: MacSchema,
+		ip_mode: IpModeSchema,
+		ip_addresses: IpAddressListSchema,
+	}),
+	v.check((body) => hasValidIpPatch(body), IP_CONFIG_MESSAGE),
+)
+
+export const VmInterfaceParamsSchema = v.object({ id: IdSchema, ifaceId: IdSchema })
+
+export type VmInterfaceCreate = v.InferOutput<typeof VmInterfaceCreateSchema>
+export type VmInterfaceUpdate = v.InferOutput<typeof VmInterfaceUpdateSchema>
+
+/** Network port of a virtual machine. */
+export interface VmInterfaceJson {
+	id: number
+	vm_id: number
+	name: string
+	mac: string | null
+	ip_mode: IpMode | null
+	ip_addresses: string[]
+}
 
 export type VirtualMachineCreate = v.InferOutput<typeof VirtualMachineCreateSchema>
 export type VirtualMachineUpdate = v.InferOutput<typeof VirtualMachineUpdateSchema>
@@ -3606,6 +3663,7 @@ export const CHANGE_OBJECT_TYPES = [
 	'device',
 	'virtual_machine',
 	'interface',
+	'vm_interface',
 	'panel_jack',
 	'cable',
 	'manufacturer',
@@ -4606,8 +4664,12 @@ export const DEVICE_COMPARE_FIELDS = [
 
 export type DeviceCompareField = (typeof DEVICE_COMPARE_FIELDS)[number]
 
-/** Local field used in a comparison; UniFi's model is compared to the part number. */
-export type DeviceComparisonField = DeviceCompareField | 'part_number'
+/**
+ * Local field used in a comparison; UniFi's model is compared to the part
+ * number. `macs` and `ips` (comma-separated lists) are display-only and never
+ * pushed or pulled; `mac` only names the key a device was matched by.
+ */
+export type DeviceComparisonField = DeviceCompareField | 'part_number' | 'macs' | 'ips' | 'mac'
 
 export const EMPLOYEE_COMPARE_FIELDS = [
 	'first_name',
@@ -4711,7 +4773,10 @@ export interface LinkBoardLocal {
 	/** True when the conex object is ignored as missing in the external system. */
 	ignored: boolean
 	/** Unambiguous match candidate among the free external objects. */
-	suggestion: { external_id: string; via: 'name' | 'serial' | 'asset_tag' | 'email' } | null
+	suggestion: {
+		external_id: string
+		via: 'name' | 'serial' | 'asset_tag' | 'mac' | 'email'
+	} | null
 }
 
 /** External side of the link board. */

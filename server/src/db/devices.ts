@@ -68,6 +68,7 @@ import { checkEmployeeAssignments } from './employees'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
 import { deleteExternalLinks } from './external_links'
 import { prunePlacements } from './floorplan_markers'
+import { isNetworkPort, NO_IP_CONFIG, resolveIpConfig } from './ip_config'
 import type { ListParams, Page, TenantFilterParams } from './list'
 import {
 	checkExists,
@@ -78,6 +79,7 @@ import {
 	insertedId,
 	isPatchEmpty,
 	isTaken,
+	macSearchCondition,
 	offsetOf,
 	orderOf,
 	pageOf,
@@ -1631,7 +1633,16 @@ export async function listAllInterfaces(
 ): Promise<Page<InterfaceListItem>> {
 	const db = getDb()
 	const where = and(
-		searchCondition(params.search, [interfaces.name, interfaces.kind, devices.name]),
+		or(
+			searchCondition(params.search, [
+				interfaces.name,
+				interfaces.kind,
+				devices.name,
+				interfaces.mac,
+				sql`array_to_string(${interfaces.ip_addresses}, ' ')`,
+			]),
+			macSearchCondition(params.search, interfaces.mac),
+		),
 		params.device !== undefined ? eq(interfaces.device_id, params.device) : undefined,
 		params.connected !== undefined ? eq(interfaces.connected, params.connected) : undefined,
 		scopeCondition(devices.tenant_id, params.scopeTenantIds),
@@ -1808,11 +1819,18 @@ export async function addInterface(
 			return mapping
 		}
 	}
+	const kind = input.kind ?? 'ethernet'
+	const ip = resolveIpConfig(NO_IP_CONFIG, input, isNetworkPort(kind, side))
+	if (Result.isError(ip)) {
+		return ip
+	}
 	const row: Omit<InterfaceRow, 'id'> = {
+		...NO_IP_CONFIG,
+		...ip.value,
 		device_id: deviceId,
 		name: input.name,
 		template_name: null,
-		kind: input.kind ?? 'ethernet',
+		kind,
 		connected: false,
 		enabled: input.enabled ?? true,
 		side,
@@ -1880,6 +1898,10 @@ export async function updateInterface(
 	if (Result.isError(shape)) {
 		return shape
 	}
+	const ip = resolveIpConfig(iface, input, isNetworkPort(input.kind ?? iface.kind, iface.side))
+	if (Result.isError(ip)) {
+		return ip
+	}
 	const relocated = input.location_id !== undefined && input.location_id !== iface.location_id
 	if (relocated) {
 		const location = await checkOutletLocation(deviceId, iface, input.location_id ?? null)
@@ -1897,6 +1919,7 @@ export async function updateInterface(
 		'enabled',
 		'patched',
 	])
+	Object.assign(patch, ip.value)
 	if (input.name !== undefined && input.name !== iface.name) {
 		const link = await templateLinkAfterRename(deviceId, iface, input.name)
 		if (Result.isError(link)) {

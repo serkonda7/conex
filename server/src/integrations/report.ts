@@ -41,7 +41,13 @@ import type {
 	TenantEmail,
 	TenantIntegrationStatus,
 } from 'shared/src/schemas'
-import { DEVICE_COMPARE_FIELDS, EMPLOYEE_COMPARE_FIELDS, emailDomain } from 'shared/src/schemas'
+import {
+	DEVICE_COMPARE_FIELDS,
+	EMPLOYEE_COMPARE_FIELDS,
+	emailDomain,
+	ipHost,
+	normalizeIpAddress,
+} from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { employeeTenantIds, memberCondition } from '../db/employees'
 import { type TenantFilterParams, tenantConditions } from '../db/list'
@@ -56,6 +62,7 @@ import {
 	sync_runs,
 	tenants,
 } from '../schema'
+import { loadDeviceAddresses } from './device_addresses'
 import { deviceRoleScope, inDeviceScope } from './device_scope'
 import {
 	deviceScopeLinks,
@@ -70,6 +77,7 @@ import {
 	matchDevices,
 	matchEmployees,
 	normalizeEmail,
+	normalizeMacs,
 	normalizeName,
 	normalizeSerial,
 	normalizeTag,
@@ -99,10 +107,15 @@ export interface LocalDeviceRow {
 	manufacturer: string
 	model: string
 	part_number: string | null
+	/** Normalized MACs of the device's ports. */
+	macs: string[]
+	/** Host parts of the static IP addresses on the device's ports. */
+	ips: string[]
 }
 
 export async function localDevices(where: SQL | undefined): Promise<LocalDeviceRow[]> {
-	return getDb()
+	const addresses = await loadDeviceAddresses(where)
+	const rows = await getDb()
 		.select({
 			id: devices.id,
 			name: devices.name,
@@ -120,6 +133,11 @@ export async function localDevices(where: SQL | undefined): Promise<LocalDeviceR
 		.innerJoin(device_types, eq(devices.device_type_id, device_types.id))
 		.innerJoin(manufacturers, eq(device_types.manufacturer_id, manufacturers.id))
 		.where(where)
+	return rows.map((row) => ({
+		...row,
+		macs: addresses.get(row.id)?.macs ?? [],
+		ips: addresses.get(row.id)?.ips ?? [],
+	}))
 }
 
 const NORMALIZERS: Record<DeviceCompareField, (raw: string | null) => string | null> = {
@@ -151,6 +169,42 @@ function normalizeUnifiModel(raw: string | null): string | null {
  * also matches the device type's model name).
  */
 function compareFields(
+	provider: ProviderId,
+	local: LocalDeviceRow,
+	remote: ExternalDevice,
+	pull: readonly DeviceCompareField[],
+): FieldComparison[] {
+	return [
+		...compareScalarFields(provider, local, remote, pull),
+		...compareAddresses(local, remote),
+	]
+}
+
+/**
+ * Display-only MAC and IP comparison. Providers often report one address of
+ * a multi-port device, so the remote set only has to be a subset of the local
+ * one; an empty side is not a mismatch.
+ */
+function compareAddresses(local: LocalDeviceRow, remote: ExternalDevice): FieldComparison[] {
+	const remoteMacs = normalizeMacs(remote.macs)
+	const remoteIps = [
+		...new Set(
+			remote.ips.flatMap((raw) => {
+				const ip = normalizeIpAddress(raw)
+				return ip === null ? [] : [ipHost(ip)]
+			}),
+		),
+	]
+	const compare = (field: 'macs' | 'ips', l: string[], r: string[]): FieldComparison => ({
+		field,
+		local: l.length > 0 ? l.join(', ') : null,
+		remote: r.length > 0 ? r.join(', ') : null,
+		equal: l.length === 0 || r.every((x) => l.includes(x)),
+	})
+	return [compare('macs', local.macs, remoteMacs), compare('ips', local.ips, remoteIps)]
+}
+
+function compareScalarFields(
 	provider: ProviderId,
 	local: LocalDeviceRow,
 	remote: ExternalDevice,

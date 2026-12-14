@@ -50,6 +50,19 @@ export function searchCondition(search: string, columns: SQLWrapper[]): SQL | un
 	return or(...columns.map((column) => sql`${column} ILIKE ${pattern} ESCAPE '\\'`))
 }
 
+/**
+ * Extra search arm for a MAC column: a query typed with other or no
+ * separators (`AABB.CCDD`, `aabbcc`) matches the colon form, comparing
+ * hex digits only. `undefined` unless the query reads as part of a MAC.
+ */
+export function macSearchCondition(search: string, column: SQLWrapper): SQL | undefined {
+	const digits = search.replace(/[\s:.-]/g, '')
+	if (digits.length < 2 || !/^[0-9a-f]+$/i.test(digits)) {
+		return undefined
+	}
+	return sql`replace(${column}, ':', '') ILIKE ${searchPattern(digits)} ESCAPE '\\'`
+}
+
 /** Sort direction for a list `order` param. */
 export function orderOf(column: SQLWrapper, order: 'asc' | 'desc'): SQL {
 	return order === 'desc' ? desc(column) : asc(column)

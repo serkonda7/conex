@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { type SQL, sql } from 'drizzle-orm'
 import {
 	type AnyPgColumn,
 	bigint,
@@ -32,6 +32,7 @@ import {
 	type EmployeeEmail,
 	type EmployeePhone,
 	HOLIDAY_REGIONS,
+	IP_MODES,
 	LOCATION_TYPES,
 	MODULE_KEYS,
 	type ModuleData,
@@ -56,6 +57,11 @@ import {
  */
 function trigramIndex(name: string, column: ExtraConfigColumn): IndexBuilder {
 	return index(name).using('gin', column.op('gin_trgm_ops'))
+}
+
+/** CHECK of the IP mode rule: static has addresses, none or dhcp has none. */
+function ipCheckSql(mode: AnyPgColumn, addresses: AnyPgColumn): SQL {
+	return sql`(${mode} IS NOT DISTINCT FROM 'static') = (cardinality(${addresses}) > 0)`
 }
 
 // P0 minimal schema: auth only. Domain tables (tenants, sites, racks,
@@ -911,6 +917,30 @@ export const object_modules = pgTable(
 )
 
 // ---------------------------------------------------------------------------
+// Network ports of virtual machines: a VM has no interfaces, so these carry
+// the same address fields (MAC, IP mode, addresses) as network interfaces.
+// ---------------------------------------------------------------------------
+
+export const vm_interfaces = pgTable(
+	'vm_interfaces',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		vm_id: integer('vm_id')
+			.notNull()
+			.references(() => virtual_machines.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		mac: text('mac'),
+		ip_mode: text('ip_mode', { enum: IP_MODES }),
+		ip_addresses: text('ip_addresses').array().notNull().default(sql`'{}'::text[]`),
+	},
+	(table) => [
+		// Leads with `vm_id`, so it also serves lookups by VM.
+		unique('vm_interfaces_vm_name_idx').on(table.vm_id, table.name),
+		check('vm_interfaces_ip_check', ipCheckSql(table.ip_mode, table.ip_addresses)),
+	],
+)
+
+// ---------------------------------------------------------------------------
 // Shelves: rack fixtures, fully separate from devices. A shelf mounts at
 // `position_u` with `mount_height` U of hardware plus `reserved_height` U of
 // clearance directly above the mount. The mount span blocks device mounts
@@ -1003,8 +1033,15 @@ export const interfaces = pgTable(
 		// Outlets only: the jack the port sits in with others of its panel
 		// (same device, service layer). The jack's ports share `location_id`.
 		jack_id: integer('jack_id').references(() => panel_jacks.id),
+		// Network ports only (service layer: kind not in `OTHER_PORT_KINDS`,
+		// no `side`). `ip_mode` static = at least one address; none or dhcp =
+		// no address.
+		mac: text('mac'),
+		ip_mode: text('ip_mode', { enum: IP_MODES }),
+		ip_addresses: text('ip_addresses').array().notNull().default(sql`'{}'::text[]`),
 	},
 	(table) => [
+		check('interfaces_ip_check', ipCheckSql(table.ip_mode, table.ip_addresses)),
 		index('interfaces_jack_id_idx').on(table.jack_id),
 		index('interfaces_location_id_idx').on(table.location_id),
 		check(
