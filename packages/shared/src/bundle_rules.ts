@@ -135,10 +135,3 @@ export function bundleMetrics(
 		return config ? [config] : used.has(metric) ? [{ metric }] : []
 	})
 }
-
-/** Ids a rule set references in `field`, e.g. to block deleting a role in use. */
-export function ruleIds(rules: BundleRules, field: IdField): number[] {
-	return rules.flatMap((group) =>
-		group.conditions.flatMap((c) => (c.field === field && 'ids' in c ? c.ids : [])),
-	)
-}

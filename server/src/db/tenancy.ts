@@ -508,7 +508,7 @@ export async function listTenants(params: TenantListParams): Promise<Page<Tenant
 	)
 }
 
-async function bundlesOf(tenantId: number, bundleId?: number): Promise<TenantBundleJson[]> {
+async function bundlesOf(tenantId: number): Promise<TenantBundleJson[]> {
 	return await getDb()
 		.select({
 			managed_bundle_id: tenant_bundles.managed_bundle_id,
@@ -519,12 +519,7 @@ async function bundlesOf(tenantId: number, bundleId?: number): Promise<TenantBun
 		.from(tenant_bundles)
 		.innerJoin(managed_bundles, eq(managed_bundles.id, tenant_bundles.managed_bundle_id))
 		.innerJoin(service_levels, eq(service_levels.id, tenant_bundles.service_level_id))
-		.where(
-			and(
-				eq(tenant_bundles.tenant_id, tenantId),
-				bundleId === undefined ? undefined : eq(tenant_bundles.managed_bundle_id, bundleId),
-			),
-		)
+		.where(eq(tenant_bundles.tenant_id, tenantId))
 		.orderBy(asc(managed_bundles.name))
 }
 
@@ -627,14 +622,6 @@ export async function getTenant(id: number): Promise<Result<TenantDetail, Error>
 		return row
 	}
 	return Result.ok({ ...row.value, bundles: await bundlesOf(id) })
-}
-
-/** The contract of `tenantId` for a bundle, if it has one. */
-export async function tenantBundle(
-	tenantId: number,
-	bundleId: number,
-): Promise<TenantBundleJson | null> {
-	return (await bundlesOf(tenantId, bundleId))[0] ?? null
 }
 
 /** Every contract must point at an existing bundle and service level. */

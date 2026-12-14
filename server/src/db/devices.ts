@@ -24,7 +24,6 @@ import type {
 	DeviceListQuery,
 	DeviceMove,
 	DeviceRoleIcon,
-	DeviceStatus,
 	DeviceUpdate,
 	ExpandedInterface,
 	InterfaceCreate,
@@ -318,55 +317,7 @@ function duplicateDeviceError(err: unknown): Error {
 // Devices
 // ---------------------------------------------------------------------------
 
-export interface DeviceListParams extends ListParams, TenantFilterParams {
-	site?: number
-	/** Devices directly in this location. */
-	location?: number
-	rack?: number[]
-	role?: number[]
-	device_type?: number
-	manufacturer?: number
-	employee?: number[]
-	/** Devices at a desk of one of these employees (hides VMs). */
-	desk_employee?: number[]
-	/** Devices at this desk, in it or below it (hides VMs). */
-	desk?: number
-	/** Rows in one of these statuses. */
-	status?: readonly DeviceStatus[]
-	/** Legacy alias of `status`: `true` lists `active` rows, `false` the others. */
-	active?: boolean
-	/** Placed = U-mounted; unplaced = position empty. */
-	placed?: boolean
-	/** Devices only, VMs only; `undefined` lists both. */
-	kind?: DeviceListKind
-	/** VMs running on this host device. */
-	host?: number
-	/** Devices with a port that can be cabled to this interface. */
-	compatible_with?: number
-	/** Devices whose type is at least 1 U high (can be U-mounted). */
-	mountable?: boolean
-	/** Devices whose type is past its EOL date, or the others when false. */
-	past_eol?: boolean
-	/** Rows with one of these modules attached. */
-	module?: readonly ModuleKey[]
-	sort: DeviceListQuery['sort']
-	order: 'asc' | 'desc'
-}
-
-/**
- * `status` and legacy `active` list filters on a status column: rows in one
- * of `statuses`; `active` keeps the `active` rows, or (false) the others.
- */
-function statusCondition(
-	status: SQLWrapper,
-	statuses: readonly DeviceStatus[] | undefined,
-	active: boolean | undefined,
-): SQL | undefined {
-	return and(
-		statuses ? inArray(status, [...statuses]) : undefined,
-		active === undefined ? undefined : active ? eq(status, 'active') : ne(status, 'active'),
-	)
-}
+type DeviceListParams = Omit<DeviceListQuery, 'tenant' | 'tenant_group'> & TenantFilterParams
 
 /**
  * Display names of a list row's related rows, so a list renders without
@@ -566,7 +517,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 					? hasModule('device', sql`${devices}."id"`, params.module)
 					: undefined,
 				...tenantConditions(devices.tenant_id, params),
-				statusCondition(devices.status, params.status, params.active),
+				params.status ? inArray(devices.status, params.status) : undefined,
 				params.placed === undefined
 					? undefined
 					: params.placed
@@ -613,7 +564,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 					? hasModule('vm', sql`${virtual_machines}."id"`, params.module)
 					: undefined,
 				...tenantConditions(virtual_machines.tenant_id, params),
-				statusCondition(virtual_machines.status, params.status, params.active),
+				params.status ? inArray(virtual_machines.status, params.status) : undefined,
 			)
 		: sql`false`
 	const hosts = alias(devices, 'host')

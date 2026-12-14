@@ -1513,10 +1513,6 @@ export const CONTRACT_BILLING_METRICS = ['base'] as const
 
 export type ContractBillingMetric = (typeof CONTRACT_BILLING_METRICS)[number]
 
-export const BillingMetricSchema = v.picklist(BILLING_METRICS)
-
-export type BillingMetric = v.InferOutput<typeof BillingMetricSchema>
-
 /**
  * Metrics of earlier versions, still found in stored periods: `wlan` (one
  * lot with an access point), `switch_ports` (connected ports of switches),
@@ -1952,7 +1948,7 @@ export interface OutletJson {
 export type DeviceCreate = v.InferOutput<typeof DeviceCreateSchema>
 export type DeviceUpdate = v.InferOutput<typeof DeviceUpdateSchema>
 export type DeviceMove = v.InferOutput<typeof DeviceMoveSchema>
-export type DeviceSwap = v.InferOutput<typeof DeviceSwapSchema>
+
 export type InterfaceCreate = v.InferOutput<typeof InterfaceCreateSchema>
 export type InterfaceUpdate = v.InferOutput<typeof InterfaceUpdateSchema>
 
@@ -2100,11 +2096,6 @@ export const DeviceListQuerySchema = v.object({
 		v.pipe(CsvListSchema, v.array(DeviceStatusSchema), v.transform(emptyAsUndefined)),
 		undefined,
 	),
-	/**
-	 * Legacy alias of `status` for older links: `true` lists `active` devices
-	 * and VMs, `false` the others (inactive and decommissioned).
-	 */
-	active: v.optional(looseBoolean(false), undefined),
 	/** Placed = U-mounted; unplaced = neither mounted nor rack-assigned. */
 	placed: v.optional(looseBoolean(false), undefined),
 	/** Devices only, VMs only, or both (omitted). */
@@ -3532,8 +3523,6 @@ export const FloorplanDrawingOwnerQuerySchema = v.pipe(
 	v.check((q) => hasOneOwner(q.site, q.location), 'Exactly one of site or location is required'),
 )
 
-export type FloorplanDrawingOwnerQuery = v.InferOutput<typeof FloorplanDrawingOwnerQuerySchema>
-
 /**
  * Marker of a drawn plan with its rack, device or outlet resolved for
  * display: its position (`x` / `y`, cm), its mounting height (cm) and, for
@@ -4134,8 +4123,6 @@ export const IntegrationDeviceRolesSchema = v.strictObject({
 	role_ids: v.pipe(v.array(IdSchema), v.maxLength(500)),
 	periphery_role_ids: v.optional(v.pipe(v.array(IdSchema), v.maxLength(500)), []),
 })
-
-export type IntegrationDeviceRolesInput = v.InferOutput<typeof IntegrationDeviceRolesSchema>
 
 /**
  * "Test connection" body: the unsaved form values. Missing secrets fall back
@@ -4898,8 +4885,6 @@ export const M365ConnectSchema = v.strictObject({
 	tenant_id: IdSchema,
 	ms_tenant: EntraTenantSchema,
 })
-
-export type M365Connect = v.InferOutput<typeof M365ConnectSchema>
 
 export const M365TenantParamsSchema = v.object({ ms_tenant_id: EntraTenantGuidSchema })
 

@@ -49,11 +49,6 @@ function isIpv6(host: string): boolean {
 	return v.safeParse(v.pipe(v.string(), v.ipv6()), host).success
 }
 
-/** Whether `host` (no prefix) is an IPv4 or IPv6 address. */
-export function isIpHost(host: string): boolean {
-	return IPV4.test(host) || isIpv6(host)
-}
-
 /**
  * Address with an optional prefix length (`10.0.0.5`, `10.0.0.5/24`,
  * `2001:DB8::1/64`) in canonical form (IPv6 lower case), or null when

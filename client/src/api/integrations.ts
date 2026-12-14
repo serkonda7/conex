@@ -491,11 +491,3 @@ export async function connect_m365_tenant(
 	const res = await client.integrations.m365.connect.$post({ json: { tenant_id, ms_tenant } })
 	return to_result<{ ms_tenant_id: string }>(res, t('m365.connectFailed'))
 }
-
-/** Forgets a consented Entra tenant (the next sync drops it). */
-export async function delete_m365_tenant(ms_tenant_id: string): Promise<Result<unknown, Error>> {
-	const res = await client.integrations.m365.consented[':ms_tenant_id'].$delete({
-		param: { ms_tenant_id },
-	})
-	return to_result<unknown>(res, failed.delete('noun.m365Tenant'))
-}

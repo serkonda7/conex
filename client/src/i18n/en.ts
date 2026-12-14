@@ -1346,7 +1346,6 @@ export const en = {
 	'drawnPlan.edit': 'Edit drawing',
 	'drawnPlan.open': 'Open floor plan',
 	'drawnPlan.create': 'Draw floor plan',
-	'drawnPlan.creating': 'Creating…',
 	'drawnPlan.disclaimer':
 		'The drawing is only a visualization: measurements and distances may not be accurate.',
 	'drawnPlan.walls': 'Walls',
@@ -1747,8 +1746,6 @@ export const en = {
 	'matching.discard': 'Discard',
 
 	// Microsoft 365
-	'noun.m365Tenant.one': 'Entra tenant',
-	'noun.m365Tenant.other': 'Entra tenants',
 	'provider.m365': 'Microsoft 365',
 	'provider.m365.description': 'Sync Entra tenants, users and their directory data.',
 	'externalTenant.m365.one': 'Entra tenant',
@@ -1765,21 +1762,11 @@ export const en = {
 	'm365.clientSecret': 'Client secret',
 	'm365.clientSecretRequired': 'Client secret is required.',
 	'm365.secretExpires': 'Secret expires',
-	'm365.secretExpiresHint': 'Optional; conex warns 30 days ahead.',
-	'm365.secretExpired': 'expired',
-	'm365.secretExpiresSoon.one': 'expires in {count} day',
-	'm365.secretExpiresSoon.other': 'expires in {count} days',
 	'm365.licensedOnly': 'Licensed users only',
 	'm365.licensedOnlyHint':
 		'Skips shared and room mailboxes and service accounts without a license.',
 	'm365.testOk': 'The app can sign in to its home tenant.',
-	'm365.consentedTenants': 'Consented customer tenants',
-	'm365.noConsentedTenants':
-		'No customer has consented yet. Create a consent link on a tenant page.',
 	'm365.tenantsFailed': 'Failed to load the consented Entra tenants',
-	'm365.removeTenant': 'Remove',
-	'm365.confirmRemoveTenant':
-		'Remove "{name}" from conex? Its links are reported as stale after the next sync. The consent itself stays in the customer\'s Entra ID.',
 	'm365.notConnected': 'Not connected to an Entra tenant.',
 	'm365.createConsentLink': 'Create consent link',
 	'm365.consentLinkFailed': 'Failed to create the consent link',

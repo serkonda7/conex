@@ -232,19 +232,6 @@ export async function writeDeskEmployees(
 	)
 }
 
-/** Whether the employee sits at a desk (in one of `tenantIds`, when given). */
-export async function hasDesks(employeeId: number, tenantIds?: number[]): Promise<boolean> {
-	return (
-		(await findOne(
-			employee_desks,
-			and(
-				eq(employee_desks.employee_id, employeeId),
-				tenantIds ? inArray(employee_desks.tenant_id, tenantIds) : undefined,
-			),
-		)) !== undefined
-	)
-}
-
 /** Whether any employee sits at one of the locations `locationIds`. */
 export async function hasDeskEmployees(locationIds: readonly number[]): Promise<boolean> {
 	return (

@@ -3848,13 +3848,6 @@ del.diff-removed {
 	gap: 0.25rem;
 }
 
-/* Create-plan buttons in detail sheets; a floor still to draw shows a plus before its name. */
-.floorplan-link-button {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.25rem;
-}
-
 /* Location detail: site, ancestors, the location and its children, indented by depth. */
 .location-tree {
 	list-style: none;

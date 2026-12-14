@@ -1,10 +1,3 @@
-/**
- * Overwrites one field of a linked external employee with the conex value
- * (resolves an `employee_mismatch` finding from the conex side). The value
- * is the one the report shows: for mail addresses and phone numbers the
- * primary conex entry of that kind. The snapshot row is patched, so the
- * finding disappears without a sync.
- */
 import { Result } from 'better-result'
 import { eq } from 'drizzle-orm'
 import type {
@@ -19,7 +12,54 @@ import { linkOf } from './links'
 import { compareEmployeeFields, localEmployees } from './report'
 import { mergeEmployees, readEmployee } from './snapshot'
 import { enabledProviderMethod } from './store'
+import type { EmployeeUpdate } from './types'
 
+async function linkedEmployee(
+	provider: ProviderId,
+	employeeId: number,
+): Promise<Result<ExternalEmployeeJson, Error>> {
+	const link = await linkOf(provider, 'employee', employeeId)
+	if (!link) {
+		return Result.err(new ValidationError('Employee is not linked'))
+	}
+	const external = await readEmployee(provider, link.external_id)
+	return external
+		? Result.ok(external)
+		: Result.err(new NotFoundError('External employee not found'))
+}
+
+/** Only patch the local snapshot after the provider accepts the change. */
+async function saveEmployee(
+	provider: ProviderId,
+	changes: EmployeeUpdate | null,
+	patched: ExternalEmployeeJson,
+): Promise<Result<ExternalEmployeeJson, Error>> {
+	const updateEmployee = await enabledProviderMethod(
+		provider,
+		'updateEmployee',
+		'updating employees',
+	)
+	if (Result.isError(updateEmployee)) {
+		return updateEmployee
+	}
+	if (changes === null) {
+		return Result.ok(patched)
+	}
+	const updated = await updateEmployee.value(patched.external_id, changes)
+	if (Result.isError(updated)) {
+		return updated
+	}
+	await mergeEmployees(provider, [patched], nowSeconds())
+	return Result.ok(patched)
+}
+
+/**
+ * Overwrites one field of a linked external employee with the conex value
+ * (resolves an `employee_mismatch` finding from the conex side). The value
+ * is the one the report shows: for mail addresses and phone numbers the
+ * primary conex entry of that kind. The snapshot row is patched, so the
+ * finding disappears without a sync.
+ */
 export async function updateExternalEmployee(
 	provider: ProviderId,
 	employeeId: number,
@@ -29,34 +69,18 @@ export async function updateExternalEmployee(
 	if (!employee) {
 		return Result.err(new NotFoundError('Employee not found'))
 	}
-	const link = await linkOf(provider, 'employee', employee.id)
-	if (!link) {
-		return Result.err(new ValidationError('Employee is not linked'))
+	const linked = await linkedEmployee(provider, employeeId)
+	if (Result.isError(linked)) {
+		return linked
 	}
-	const external = await readEmployee(provider, link.external_id)
-	if (!external) {
-		return Result.err(new NotFoundError('External employee not found'))
-	}
+	const external = linked.value
 	const value = compareEmployeeFields(employee, external).find((c) => c.field === field)?.local
 	if (value == null) {
 		return Result.err(new ValidationError(`Employee has no ${field}`))
 	}
-	const updateEmployee = await enabledProviderMethod(
-		provider,
-		'updateEmployee',
-		'updating employees',
-	)
-	if (Result.isError(updateEmployee)) {
-		return updateEmployee
-	}
-	const updated = await updateEmployee.value(link.external_id, { [field]: value })
-	if (Result.isError(updated)) {
-		return updated
-	}
 	const patched: ExternalEmployeeJson = { ...external, [field]: value }
 	patched.name = [patched.first_name, patched.last_name].filter((p) => p !== null).join(' ')
-	await mergeEmployees(provider, [patched], nowSeconds())
-	return Result.ok(patched)
+	return saveEmployee(provider, { [field]: value }, patched)
 }
 
 /**
@@ -70,28 +94,11 @@ export async function assignExternalEmployee(
 	employeeId: number,
 	externalTenantId: string,
 ): Promise<Result<ExternalEmployeeJson, Error>> {
-	const link = await linkOf(provider, 'employee', employeeId)
-	if (!link) {
-		return Result.err(new ValidationError('Employee is not linked'))
+	const linked = await linkedEmployee(provider, employeeId)
+	if (Result.isError(linked)) {
+		return linked
 	}
-	const external = await readEmployee(provider, link.external_id)
-	if (!external) {
-		return Result.err(new NotFoundError('External employee not found'))
-	}
-	const updateEmployee = await enabledProviderMethod(
-		provider,
-		'updateEmployee',
-		'updating employees',
-	)
-	if (Result.isError(updateEmployee)) {
-		return updateEmployee
-	}
-	const updated = await updateEmployee.value(link.external_id, {
-		add_external_tenant_id: externalTenantId,
-	})
-	if (Result.isError(updated)) {
-		return updated
-	}
+	const external = linked.value
 	const patched: ExternalEmployeeJson = {
 		...external,
 		external_tenant_id: external.external_tenant_id ?? externalTenantId,
@@ -99,8 +106,7 @@ export async function assignExternalEmployee(
 			? external.external_tenant_ids
 			: [...external.external_tenant_ids, externalTenantId],
 	}
-	await mergeEmployees(provider, [patched], nowSeconds())
-	return Result.ok(patched)
+	return saveEmployee(provider, { add_external_tenant_id: externalTenantId }, patched)
 }
 
 /** Deactivates an external employee and updates the snapshot after TANSS accepts it. */
@@ -112,22 +118,7 @@ export async function deactivateExternalEmployee(
 	if (!external) {
 		return Result.err(new NotFoundError('External employee not found'))
 	}
-	const updateEmployee = await enabledProviderMethod(
-		provider,
-		'updateEmployee',
-		'updating employees',
-	)
-	if (Result.isError(updateEmployee)) {
-		return updateEmployee
-	}
-	if (!external.active) {
-		return Result.ok(external)
-	}
-	const updated = await updateEmployee.value(externalId, { active: false })
-	if (Result.isError(updated)) {
-		return updated
-	}
-	const patched: ExternalEmployeeJson = { ...external, active: false }
-	await mergeEmployees(provider, [patched], nowSeconds())
-	return Result.ok(patched)
+	return external.active
+		? saveEmployee(provider, { active: false }, { ...external, active: false })
+		: saveEmployee(provider, null, external)
 }

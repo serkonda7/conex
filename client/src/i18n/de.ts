@@ -1363,7 +1363,6 @@ export const de: Messages = {
 	'drawnPlan.edit': 'Zeichnung bearbeiten',
 	'drawnPlan.open': 'Grundriss öffnen',
 	'drawnPlan.create': 'Grundriss zeichnen',
-	'drawnPlan.creating': 'Wird angelegt…',
 	'drawnPlan.disclaimer': 'Zeichnung dient nur der Veranschaulichung. Maße können abweichen!',
 	'drawnPlan.walls': 'Wände',
 	'drawnPlan.drawHint': 'Werkzeug wählen, dann auf den Plan klicken',
@@ -1772,8 +1771,6 @@ export const de: Messages = {
 	'matching.discard': 'Verwerfen',
 
 	// Microsoft 365
-	'noun.m365Tenant.one': 'Entra-Mandant',
-	'noun.m365Tenant.other': 'Entra-Mandanten',
 	'provider.m365': 'Microsoft 365',
 	'provider.m365.description': 'Entra-Mandanten, Benutzer und Verzeichnisdaten abgleichen.',
 	'externalTenant.m365.one': 'Entra-Mandant',
@@ -1791,21 +1788,11 @@ export const de: Messages = {
 	'm365.clientSecret': 'Geheimer Clientschlüssel',
 	'm365.clientSecretRequired': 'Geheimer Clientschlüssel ist erforderlich.',
 	'm365.secretExpires': 'Schlüssel läuft ab',
-	'm365.secretExpiresHint': 'Optional; conex warnt 30 Tage vorher.',
-	'm365.secretExpired': 'abgelaufen',
-	'm365.secretExpiresSoon.one': 'läuft in {count} Tag ab',
-	'm365.secretExpiresSoon.other': 'läuft in {count} Tagen ab',
 	'm365.licensedOnly': 'Nur lizenzierte Benutzer',
 	'm365.licensedOnlyHint':
 		'Lässt freigegebene Postfächer, Raumpostfächer und Dienstkonten ohne Lizenz weg.',
 	'm365.testOk': 'Die App kann sich im Heimat-Mandanten anmelden.',
-	'm365.consentedTenants': 'Kunden-Mandanten mit Zustimmung',
-	'm365.noConsentedTenants':
-		'Noch kein Kunde hat zugestimmt. Einen Zustimmungslink gibt es auf der Mandantenseite.',
 	'm365.tenantsFailed': 'Entra-Mandanten konnten nicht geladen werden',
-	'm365.removeTenant': 'Entfernen',
-	'm365.confirmRemoveTenant':
-		'„{name}“ aus conex entfernen? Nach dem nächsten Abgleich gelten seine Verknüpfungen als veraltet. Die Zustimmung selbst bleibt im Entra ID des Kunden bestehen.',
 	'm365.notConnected': 'Mit keinem Entra-Mandanten verbunden.',
 	'm365.createConsentLink': 'Zustimmungslink erstellen',
 	'm365.consentLinkFailed': 'Zustimmungslink konnte nicht erstellt werden',
