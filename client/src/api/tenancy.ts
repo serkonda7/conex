@@ -32,6 +32,7 @@ import type {
 	SiteGroupUpdate,
 	SiteListQuery,
 	SiteUpdate,
+	TenantContextJson,
 	TenantCreate,
 	TenantGroupCreate,
 	TenantGroupListQuery,
@@ -65,6 +66,13 @@ export type TenantWithCounts = TenantListItem
 // ---------------------------------------------------------------------------
 
 export type TenantGroupSort = TenantGroupListQuery['sort']
+
+export async function fetch_tenant_context(): Promise<Result<TenantContextJson, Error>> {
+	return to_result<TenantContextJson>(
+		await client.tenants.context.$get(),
+		failed.list('noun.tenant'),
+	)
+}
 
 export async function fetch_tenant_groups(
 	filters?: Partial<TenantGroupListQuery>,

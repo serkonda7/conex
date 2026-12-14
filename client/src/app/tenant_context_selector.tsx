@@ -71,10 +71,15 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 		return t('common.allTenants')
 	}
 
+	const byGroup = createMemo(() => Map.groupBy(contextTenantRows(), (row) => row.tenant_group_id))
+
 	// Group headings first (each followed by its tenants), then ungrouped
 	// tenants. A matching group keeps all its tenants; a matching tenant keeps
 	// its group heading so the hierarchy stays readable.
 	const rows = createMemo((): ContextRow[] => {
+		if (!open()) {
+			return []
+		}
 		const q = query().trim().toLocaleLowerCase()
 		const out: ContextRow[] = []
 		if (q === '') {
@@ -95,7 +100,7 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 			nested,
 		})
 		for (const group of contextGroups()) {
-			const members = contextTenantRows().filter((row) => row.tenant_group_id === group.id)
+			const members = byGroup().get(group.id) ?? []
 			const groupHit = q === '' || matches(group.name, q)
 			const hits = groupHit ? members : members.filter((row) => matches(row.name, q))
 			if (hits.length === 0) {
@@ -106,10 +111,7 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 				out.push(tenantOption(row, true))
 			}
 		}
-		for (const row of contextTenantRows()) {
-			if (row.tenant_group_id !== null) {
-				continue
-			}
+		for (const row of byGroup().get(null) ?? []) {
 			if (q === '' || matches(row.name, q)) {
 				out.push(tenantOption(row, false))
 			}

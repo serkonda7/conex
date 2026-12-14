@@ -588,6 +588,12 @@ export const TenantGroupListQuerySchema = v.object({
 	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
 })
 
+/** Top-bar choices, without list counts or contact details. */
+export interface TenantContextJson {
+	tenants: { id: number; name: string; tenant_group_id: number | null }[]
+	groups: { id: number; name: string }[]
+}
+
 export const TenantListQuerySchema = v.object({
 	...ListQueryEntries,
 	/** Only tenants of these tenant groups. */

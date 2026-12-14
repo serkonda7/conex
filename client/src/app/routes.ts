@@ -37,11 +37,12 @@ import {
 	IconUserCog,
 	IconUsers,
 } from '@tabler/icons-solidjs'
-import type { Permission } from 'shared/src/types'
+import type { Permission, SessionUser } from 'shared/src/types'
 import { type Component, lazy } from 'solid-js'
 import { t, tp } from '../i18n'
 import { type Crumb, pageMetaFor, parseId, routeSegments } from '../lib/router'
 import { can } from '../lib/session'
+import { homePath } from '../lib/tenant_context'
 import { DashboardPage } from '../pages/dashboard/view'
 
 /** User docs hosted on GitHub Pages (`docs/`). */
@@ -654,9 +655,11 @@ export function routeSection(raw: string): Section | null {
 	return sectionMatch(raw)?.section ?? null
 }
 
+type Page<P extends object = object> = Component<P> & { preload?: () => Promise<unknown> }
+
 export type RouteMatch =
-	| { kind: 'list' | 'add' | 'import'; section: Section; page: Component }
-	| { kind: 'detail' | 'edit'; section: Section; page: Component<{ id: number }>; id: number }
+	| { kind: 'list' | 'add' | 'import'; section: Section; page: Page }
+	| { kind: 'detail' | 'edit'; section: Section; page: Page<{ id: number }>; id: number }
 
 /** True when the signed-in user may open the section. */
 export function canOpenSection(section: Section): boolean {
@@ -706,6 +709,23 @@ export function matchRoute(raw: string, checkPermission = true): RouteMatch | nu
 		return section.edit ? { kind: 'edit', section, page: section.edit, id } : null
 	}
 	return null
+}
+
+/** Warm just the page module. Solid retries a failed preload on render. */
+export function preloadRoute(raw: string, user?: SessionUser): void {
+	let match = matchRoute(raw, !user)
+	if (user && match?.page === DashboardPage) {
+		const ids = user.tenant_ids
+		match = matchRoute(ids?.length === 1 ? `/tenants/${ids[0]}` : homePath(), false)
+	}
+	if (
+		match &&
+		(!user ||
+			match.section.permission === null ||
+			user.permissions.includes(match.section.permission))
+	) {
+		void match.page.preload?.().catch(() => undefined)
+	}
 }
 
 /**

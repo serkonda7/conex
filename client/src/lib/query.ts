@@ -11,7 +11,7 @@
  * at its start, and data is current when no write that reaches one of its
  * tags finished after that.
  */
-import { type Query, QueryClient, type QueryKey } from '@tanstack/solid-query'
+import { hashKey, type Query, QueryClient, type QueryKey } from '@tanstack/solid-query'
 import { type Accessor, createSignal } from 'solid-js'
 
 export const queryClient = new QueryClient({
@@ -337,22 +337,23 @@ function outdated_at(tags: ReadonlySet<string> | undefined): number {
 }
 
 function find(key: QueryKey): Query | undefined {
-	return queryClient.getQueryCache().find({ queryKey: key, exact: true })
+	// The default hash indexes the cache directly, even after many page visits.
+	return queryClient.getQueryCache().get(hashKey(key))
 }
 
 /** Records that a fetch of `key` starts now. */
-export function mark_fetch(key: QueryKey): void {
+export function mark_fetch(key: QueryKey): Query | undefined {
 	const query = find(key)
 	if (query) {
 		fetchedAt.set(query, writes)
 	}
+	return query
 }
 
 /** Runs the load function of a fetch of `key`, tagging the query with the resources it requests. */
 export function track_fetch<T>(key: QueryKey, load: () => Promise<T>): Promise<T> {
-	mark_fetch(key)
+	const query = mark_fetch(key)
 	const tags = new Set<string>()
-	const query = find(key)
 	if (query) {
 		tagsOf.set(query, tags)
 	}
