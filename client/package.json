@@ -9,7 +9,6 @@
   },
   "devDependencies": {
     "@types/three": "~0.187.0",
-    "solid-devtools": "~0.34.5",
     "vite": "~8.4.3",
     "vite-plugin-solid": "~2.11.17"
   },
