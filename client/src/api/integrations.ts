@@ -4,7 +4,7 @@
  * `Result.err` with the server's `{ error }` message.
  */
 import { Result } from 'better-result'
-import type { TerraPreview } from 'shared/src/schemas'
+import type { TerraLastImport, TerraPreview } from 'shared/src/schemas'
 import type {
 	DeviceIntegrationStatus,
 	EmployeeIntegrationStatus,
@@ -494,6 +494,13 @@ export async function connect_m365_tenant(
 }
 
 export async function preview_terra(file: File): Promise<Result<TerraPreview[], Error>> {
-	const res = await client.integrations.terra.preview.$post({ form: { file } })
+	const res = await client.integrations.terra.preview.$post({
+		form: { file, modified: String(file.lastModified) },
+	})
 	return to_result<TerraPreview[]>(res, t('api.uploadFailed', { name: file.name }))
+}
+
+export async function fetch_terra_last_import(): Promise<Result<TerraLastImport | null, Error>> {
+	const res = await client.integrations.terra['last-import'].$get()
+	return to_result<TerraLastImport | null>(res, t('terra.lastImportFailed'))
 }

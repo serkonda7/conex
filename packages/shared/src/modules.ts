@@ -25,8 +25,11 @@ export const MODULE_TARGETS = ['device', 'vm'] as const
 export type ModuleTarget = (typeof MODULE_TARGETS)[number]
 
 const reportText = v.pipe(v.string(), v.maxLength(500))
+const reportTime = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(253402300799))
 export const BackupReportSchema = v.object({
-	uploaded_at: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(253402300799)),
+	uploaded_at: reportTime,
+	/** Modification time of the uploaded CSV (seconds); absent in older reports. */
+	file_modified: v.optional(reportTime),
 	computer: reportText,
 	site: reportText,
 	parent: reportText,

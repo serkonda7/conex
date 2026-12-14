@@ -2141,8 +2141,12 @@ export const de: Messages = {
 	'terra.jobs': 'Sicherungsaufträge',
 	'terra.uploaded': 'Hochgeladen am {time}',
 	'terra.file': 'CSV-Datei auswählen (bis 5 MB)',
-	'terra.review':
-		'Firma und Ziel vor dem Import prüfen. Ausgewählte Berichte ersetzen vorhandene Aufträge und Sicherungsgrößen.',
+	'terra.fileModified': 'Datei vom {time}',
+	'terra.lastImport': 'Letzter Import: {time}',
+	'terra.neverImported': 'Noch nie importiert.',
+	'terra.lastImportFailed': 'Letzter Import konnte nicht geladen werden.',
+	'terra.stale':
+		'Datei nicht neuer als der letzte Import (Datei vom {file}, hochgeladen am {uploaded}).',
 	'terra.skip': 'Überspringen',
 	'terra.none': 'Kein passender Name',
 	'terra.choose': 'Ziel auswählen',

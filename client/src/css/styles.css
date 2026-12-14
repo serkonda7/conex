@@ -6003,6 +6003,12 @@ a.rack-shelf-plate:hover {
 	color: var(--warning);
 }
 
+/* Last import date under the page heading: full-contrast text, not muted meta. */
+.terra-last-import {
+	margin: 0 0 0.75rem;
+	font-weight: 600;
+}
+
 .terra-toolbar input {
 	max-width: 100%;
 }

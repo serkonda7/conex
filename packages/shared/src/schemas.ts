@@ -30,6 +30,7 @@ import {
 } from './device_type'
 import {
 	type BackupReport,
+	type ModuleData,
 	ModuleKeySchema,
 	type ModuleTarget,
 	SUMMABLE_FIELD_REFS,
@@ -681,6 +682,8 @@ export type EmployeeListQuery = v.InferOutput<typeof EmployeeListQuerySchema>
 export const EntityParamsSchema = v.object({ id: IdSchema })
 export const TerraUploadSchema = v.object({
 	file: v.pipe(v.file(), v.maxSize(5 * 1024 * 1024, 'CSV exceeds 5 MB')),
+	/** The file's `lastModified` in milliseconds. */
+	modified: v.pipe(v.string(), v.regex(/^\d{1,15}$/), v.transform(Number)),
 })
 
 export interface TerraTarget {
@@ -689,6 +692,29 @@ export interface TerraTarget {
 	name: string
 	tenant: string | null
 	size_gb: number | null
+	/** File modification and upload time (seconds) of the stored report. */
+	file_modified: number | null
+	uploaded_at: number | null
+}
+
+/** Current size and stored report times of a target's backup module. */
+export function backupState(
+	data: ModuleData | undefined,
+): Pick<TerraTarget, 'size_gb' | 'file_modified' | 'uploaded_at'> {
+	const size = data?.size_gb
+	const report = data?.report
+	const stored = typeof report === 'object' ? report : null
+	return {
+		size_gb: typeof size === 'number' ? size : null,
+		file_modified: stored?.file_modified ?? null,
+		uploaded_at: stored?.uploaded_at ?? null,
+	}
+}
+
+/** The most recently uploaded report stored on any device or VM (seconds). */
+export interface TerraLastImport {
+	uploaded_at: number
+	file_modified: number | null
 }
 
 export interface TerraPreview {

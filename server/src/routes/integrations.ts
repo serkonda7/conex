@@ -95,7 +95,7 @@ import {
 	updateIntegration,
 } from '../integrations/store'
 import { getSyncRun, startSync } from '../integrations/sync'
-import { previewTerra } from '../integrations/terra'
+import { lastTerraImport, previewTerra } from '../integrations/terra'
 import {
 	createTicket,
 	downloadTicketFile,
@@ -411,6 +411,11 @@ export const integrationsApp = new Hono()
 	.get('/mode', requirePermissionMiddleware('integrations.write'), (c) =>
 		c.json<IntegrationModeJson>({ mode: getConfig().integrations.mode }),
 	)
+	.get('/terra/last-import', async (c) => {
+		const denied =
+			requireGlobalPermission(c, 'integrations.manage') ?? requireGlobalPermission(c, 'edit')
+		return denied ?? sendResult(c, await lastTerraImport())
+	})
 	.post(
 		'/terra/preview',
 		bodyLimit({ maxSize: 6 * 1024 * 1024 }),
@@ -419,7 +424,11 @@ export const integrationsApp = new Hono()
 			const denied =
 				requireGlobalPermission(c, 'integrations.manage') ??
 				requireGlobalPermission(c, 'edit')
-			return denied ?? sendResult(c, await previewTerra(c.req.valid('form').file))
+			if (denied) {
+				return denied
+			}
+			const { file, modified } = c.req.valid('form')
+			return sendResult(c, await previewTerra(file, modified))
 		},
 	)
 	.get('/m365/consented', async (c) => {

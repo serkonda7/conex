@@ -2100,8 +2100,11 @@ export const en = {
 	'terra.jobs': 'Backup jobs',
 	'terra.uploaded': 'Uploaded {time}',
 	'terra.file': 'Choose a CSV file (up to 5 MB)',
-	'terra.review':
-		'Check the tenant and target before importing. Selected reports replace existing jobs and backup sizes.',
+	'terra.fileModified': 'File from {time}',
+	'terra.lastImport': 'Last import: {time}',
+	'terra.neverImported': 'Never imported.',
+	'terra.lastImportFailed': 'Could not load the last import.',
+	'terra.stale': 'File not newer than the last import (file from {file}, uploaded {uploaded}).',
 	'terra.skip': 'Skip',
 	'terra.none': 'No matching name',
 	'terra.choose': 'Choose a target',
