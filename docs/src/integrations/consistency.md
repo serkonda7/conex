@@ -86,15 +86,23 @@ oder den Uplink-Port des Switches; die Schaltfläche ist dann gesperrt, und cone
 prüft den aktuellen Zustand vor dem Schreiben erneut bei der Konsole.
 
 Außerdem vergleicht der Bericht die Verbindungen der Ports: Welches Gerät UniFi
-an einem Port sieht (per LLDP oder als Uplink eines anderen UniFi-Geräts), wird
+an einem Port sieht (per LLDP, als Uplink eines anderen UniFi-Geräts oder als
+kabelgebundener Client wie PC oder Drucker), wird
 mit dem Gerät am anderen Ende des Kabels in conex verglichen, auch über
-Patchfelder hinweg. Berücksichtigt werden nur Nachbarn, die conex kennt: ein
-verknüpftes UniFi-Gerät oder ein Gerät mit dieser MAC-Adresse an einem Port.
+Patchfelder hinweg. conex erkennt einen Nachbarn als verknüpftes UniFi-Gerät
+oder als Gerät mit dieser MAC-Adresse an einem Port. Kennt conex den Nachbarn
+nicht, meldet der Bericht immer eine Abweichung mit dessen Namen und
+MAC-Adresse. Drahtlos verbundene Geräte werden nicht verglichen. Clients zählen
+nur, solange sie in UniFi aktiv sind. Sieht UniFi mehrere Clients an einem Port,
+warnt der Bericht vor einem nicht verwalteten Switch dazwischen; endet das Kabel
+in conex schon an einem Gerät mit mehreren Ports, entfällt die Warnung.
 Nennt UniFi den Port des Nachbarn nicht, genügt das richtige Gerät. Eine
 Verbindung zwischen zwei verknüpften Switches erscheint nur einmal. Sind beide
 Ports in conex frei, legt **Verbindung in conex anlegen** das Kabel direkt
-zwischen ihnen an; ist einer schon verkabelt, muss das Kabel zuerst von Hand
-entfernt werden.
+zwischen ihnen an. Nennt UniFi den Port des Nachbarn nicht und hat das Gerät
+mehrere Ports, öffnet sich stattdessen der Verbindungsdialog mit dem Gerät
+vorausgewählt, und man wählt den Port aus. Ist einer der Ports schon verkabelt,
+muss das Kabel zuerst von Hand entfernt werden.
 
 Als Seriennummer eines UniFi-Geräts gilt
 seine MAC-Adresse (ohne Trennzeichen, in Großbuchstaben), wie sie Ubiquiti auf das

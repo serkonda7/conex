@@ -71,7 +71,6 @@ import type { ListParams, Page, TenantFilterParams } from './list'
 import {
 	checkExists,
 	checkTenantExists,
-	errOf,
 	findOne,
 	inScope,
 	insertedId,

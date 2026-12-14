@@ -1,9 +1,12 @@
 /**
  * UniFi port connections: compares the device UniFi sees on a switch port
- * (LLDP or uplink, `port_neighbors`) with the far end of the port's cable in
- * conex, through patch panels. A neighbor is only compared when its MAC
+ * (LLDP, wired uplink or wired client, `port_neighbors`) with the far end of the port's
+ * cable in conex, through patch panels. A neighbor is known when its MAC
  * belongs to a conex device: a linked UniFi device (whose serial is its MAC)
- * or a device with that MAC on one of its ports.
+ * or a device with that MAC on one of its ports. An unknown neighbor is always
+ * a mismatch. Wireless neighbors are not in `port_neighbors`. A port with
+ * several wired clients (`port_client_counts`) warns of an unmanaged switch,
+ * unless its conex cable already ends at a device with several ports.
  */
 import { Result } from 'better-result'
 import { inArray } from 'drizzle-orm'
@@ -18,6 +21,11 @@ import { localPortStates } from './report'
 function macKey(raw: string): string | null {
 	const hex = raw.replace(/[^0-9a-f]/gi, '').toUpperCase()
 	return hex.length === 12 ? hex : null
+}
+
+/** `AA:BB:CC:DD:EE:FF` form of a neighbor MAC, for display. */
+function macLabel(key: string): string {
+	return (key.match(/../g) ?? [key]).join(':')
 }
 
 /** A linked switch whose ports are compared. */
@@ -79,7 +87,10 @@ export async function comparePortPeers(
 	locals: readonly LocalDeviceRow[],
 ): Promise<Map<number, FieldComparison[]>> {
 	const out = new Map<number, FieldComparison[]>()
-	const withNeighbors = sources.filter((s) => s.external.port_neighbors !== undefined)
+	const withNeighbors = sources.filter(
+		(s) =>
+			s.external.port_neighbors !== undefined || s.external.port_client_counts !== undefined,
+	)
 	if (withNeighbors.length === 0) {
 		return out
 	}
@@ -133,7 +144,27 @@ export async function comparePortPeers(
 			const portNumber = Number(key)
 			const port = own[portNumber - 1]
 			const peerId = deviceByMac.get(neighbor.mac)
-			if (!port || peerId === undefined || peerId === device.id) {
+			if (!port || peerId === device.id) {
+				continue
+			}
+			const end = ends.get(port.id) ?? null
+			const local = end === null ? null : `${end.device_name}: ${end.interface_name}`
+			if (peerId === undefined) {
+				const mac = macLabel(neighbor.mac)
+				fields.push({
+					field: 'port_peer',
+					port_number: portNumber,
+					peer: {
+						interface_id: port.id,
+						cabled: port.connected,
+						peer_device_id: null,
+						peer_interface_id: null,
+						peer_cabled: false,
+					},
+					local,
+					remote: neighbor.name === null ? mac : `${neighbor.name} (${mac})`,
+					equal: false,
+				})
 				continue
 			}
 			const peerPorts = ports.get(peerId) ?? []
@@ -143,7 +174,6 @@ export async function comparePortPeers(
 				continue
 			}
 			reported.add(pair)
-			const end = ends.get(port.id) ?? null
 			const peerName = names.get(peerId) ?? neighbor.name ?? neighbor.mac
 			const equal =
 				end !== null &&
@@ -159,14 +189,53 @@ export async function comparePortPeers(
 					peer_interface_id: peerPort?.id ?? null,
 					peer_cabled: peerPort?.connected ?? false,
 				},
-				local: end === null ? null : `${end.device_name}: ${end.interface_name}`,
+				local,
 				remote: peerPort === null ? peerName : `${peerName}: ${peerPort.name}`,
 				equal,
 			})
 		}
+		fields.push(...(await severalClients(external, own, ends)))
 		out.set(device.id, fields)
 	}
 	return out
+}
+
+/**
+ * Warnings for ports of `external` where UniFi sees several wired clients:
+ * likely an unmanaged switch. Quiet when the conex cable already ends at a
+ * device with several network ports (the switch is modeled).
+ */
+async function severalClients(
+	external: ExternalDeviceJson,
+	own: LocalPortState[],
+	ends: ReadonlyMap<number, CableEnd | null>,
+): Promise<FieldComparison[]> {
+	const counts = Object.entries(external.port_client_counts ?? {}).flatMap(([key, count]) => {
+		const portNumber = Number(key)
+		const port = own[portNumber - 1]
+		return port ? [{ portNumber, port, count, end: ends.get(port.id) ?? null }] : []
+	})
+	if (counts.length === 0) {
+		return []
+	}
+	const endPorts = await localPortStates([
+		...new Set(counts.flatMap(({ end }) => (end === null ? [] : [end.device_id]))),
+	])
+	return counts.map(({ portNumber, port, count, end }) => ({
+		field: 'port_peer',
+		port_number: portNumber,
+		peer: {
+			interface_id: port.id,
+			cabled: port.connected,
+			peer_device_id: null,
+			peer_interface_id: null,
+			peer_cabled: false,
+			clients: count,
+		},
+		local: end === null ? null : `${end.device_name}: ${end.interface_name}`,
+		remote: null,
+		equal: end !== null && (endPorts.get(end.device_id)?.length ?? 0) > 1,
+	}))
 }
 
 /**

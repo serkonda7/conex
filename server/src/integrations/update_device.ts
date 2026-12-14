@@ -63,6 +63,7 @@ export async function updateExternalDevice(
 		updated.value.ports_up ??= external.ports_up
 		updated.value.uplink_ports ??= external.uplink_ports
 		updated.value.port_neighbors ??= external.port_neighbors
+		updated.value.port_client_counts ??= external.port_client_counts
 	}
 	await upsertDevice(provider, updated.value, nowSeconds())
 	return Result.ok(updated.value)

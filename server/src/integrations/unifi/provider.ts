@@ -145,6 +145,49 @@ export function portNeighbors(row: NetworkDevice): Map<number, PortNeighbor> {
 	return out
 }
 
+/** An active client of a Network site (`stat/sta`). */
+interface NetworkClient {
+	mac?: string
+	is_wired?: boolean
+	/** Switch (MAC) and one-based port a wired client is seen on. */
+	sw_mac?: string
+	sw_port?: number
+	/** Alias set in UniFi, else the hostname the client announces. */
+	name?: string
+	hostname?: string
+}
+
+/** Wired clients of one switch port: the client when alone, else their count. */
+export type PortClients = PortNeighbor | number
+
+/**
+ * Wired clients by switch MAC and one-based port. Several on one port mean a
+ * switch (or phone) in between, so only their count is kept.
+ */
+export function clientNeighbors(rows: NetworkClient[]): Map<string, Map<number, PortClients>> {
+	const out = new Map<string, Map<number, PortClients>>()
+	for (const row of rows) {
+		const mac = serialFromMac(trimmedText(row?.mac))
+		const sw = serialFromMac(trimmedText(row?.sw_mac))
+		const port = portIndex(row?.sw_port)
+		if (row?.is_wired !== true || mac === null || sw === null || port === null) {
+			continue
+		}
+		const ports = out.get(sw) ?? new Map<number, PortClients>()
+		out.set(sw, ports)
+		const prev = ports.get(port)
+		ports.set(
+			port,
+			prev === undefined
+				? { mac, port: null, name: trimmedText(row.name) ?? trimmedText(row.hostname) }
+				: typeof prev === 'number'
+					? prev + 1
+					: 2,
+		)
+	}
+	return out
+}
+
 /** Ports a device uplinks through (`uplink.port_idx` or flagged in `port_table`). */
 function uplinkPorts(row: NetworkDevice): Set<number> {
 	const ports = new Set<number>()
@@ -396,6 +439,14 @@ export class UnifiProvider implements IntegrationProvider {
 		return response.andThen((res) => legacyData('port list', res))
 	}
 
+	private async siteClients(host: string, site: string): Promise<Result<NetworkClient[], Error>> {
+		const network = this.unifi.connector.forConsole(host, 'network/api')
+		const response = await this.call('client list', () =>
+			network.get<LegacyResponse<NetworkClient>>(`/s/${encodeURIComponent(site)}/stat/sta`),
+		)
+		return response.andThen((res) => legacyData('client list', res))
+	}
+
 	async fetchDevices(externalTenantId: string): Promise<Result<ExternalDevice[], Error>> {
 		const devices = await this.consoleDevices(externalTenantId)
 		if (Result.isError(devices)) {
@@ -414,7 +465,14 @@ export class UnifiProvider implements IntegrationProvider {
 		const sites =
 			this.siteSlugs.get(externalTenantId) ??
 			(await this.networkSites(externalTenantId)).unwrapOr([])
+		const clients = new Map<string, Map<number, PortClients>>()
 		for (const site of sites) {
+			const siteClients = await this.siteClients(externalTenantId, site)
+			if (Result.isOk(siteClients)) {
+				for (const [sw, ports] of clientNeighbors(siteClients.value)) {
+					clients.set(sw, ports)
+				}
+			}
 			const rows = await this.siteDevices(externalTenantId, site)
 			if (Result.isError(rows)) {
 				continue
@@ -466,6 +524,20 @@ export class UnifiProvider implements IntegrationProvider {
 						theirs.set(neighbor.port, { mac: own, port: local, name: device.name })
 						neighbors.set(upstream, theirs)
 					}
+				}
+			}
+		}
+		// Wired clients (PCs, printers) last: LLDP and uplinks name the port better.
+		for (const [device, ports] of [...neighbors]) {
+			for (const [port, client] of clients.get(device.serial ?? '') ?? []) {
+				if (ports.has(port)) {
+					continue
+				}
+				if (typeof client === 'number') {
+					device.port_client_counts ??= {}
+					device.port_client_counts[port] = client
+				} else {
+					ports.set(port, client)
 				}
 			}
 		}

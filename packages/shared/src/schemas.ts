@@ -4709,6 +4709,11 @@ export interface ExternalDeviceJson {
 	uplink_ports?: number[]
 	/** UniFi: device seen on a port (LLDP or uplink), by one-based port number. */
 	port_neighbors?: Record<string, PortNeighbor>
+	/**
+	 * UniFi: wired clients seen on a port, by one-based port number, for ports
+	 * with several and no other neighbor (likely an unmanaged switch).
+	 */
+	port_client_counts?: Record<string, number>
 	active: boolean
 }
 
@@ -4833,12 +4838,14 @@ export interface PortPeerState {
 	interface_id: number
 	/** The switch port is cabled in conex. */
 	cabled: boolean
-	/** conex device UniFi sees on the port. */
-	peer_device_id: number
+	/** conex device UniFi sees on the port; null when its MAC is unknown in conex. */
+	peer_device_id: number | null
 	/** Its conex port; null when UniFi does not say which one. */
 	peer_interface_id: number | null
 	/** The peer port is cabled in conex. */
 	peer_cabled: boolean
+	/** Wired clients UniFi sees on the port when several (likely an unmanaged switch). */
+	clients?: number
 }
 
 /** One consistency finding. Unused fields are null. */

@@ -1720,7 +1720,7 @@ export const de: Messages = {
 		'Port {port} von {device} deaktivieren? Er wird genutzt: {reasons}.',
 	'integration.createConnection': 'Verbindung in conex anlegen',
 	'integration.connectionCabled': 'Port in conex bereits verkabelt',
-	'integration.connectionPeerUnknown': 'Gegenport in {provider} unbekannt',
+	'integration.portSeveralClients': '{count} Geräte: nicht verwalteter Switch?',
 	'integration.updatingExternal': 'Wird aktualisiert…',
 	'integration.updateExternalFailed': 'Gerät konnte extern nicht aktualisiert werden',
 	'integration.updateExternalEmployeeFailed':

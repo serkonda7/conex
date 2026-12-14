@@ -1696,7 +1696,7 @@ export const en = {
 	'integration.confirmDisablePort': 'Disable port {port} of {device}? It is in use: {reasons}.',
 	'integration.createConnection': 'Create connection in conex',
 	'integration.connectionCabled': 'Port already cabled in conex',
-	'integration.connectionPeerUnknown': 'Peer port unknown in {provider}',
+	'integration.portSeveralClients': '{count} devices: unmanaged switch?',
 	'integration.updatingExternal': 'Updating…',
 	'integration.updateExternalFailed': 'Failed to update the device externally',
 	'integration.updateExternalEmployeeFailed': 'Failed to update the employee externally',
