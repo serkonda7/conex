@@ -147,6 +147,12 @@ export const SUMMABLE_FIELD_REFS: readonly string[] = MODULE_KEYS.flatMap((key) 
 	MODULES[key].fields.filter((f) => f.summable).map((f) => `${key}.${f.key}`),
 )
 
+/**
+ * `module.field` references of the fields the device list can show and sort
+ * by as columns, in column order.
+ */
+export const LIST_FIELD_REFS: readonly string[] = ['backup.size_gb', 'rental.end_date']
+
 /** Module and field of a `module.field` reference; null when it names none. */
 export function parseFieldRef(ref: string): { module: ModuleKey; field: string } | null {
 	const dot = ref.indexOf('.')

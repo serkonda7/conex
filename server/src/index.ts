@@ -23,6 +23,7 @@ import { directoryApp } from './routes/directory'
 import { employeesApp } from './routes/employees'
 import { floorplanDrawingsApp } from './routes/floorplan_drawings'
 import { globalSettingsApp } from './routes/global_settings'
+import { healthApp } from './routes/health'
 import { integrationsApp } from './routes/integrations'
 import { interfacesApp } from './routes/interfaces'
 import { locationsApp } from './routes/locations'
@@ -47,6 +48,7 @@ import { SESSION_SWEEP_INTERVAL_MS, sweepExpired } from './sessions'
 import { initStorage } from './storage'
 import { jsonError } from './util/http'
 import { start_sweep } from './util/periodic'
+import { requestTimingMiddleware } from './util/profiling'
 import { get_server_root, getTrimmedEnv, resolveInDataDir } from './util/server_root'
 
 // Precedence for the config path:
@@ -76,9 +78,8 @@ export function createApp() {
 				console.error(err)
 				return jsonError(c, 'Internal server error', 500)
 			})
-			.get('/health', (c) => {
-				return c.json({ status: 'ok', version: '0.1.0' })
-			})
+			.use(requestTimingMiddleware)
+			.route('/health', healthApp)
 			.route('/auth', authApp)
 			.route('/users', usersApp)
 			.route('/roles', rolesApp)

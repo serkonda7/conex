@@ -3848,12 +3848,6 @@ del.diff-removed {
 	white-space: pre-wrap;
 }
 
-.module-badges {
-	display: inline-flex;
-	flex-wrap: wrap;
-	gap: 0.25rem;
-}
-
 /* Location detail: site, ancestors, the location and its children, indented by depth. */
 .location-tree {
 	list-style: none;
@@ -8631,4 +8625,11 @@ span.bundle-rule-op {
 	display: flex;
 	flex-direction: column;
 	gap: 0.35rem;
+}
+
+/* Server status page: slowest routes. */
+.health-routes .num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }

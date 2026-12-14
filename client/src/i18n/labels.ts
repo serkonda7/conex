@@ -938,6 +938,26 @@ export function sumFieldLabel(ref: string): string {
 		: ref
 }
 
+/**
+ * Device list header of a module field column: short and naming its module
+ * (`Rental end`); the field label where it already does (`Backup size (GB)`).
+ */
+const MODULE_COLUMN_KEYS: Partial<Record<ModuleKey, Record<string, MessageKey>>> = {
+	rental: {
+		end_date: 'module.rental.column.endDate',
+	},
+}
+
+/** Header of a device list column for a `module.field` reference. */
+export function moduleColumnLabel(ref: string): string {
+	const parsed = parseFieldRef(ref)
+	if (!parsed) {
+		return ref
+	}
+	const key = MODULE_COLUMN_KEYS[parsed.module]?.[parsed.field]
+	return key ? t(key) : moduleFieldLabel(parsed.module, parsed.field)
+}
+
 /** `<select>` options for the fields a bundle rule can sum. */
 export function sumFieldOptions(): { value: string; label: string }[] {
 	return SUMMABLE_FIELD_REFS.map((value) => ({ value, label: sumFieldLabel(value) }))

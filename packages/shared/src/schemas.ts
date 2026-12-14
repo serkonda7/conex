@@ -30,6 +30,7 @@ import {
 } from './device_type'
 import {
 	type BackupReport,
+	LIST_FIELD_REFS,
 	type ModuleData,
 	ModuleKeySchema,
 	type ModuleTarget,
@@ -2183,6 +2184,8 @@ export const DeviceListQuerySchema = v.object({
 			'floorplan',
 			'serial',
 			'description',
+			// A module field (`backup.size_gb`).
+			...LIST_FIELD_REFS,
 		]),
 		'name',
 	),
@@ -5617,4 +5620,49 @@ export interface BillingItemJson {
 	item_repr: string
 	detail: string | null
 	change: 'added' | 'removed' | null
+}
+
+/** Average and worst time of one route pattern (`GET /devices/:id`). */
+export interface RouteTimingJson {
+	route: string
+	count: number
+	avg_ms: number
+	max_ms: number
+}
+
+/** Database figures of `GET /health/details`; null fields when the database did not answer. */
+export interface DatabaseHealthJson {
+	ok: boolean
+	/** Round trip of `select 1`. */
+	latency_ms: number | null
+	version: string | null
+	size_bytes: number | null
+	/** Connections to this database, from any client. */
+	connections: number | null
+	error: string | null
+}
+
+/** `GET /health/details`: basic profiling of the running server; global `settings.manage` only. */
+export interface HealthDetailsJson {
+	status: 'ok'
+	version: string
+	started_at: number
+	uptime_s: number
+	runtime: { bun: string; platform: string; arch: string; pid: number; cpus: number }
+	/** Bytes. */
+	memory: { rss: number; heap_used: number; heap_total: number; external: number }
+	/** CPU seconds since start; `avg_percent` of one core over the uptime. */
+	cpu: { user_s: number; system_s: number; avg_percent: number; load_avg: number[] }
+	event_loop_lag_ms: number
+	requests: {
+		total: number
+		by_status: Record<'2xx' | '3xx' | '4xx' | '5xx', number>
+		/** Requests the percentiles cover (the latest ones). */
+		sample_size: number
+		p50_ms: number
+		p95_ms: number
+		p99_ms: number
+		slowest_routes: RouteTimingJson[]
+	}
+	database: DatabaseHealthJson
 }

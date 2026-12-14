@@ -91,6 +91,7 @@ import {
 import {
 	hasModule,
 	type ModuleOwner,
+	moduleFieldValue,
 	modulesOf,
 	removeObjectModule,
 	setObjectModule,
@@ -876,9 +877,14 @@ function deviceOrder(
 		floorplan_name: SQLWrapper
 		serial: SQLWrapper
 		description: SQLWrapper
+		modules: SQLWrapper
 	},
 	params: DeviceListParams,
 ): SQL[] {
+	const moduleField = moduleFieldValue(rows.modules, params.sort)
+	if (moduleField) {
+		return [orderOf(moduleField, params.order)]
+	}
 	switch (params.sort) {
 		case 'employee':
 			return [orderOf(rows.sort_employee, params.order)]

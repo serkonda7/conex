@@ -58,7 +58,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
 	},
 	{
 		label: 'app.navGroup.administration',
-		paths: ['billing', 'users', 'global-settings', 'audit-log', 'changelog'],
+		paths: ['billing', 'users', 'global-settings', 'audit-log', 'changelog', 'health'],
 	},
 ]
 
