@@ -24,11 +24,12 @@ import { t, tp } from '../../i18n'
 import { deviceRoleLabel } from '../../i18n/labels'
 import { deviceRoleIcon } from '../../lib/icons'
 import { createRecord } from '../../lib/resource'
-import { canGlobal } from '../../lib/session'
+import { can, canGlobal } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
 import { type ModuleObject, ModuleSheet, moduleMenuActions } from './modules'
 import { MoveTenantDialog, moveTenantAction } from './move_tenant_dialog'
 import { DeviceStatusBadge } from './status'
+import { VmNetworkPorts } from './vm_network_ports'
 
 /**
  * /devices/vm/:id — virtual machine detail: role, host (or cloud), tenant
@@ -128,6 +129,11 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 					onEdit={setEditingModule}
 				/>
 			</DetailShell>
+			<Show when={vm()}>
+				<div class="detail-sections">
+					<VmNetworkPorts vm_id={props.id} editable={can('edit')} />
+				</div>
+			</Show>
 			<Show when={movingTenant() ? vm() : undefined}>
 				{(row: () => VirtualMachineRow): JSX.Element => (
 					<MoveTenantDialog

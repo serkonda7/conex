@@ -9,7 +9,14 @@ import {
 	TenantUpdateSchema,
 } from 'shared/src/schemas'
 import { checkTenant, requestScope, requireGlobalScope } from '../authz'
-import { createTenant, deleteTenant, getTenantPage, listTenants, updateTenant } from '../db/tenancy'
+import {
+	createTenant,
+	deleteTenant,
+	getTenantContext,
+	getTenantPage,
+	listTenants,
+	updateTenant,
+} from '../db/tenancy'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
@@ -46,6 +53,7 @@ export const tenantsApp = new Hono()
 			)
 		},
 	)
+	.get('/context', async (c) => sendResult(c, await getTenantContext(requestScope(c))))
 	.get('/:id', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
 		const result = await getTenantPage(c.req.valid('param').id)
 		if (Result.isError(result)) {

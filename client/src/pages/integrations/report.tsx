@@ -110,7 +110,16 @@ function assignTarget(f: IntegrationFinding): string | null {
 }
 
 function findingKey(f: IntegrationFinding): string {
-	return [f.kind, f.tenant_id, f.site_id, f.device_id, f.external_id, f.field, f.local].join('|')
+	return [
+		f.kind,
+		f.tenant_id,
+		f.site_id,
+		f.device_id,
+		f.external_id,
+		f.field,
+		f.port_number,
+		f.local,
+	].join('|')
 }
 
 /** Field, conex value and external value of a mismatch; matched field of a suggestion. */
@@ -147,7 +156,7 @@ function details(f: IntegrationFinding): JSX.Element {
 	const remote = status ? activeLabel(f.remote) : (compareValueLabel(f.field, f.remote) ?? '—')
 	return (
 		<span class="finding-detail">
-			<span class="text-muted">{compareFieldLabel(f.field)}</span>
+			<span class="text-muted">{compareFieldLabel(f.field, f.port_number)}</span>
 			<span class="text-success">{local}</span>
 			<span class="text-danger">{remote}</span>
 		</span>

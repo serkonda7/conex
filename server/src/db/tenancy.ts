@@ -22,12 +22,14 @@ import {
 	type LocationType,
 	type LocationUpdate,
 	MAX_LOCATION_DEPTH,
+	MAX_PAGE_SIZE,
 	type SiteCreate,
 	type SiteGroupCreate,
 	type SiteGroupUpdate,
 	type SiteUpdate,
 	type TenantBundle,
 	type TenantBundleJson,
+	type TenantContextJson,
 	type TenantCreate,
 	type TenantGroupCreate,
 	type TenantGroupUpdate,
@@ -61,6 +63,7 @@ import {
 	depthOf,
 	maxDescendantOffset,
 	sortHierarchically,
+	subtreeIds,
 	withTreeLinks,
 } from '../services/hierarchy'
 import { removeAttachmentFiles } from '../storage'
@@ -74,7 +77,6 @@ import {
 	listDeskEmployees,
 	writeDeskEmployees,
 } from './desks'
-import { deviceRoleSubtrees } from './device_roles'
 import { listEmployeesByIds, syncGroupMemberships } from './employees'
 import { ConflictError, DuplicateError, NotFoundError, ValidationError } from './errors'
 import { deleteExternalLinks } from './external_links'
@@ -219,14 +221,49 @@ export interface TenantGroupListItem extends TenantGroupRow {
 	tenant_count: number
 }
 
+function groupScope(scope?: readonly number[]): SQL | undefined {
+	return scope !== undefined
+		? sql`${tenant_groups.id} IN (SELECT ${tenants.tenant_group_id} FROM ${tenants} WHERE ${inTenants(tenants.id, scope)})`
+		: undefined
+}
+
+/** Same ordering, scope and 200-row picker limit as the list endpoints. */
+export function getTenantContext(
+	scope?: readonly number[],
+): Promise<Result<TenantContextJson, Error>> {
+	return Result.tryPromise({
+		try: async () => {
+			const db = getDb()
+			const [rows, groups] = await Promise.all([
+				db
+					.select({
+						id: tenants.id,
+						name: tenants.name,
+						tenant_group_id: tenants.tenant_group_id,
+					})
+					.from(tenants)
+					.where(scopeCondition(tenants.id, scope))
+					.orderBy(tenants.name, tenants.id)
+					.limit(MAX_PAGE_SIZE),
+				db
+					.select({ id: tenant_groups.id, name: tenant_groups.name })
+					.from(tenant_groups)
+					.where(groupScope(scope))
+					.orderBy(tenant_groups.name, tenant_groups.id)
+					.limit(MAX_PAGE_SIZE),
+			])
+			return { tenants: rows, groups }
+		},
+		catch: errOf,
+	})
+}
+
 export async function listTenantGroups(
 	params: TenantGroupListParams,
 ): Promise<Page<TenantGroupListItem>> {
 	const where = and(
 		searchCondition(params.search, [tenant_groups.name, tenant_groups.description]),
-		params.scopeTenantIds !== undefined
-			? sql`${tenant_groups.id} IN (SELECT ${tenants.tenant_group_id} FROM ${tenants} WHERE ${inTenants(tenants.id, params.scopeTenantIds)})`
-			: undefined,
+		groupScope(params.scopeTenantIds),
 	)
 	const tenantCount = countWhere(tenants.tenant_group_id, tenant_groups.id)
 	const orderColumn = {
@@ -471,7 +508,7 @@ export async function listTenants(params: TenantListParams): Promise<Page<Tenant
 	)
 }
 
-async function bundlesOf(tenantId: number, bundleId?: number): Promise<TenantBundleJson[]> {
+async function bundlesOf(tenantId: number): Promise<TenantBundleJson[]> {
 	return await getDb()
 		.select({
 			managed_bundle_id: tenant_bundles.managed_bundle_id,
@@ -482,12 +519,7 @@ async function bundlesOf(tenantId: number, bundleId?: number): Promise<TenantBun
 		.from(tenant_bundles)
 		.innerJoin(managed_bundles, eq(managed_bundles.id, tenant_bundles.managed_bundle_id))
 		.innerJoin(service_levels, eq(service_levels.id, tenant_bundles.service_level_id))
-		.where(
-			and(
-				eq(tenant_bundles.tenant_id, tenantId),
-				bundleId === undefined ? undefined : eq(tenant_bundles.managed_bundle_id, bundleId),
-			),
-		)
+		.where(eq(tenant_bundles.tenant_id, tenantId))
 		.orderBy(asc(managed_bundles.name))
 }
 
@@ -497,19 +529,16 @@ type DeviceRoleGroups = TenantCounts['device_roles']
 /** The built-in roles' subtrees and every other role, split like the count tiles. */
 async function deviceRoleGroups(): Promise<DeviceRoleGroups> {
 	const roles = await getDb()
-		.select({ id: device_roles.id, key: device_roles.key })
+		.select({ id: device_roles.id, key: device_roles.key, parent_id: device_roles.parent_id })
 		.from(device_roles)
-	const subtree = (key: string): Promise<number[]> => {
+	const children = buildChildrenMap(roles)
+	const subtree = (key: string): number[] => {
 		const role = roles.find((r) => r.key === key)
-		return role ? deviceRoleSubtrees([role.id]) : Promise.resolve([])
+		return role ? subtreeIds(role.id, children) : []
 	}
-	const [pc, server, switchRoles, apRoles] = await Promise.all([
-		subtree('pc'),
-		subtree('server'),
-		subtree('switch'),
-		subtree('ap'),
-	])
-	const network = [...new Set([...switchRoles, ...apRoles])]
+	const pc = subtree('pc')
+	const server = subtree('server')
+	const network = [...new Set([...subtree('switch'), ...subtree('ap')])]
 	const split = new Set([...pc, ...server, ...network])
 	const other = roles.map((r) => r.id).filter((roleId) => !split.has(roleId))
 	return { pc, server, network, other }
@@ -548,17 +577,14 @@ function deviceCounts(
 
 /** {@link getTenant} plus its {@link TenantCounts}. */
 export async function getTenantPage(id: number): Promise<Result<TenantPage, Error>> {
-	const tenant = await getTenant(id)
-	if (Result.isError(tenant)) {
-		return tenant
-	}
-	const [roleGroups, physical, virtual, [counts], contacts] = await Promise.all([
+	const [roleGroups, physical, virtual, [row], contacts, bundles] = await Promise.all([
 		deviceRoleGroups(),
 		// Devices and VMs: the device list without a kind filter shows both.
 		activeByRole(devices, eq(devices.tenant_id, id)),
 		activeByRole(virtual_machines, eq(virtual_machines.tenant_id, id)),
 		getDb()
 			.select({
+				tenant: getTableColumns(tenants),
 				racks: countWhere(racks.tenant_id, tenants.id),
 				employees: countWhere(
 					employee_tenants.tenant_id,
@@ -576,12 +602,15 @@ export async function getTenantPage(id: number): Promise<Result<TenantPage, Erro
 			.from(tenants)
 			.where(eq(tenants.id, id)),
 		tenantContactPersonsOf(id),
+		bundlesOf(id),
 	])
-	if (counts === undefined) {
+	if (row === undefined) {
 		return Result.err(new NotFoundError('Tenant not found'))
 	}
+	const { tenant, ...counts } = row
 	return Result.ok({
-		...tenant.value,
+		...tenant,
+		bundles,
 		contacts,
 		counts: { ...counts, ...deviceCounts(roleGroups, [...physical, ...virtual]) },
 	})
@@ -593,14 +622,6 @@ export async function getTenant(id: number): Promise<Result<TenantDetail, Error>
 		return row
 	}
 	return Result.ok({ ...row.value, bundles: await bundlesOf(id) })
-}
-
-/** The contract of `tenantId` for a bundle, if it has one. */
-export async function tenantBundle(
-	tenantId: number,
-	bundleId: number,
-): Promise<TenantBundleJson | null> {
-	return (await bundlesOf(tenantId, bundleId))[0] ?? null
 }
 
 /** Every contract must point at an existing bundle and service level. */

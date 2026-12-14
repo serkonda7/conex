@@ -47,27 +47,43 @@ export function deskIdOf(
 	)`
 }
 
-/** `{id, name}` of the desk of the location `locationId`, null without one. */
-export function deskRefOf(
-	locationId: SQL | SQL.Aliased,
-	scope?: readonly number[],
-): SQL<DeskRef | null> {
-	return sql<DeskRef | null>`(
-		select jsonb_build_object('id', "dl"."id", 'name', "dl"."name")
-		from ${locations} as "dl" where "dl"."id" = ${deskIdOf(locationId, scope)}
+/**
+ * Resolve a desk filter once per query. Descend only until another desk
+ * takes over, mirroring the nearest-ancestor rule and depth of deskIdOf.
+ */
+export function atDesk(
+	locationId: SQL,
+	desk: number | undefined,
+	employeeIds: number[] | undefined,
+): SQL | undefined {
+	if (desk === undefined && !employeeIds) {
+		return undefined
+	}
+	const root = and(
+		sql`d.type = 'desk'`,
+		desk === undefined ? undefined : eq(sql`d.id`, desk),
+		employeeIds
+			? sql`d.id in (select location_id from ${employee_desks} where ${inArray(employee_desks.employee_id, employeeIds)})`
+			: undefined,
+	)
+	return sql`${locationId} in (
+		with recursive subtree(id, depth) as (
+			select d.id, 1 from ${locations} d where ${root}
+			union all
+			select l.id, s.depth + 1 from ${locations} l join subtree s on l.parent_id = s.id
+			where l.type <> 'desk' and s.depth < ${MAX_LOCATION_DEPTH}
+		)
+		select id from subtree
 	)`
 }
 
-/** Employees at the desk of the location `locationId`, by name; empty without a desk. */
-export function deskEmployeesOf(
-	locationId: SQL | SQL.Aliased,
-	scope?: readonly number[],
-): SQL<DeskEmployeeRef[]> {
+/** Employees at the selected desk, by name; empty without a desk. */
+export function deskEmployeesOf(deskId: SQL): SQL<DeskEmployeeRef[]> {
 	return sql<DeskEmployeeRef[]>`coalesce((
 		select jsonb_agg(jsonb_build_object('id', "e"."id", 'name', "e"."name") order by "e"."name", "e"."id")
 		from ${employee_desks} as "ed"
 		join ${employees} as "e" on "e"."id" = "ed"."employee_id"
-		where "ed"."location_id" = ${deskIdOf(locationId, scope)}
+		where "ed"."location_id" = ${deskId}
 	), '[]'::jsonb)`
 }
 
@@ -213,19 +229,6 @@ export async function writeDeskEmployees(
 			location_id: locationId,
 			tenant_id: tenantId,
 		})),
-	)
-}
-
-/** Whether the employee sits at a desk (in one of `tenantIds`, when given). */
-export async function hasDesks(employeeId: number, tenantIds?: number[]): Promise<boolean> {
-	return (
-		(await findOne(
-			employee_desks,
-			and(
-				eq(employee_desks.employee_id, employeeId),
-				tenantIds ? inArray(employee_desks.tenant_id, tenantIds) : undefined,
-			),
-		)) !== undefined
 	)
 }
 

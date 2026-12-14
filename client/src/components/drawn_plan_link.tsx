@@ -1,18 +1,12 @@
-/**
- * Detail-grid row of a site's or location's floor plan: a link to it,
- * or for an editor without one a button that creates it and opens the
- * editor; and the list column linking it. Kept apart from `drawn_plan.tsx`,
- * so owner pages and lists do not load the editor.
- */
+/** Floor plan links and creation without loading the editor. */
 import { IconMap } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { type JSX, Show } from 'solid-js'
-import { create_drawing, type DrawingOwner, fetch_drawing_ref } from '../api/floorplan_drawings'
+import { create_drawing, type DrawingOwner } from '../api/floorplan_drawings'
 import { t, tp } from '../i18n'
 import { floorplanHref } from '../lib/floorplan_link'
-import { createRecord, type ErrorSink, useAction } from '../lib/resource'
+import { type ErrorSink, useAction } from '../lib/resource'
 import { navigate } from '../lib/router'
-import { can } from '../lib/session'
 import type { DataTableColumn } from './data_table'
 
 /**
@@ -53,10 +47,6 @@ export function floorplanColumn<Row extends { id: number; floorplan_id: number |
 	}
 }
 
-/**
- * `creatable: false` (rooms, desks) offers no create button; an existing
- * plan is still linked.
- */
 /** Creates an owner's empty plan and opens it in the editor (deleted again unless saved). */
 export function useCreateDrawing(onError: ErrorSink): {
 	pending: () => boolean
@@ -81,37 +71,4 @@ export function useCreateDrawing(onError: ErrorSink): {
 		}
 	}
 	return { pending: action.pending, run }
-}
-
-export function DrawnPlanLink(props: {
-	owner: DrawingOwner
-	onError: ErrorSink
-	creatable?: boolean
-}): JSX.Element {
-	const [ref] = createRecord(() => props.owner, fetch_drawing_ref, props.onError)
-	const create = useCreateDrawing(props.onError)
-	return (
-		<Show when={!ref.loading && (ref() || (can('edit') && props.creatable !== false))}>
-			<dt>{t('entity.floorplan.one')}</dt>
-			<dd>
-				<Show
-					when={ref()}
-					fallback={
-						<button
-							type="button"
-							class="floorplan-link-button"
-							disabled={create.pending()}
-							onClick={() => void create.run(props.owner)}
-						>
-							{create.pending() ? t('drawnPlan.creating') : t('drawnPlan.create')}
-						</button>
-					}
-				>
-					{(found: () => { id: number }) => (
-						<a href={floorplanHref(found().id)}>{t('drawnPlan.open')}</a>
-					)}
-				</Show>
-			</dd>
-		</Show>
-	)
 }

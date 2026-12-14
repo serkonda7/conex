@@ -123,11 +123,6 @@ export function useEmployeePages(employeeId: () => number): QueryResource<Extern
 	})
 }
 
-/** Consistency report page of the provider. */
-export function integrationReportHref(provider: IntegrationProvider): string {
-	return `/integrations/report#${provider}`
-}
-
 /** Consistency report of the provider, narrowed to the tenant (and a finding kind). */
 export function tenantReportHref(
 	integration: IntegrationJson,

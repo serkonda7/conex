@@ -1,9 +1,11 @@
 import { IconLinkPlus, IconUnlink } from '@tabler/icons-solidjs'
+import { OTHER_PORT_KINDS } from 'shared/src/ports'
 import type { PoeType } from 'shared/src/schemas'
 import type { TraceEndToEnd, TraceLink } from 'shared/src/types'
 import { createComputed, createMemo, type JSX, Show } from 'solid-js'
 import { createStore, reconcile } from 'solid-js/store'
 import type { DevicePortJson, InterfaceJson } from '../../api/devices'
+import { AddressSummary } from '../../components/address_fields'
 import { DataTable, type DataTableColumn } from '../../components/data_table'
 import { t, tp } from '../../i18n'
 import { poeTypeLabel, poeTypeShortLabel } from '../../i18n/labels'
@@ -238,6 +240,20 @@ export function DevicePortTable(props: {
 							)}
 						</Show>
 					</span>
+				),
+		},
+		{
+			key: 'address',
+			label: t('device.macIp'),
+			getValue: (row: PortTableRow): JSX.Element =>
+				isRun(row) || OTHER_PORT_KINDS.has(row.kind) ? (
+					<span />
+				) : (
+					<AddressSummary
+						mac={row.mac}
+						ip_mode={row.ip_mode}
+						ip_addresses={row.ip_addresses}
+					/>
 				),
 		},
 	]

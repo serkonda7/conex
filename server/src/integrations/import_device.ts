@@ -7,8 +7,8 @@
  * placed on the site linked to its console.
  *
  * An external device can also become a virtual machine on a host device of
- * the tenant; it is linked as `virtual_machine`, which only hides it from
- * the device board and the report.
+ * the tenant; it is linked as `virtual_machine`, which reserves it for the VM
+ * and removes it from device matching.
  */
 import { Result } from 'better-result'
 import { eq } from 'drizzle-orm'

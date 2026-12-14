@@ -35,6 +35,8 @@ import {
 	M365ConsentLinkQuerySchema,
 	M365TenantParamsSchema,
 	type IntegrationProvider as ProviderId,
+	supportsVmMatching,
+	TerraUploadSchema,
 	TICKET_FILE_MAX_BYTES,
 	TICKET_FILES_MAX,
 	TicketCreateSchema,
@@ -59,7 +61,7 @@ import {
 import { getConfig } from '../config'
 import { getDb } from '../db/connection'
 import { exists } from '../db/list'
-import { deviceTenant, employeeTenants } from '../db/owners'
+import { deviceTenant, employeeTenants, vmTenant } from '../db/owners'
 import { deviceBoard, employeeBoard, tenantBoard } from '../integrations/board'
 import { createExternalDevice } from '../integrations/create_device'
 import { createExternalEmployee } from '../integrations/create_employee'
@@ -93,6 +95,7 @@ import {
 	updateIntegration,
 } from '../integrations/store'
 import { getSyncRun, startSync } from '../integrations/sync'
+import { previewTerra } from '../integrations/terra'
 import {
 	createTicket,
 	downloadTicketFile,
@@ -229,8 +232,12 @@ async function auditTicketCreate(
 }
 
 /** Tenant of a device in the requester's scope, or the 404/403 response. */
-async function loadDeviceTenant(c: Context, deviceId: number): Promise<number | null | Response> {
-	const tenant = await deviceTenant(deviceId)
+async function loadDeviceTenant(
+	c: Context,
+	deviceId: number,
+	kind: 'device' | 'virtual_machine' = 'device',
+): Promise<number | null | Response> {
+	const tenant = await (kind === 'virtual_machine' ? vmTenant : deviceTenant)(deviceId)
 	if (tenant === undefined) {
 		return jsonError(c, 'Device not found', 404)
 	}
@@ -307,7 +314,7 @@ async function loadExternalDevice(
 async function loadTenantCompany(
 	c: Context,
 	provider: ProviderId,
-	entityType: 'device' | 'employee',
+	entityType: 'device' | 'employee' | 'virtual_machine',
 	entityId: number,
 	tenant: number | null,
 ): Promise<string | Response> {
@@ -403,6 +410,17 @@ export const integrationsApp = new Hono()
 	)
 	.get('/mode', requirePermissionMiddleware('integrations.write'), (c) =>
 		c.json<IntegrationModeJson>({ mode: getConfig().integrations.mode }),
+	)
+	.post(
+		'/terra/preview',
+		bodyLimit({ maxSize: 6 * 1024 * 1024 }),
+		vValidator('form', TerraUploadSchema, onValidationError),
+		async (c) => {
+			const denied =
+				requireGlobalPermission(c, 'integrations.manage') ??
+				requireGlobalPermission(c, 'edit')
+			return denied ?? sendResult(c, await previewTerra(c.req.valid('form').file))
+		},
 	)
 	.get('/m365/consented', async (c) => {
 		const denied = requireGlobalPermission(c, 'integrations.manage')
@@ -796,6 +814,9 @@ export const integrationsApp = new Hono()
 			const { provider } = c.req.valid('param')
 			const input = c.req.valid('json')
 			const userId = requestUser(c).id
+			if (input.entity_type === 'virtual_machine' && !supportsVmMatching(provider)) {
+				return jsonError(c, 'VM matching is unavailable for this provider', 400)
+			}
 			if (isTenantLevel(input.entity_type)) {
 				const denied =
 					requireGlobalPermission(c, 'integrations.write') ??
@@ -839,7 +860,7 @@ export const integrationsApp = new Hono()
 				)
 				return sendResult(c, res.map(linkJson))
 			}
-			const tenant = await loadDeviceTenant(c, input.entity_id)
+			const tenant = await loadDeviceTenant(c, input.entity_id, input.entity_type)
 			if (tenant instanceof Response) {
 				return tenant
 			}
@@ -864,6 +885,9 @@ export const integrationsApp = new Hono()
 			const { provider } = c.req.valid('param')
 			const input = c.req.valid('json')
 			const userId = requestUser(c).id
+			if (input.entity_type === 'virtual_machine' && !supportsVmMatching(provider)) {
+				return jsonError(c, 'VM matching is unavailable for this provider', 400)
+			}
 			if (isTenantLevel(input.entity_type)) {
 				const denied =
 					requireGlobalPermission(c, 'integrations.write') ??
@@ -932,6 +956,9 @@ export const integrationsApp = new Hono()
 			const { provider } = c.req.valid('param')
 			const input = c.req.valid('json')
 			const userId = requestUser(c).id
+			if (input.entity_type === 'virtual_machine' && !supportsVmMatching(provider)) {
+				return jsonError(c, 'VM matching is unavailable for this provider', 400)
+			}
 			if (isTenantLevel(input.entity_type)) {
 				// Tenants and sites are global-write; an ignored one has no company.
 				const denied =
@@ -952,7 +979,7 @@ export const integrationsApp = new Hono()
 			const tenant =
 				input.entity_type === 'employee'
 					? await loadEmployeeTenant(c, input.entity_id)
-					: await loadDeviceTenant(c, input.entity_id)
+					: await loadDeviceTenant(c, input.entity_id, input.entity_type)
 			if (tenant instanceof Response) {
 				return tenant
 			}
@@ -1225,7 +1252,12 @@ export const integrationsApp = new Hono()
 					const scopeDenied =
 						row.entity_type === 'employee'
 							? checkTenants(c, (await employeeTenants(row.entity_id)) ?? [])
-							: checkTenant(c, (await deviceTenant(row.entity_id)) ?? null)
+							: checkTenant(
+									c,
+									(await (row.entity_type === 'virtual_machine'
+										? vmTenant
+										: deviceTenant)(row.entity_id)) ?? null,
+								)
 					if (scopeDenied) {
 						return scopeDenied
 					}

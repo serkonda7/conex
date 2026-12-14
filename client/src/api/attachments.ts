@@ -27,11 +27,6 @@ export async function fetch_attachments(
 	return to_result<AttachmentJson[]>(res, failed.list('noun.attachment'))
 }
 
-export async function fetch_attachment(id: number): Promise<Result<AttachmentJson, Error>> {
-	const res = await client.attachments[':id'].$get(by_id(id))
-	return to_result<AttachmentJson>(res, failed.load('noun.attachment'))
-}
-
 export async function upload_attachment(
 	owner: AttachmentOwner,
 	file: File,

@@ -1,14 +1,9 @@
-/**
- * Microsoft 365 parts of the integration and tenant pages: the consented
- * customer tenants on the integration card, and the connect / consent link /
- * disconnect card on a conex tenant (global `integrations.manage` only).
- */
-import { IconCopy, IconTrash, IconUnlink } from '@tabler/icons-solidjs'
+/** Microsoft 365 connection and consent on a tenant's detail page. */
+import { IconCopy, IconUnlink } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
-import { createSignal, For, type JSX, Show } from 'solid-js'
+import { createSignal, type JSX, Show } from 'solid-js'
 import {
 	connect_m365_tenant,
-	delete_m365_tenant,
 	fetch_integrations,
 	fetch_m365_consent_link,
 	fetch_m365_tenants,
@@ -19,24 +14,16 @@ import {
 	type TenantIntegrationStatus,
 	unlink_external,
 } from '../../api/integrations'
-import { Empty, InlineError } from '../../components/feedback'
+import { InlineError } from '../../components/feedback'
 import { Hint, TextField } from '../../components/form'
 import { IconLabel } from '../../components/icon_label'
-import { t, tp } from '../../i18n'
+import { t } from '../../i18n'
 import { createRecord, createRowsFor, useAction } from '../../lib/resource'
 import { canGlobal } from '../../lib/session'
-import { formatDate, formatTime } from '../../lib/time'
+import { formatTime } from '../../lib/time'
 
 /** One link of the tenant status card. */
 type TenantLink = TenantIntegrationStatus['links'][number]
-
-/** Days before the client secret's expiry from which the card warns. */
-const EXPIRY_WARNING_DAYS = 30
-
-function setting(integration: IntegrationJson, key: string): string {
-	const value = integration.settings[key]
-	return typeof value === 'string' ? value : ''
-}
 
 /** Fetch state of a consented tenant: its last error, or when it was last read. */
 function TenantFetchState(props: { tenant: M365TenantJson }): JSX.Element {
@@ -51,105 +38,6 @@ function TenantFetchState(props: { tenant: M365TenantJson }): JSX.Element {
 		>
 			<span class="text-danger">{props.tenant.last_error}</span>
 		</Show>
-	)
-}
-
-/** Secret expiry date, flagged when it is close or past. */
-function SecretExpiry(props: { date: string }): JSX.Element {
-	const daysLeft = (): number =>
-		Math.floor((new Date(props.date).getTime() - Date.now()) / 86_400_000)
-	return (
-		<span class={daysLeft() < EXPIRY_WARNING_DAYS ? 'text-danger' : undefined}>
-			{formatDate(props.date)}
-			<Show when={daysLeft() < 0}>{` · ${t('m365.secretExpired')}`}</Show>
-			<Show when={daysLeft() >= 0 && daysLeft() < EXPIRY_WARNING_DAYS}>
-				{` · ${tp('m365.secretExpiresSoon', daysLeft())}`}
-			</Show>
-		</span>
-	)
-}
-
-/** App settings and the consented customer tenants, on the integration card. */
-export function M365Details(props: { integration: IntegrationJson }): JSX.Element {
-	const [error, setError] = createSignal<string | null>(null)
-	const [tenants] = createRowsFor(
-		() => canGlobal('integrations.manage'),
-		fetch_m365_tenants,
-		setError,
-	)
-	const action = useAction(setError)
-
-	async function handleRemove(tenant: M365TenantJson): Promise<void> {
-		const name = tenant.display_name ?? tenant.ms_tenant_id
-		if (!window.confirm(t('m365.confirmRemoveTenant', { name }))) {
-			return
-		}
-		await action.run(() => delete_m365_tenant(tenant.ms_tenant_id))
-	}
-
-	return (
-		<>
-			<dl class="detail-grid">
-				<dt>{t('m365.clientId')}</dt>
-				<dd>{setting(props.integration, 'client_id') || '—'}</dd>
-				<dt>{t('m365.homeTenant')}</dt>
-				<dd>{setting(props.integration, 'home_tenant') || '—'}</dd>
-				<Show when={setting(props.integration, 'secret_expires')}>
-					{(date: () => string) => (
-						<>
-							<dt>{t('m365.secretExpires')}</dt>
-							<dd>
-								<SecretExpiry date={date()} />
-							</dd>
-						</>
-					)}
-				</Show>
-			</dl>
-			<Show when={canGlobal('integrations.manage')}>
-				<h4>{t('m365.consentedTenants')}</h4>
-				<Show
-					when={(tenants() ?? []).length > 0}
-					fallback={<Empty message={t('m365.noConsentedTenants')} />}
-				>
-					<ul class="tenant-rows">
-						<For each={tenants()}>
-							{(tenant: M365TenantJson): JSX.Element => (
-								<li>
-									<span class="tenant-row-text">
-										<Show
-											when={tenant.linked_tenant_id}
-											fallback={tenant.display_name ?? tenant.ms_tenant_id}
-										>
-											{(id: () => number) => (
-												<a href={`/tenants/${id()}`}>
-													{tenant.display_name ?? tenant.ms_tenant_id}
-												</a>
-											)}
-										</Show>{' '}
-										<small class="text-muted">
-											{tenant.default_domain ?? tenant.ms_tenant_id}
-										</small>
-										{' · '}
-										<TenantFetchState tenant={tenant} />
-									</span>
-									<button
-										type="button"
-										class="icon-btn icon-btn-danger"
-										title={t('m365.removeTenant')}
-										aria-label={t('m365.removeTenant')}
-										disabled={action.pending()}
-										onClick={() => void handleRemove(tenant)}
-									>
-										<IconTrash size={20} />
-									</button>
-								</li>
-							)}
-						</For>
-					</ul>
-				</Show>
-			</Show>
-			<InlineError message={error()} />
-		</>
 	)
 }
 

@@ -1,5 +1,5 @@
 import { SegmentedControl } from '@serkonda7/solid-components'
-import { IconLayoutGrid, IconList, IconPlus } from '@tabler/icons-solidjs'
+import { IconCloudUpload, IconLayoutGrid, IconList, IconPlus } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { INTEGRATION_PROVIDERS } from 'shared/src/schemas'
 import { createSignal, For, type JSX, Show } from 'solid-js'
@@ -275,6 +275,14 @@ export function IntegrationsPage(): JSX.Element {
 							/>
 						)}
 					</For>
+					<Show when={canGlobal('integrations.manage') && canGlobal('edit')}>
+						<IntegrationCard
+							name={t('module.backup')}
+							description={t('terra.description')}
+							icon={IconCloudUpload}
+							href="/integrations/terra"
+						/>
+					</Show>
 					<Show when={calendarVisible()}>
 						<CalendarSyncCard blocked={!configured('tanss')} />
 					</Show>

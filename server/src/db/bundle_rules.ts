@@ -3,7 +3,7 @@
  * employees fall under which bundle (billing, the rule preview) and the
  * delete guards of the catalog rows the rules reference.
  */
-import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { type BundleRuleSubject, matchesBundleRules } from 'shared/src/bundle_rules'
 import {
 	BILLABLE_STATUSES,
@@ -202,20 +202,6 @@ async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> 
 			m365_linked: linked.has(e.id),
 		}),
 	)
-}
-
-/** Every bundle with its rules, by name. */
-export function loadBundleRules(): Promise<
-	{ id: number; name: string; device_rules: BundleRules }[]
-> {
-	return getDb()
-		.select({
-			id: managed_bundles.id,
-			name: managed_bundles.name,
-			device_rules: managed_bundles.device_rules,
-		})
-		.from(managed_bundles)
-		.orderBy(asc(managed_bundles.name), asc(managed_bundles.id))
 }
 
 /**

@@ -1,23 +1,28 @@
 import { Result } from 'better-result'
-import { eq, getTableColumns, type SQL, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, type SQL, sql } from 'drizzle-orm'
 import type {
 	ModuleKey,
 	ObjectModules,
 	VirtualMachineCreate,
 	VirtualMachineUpdate,
+	VmInterfaceCreate,
+	VmInterfaceJson,
+	VmInterfaceUpdate,
 } from 'shared/src/schemas'
-import { device_roles, devices, virtual_machines } from '../schema'
+import { device_roles, devices, virtual_machines, vm_interfaces } from '../schema'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { checkDeviceRoleExists } from './device_roles'
 import { checkEmployeeAssignment } from './employees'
-import { ConflictError, NotFoundError, ValidationError } from './errors'
+import { ConflictError, DuplicateError, NotFoundError, ValidationError } from './errors'
 import { deleteExternalLinks } from './external_links'
+import { NO_IP_CONFIG, resolveIpConfig } from './ip_config'
 import {
 	checkTenantExists,
 	errOf,
 	exists,
 	findOne,
+	insertedId,
 	isPatchEmpty,
 	pickDefined,
 	tryWrite,
@@ -277,4 +282,125 @@ export async function retenantHostedVms(hostId: number, tenantId: number | null)
 			return row ? [[vm, row]] : []
 		}),
 	)
+}
+
+// ---------------------------------------------------------------------------
+// Network ports of a VM: name unique per VM, plus MAC / IP configuration.
+// ---------------------------------------------------------------------------
+
+const VM_INTERFACE_NAME_IN_USE = 'This virtual machine already has a network port with this name'
+
+const vmInterfaceNotFound = (): Error => new NotFoundError('Network port not found on this VM')
+
+async function vmInterfaceNameTaken(vmId: number, name: string): Promise<boolean> {
+	return exists(vm_interfaces, and(eq(vm_interfaces.vm_id, vmId), eq(vm_interfaces.name, name)))
+}
+
+export async function listVmInterfaces(vmId: number): Promise<Result<VmInterfaceJson[], Error>> {
+	const vm = await getVirtualMachine(vmId)
+	if (Result.isError(vm)) {
+		return vm
+	}
+	return Result.ok(
+		await getDb()
+			.select()
+			.from(vm_interfaces)
+			.where(eq(vm_interfaces.vm_id, vmId))
+			.orderBy(asc(vm_interfaces.id)),
+	)
+}
+
+export async function getVmInterface(
+	vmId: number,
+	ifaceId: number,
+): Promise<Result<VmInterfaceJson, Error>> {
+	const row = await findOne(
+		vm_interfaces,
+		and(eq(vm_interfaces.id, ifaceId), eq(vm_interfaces.vm_id, vmId)),
+	)
+	return row ? Result.ok(row) : Result.err(vmInterfaceNotFound())
+}
+
+export async function addVmInterface(
+	vmId: number,
+	input: VmInterfaceCreate,
+): Promise<Result<VmInterfaceJson, Error>> {
+	const vm = await getVirtualMachine(vmId)
+	if (Result.isError(vm)) {
+		return vm
+	}
+	const ip = resolveIpConfig(NO_IP_CONFIG, input, true)
+	if (Result.isError(ip)) {
+		return ip
+	}
+	if (await vmInterfaceNameTaken(vmId, input.name)) {
+		return Result.err(new DuplicateError(VM_INTERFACE_NAME_IN_USE))
+	}
+	const id = await tryWrite(
+		async () =>
+			insertedId(
+				await getDb()
+					.insert(vm_interfaces)
+					.values({ ...NO_IP_CONFIG, ...ip.value, vm_id: vmId, name: input.name })
+					.returning({ id: vm_interfaces.id }),
+			),
+		VM_INTERFACE_NAME_IN_USE,
+	)
+	if (Result.isError(id)) {
+		return id
+	}
+	return await logCreate('vm_interface', await getVmInterface(vmId, id.value))
+}
+
+export async function updateVmInterface(
+	vmId: number,
+	ifaceId: number,
+	input: VmInterfaceUpdate,
+): Promise<Result<VmInterfaceJson, Error>> {
+	const current = await getVmInterface(vmId, ifaceId)
+	if (Result.isError(current)) {
+		return current
+	}
+	if (
+		input.name !== undefined &&
+		input.name !== current.value.name &&
+		(await vmInterfaceNameTaken(vmId, input.name))
+	) {
+		return Result.err(new DuplicateError(VM_INTERFACE_NAME_IN_USE))
+	}
+	const ip = resolveIpConfig(current.value, input, true)
+	if (Result.isError(ip)) {
+		return ip
+	}
+	const patch: Partial<VmInterfaceJson> = { ...ip.value }
+	if (input.name !== undefined) {
+		patch.name = input.name
+	}
+	if (!isPatchEmpty(patch)) {
+		const written = await tryWrite(
+			() => getDb().update(vm_interfaces).set(patch).where(eq(vm_interfaces.id, ifaceId)),
+			VM_INTERFACE_NAME_IN_USE,
+		)
+		if (Result.isError(written)) {
+			return written
+		}
+	}
+	return await logUpdate('vm_interface', current.value, await getVmInterface(vmId, ifaceId))
+}
+
+export async function deleteVmInterface(
+	vmId: number,
+	ifaceId: number,
+): Promise<Result<VmInterfaceJson, Error>> {
+	const current = await getVmInterface(vmId, ifaceId)
+	if (Result.isError(current)) {
+		return current
+	}
+	const deleted = await tryWrite(() =>
+		getDb().delete(vm_interfaces).where(eq(vm_interfaces.id, ifaceId)),
+	)
+	if (Result.isError(deleted)) {
+		return deleted
+	}
+	return await logDelete('vm_interface', current.value)
 }

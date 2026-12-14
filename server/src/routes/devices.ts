@@ -70,8 +70,8 @@ export const devicesApp = new Hono()
 	.use(authMiddleware)
 	.use(requirePermissionMiddleware('view'))
 	.get('/', vValidator('query', DeviceListQuerySchema, onValidationError), async (c) => {
-		const query = c.req.valid('query')
-		const scope = await listTenantScope(c, query.tenant, query.tenant_group)
+		const { tenant, tenant_group, ...query } = c.req.valid('query')
+		const scope = await listTenantScope(c, tenant, tenant_group)
 		if (scope instanceof Response) {
 			return scope
 		}
@@ -81,34 +81,7 @@ export const devicesApp = new Hono()
 				return denied
 			}
 		}
-		return c.json(
-			await listDevices({
-				search: query.search,
-				page: query.page,
-				limit: query.limit,
-				site: query.site,
-				location: query.location,
-				rack: query.rack,
-				role: query.role,
-				device_type: query.device_type,
-				manufacturer: query.manufacturer,
-				employee: query.employee,
-				desk_employee: query.desk_employee,
-				desk: query.desk,
-				status: query.status,
-				active: query.active,
-				placed: query.placed,
-				kind: query.kind,
-				host: query.host,
-				compatible_with: query.compatible_with,
-				mountable: query.mountable,
-				past_eol: query.past_eol,
-				module: query.module,
-				sort: query.sort,
-				order: query.order,
-				...scope,
-			}),
-		)
+		return c.json(await listDevices({ ...query, ...scope }))
 	})
 	.post(
 		'/',

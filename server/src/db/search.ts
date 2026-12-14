@@ -1,8 +1,17 @@
-import { and, asc, eq, type SQL } from 'drizzle-orm'
+import { and, asc, eq, exists, or, type SQL, sql } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
-import { devices, racks, sites, tenants, virtual_machines } from '../schema'
+import {
+	devices,
+	hasPortAddress,
+	interfaces,
+	racks,
+	sites,
+	tenants,
+	virtual_machines,
+	vm_interfaces,
+} from '../schema'
 import { getDb } from './connection'
-import { scopeCondition, searchCondition } from './list'
+import { macSearchCondition, scopeCondition, searchCondition } from './list'
 
 interface SearchGroup<T> {
 	items: T[]
@@ -26,6 +35,20 @@ export interface GlobalSearchResponse {
 }
 
 const GROUP_LIMIT = 10
+
+/** Matches a MAC or IP address of a port (`interfaces` / `vm_interfaces` columns). */
+function addressCondition(
+	query: string,
+	port: typeof interfaces | typeof vm_interfaces,
+): SQL | undefined {
+	return and(
+		hasPortAddress(port),
+		or(
+			searchCondition(query, [port.mac, sql`array_to_string(${port.ip_addresses}, ' ')`]),
+			macSearchCondition(query, port.mac),
+		),
+	)
+}
 
 function groupOf<T>(items: T[]): SearchGroup<T> {
 	return { items, total: items.length }
@@ -98,12 +121,25 @@ export async function globalSearch(
 			.leftJoin(tenants, eq(tenants.id, devices.tenant_id))
 			.where(
 				and(
-					searchCondition(query, [
-						devices.name,
-						devices.asset_tag,
-						devices.device_id,
-						devices.serial,
-					]),
+					or(
+						searchCondition(query, [
+							devices.name,
+							devices.asset_tag,
+							devices.device_id,
+							devices.serial,
+						]),
+						exists(
+							db
+								.select({ one: sql`1` })
+								.from(interfaces)
+								.where(
+									and(
+										eq(interfaces.device_id, devices.id),
+										addressCondition(query, interfaces),
+									),
+								),
+						),
+					),
 					inScope(devices.tenant_id),
 				),
 			)
@@ -119,7 +155,20 @@ export async function globalSearch(
 			.leftJoin(tenants, eq(tenants.id, virtual_machines.tenant_id))
 			.where(
 				and(
-					searchCondition(query, [virtual_machines.name]),
+					or(
+						searchCondition(query, [virtual_machines.name]),
+						exists(
+							db
+								.select({ one: sql`1` })
+								.from(vm_interfaces)
+								.where(
+									and(
+										eq(vm_interfaces.vm_id, virtual_machines.id),
+										addressCondition(query, vm_interfaces),
+									),
+								),
+						),
+					),
 					inScope(virtual_machines.tenant_id),
 				),
 			)

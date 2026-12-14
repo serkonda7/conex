@@ -9,13 +9,9 @@
  * reads as "all" and the selector shows a fixed label.
  */
 import { Result } from 'better-result'
+import type { TenantContextJson } from 'shared/src/types'
 import { type Accessor, createEffect, createMemo, createSignal, on, untrack } from 'solid-js'
-import {
-	fetch_tenant_groups,
-	fetch_tenants,
-	type TenantGroupRow,
-	type TenantRow,
-} from '../api/tenancy'
+import { fetch_tenant_context } from '../api/tenancy'
 import { parseId } from './router'
 import { sessionTenantId } from './session'
 import { readStored, removeStored, writeStored } from './storage'
@@ -50,11 +46,11 @@ function initialContext(): TenantContext {
 
 const [selected, setSelected] = createSignal<TenantContext>(initialContext())
 const [scoped, setScoped] = createSignal(false)
-const [tenants, setTenants] = createSignal<TenantRow[]>([])
-const [groups, setGroups] = createSignal<TenantGroupRow[]>([])
+const [choices, setChoices] = createSignal<TenantContextJson>({ tenants: [], groups: [] })
 
 /** Tenants and tenant groups offered by the selector. */
-export { groups as contextGroups, tenants as contextTenantRows }
+export const contextGroups = (): TenantContextJson['groups'] => choices().groups
+export const contextTenantRows = (): TenantContextJson['tenants'] => choices().tenants
 
 /** Effective context; always "all" for users limited to a single tenant. */
 export function tenantContext(): TenantContext {
@@ -81,18 +77,18 @@ export function setTenantContextScoped(value: boolean): void {
  * "all" so lists never filter on a dangling id.
  */
 export async function refreshTenantContext(): Promise<void> {
-	const [tenantRes, groupRes] = await Promise.all([fetch_tenants(), fetch_tenant_groups()])
-	if (Result.isError(tenantRes) || Result.isError(groupRes)) {
+	const result = await fetch_tenant_context()
+	if (Result.isError(result)) {
 		return
 	}
-	setTenants(tenantRes.value.items)
-	setGroups(groupRes.value.items)
+	const { tenants, groups } = result.value
+	setChoices(result.value)
 	const current = selected()
 	const exists =
 		current.kind === 'all' ||
 		(current.kind === 'group'
-			? groupRes.value.items.some((g) => g.id === current.id)
-			: tenantRes.value.items.some((row) => row.id === current.id))
+			? groups.some((g) => g.id === current.id)
+			: tenants.some((row) => row.id === current.id))
 	if (!exists) {
 		setTenantContext(ALL)
 	}

@@ -17,6 +17,7 @@ import {
 	racks,
 	shelves,
 	sites,
+	virtual_machines,
 } from '../schema'
 import { getDb } from './connection'
 
@@ -70,6 +71,11 @@ export function rackTenant(rackId: number): Promise<Tenant> {
 /** Tenant of a device, or `undefined` when the device is missing. */
 export function deviceTenant(deviceId: number): Promise<Tenant> {
 	return tenantIdOf(devices, deviceId)
+}
+
+/** Tenant of a virtual machine, or `undefined` when it is missing. */
+export function vmTenant(vmId: number): Promise<Tenant> {
+	return tenantIdOf(virtual_machines, vmId)
 }
 
 /**

@@ -29,13 +29,22 @@ import { deviceRoleLabel, deviceStatusLabel, moduleLabel } from '../../i18n/labe
 import { floorplanHref } from '../../lib/floorplan_link'
 import { deviceRoleIcon } from '../../lib/icons'
 import { createRows } from '../../lib/resource'
-import { navigate, parseId, queryParam } from '../../lib/router'
+import { navigate, parseId } from '../../lib/router'
 import { can, canGlobal } from '../../lib/session'
 import { tenantContext, tenantContextFilters } from '../../lib/tenant_context'
 import { EmployeeLinks } from './employee_assignment'
 import { deviceListHref } from './links'
 import { MoveTenantDialog } from './move_tenant_dialog'
 import { DeviceStatusBadge } from './status'
+
+/** Ignore unknown filter values and omit empty selections from the query. */
+function selectedValues<T extends string>(
+	options: readonly T[],
+	values: string[],
+): T[] | undefined {
+	const selected = options.filter((option) => values.includes(option))
+	return selected.length ? selected : undefined
+}
 
 /**
  * /devices — NetBox-style device list of devices and virtual machines:
@@ -45,31 +54,6 @@ import { DeviceStatusBadge } from './status'
  * and delete in a row menu. Ids collide across the two kinds, so rows are
  * keyed `device-<id>` / `vm-<id>`.
  */
-/**
- * Status filter seeded from `?status=a,b`, or from `?active=true|false` of
- * older links: `true` is `active`, `false` the inactive and decommissioned.
- */
-function initialStatusFilter(): string[] {
-	const status = queryParam('status').split(',').filter(Boolean)
-	if (status.length > 0) {
-		return status
-	}
-	const active = queryParam('active')
-	return active === 'true' ? ['active'] : active === 'false' ? ['inactive', 'decommissioned'] : []
-}
-
-/** Chosen module filter values the server knows; `undefined` when none is set. */
-function modulesOf(values: readonly string[]): ModuleKey[] | undefined {
-	const keys = MODULE_KEYS.filter((key) => values.includes(key))
-	return keys.length > 0 ? keys : undefined
-}
-
-/** Chosen status filter values the server knows; `undefined` when none is set. */
-function statusesOf(values: readonly string[]): DeviceStatus[] | undefined {
-	const statuses = DEVICE_STATUSES.filter((s) => values.includes(s))
-	return statuses.length > 0 ? statuses : undefined
-}
-
 export function DevicesPage(): JSX.Element {
 	const [filterRack, setFilterRack] = createSignal<string[]>([])
 	const [filterRole, setFilterRole] = useQueryFilterList('role')
@@ -82,7 +66,7 @@ export function DevicesPage(): JSX.Element {
 	const [filterEmployee, setFilterEmployee] = useQueryFilterList('employee')
 	const [filterKind, setFilterKind] = useQueryFilterList('kind')
 	const [filterPastEol, setFilterPastEol] = useQueryFilterList('past_eol')
-	const [filterStatus, setFilterStatus] = createSignal(initialStatusFilter())
+	const [filterStatus, setFilterStatus] = useQueryFilterList('status')
 	const [filterModule, setFilterModule] = useQueryFilterList('module')
 	const [movingRow, setMovingRow] = createSignal<DeviceListItem | null>(null)
 	const list = useEntityList({
@@ -103,8 +87,8 @@ export function DevicesPage(): JSX.Element {
 			employee: idsOf(filterEmployee()),
 			// Both values chosen is the same as no filter.
 			past_eol: filterPastEol().length === 1 ? filterPastEol()[0] === 'true' : undefined,
-			status: statusesOf(filterStatus()),
-			module: modulesOf(filterModule()),
+			status: selectedValues(DEVICE_STATUSES, filterStatus()),
+			module: selectedValues(MODULE_KEYS, filterModule()),
 			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
 		}),
 		fetch: fetch_device_list,

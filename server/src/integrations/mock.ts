@@ -77,6 +77,7 @@ const ExternalDeviceSchema: v.GenericSchema<unknown, ExternalDeviceJson> = v.obj
 	model: v.nullable(v.string()),
 	macs: v.array(v.string()),
 	ips: v.array(v.string()),
+	port_enabled: v.optional(v.record(v.string(), v.boolean())),
 	active: v.boolean(),
 })
 

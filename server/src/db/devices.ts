@@ -24,7 +24,6 @@ import type {
 	DeviceListQuery,
 	DeviceMove,
 	DeviceRoleIcon,
-	DeviceStatus,
 	DeviceUpdate,
 	ExpandedInterface,
 	InterfaceCreate,
@@ -43,7 +42,6 @@ import {
 	device_type_interfaces,
 	device_types,
 	devices,
-	employee_desks,
 	employees,
 	floorplan_drawing_placements,
 	floorplan_drawings,
@@ -62,12 +60,13 @@ import { isOutOfSync } from '../services/template_sync'
 import { cableEnds, deviceHasCables } from './cables'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { type DbHandle, getDb, withTransaction } from './connection'
-import { type DeskEmployeeRef, type DeskRef, deskEmployeesOf, deskIdOf, deskRefOf } from './desks'
+import { atDesk, type DeskEmployeeRef, type DeskRef, deskEmployeesOf, deskIdOf } from './desks'
 import { checkDeviceRoleExists, deviceRoleSubtrees } from './device_roles'
 import { checkEmployeeAssignments } from './employees'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
 import { deleteExternalLinks } from './external_links'
 import { prunePlacements } from './floorplan_markers'
+import { isNetworkPort, NO_IP_CONFIG, resolveIpConfig } from './ip_config'
 import type { ListParams, Page, TenantFilterParams } from './list'
 import {
 	checkExists,
@@ -78,6 +77,7 @@ import {
 	insertedId,
 	isPatchEmpty,
 	isTaken,
+	macSearchCondition,
 	offsetOf,
 	orderOf,
 	pageOf,
@@ -317,55 +317,7 @@ function duplicateDeviceError(err: unknown): Error {
 // Devices
 // ---------------------------------------------------------------------------
 
-export interface DeviceListParams extends ListParams, TenantFilterParams {
-	site?: number
-	/** Devices directly in this location. */
-	location?: number
-	rack?: number[]
-	role?: number[]
-	device_type?: number
-	manufacturer?: number
-	employee?: number[]
-	/** Devices at a desk of one of these employees (hides VMs). */
-	desk_employee?: number[]
-	/** Devices at this desk, in it or below it (hides VMs). */
-	desk?: number
-	/** Rows in one of these statuses. */
-	status?: readonly DeviceStatus[]
-	/** Legacy alias of `status`: `true` lists `active` rows, `false` the others. */
-	active?: boolean
-	/** Placed = U-mounted; unplaced = position empty. */
-	placed?: boolean
-	/** Devices only, VMs only; `undefined` lists both. */
-	kind?: DeviceListKind
-	/** VMs running on this host device. */
-	host?: number
-	/** Devices with a port that can be cabled to this interface. */
-	compatible_with?: number
-	/** Devices whose type is at least 1 U high (can be U-mounted). */
-	mountable?: boolean
-	/** Devices whose type is past its EOL date, or the others when false. */
-	past_eol?: boolean
-	/** Rows with one of these modules attached. */
-	module?: readonly ModuleKey[]
-	sort: DeviceListQuery['sort']
-	order: 'asc' | 'desc'
-}
-
-/**
- * `status` and legacy `active` list filters on a status column: rows in one
- * of `statuses`; `active` keeps the `active` rows, or (false) the others.
- */
-function statusCondition(
-	status: SQLWrapper,
-	statuses: readonly DeviceStatus[] | undefined,
-	active: boolean | undefined,
-): SQL | undefined {
-	return and(
-		statuses ? inArray(status, [...statuses]) : undefined,
-		active === undefined ? undefined : active ? eq(status, 'active') : ne(status, 'active'),
-	)
-}
+type DeviceListParams = Omit<DeviceListQuery, 'tenant' | 'tenant_group'> & TenantFilterParams
 
 /**
  * Display names of a list row's related rows, so a list renders without
@@ -560,17 +512,12 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 				params.employee
 					? sql`exists (select 1 from ${device_employees} as "de" where "de"."device_id" = ${devices}."id" and ${inArray(sql`"de"."employee_id"`, params.employee)})`
 					: undefined,
-				params.desk_employee
-					? sql`exists (select 1 from ${employee_desks} as "ed" where "ed"."location_id" = ${deskIdOf(sql`${devices}."location_id"`)} and ${inArray(sql`"ed"."employee_id"`, params.desk_employee)})`
-					: undefined,
-				params.desk
-					? sql`${deskIdOf(sql`${devices}."location_id"`)} = ${params.desk}`
-					: undefined,
+				atDesk(sql`${devices}."location_id"`, params.desk, params.desk_employee),
 				params.module
 					? hasModule('device', sql`${devices}."id"`, params.module)
 					: undefined,
 				...tenantConditions(devices.tenant_id, params),
-				statusCondition(devices.status, params.status, params.active),
+				params.status ? inArray(devices.status, params.status) : undefined,
 				params.placed === undefined
 					? undefined
 					: params.placed
@@ -617,7 +564,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 					? hasModule('vm', sql`${virtual_machines}."id"`, params.module)
 					: undefined,
 				...tenantConditions(virtual_machines.tenant_id, params),
-				statusCondition(virtual_machines.status, params.status, params.active),
+				params.status ? inArray(virtual_machines.status, params.status) : undefined,
 			)
 		: sql`false`
 	const hosts = alias(devices, 'host')
@@ -659,12 +606,15 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			sort_type: sql<string | null>`${device_types.model}`.as('sort_type'),
 			sort_mount: sql<string | null>`${racks.name}`.as('sort_mount'),
 			// First assigned employee by name.
-			sort_employee: sql<string | null>`(
-				select min("e"."name")
-				from ${device_employees} as "de"
-				join ${employees} as "e" on "e"."id" = "de"."employee_id"
-				where "de"."device_id" = ${devices}."id"
-			)`.as('sort_employee'),
+			sort_employee:
+				params.sort === 'employee'
+					? sql<string | null>`(
+						select min("e"."name")
+						from ${device_employees} as "de"
+						join ${employees} as "e" on "e"."id" = "de"."employee_id"
+						where "de"."device_id" = ${devices}."id"
+					)`.as('sort_employee')
+					: nullText('sort_employee'),
 			sort_tenant: sql<string | null>`${tenants.name}`.as('sort_tenant'),
 			sort_site: sql<string | null>`${sites.name}`.as('sort_site'),
 			device_role_key: sql<string | null>`${device_roles.key}`.as('device_role_key'),
@@ -738,11 +688,14 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			sort_role: sql<string>`${device_roles.name}`.as('sort_role'),
 			sort_type: nullText('sort_type'),
 			sort_mount: sql<string | null>`${hosts.name}`.as('sort_mount'),
-			sort_employee: sql<
-				string | null
-			>`${relatedValue(employees.name, employees.id, virtual_machines.employee_id)}`.as(
-				'sort_employee',
-			),
+			sort_employee:
+				params.sort === 'employee'
+					? sql<
+							string | null
+						>`${relatedValue(employees.name, employees.id, virtual_machines.employee_id)}`.as(
+							'sort_employee',
+						)
+					: nullText('sort_employee'),
 			sort_tenant: sql<string | null>`${tenants.name}`.as('sort_tenant'),
 			sort_site: nullText('sort_site'),
 			device_role_key: sql<string | null>`${device_roles.key}`.as('device_role_key'),
@@ -1013,6 +966,7 @@ export async function getDeviceDetail(
 	scope: readonly number[] | undefined,
 ): Promise<Result<DeviceDetail, Error>> {
 	const shelfRacks = alias(racks, 'shelf_rack')
+	const desk = alias(locations, 'desk')
 	const shelfVisible = scopeCondition(shelfRacks.tenant_id, scope)
 	const [row] = await getDb()
 		.select({
@@ -1037,10 +991,10 @@ export async function getDeviceDetail(
 			).as('shelf_position_u'),
 			tenant_name: sql<string | null>`${tenants.name}`.as('tenant_name'),
 			employees: deviceEmployeeRefs.as('employees'),
-			desk: deskRefOf(sql`${devices}."location_id"`, scope).as('desk'),
-			desk_employees: deskEmployeesOf(sql`${devices}."location_id"`, scope).as(
-				'desk_employees',
+			desk: sql<DeskRef | null>`case when ${desk.id} is not null then jsonb_build_object('id', ${desk.id}, 'name', ${desk.name}) end`.as(
+				'desk',
 			),
+			desk_employees: deskEmployeesOf(sql`${desk.id}`).as('desk_employees'),
 		})
 		.from(devices)
 		.innerJoin(device_roles, eq(device_roles.id, devices.device_role_id))
@@ -1049,6 +1003,7 @@ export async function getDeviceDetail(
 		.leftJoin(locations, eq(locations.id, devices.location_id))
 		.leftJoin(racks, eq(racks.id, devices.rack_id))
 		.leftJoin(shelves, eq(shelves.id, devices.shelf_id))
+		.leftJoin(desk, eq(desk.id, deskIdOf(sql`${devices}."location_id"`, scope)))
 		.leftJoin(shelfRacks, eq(shelfRacks.id, shelves.rack_id))
 		.leftJoin(tenants, eq(tenants.id, devices.tenant_id))
 		.where(eq(devices.id, id))
@@ -1631,7 +1586,16 @@ export async function listAllInterfaces(
 ): Promise<Page<InterfaceListItem>> {
 	const db = getDb()
 	const where = and(
-		searchCondition(params.search, [interfaces.name, interfaces.kind, devices.name]),
+		or(
+			searchCondition(params.search, [
+				interfaces.name,
+				interfaces.kind,
+				devices.name,
+				interfaces.mac,
+				sql`array_to_string(${interfaces.ip_addresses}, ' ')`,
+			]),
+			macSearchCondition(params.search, interfaces.mac),
+		),
 		params.device !== undefined ? eq(interfaces.device_id, params.device) : undefined,
 		params.connected !== undefined ? eq(interfaces.connected, params.connected) : undefined,
 		scopeCondition(devices.tenant_id, params.scopeTenantIds),
@@ -1808,11 +1772,18 @@ export async function addInterface(
 			return mapping
 		}
 	}
+	const kind = input.kind ?? 'ethernet'
+	const ip = resolveIpConfig(NO_IP_CONFIG, input, isNetworkPort(kind, side))
+	if (Result.isError(ip)) {
+		return ip
+	}
 	const row: Omit<InterfaceRow, 'id'> = {
+		...NO_IP_CONFIG,
+		...ip.value,
 		device_id: deviceId,
 		name: input.name,
 		template_name: null,
-		kind: input.kind ?? 'ethernet',
+		kind,
 		connected: false,
 		enabled: input.enabled ?? true,
 		side,
@@ -1880,6 +1851,10 @@ export async function updateInterface(
 	if (Result.isError(shape)) {
 		return shape
 	}
+	const ip = resolveIpConfig(iface, input, isNetworkPort(input.kind ?? iface.kind, iface.side))
+	if (Result.isError(ip)) {
+		return ip
+	}
 	const relocated = input.location_id !== undefined && input.location_id !== iface.location_id
 	if (relocated) {
 		const location = await checkOutletLocation(deviceId, iface, input.location_id ?? null)
@@ -1897,6 +1872,7 @@ export async function updateInterface(
 		'enabled',
 		'patched',
 	])
+	Object.assign(patch, ip.value)
 	if (input.name !== undefined && input.name !== iface.name) {
 		const link = await templateLinkAfterRename(deviceId, iface, input.name)
 		if (Result.isError(link)) {

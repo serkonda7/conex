@@ -33,6 +33,7 @@ import {
 	HOLIDAY_REGIONS,
 	type HolidayRegion,
 	type IntegrationProvider,
+	type IpMode,
 	LOCATION_TYPES,
 	type LocationType,
 	MODULE_KEYS,
@@ -225,6 +226,16 @@ const POE_MODE_KEYS: Record<PoeMode, MessageKey> = {
 /** PoE mode (`pse` / `pd`). */
 export function poeModeLabel(value: string): string {
 	return lookup(POE_MODE_KEYS, value)
+}
+
+const IP_MODE_KEYS: Record<IpMode, MessageKey> = {
+	dhcp: 'address.mode.dhcp',
+	static: 'address.mode.static',
+}
+
+/** IP mode of a network port (`dhcp` / `static`); no mode reads as none. */
+export function ipModeLabel(value: IpMode | null): string {
+	return value === null ? t('address.mode.none') : t(IP_MODE_KEYS[value])
 }
 
 /** PoE type (`type2-ieee802.3at`, …): an untranslated display name, like NetBox interface types. */
@@ -468,6 +479,7 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	device: 'entity.device.one',
 	virtual_machine: 'entity.virtualMachine.one',
 	interface: 'changeObject.interface',
+	vm_interface: 'changeObject.vmInterface',
 	panel_jack: 'entity.jack.one',
 	cable: 'changeObject.cable',
 	manufacturer: 'entity.manufacturer.one',
@@ -749,9 +761,13 @@ const COMPARE_FIELD_KEYS: Record<
 	status: 'common.status',
 	serial: 'device.serial',
 	asset_tag: 'compareField.asset_tag',
+	mac: 'compareField.mac',
+	macs: 'compareField.macs',
+	ips: 'compareField.ips',
 	manufacturer: 'entity.manufacturer.one',
 	model: 'common.model',
 	part_number: 'deviceType.partNumber',
+	port_enabled: 'device.portNumber',
 	first_name: 'employee.firstName',
 	last_name: 'employee.lastName',
 	salutation: 'employee.salutation',
@@ -762,7 +778,10 @@ const COMPARE_FIELD_KEYS: Record<
 }
 
 /** Compared device or employee field (`serial`, `email`, …). */
-export function compareFieldLabel(value: string): string {
+export function compareFieldLabel(value: string, portNumber?: number): string {
+	if (value === 'port_enabled' && portNumber !== undefined) {
+		return t('compareField.port', { number: portNumber })
+	}
 	return lookup(COMPARE_FIELD_KEYS, value)
 }
 
@@ -814,6 +833,9 @@ export function phoneTypeOptions(): { value: PhoneType; label: string }[] {
 
 /** A compared field value for display: enum values (salutation) are localized. */
 export function compareValueLabel(field: string | null, value: string | null): string | null {
+	if (field === 'port_enabled' && (value === 'enabled' || value === 'disabled')) {
+		return t(value === 'enabled' ? 'device.enabled' : 'device.disabled')
+	}
 	return field === 'salutation' && value !== null ? employeeSalutationLabel(value) : value
 }
 
@@ -878,6 +900,7 @@ const MODULE_KEYS_I18N: Record<ModuleKey, MessageKey> = {
 const MODULE_FIELD_KEYS: Record<ModuleKey, Record<string, MessageKey>> = {
 	backup: {
 		size_gb: 'module.backup.sizeGb',
+		report: 'terra.jobs',
 	},
 	rental: {
 		start_date: 'module.rental.startDate',

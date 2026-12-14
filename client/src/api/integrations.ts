@@ -4,6 +4,7 @@
  * `Result.err` with the server's `{ error }` message.
  */
 import { Result } from 'better-result'
+import type { TerraPreview } from 'shared/src/schemas'
 import type {
 	DeviceIntegrationStatus,
 	EmployeeIntegrationStatus,
@@ -279,7 +280,7 @@ export async function fetch_integration_report(
 /** Link board of tenants, or of one tenant's devices or employees. */
 export async function fetch_link_board(
 	provider: IntegrationProvider,
-	entity_type: LinkEntityType,
+	entity_type: LinkBoard['entity_type'],
 	tenant?: number,
 ): Promise<Result<LinkBoard, Error>> {
 	const res = await client.integrations[':provider'].board.$get({
@@ -492,10 +493,7 @@ export async function connect_m365_tenant(
 	return to_result<{ ms_tenant_id: string }>(res, t('m365.connectFailed'))
 }
 
-/** Forgets a consented Entra tenant (the next sync drops it). */
-export async function delete_m365_tenant(ms_tenant_id: string): Promise<Result<unknown, Error>> {
-	const res = await client.integrations.m365.consented[':ms_tenant_id'].$delete({
-		param: { ms_tenant_id },
-	})
-	return to_result<unknown>(res, failed.delete('noun.m365Tenant'))
+export async function preview_terra(file: File): Promise<Result<TerraPreview[], Error>> {
+	const res = await client.integrations.terra.preview.$post({ form: { file } })
+	return to_result<TerraPreview[]>(res, t('api.uploadFailed', { name: file.name }))
 }

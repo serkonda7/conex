@@ -338,7 +338,6 @@ function M365Fields(props: { form: IntegrationFormState; editing: boolean }): JS
 				type="date"
 				value={f.secretExpires()}
 				onInput={f.setSecretExpires}
-				hint={<Hint>{t('m365.secretExpiresHint')}</Hint>}
 			/>
 			<SelectField
 				id="integration-licensed-only"

@@ -323,6 +323,20 @@
       "when": 1797000974262,
       "tag": "0045_billing_drop_connected_ports",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797238368447,
+      "tag": "0046_ip_mac_addresses",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797240299035,
+      "tag": "0047_lookup_indexes",
+      "breakpoints": true
     }
   ]
 }

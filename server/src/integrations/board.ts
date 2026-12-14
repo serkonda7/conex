@@ -14,10 +14,18 @@ import type {
 	LinkBoardLocal,
 	IntegrationProvider as ProviderId,
 } from 'shared/src/schemas'
-import { primaryEmail } from 'shared/src/schemas'
+import { primaryEmail, supportsVmMatching } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { memberOf } from '../db/employees'
-import { devices, employees, sites, tenant_groups, tenants } from '../schema'
+import {
+	devices,
+	employees,
+	sites,
+	tenant_groups,
+	tenants,
+	virtual_machines,
+	vm_interfaces,
+} from '../schema'
 import { deviceRoleScope, inDeviceScope } from './device_scope'
 import { deviceTypeMatcher } from './import_device'
 import { type ExternalLinkRow, listLinks, scopeLinks, tenantLevel } from './links'
@@ -246,41 +254,90 @@ async function boardDeviceMatches(
 	return out
 }
 
+async function localVms(
+	tenantId: number,
+): Promise<(LocalDevice & { site_id: null; status: string; host: string | null })[]> {
+	const rows = await getDb()
+		.select({
+			id: virtual_machines.id,
+			name: virtual_machines.name,
+			status: virtual_machines.status,
+			host: devices.name,
+		})
+		.from(virtual_machines)
+		.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))
+		.where(eq(virtual_machines.tenant_id, tenantId))
+	const ports = await getDb()
+		.select({ id: vm_interfaces.vm_id, mac: vm_interfaces.mac })
+		.from(vm_interfaces)
+		.where(
+			inArray(
+				vm_interfaces.vm_id,
+				rows.map((r) => r.id),
+			),
+		)
+	const byVm = group(ports, (p) => String(p.id))
+	return rows.map((r) => ({
+		...r,
+		site_id: null,
+		serial: null,
+		asset_tag: null,
+		macs: (byVm.get(String(r.id)) ?? []).flatMap((p) => (p.mac ? [p.mac] : [])),
+	}))
+}
+
 export async function deviceBoard(provider: ProviderId, tenantId: number): Promise<LinkBoard> {
-	const {
-		byExternal: linkByExternal,
-		linked: linkByDevice,
-		ignored: ignoredByDevice,
-	} = indexLinks(await listLinks(provider, 'device'))
-	// Devices outside the integration's role scope are left off, unless linked.
+	const deviceLinks = indexLinks(await listLinks(provider, 'device'))
+	const vmLinks = indexLinks(await listLinks(provider, 'virtual_machine'))
+	const includeVms = supportsVmMatching(provider)
+	const linkByExternal = new Map([...deviceLinks.byExternal, ...vmLinks.byExternal])
 	const roleScope = await deviceRoleScope(provider)
-	const locals = (await localDevices(eq(devices.tenant_id, tenantId)))
-		.filter((d) => linkByDevice.has(d.id) || inDeviceScope(roleScope, d.device_role_id))
-		.sort((a, b) => a.name.localeCompare(b.name))
-	const companies = await linkedExternalTenants(provider, tenantId)
-	// External devices imported as virtual machines are left off the board.
-	const vmLinked = new Set(
-		(await listLinks(provider, 'virtual_machine')).map((l) => l.external_id),
+	const physical = (await localDevices(eq(devices.tenant_id, tenantId))).filter(
+		(d) => deviceLinks.linked.has(d.id) || inDeviceScope(roleScope, d.device_role_id),
 	)
+	const vms = includeVms ? await localVms(tenantId) : []
+	// Matching needs unique numeric IDs across both tables. Keep the database ID for links.
+	const locals = [...physical, ...vms].map((d, index) => {
+		const vm = 'host' in d
+		const links = vm ? vmLinks : deviceLinks
+		return {
+			...d,
+			id: index,
+			entityId: d.id,
+			vm,
+			detail: vm ? d.host : joinDetail(d.manufacturer, d.model),
+			link: links.linked.get(d.id),
+			ignored: links.ignored.get(d.id),
+		}
+	})
+	const companies = await linkedExternalTenants(provider, tenantId)
 	const externals = (
 		await readDevices(
 			provider,
 			companies.map((c) => c.external_id),
 		)
 	)
-		.filter((e) => !vmLinked.has(e.external_id))
+		.filter((e) => includeVms || !vmLinks.byExternal.has(e.external_id))
 		.sort((a, b) => a.name.localeCompare(b.name))
-
-	const localName = new Map(locals.map((d) => [d.id, d.name]))
-	await addForeignNames(localName, externals, linkByExternal, (ids) =>
+	const deviceNames = new Map(physical.map((d) => [d.id, d.name]))
+	const vmNames = new Map(vms.map((d) => [d.id, d.name]))
+	await addForeignNames(deviceNames, externals, deviceLinks.byExternal, (ids) =>
 		getDb()
 			.select({ id: devices.id, name: devices.name })
 			.from(devices)
 			.where(inArray(devices.id, ids)),
 	)
+	if (includeVms) {
+		await addForeignNames(vmNames, externals, vmLinks.byExternal, (ids) =>
+			getDb()
+				.select({ id: virtual_machines.id, name: virtual_machines.name })
+				.from(virtual_machines)
+				.where(inArray(virtual_machines.id, ids)),
+		)
+	}
 	const externalById = new Map(externals.map((e) => [e.external_id, e]))
 	const foreignExternal = locals
-		.map((d) => linkByDevice.get(d.id)?.external_id)
+		.map((d) => d.link?.external_id)
 		.filter((id): id is string => id !== undefined && !externalById.has(id))
 	for (const e of await readDevicesByIds(provider, foreignExternal)) {
 		externalById.set(e.external_id, e)
@@ -290,9 +347,7 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 	const { auto, suggestions } = await boardDeviceMatches(
 		provider,
 		tenantId,
-		locals.filter(
-			(d) => d.status === 'active' && !linkByDevice.has(d.id) && !ignoredByDevice.has(d.id),
-		),
+		locals.filter((d) => d.status === 'active' && !d.link && !d.ignored),
 		externals.filter((e) => e.active && !linkByExternal.has(e.external_id)),
 	)
 	// Only offer a suggestion when the device has exactly one candidate.
@@ -300,8 +355,7 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 
 	const local: LinkBoardLocal[] = locals
 		.map((d): LinkBoardLocal => {
-			const link = linkByDevice.get(d.id)
-			const ignored = ignoredByDevice.get(d.id)
+			const { link, ignored } = d
 			// Inactive devices are ignored by default (no link row, so no
 			// restore button); linking one still works via pick/drop.
 			const defaultIgnored =
@@ -309,9 +363,10 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 			const pairs = candidates.get(d.id) ?? []
 			const pair = pairs.length === 1 && !ignored && !defaultIgnored ? pairs[0] : undefined
 			return {
-				id: d.id,
+				id: d.entityId,
+				vm: d.vm,
 				name: d.name,
-				detail: joinDetail(d.manufacturer, d.model),
+				detail: d.detail,
 				serial: d.serial,
 				active: d.status === 'active',
 				link_id: link?.id ?? ignored?.id ?? null,
@@ -326,6 +381,8 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 	const typeOf = await deviceTypeMatcher()
 	const external = externals
 		.map((e) => {
+			const link = linkByExternal.get(e.external_id)
+			const vm = link?.entity_type === 'virtual_machine'
 			const row = externalRow(
 				{
 					external_id: e.external_id,
@@ -334,9 +391,10 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 					serial: e.serial,
 					active: e.active,
 					device_type_id: typeOf(e),
+					vm,
 				},
-				linkByExternal.get(e.external_id),
-				(id) => localName.get(id) ?? null,
+				link,
+				(id) => (vm ? vmNames : deviceNames).get(id) ?? null,
 			)
 			// Inactive devices are ignored by default (no link row, so no
 			// restore button); linked ones stay visible as linked.

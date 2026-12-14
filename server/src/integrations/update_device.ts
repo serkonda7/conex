@@ -56,6 +56,10 @@ export async function updateExternalDevice(
 	if (Result.isError(updated)) {
 		return updated
 	}
+	// Site Manager's rename response does not include Network port settings.
+	if (provider === 'unifi' && external.port_enabled) {
+		updated.value.port_enabled ??= external.port_enabled
+	}
 	await upsertDevice(provider, updated.value, nowSeconds())
 	return Result.ok(updated.value)
 }

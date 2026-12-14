@@ -19,6 +19,7 @@ import { getDb, withTransaction } from './connection'
 import { type DeviceRow, getDevice, type InterfaceRow } from './devices'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { prunePlacements } from './floorplan_markers'
+import { isNetworkPort } from './ip_config'
 import { findOne, isPatchEmpty, tryWrite } from './list'
 import { rackHeightOf, rackSpansOf } from './racks'
 import { getDeviceType } from './templates'
@@ -124,6 +125,50 @@ async function planCables(
 		moves.push({ cable, a_interface_id: a.id, b_interface_id: b.id })
 	}
 	return Result.ok(moves)
+}
+
+/** An old port's IP configuration moving to the port that replaces it. */
+interface AddressMove {
+	from: InterfaceRow
+	to: InterfaceRow
+}
+
+/**
+ * Ports whose IP configuration (mode and addresses) moves to the mapped
+ * port of the new device, which must be a network port. The MAC stays: the
+ * replacement has its own hardware.
+ */
+async function planAddressMoves(
+	sourceId: number,
+	targetId: number,
+	pairs: DeviceMigrate['ports'],
+): Promise<AddressMove[]> {
+	if (pairs.length === 0) {
+		return []
+	}
+	const [sourcePorts, targetPorts] = [await portsOf(sourceId), await portsOf(targetId)]
+	return pairs.flatMap((pair): AddressMove[] => {
+		const from = sourcePorts.get(pair.from)
+		const to = targetPorts.get(pair.to)
+		return from && to && from.ip_mode !== null && isNetworkPort(to.kind, to.side)
+			? [{ from, to }]
+			: []
+	})
+}
+
+/** Moves the IP configuration to the new ports, clearing it on the old ones. */
+async function writeAddressMoves(moves: AddressMove[]): Promise<void> {
+	const db = getDb()
+	for (const { from, to } of moves) {
+		await db
+			.update(interfaces)
+			.set({ ip_mode: from.ip_mode, ip_addresses: from.ip_addresses })
+			.where(eq(interfaces.id, to.id))
+		await db
+			.update(interfaces)
+			.set({ ip_mode: null, ip_addresses: [] })
+			.where(eq(interfaces.id, from.id))
+	}
 }
 
 /**
@@ -332,6 +377,7 @@ export async function migrateDevice(
 	if (Result.isError(cableMoves)) {
 		return cableMoves
 	}
+	const addressMoves = await planAddressMoves(source.id, target.id, input.ports)
 	const targetPatch: Partial<DeviceColumns> = {}
 	const sourcePatch: Partial<DeviceColumns> = {}
 	if (input.placement) {
@@ -361,6 +407,7 @@ export async function migrateDevice(
 		withTransaction(async () => {
 			const db = getDb()
 			await writeCables(cableMoves.value, input.ports)
+			await writeAddressMoves(addressMoves)
 			if (input.assignment) {
 				// Dropped before the tenant changes: the change cascades to kept
 				// assignments, which must stay members of the tenant.
@@ -413,6 +460,13 @@ export async function migrateDevice(
 			cableMoves.value.map(({ cable, ...ends }): [CableRow, CableRow] => [
 				cable,
 				{ ...cable, ...ends },
+			]),
+		),
+		...updateChanges(
+			'interface',
+			addressMoves.flatMap(({ from, to }): [InterfaceRow, InterfaceRow][] => [
+				[from, { ...from, ip_mode: null, ip_addresses: [] }],
+				[to, { ...to, ip_mode: from.ip_mode, ip_addresses: from.ip_addresses }],
 			]),
 		),
 		...updateChanges('device', [

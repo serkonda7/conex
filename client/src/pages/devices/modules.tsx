@@ -5,6 +5,7 @@
  */
 import { IconPencil, IconPuzzle } from '@tabler/icons-solidjs'
 import {
+	type BackupReport,
 	MODULE_KEYS,
 	MODULES,
 	type ModuleData,
@@ -17,6 +18,7 @@ import {
 } from 'shared/src/schemas'
 import { type Accessor, createSignal, For, type JSX, Show } from 'solid-js'
 import { remove_object_module, set_object_module } from '../../api/modules'
+import { BackupJobs } from '../../components/backup_jobs'
 import { InlineError } from '../../components/feedback'
 import { TextAreaField, TextField } from '../../components/form'
 import type { RowMenuAction } from '../../components/list_page'
@@ -69,12 +71,12 @@ function displayValue(field: ModuleField, value: ModuleValue | undefined): strin
 		case 'date':
 			return formatDate(String(value))
 		case 'number': {
-			// Amounts: whole numbers as they are, others with two decimals (49.9 → 49.90).
+			// Imported GB amounts retain precision down to a byte.
 			const n = Number(value)
 			const digits = Number.isInteger(n) ? 0 : 2
 			return new Intl.NumberFormat(locale(), {
 				minimumFractionDigits: digits,
-				maximumFractionDigits: 2,
+				maximumFractionDigits: field.key === 'size_gb' ? 9 : 2,
 			}).format(n)
 		}
 		default:
@@ -130,6 +132,24 @@ function ModuleSection(props: {
 			<dl>
 				<For each={MODULES[props.module].fields.filter((f) => !f.derived)}>
 					{(field: ModuleField) => {
+						if (field.kind === 'backup_report') {
+							const report = (): BackupReport | null => {
+								const value = props.data[field.key]
+								return typeof value === 'object' ? value : null
+							}
+							return (
+								<Show when={report()} keyed>
+									{(snapshot: BackupReport) => (
+										<>
+											<dt>{t('terra.jobs')}</dt>
+											<dd>
+												<BackupJobs report={snapshot} />
+											</dd>
+										</>
+									)}
+								</Show>
+							)
+						}
 						const row = SHEET_ROWS[props.module]?.[field.key]
 						return (
 							<>
@@ -239,7 +259,11 @@ function FieldInput(props: {
 				{...(props.field.kind === 'date'
 					? { type: 'date' as const }
 					: props.field.kind === 'number'
-						? { type: 'number' as const, min: 0, step: 0.01 }
+						? {
+								type: 'number' as const,
+								min: 0,
+								step: props.field.key === 'size_gb' ? 1e-9 : 0.01,
+							}
 						: props.field.kind === 'integer'
 							? { type: 'number' as const, min: 0, step: 1 }
 							: { maxLength: 200 })}
@@ -259,7 +283,9 @@ function ModuleDialog(props: {
 }): JSX.Element {
 	const stored = props.object.modules[props.module]
 	// Derived fields are set by the server on save.
-	const fields = MODULES[props.module].fields.filter((f) => !f.derived)
+	const fields = MODULES[props.module].fields.filter(
+		(f) => !f.derived && f.kind !== 'backup_report',
+	)
 	const initial = Object.fromEntries(fields.map((f) => [f.key, inputValue(stored?.[f.key])]))
 	const [values, setValues] = createSignal<Record<string, string>>(initial)
 	const [error, setError] = createSignal<string | null>(null)
@@ -273,7 +299,10 @@ function ModuleDialog(props: {
 			fields.map((f) => [f.key, storedValue(f, values()[f.key] ?? '')]),
 		)
 		const saved = await action.run(() =>
-			set_object_module(props.object.target, props.object.id, props.module, data),
+			set_object_module(props.object.target, props.object.id, props.module, {
+				...stored,
+				...data,
+			}),
 		)
 		if (saved) {
 			props.on_close()

@@ -65,6 +65,11 @@ interface LegacyResponse<T> {
 	data?: T[]
 }
 
+interface NetworkDevice {
+	mac?: string
+	port_table?: { port_idx: number; enable?: boolean }[]
+}
+
 /** `data` of a legacy response, or its error message. */
 function legacyData<T>(what: string, res: LegacyResponse<T>): Result<T[], Error> {
 	if (res.meta?.rc !== undefined && res.meta.rc !== 'ok') {
@@ -186,6 +191,7 @@ export function toDevice(device: Device, externalTenantId: string): ExternalDevi
 
 export class UnifiProvider implements IntegrationProvider {
 	readonly id = 'unifi' as const
+	private siteSlugs = new Map<string, string[]>()
 	private readonly unifi: ReturnType<typeof createUnifiClient>
 
 	constructor(creds: UnifiCredentials) {
@@ -213,12 +219,12 @@ export class UnifiProvider implements IntegrationProvider {
 		if (Result.isError(hosts)) {
 			return hosts
 		}
-		// Only for the consoles' web links: without them the consoles still sync.
+		// Site slugs also let us read all ports in one request per Network site.
 		const sites = await this.call('site list', () => this.unifi.sites.listAll())
-		const slugs = siteSlugsByHost(Result.isOk(sites) ? sites.value : [])
+		this.siteSlugs = siteSlugsByHost(Result.isOk(sites) ? sites.value : [])
 		return Result.ok({
 			tenants: hosts.value
-				.map((host) => toTenant(host, slugs.get(trimmedText(host.id) ?? '')))
+				.map((host) => toTenant(host, this.siteSlugs.get(trimmedText(host.id) ?? '')))
 				.filter((tenant): tenant is ExternalTenant => tenant !== null),
 			employees: [],
 		})
@@ -239,9 +245,67 @@ export class UnifiProvider implements IntegrationProvider {
 		)
 	}
 
+	private async networkSites(host: string): Promise<Result<string[], Error>> {
+		const network = this.unifi.connector.forConsole(host, 'network/api')
+		const sites = await this.call('site list', () =>
+			network.get<LegacyResponse<{ name?: string }>>('/self/sites'),
+		)
+		return sites
+			.andThen((res) => legacyData('site list', res))
+			.map((rows) => rows.flatMap((site) => trimmedText(site.name) ?? []))
+	}
+
+	private async siteDevices(host: string, site: string): Promise<Result<NetworkDevice[], Error>> {
+		const network = this.unifi.connector.forConsole(host, 'network/api')
+		const response = await this.call('port list', () =>
+			network.get<LegacyResponse<NetworkDevice>>(
+				`/s/${encodeURIComponent(site)}/stat/device`,
+			),
+		)
+		return response.andThen((res) => legacyData('port list', res))
+	}
+
 	async fetchDevices(externalTenantId: string): Promise<Result<ExternalDevice[], Error>> {
 		const devices = await this.consoleDevices(externalTenantId)
-		return devices.map((rows) => rows.map((device) => toDevice(device, externalTenantId)))
+		if (Result.isError(devices)) {
+			return devices
+		}
+		const mapped = devices.value.map((device) => toDevice(device, externalTenantId))
+		const byMac = new Map(
+			mapped.flatMap((device) => (device.serial ? [[device.serial, device] as const] : [])),
+		)
+		if (byMac.size === 0) {
+			return Result.ok(mapped)
+		}
+		// Older or unreachable consoles still sync via Site Manager.
+		const sites =
+			this.siteSlugs.get(externalTenantId) ??
+			(await this.networkSites(externalTenantId)).unwrapOr([])
+		for (const site of sites) {
+			const rows = await this.siteDevices(externalTenantId, site)
+			if (Result.isError(rows)) {
+				continue
+			}
+			for (const row of rows.value) {
+				const mac = serialFromMac(row?.mac ?? null)
+				const device = mac && byMac.get(mac)
+				if (!device || !Array.isArray(row.port_table)) {
+					continue
+				}
+				for (const port of row.port_table) {
+					// `up` is carrier status, independent of administrative enablement.
+					if (
+						Number.isSafeInteger(port?.port_idx) &&
+						port.port_idx > 0 &&
+						typeof port.enable === 'boolean'
+					) {
+						device.port_enabled ??= {}
+						device.port_enabled[port.port_idx] = port.enable
+					}
+				}
+			}
+		}
+		return Result.ok(mapped)
 	}
 
 	/**
@@ -274,12 +338,7 @@ export class UnifiProvider implements IntegrationProvider {
 			return Result.err(new Error('UniFi device has no MAC address'))
 		}
 		const network = this.unifi.connector.forConsole(externalTenantId, 'network/api')
-		const sites = await this.call('site list', () =>
-			network.get<LegacyResponse<{ name?: string }>>('/self/sites'),
-		)
-		const siteNames = sites
-			.andThen((res) => legacyData('site list', res))
-			.map((rows) => rows.flatMap((site) => trimmedText(site.name) ?? []))
+		const siteNames = await this.networkSites(externalTenantId)
 		if (Result.isError(siteNames)) {
 			return siteNames
 		}

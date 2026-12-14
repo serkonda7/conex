@@ -4,6 +4,7 @@ import type { JSX } from 'solid-js'
 import { createSignal, Show } from 'solid-js'
 import { delete_cable } from '../../api/cables'
 import { type InterfaceJson, update_interface } from '../../api/devices'
+import { AddressFields, createAddressFields } from '../../components/address_fields'
 import { InlineError } from '../../components/feedback'
 import { TextField, ToggleField } from '../../components/form'
 import { confirmDiscard, Modal } from '../../components/modal'
@@ -15,7 +16,7 @@ import { PortPeer } from './trace_peer'
 export interface EditPortDialogProps {
 	device_id: number
 	iface: InterfaceJson
-	/** Show the enabled toggle (network ports only). */
+	/** Network port: show the enabled toggle and the MAC / IP fields. */
 	show_enabled: boolean
 	/** Current cable of the port; it can be connected or removed from the dialog. */
 	link: TraceLink | undefined
@@ -29,13 +30,14 @@ export interface EditPortDialogProps {
 const NEXT = 'next'
 
 /**
- * Port edit dialog: rename, (for network ports) enable/disable, and connect
+ * Port edit dialog: rename, (for network ports) enable/disable, MAC and IP, and connect
  * or remove the cable. Cables are changed right away; the dialog stays open.
  * Save & next (Shift+Enter) saves and continues with the next port row.
  */
 export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 	const [name, setName] = createSignal(props.iface.name)
 	const [enabled, setEnabled] = createSignal(props.iface.enabled)
+	const addresses = createAddressFields(props.iface)
 	const [connecting, setConnecting] = createSignal(false)
 	const [error, setError] = createSignal<string | null>(null)
 	const save = useAction(setError)
@@ -43,13 +45,14 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 	const cable = useAction(setError)
 	const dirty = (): boolean =>
 		name().trim() !== props.iface.name ||
-		(props.show_enabled && enabled() !== props.iface.enabled)
+		(props.show_enabled && (enabled() !== props.iface.enabled || addresses.dirty()))
+	const invalid = (): boolean => !name().trim() || (props.show_enabled && !!addresses.error())
 
 	async function handleSave(e: SubmitEvent): Promise<void> {
 		e.preventDefault()
 		const next = (e.submitter as HTMLButtonElement | null)?.value === NEXT && props.on_next
 		const trimmed = name().trim()
-		if (!trimmed) {
+		if (invalid()) {
 			return
 		}
 		const input = {
@@ -57,6 +60,7 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 			...(props.show_enabled && enabled() !== props.iface.enabled
 				? { enabled: enabled() }
 				: {}),
+			...(props.show_enabled ? addresses.patch() : {}),
 		}
 		if (Object.keys(input).length === 0) {
 			;(next || props.on_close)()
@@ -107,6 +111,9 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 						required
 						autofocus={!props.show_enabled}
 					/>
+					<Show when={props.show_enabled}>
+						<AddressFields id="edit-port" fields={addresses} />
+					</Show>
 					<div class="field">
 						<span class="field-group-label">{t('device.connection')}</span>
 						<div class="field-control">
@@ -159,7 +166,7 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 					</div>
 					<div class="form-actions modal-actions">
 						<div class="btn-group">
-							<button type="submit" disabled={!name().trim() || save.pending()}>
+							<button type="submit" disabled={invalid() || save.pending()}>
 								{t('common.save')}
 							</button>
 							<button
@@ -169,7 +176,7 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 								name="action"
 								value={NEXT}
 								title={t('device.connectNextHint')}
-								disabled={!props.on_next || !name().trim() || save.pending()}
+								disabled={!props.on_next || invalid() || save.pending()}
 							>
 								{t('common.saveAndNext')}
 							</button>

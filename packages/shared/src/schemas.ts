@@ -28,10 +28,25 @@ import {
 	trimStubPrefix,
 	WebsiteSchema,
 } from './device_type'
-import { ModuleKeySchema, SUMMABLE_FIELD_REFS } from './modules'
+import {
+	type BackupReport,
+	ModuleKeySchema,
+	type ModuleTarget,
+	SUMMABLE_FIELD_REFS,
+} from './modules'
+import {
+	hasValidIpConfig,
+	hasValidIpPatch,
+	IP_CONFIG_MESSAGE,
+	IpAddressListSchema,
+	type IpMode,
+	IpModeSchema,
+	MacSchema,
+} from './network'
 
 export * from './device_type'
 export * from './modules'
+export * from './network'
 
 // Username identity for local auth. Stored lowercase (see
 // `normalizeLogin` in `shared/src/login.ts`); 1-254 chars of letters, digits, dot,
@@ -578,6 +593,12 @@ export const TenantGroupListQuerySchema = v.object({
 	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
 })
 
+/** Top-bar choices, without list counts or contact details. */
+export interface TenantContextJson {
+	tenants: { id: number; name: string; tenant_group_id: number | null }[]
+	groups: { id: number; name: string }[]
+}
+
 export const TenantListQuerySchema = v.object({
 	...ListQueryEntries,
 	/** Only tenants of these tenant groups. */
@@ -650,6 +671,24 @@ export const EmployeeListQuerySchema = v.object({
 export type EmployeeListQuery = v.InferOutput<typeof EmployeeListQuerySchema>
 
 export const EntityParamsSchema = v.object({ id: IdSchema })
+export const TerraUploadSchema = v.object({
+	file: v.pipe(v.file(), v.maxSize(5 * 1024 * 1024, 'CSV exceeds 5 MB')),
+})
+
+export interface TerraTarget {
+	kind: ModuleTarget
+	id: number
+	name: string
+	tenant: string | null
+	size_gb: number | null
+}
+
+export interface TerraPreview {
+	report: BackupReport
+	size_gb: number | null
+	matches: TerraTarget[]
+}
+
 /** A module of a device or VM (`/devices/:id/modules/:module`). */
 export const ObjectModuleParamsSchema = v.object({ id: IdSchema, module: ModuleKeySchema })
 /**
@@ -1497,10 +1536,6 @@ export const CONTRACT_BILLING_METRICS = ['base'] as const
 
 export type ContractBillingMetric = (typeof CONTRACT_BILLING_METRICS)[number]
 
-export const BillingMetricSchema = v.picklist(BILLING_METRICS)
-
-export type BillingMetric = v.InferOutput<typeof BillingMetricSchema>
-
 /**
  * Metrics of earlier versions, still found in stored periods: `wlan` (one
  * lot with an access point), `switch_ports` (connected ports of switches),
@@ -1852,7 +1887,11 @@ export const InterfaceCreateSchema = v.pipe(
 		positions: v.optional(PortPositionsSchema, undefined),
 		rear_port_id: v.optional(IdSchema, undefined),
 		rear_port_position: v.optional(PortPositionsSchema, undefined),
+		mac: MacSchema,
+		ip_mode: IpModeSchema,
+		ip_addresses: IpAddressListSchema,
 	}),
+	v.check((body) => hasValidIpConfig(body), IP_CONFIG_MESSAGE),
 	v.check(
 		(i) => i.positions === undefined || i.positions === 1 || i.side === 'rear',
 		'Positions are only allowed on rear ports',
@@ -1870,20 +1909,27 @@ export const InterfaceCreateSchema = v.pipe(
 )
 
 /** Port patch; the side is fixed after create. */
-export const InterfaceUpdateSchema = v.strictObject({
-	// `connected` is owned by P5 cables, never edited directly.
-	name: v.optional(InterfaceNameSchema, undefined),
-	kind: v.optional(InterfaceKindSchema, undefined),
-	enabled: v.optional(v.boolean(), undefined),
-	positions: v.optional(PortPositionsSchema, undefined),
-	rear_port_id: v.optional(IdSchema, undefined),
-	rear_port_position: v.optional(PortPositionsSchema, undefined),
-	// Outlets (single-position rear ports) only: the room the cable ends in.
-	// A placed outlet takes it from its floor plan and rejects it here.
-	location_id: NullableIdSchema,
-	// Patch-panel ports only: wired up, or just part of the panel.
-	patched: v.optional(v.boolean(), undefined),
-})
+export const InterfaceUpdateSchema = v.pipe(
+	v.strictObject({
+		// `connected` is owned by P5 cables, never edited directly.
+		name: v.optional(InterfaceNameSchema, undefined),
+		kind: v.optional(InterfaceKindSchema, undefined),
+		enabled: v.optional(v.boolean(), undefined),
+		positions: v.optional(PortPositionsSchema, undefined),
+		rear_port_id: v.optional(IdSchema, undefined),
+		rear_port_position: v.optional(PortPositionsSchema, undefined),
+		// Outlets (single-position rear ports) only: the room the cable ends in.
+		// A placed outlet takes it from its floor plan and rejects it here.
+		location_id: NullableIdSchema,
+		// Patch-panel ports only: wired up, or just part of the panel.
+		patched: v.optional(v.boolean(), undefined),
+		// Addresses: only network ports (not patch-panel or power/display ports).
+		mac: MacSchema,
+		ip_mode: IpModeSchema,
+		ip_addresses: IpAddressListSchema,
+	}),
+	v.check((body) => hasValidIpPatch(body), IP_CONFIG_MESSAGE),
+)
 
 export const OutletListQuerySchema = v.object({
 	...ListQueryEntries,
@@ -1925,7 +1971,7 @@ export interface OutletJson {
 export type DeviceCreate = v.InferOutput<typeof DeviceCreateSchema>
 export type DeviceUpdate = v.InferOutput<typeof DeviceUpdateSchema>
 export type DeviceMove = v.InferOutput<typeof DeviceMoveSchema>
-export type DeviceSwap = v.InferOutput<typeof DeviceSwapSchema>
+
 export type InterfaceCreate = v.InferOutput<typeof InterfaceCreateSchema>
 export type InterfaceUpdate = v.InferOutput<typeof InterfaceUpdateSchema>
 
@@ -2005,6 +2051,42 @@ export const VirtualMachineUpdateSchema = v.strictObject({
 	description: NullableDescriptionSchema,
 })
 
+/** Network port of a VM (a VM has no interfaces): name plus addresses. */
+export const VmInterfaceCreateSchema = v.pipe(
+	v.strictObject({
+		name: InterfaceNameSchema,
+		mac: MacSchema,
+		ip_mode: IpModeSchema,
+		ip_addresses: IpAddressListSchema,
+	}),
+	v.check((body) => hasValidIpConfig(body), IP_CONFIG_MESSAGE),
+)
+
+export const VmInterfaceUpdateSchema = v.pipe(
+	v.strictObject({
+		name: v.optional(InterfaceNameSchema, undefined),
+		mac: MacSchema,
+		ip_mode: IpModeSchema,
+		ip_addresses: IpAddressListSchema,
+	}),
+	v.check((body) => hasValidIpPatch(body), IP_CONFIG_MESSAGE),
+)
+
+export const VmInterfaceParamsSchema = v.object({ id: IdSchema, ifaceId: IdSchema })
+
+export type VmInterfaceCreate = v.InferOutput<typeof VmInterfaceCreateSchema>
+export type VmInterfaceUpdate = v.InferOutput<typeof VmInterfaceUpdateSchema>
+
+/** Network port of a virtual machine. */
+export interface VmInterfaceJson {
+	id: number
+	vm_id: number
+	name: string
+	mac: string | null
+	ip_mode: IpMode | null
+	ip_addresses: string[]
+}
+
 export type VirtualMachineCreate = v.InferOutput<typeof VirtualMachineCreateSchema>
 export type VirtualMachineUpdate = v.InferOutput<typeof VirtualMachineUpdateSchema>
 
@@ -2037,11 +2119,6 @@ export const DeviceListQuerySchema = v.object({
 		v.pipe(CsvListSchema, v.array(DeviceStatusSchema), v.transform(emptyAsUndefined)),
 		undefined,
 	),
-	/**
-	 * Legacy alias of `status` for older links: `true` lists `active` devices
-	 * and VMs, `false` the others (inactive and decommissioned).
-	 */
-	active: v.optional(looseBoolean(false), undefined),
 	/** Placed = U-mounted; unplaced = neither mounted nor rack-assigned. */
 	placed: v.optional(looseBoolean(false), undefined),
 	/** Devices only, VMs only, or both (omitted). */
@@ -3469,8 +3546,6 @@ export const FloorplanDrawingOwnerQuerySchema = v.pipe(
 	v.check((q) => hasOneOwner(q.site, q.location), 'Exactly one of site or location is required'),
 )
 
-export type FloorplanDrawingOwnerQuery = v.InferOutput<typeof FloorplanDrawingOwnerQuerySchema>
-
 /**
  * Marker of a drawn plan with its rack, device or outlet resolved for
  * display: its position (`x` / `y`, cm), its mounting height (cm) and, for
@@ -3606,6 +3681,7 @@ export const CHANGE_OBJECT_TYPES = [
 	'device',
 	'virtual_machine',
 	'interface',
+	'vm_interface',
 	'panel_jack',
 	'cable',
 	'manufacturer',
@@ -4071,8 +4147,6 @@ export const IntegrationDeviceRolesSchema = v.strictObject({
 	periphery_role_ids: v.optional(v.pipe(v.array(IdSchema), v.maxLength(500)), []),
 })
 
-export type IntegrationDeviceRolesInput = v.InferOutput<typeof IntegrationDeviceRolesSchema>
-
 /**
  * "Test connection" body: the unsaved form values. Missing secrets fall back
  * to the stored ones of an existing integration.
@@ -4123,15 +4197,19 @@ export const IntegrationEntityParamsSchema = v.object({
  * `tenant` or, for providers whose `link_level` is `site` (UniFi consoles),
  * to a `site`.
  */
-export const LinkEntityTypeSchema = v.picklist(['tenant', 'site', 'device', 'employee'])
+export const LinkEntityTypeSchema = v.picklist([
+	'tenant',
+	'site',
+	'device',
+	'virtual_machine',
+	'employee',
+])
 
 export type LinkEntityType = v.InferOutput<typeof LinkEntityTypeSchema>
 
-/**
- * Entity types of stored link rows: the API ones plus `virtual_machine`, set
- * only when an external device is imported as a VM (no board or link API).
- */
-export type StoredLinkEntityType = LinkEntityType | 'virtual_machine'
+export function supportsVmMatching(provider: IntegrationProvider): boolean {
+	return provider === 'octoja' || provider === 'tanss'
+}
 
 const ExternalIdSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200))
 
@@ -4275,7 +4353,7 @@ export const IntegrationReportQuerySchema = v.object({
 
 /** Link board: tenants or sites (per `link_level`), or the devices/employees of one conex tenant. */
 export const LinkBoardQuerySchema = v.object({
-	entity_type: LinkEntityTypeSchema,
+	entity_type: v.picklist(['tenant', 'site', 'device', 'employee']),
 	/** Device/employee board only: the conex tenant whose objects are shown. */
 	tenant: OptionalIdEntry,
 })
@@ -4559,6 +4637,8 @@ export interface ExternalDeviceJson {
 	model: string | null
 	macs: string[]
 	ips: string[]
+	/** UniFi administrative state by one-based port number, when reported. */
+	port_enabled?: Record<string, boolean>
 	active: boolean
 }
 
@@ -4606,8 +4686,18 @@ export const DEVICE_COMPARE_FIELDS = [
 
 export type DeviceCompareField = (typeof DEVICE_COMPARE_FIELDS)[number]
 
-/** Local field used in a comparison; UniFi's model is compared to the part number. */
-export type DeviceComparisonField = DeviceCompareField | 'part_number'
+/**
+ * Local field used in a comparison; UniFi's model is compared to the part
+ * number. `macs` and `ips` (comma-separated lists) are display-only and never
+ * pushed or pulled; `mac` only names the key a device was matched by.
+ */
+export type DeviceComparisonField =
+	| DeviceCompareField
+	| 'part_number'
+	| 'macs'
+	| 'ips'
+	| 'mac'
+	| 'port_enabled'
 
 export const EMPLOYEE_COMPARE_FIELDS = [
 	'first_name',
@@ -4647,6 +4737,7 @@ export type FindingKind = (typeof FINDING_KINDS)[number]
 
 /** One consistency finding. Unused fields are null. */
 export interface IntegrationFinding {
+	port_number?: number
 	kind: FindingKind
 	tenant_id: number | null
 	tenant_name: string | null
@@ -4690,6 +4781,7 @@ export interface IntegrationReport {
 
 /** Side-by-side value of one compared device or employee field. */
 export interface FieldComparison {
+	port_number?: number
 	field: DeviceComparisonField | EmployeeCompareField
 	local: string | null
 	remote: string | null
@@ -4698,6 +4790,8 @@ export interface FieldComparison {
 
 /** conex side of the link board. */
 export interface LinkBoardLocal {
+	/** Device board only: identifies a VM rather than a physical device. */
+	vm?: boolean
 	id: number
 	name: string
 	/** Tenant group, site tenant, device manufacturer + model, or employee title + email. */
@@ -4711,11 +4805,16 @@ export interface LinkBoardLocal {
 	/** True when the conex object is ignored as missing in the external system. */
 	ignored: boolean
 	/** Unambiguous match candidate among the free external objects. */
-	suggestion: { external_id: string; via: 'name' | 'serial' | 'asset_tag' | 'email' } | null
+	suggestion: {
+		external_id: string
+		via: 'name' | 'serial' | 'asset_tag' | 'mac' | 'email'
+	} | null
 }
 
 /** External side of the link board. */
 export interface LinkBoardExternal {
+	/** Device board only: identifies a VM rather than a physical device. */
+	vm?: boolean
 	external_id: string
 	name: string
 	/** Customer number, device manufacturer + model, or employee title + email. */
@@ -4734,7 +4833,7 @@ export interface LinkBoardExternal {
 /** Both sides of one link level, for side-by-side linking. */
 export interface LinkBoard {
 	provider: IntegrationProvider
-	entity_type: LinkEntityType
+	entity_type: v.InferOutput<typeof LinkBoardQuerySchema>['entity_type']
 	/** Finish time of the last successful sync (unix seconds), null = never. */
 	synced_at: number | null
 	/** Device/employee board: external tenants linked to the tenant (empty = not linked). */
@@ -4827,8 +4926,6 @@ export const M365ConnectSchema = v.strictObject({
 	tenant_id: IdSchema,
 	ms_tenant: EntraTenantSchema,
 })
-
-export type M365Connect = v.InferOutput<typeof M365ConnectSchema>
 
 export const M365TenantParamsSchema = v.object({ ms_tenant_id: EntraTenantGuidSchema })
 

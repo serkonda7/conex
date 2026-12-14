@@ -3848,13 +3848,6 @@ del.diff-removed {
 	gap: 0.25rem;
 }
 
-/* Create-plan buttons in detail sheets; a floor still to draw shows a plus before its name. */
-.floorplan-link-button {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.25rem;
-}
-
 /* Location detail: site, ancestors, the location and its children, indented by depth. */
 .location-tree {
 	list-style: none;
@@ -6010,6 +6003,151 @@ a.rack-shelf-plate:hover {
 .integrations-mode-banner > svg {
 	flex: none;
 	color: var(--warning);
+}
+
+.terra-toolbar input {
+	max-width: 100%;
+}
+
+.terra-toolbar,
+.terra-picker > div,
+.terra-picker form,
+.terra-jobs {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.terra-toolbar,
+.terra-jobs {
+	flex-wrap: wrap;
+	gap: 0.5rem 1rem;
+}
+
+.terra-review {
+	container-type: inline-size;
+	margin-top: 0.75rem;
+}
+
+.terra-review .matching-table {
+	table-layout: fixed;
+}
+
+.terra-review :is(th, td) {
+	vertical-align: middle;
+	overflow-wrap: anywhere;
+	padding: 0.3rem 0.5rem;
+}
+
+.terra-review .terra-number {
+	width: 8rem;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.terra-review .terra-target {
+	width: 38%;
+}
+
+.terra-computer {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	padding: 0.25rem 0;
+	background: transparent;
+	border: 0;
+	text-align: left;
+	font-weight: 600;
+	color: inherit;
+}
+
+.terra-computer svg {
+	flex: none;
+}
+
+.terra-picker {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.terra-picker :is(select, input) {
+	flex: 1;
+	min-width: 0;
+	width: 0;
+}
+
+.terra-picker select:has(option[value=""]:checked),
+.terra-picker option[value=""] {
+	color: var(--text-muted);
+}
+
+.terra-picker option:not([value=""]) {
+	color: var(--text);
+}
+
+.terra-picker form {
+	margin-top: 0.25rem;
+}
+
+.terra-jobs {
+	align-items: flex-start;
+	padding-left: 1.25rem;
+}
+
+.terra-jobs p {
+	margin: 0.25rem 0;
+	font-size: var(--font-size-sm);
+}
+
+@container (max-width: 50rem) {
+	.terra-review .matching-table,
+	.terra-review tbody {
+		display: block;
+	}
+
+	.terra-review thead {
+		display: block;
+	}
+
+	.terra-review thead tr {
+		display: flex;
+		flex-wrap: wrap;
+		background-color: var(--bg-raised);
+	}
+
+	.terra-review .matching-table thead th {
+		position: static;
+		width: auto;
+		border: 0;
+	}
+
+	.terra-review tr {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: center;
+		border-bottom: 1px solid var(--border);
+		padding: 0.3rem;
+	}
+
+	.terra-review tbody tr > :is(th, td.terra-number, td.terra-target, td) {
+		width: auto;
+		border: 0;
+		text-align: left;
+		padding: 0.15rem 0.3rem;
+	}
+
+	.terra-review td.terra-number::before {
+		content: attr(data-label) " ";
+		color: var(--text-secondary);
+		font-size: var(--font-size-sm);
+	}
+
+	.terra-target,
+	.terra-review td[colspan] {
+		grid-column: 1 / -1;
+	}
 }
 
 .integration-grid {

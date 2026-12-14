@@ -15,7 +15,7 @@ import {
 	Show,
 	Switch,
 } from 'solid-js'
-import { fetchMe, fetchSetupStatus, logout, type SessionUser } from '../api/auth'
+import { logout, type SessionUser } from '../api/auth'
 import { set_unauthorized_handler } from '../api/client'
 import { Loading } from '../components/feedback'
 import { type Locale, locale, t } from '../i18n'
@@ -28,7 +28,7 @@ import { CreateTicketButton } from '../pages/tickets/button'
 import { APP_TITLE, LoginPage, SetupPage } from './auth_page'
 import { CommandPalette, CommandPaletteButton } from './command_palette'
 import { RouteContent } from './route_content'
-import { pageTitle, routeDocs } from './routes'
+import { pageTitle, preloadRoute, routeDocs } from './routes'
 import { MobileSidebar, Sidebar, SidebarCorner } from './sidebar'
 import { TenantContextSelector } from './tenant_context_selector'
 import { UpdateBanner } from './update_banner'
@@ -59,6 +59,15 @@ function onLinkClick(e: MouseEvent): void {
 	if (href.startsWith('/') && !href.startsWith('//')) {
 		goTo(e, href)
 	}
+}
+
+/** Start loading the destination chunk before the click, without fetching its data. */
+function preloadLink(e: Event): void {
+	const href = e.target instanceof Element ? e.target.closest('a')?.getAttribute('href') : null
+	if (!href?.startsWith('/') || href.startsWith('//')) {
+		return
+	}
+	preloadRoute(href)
 }
 
 /** App icon and name, linking home; on the collapsed sidebar rail only the icon shows. */
@@ -197,7 +206,9 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 	)
 }
 
-function App(): JSX.Element {
+function App(props: {
+	session: Promise<{ user: SessionUser | null; needsSetup: boolean }>
+}): JSX.Element {
 	/** undefined while the session is checked, null when signed out. */
 	const [user, setUser] = createSignal<SessionUser | null | undefined>(undefined)
 	const [needsSetup, setNeedsSetup] = createSignal(false)
@@ -211,11 +222,9 @@ function App(): JSX.Element {
 			document.removeEventListener('auxclick', onLinkClick)
 		})
 
-		const [me, setupNeeded] = await Promise.all([fetchMe(), fetchSetupStatus()])
-		// A fresh database reports needsSetup; an unreachable setup endpoint
-		// (null) falls back to the login form.
-		setNeedsSetup(setupNeeded === true)
-		setUser(setupNeeded === true ? null : me)
+		const initial = await props.session
+		setNeedsSetup(initial.needsSetup)
+		setUser(initial.user)
 	})
 
 	// A 401 can answer any request once the server session timed out.
@@ -243,7 +252,7 @@ function App(): JSX.Element {
 	}
 
 	return (
-		<div class="app-shell">
+		<div class="app-shell" onPointerDown={preloadLink} onFocusIn={preloadLink}>
 			<a class="skip-link" href="#main">
 				{t('app.skipToContent')}
 			</a>
