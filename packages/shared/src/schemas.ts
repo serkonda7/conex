@@ -3402,7 +3402,7 @@ export const MAX_ROOM_POINTS = 200
 
 /**
  * A room: a polygon of at least three corners (cm), optionally linked to a
- * location and labelled (the label shows instead of the location's name).
+ * location, whose name labels it.
  */
 export const FloorplanRoomSchema = v.strictObject({
 	points: v.pipe(
@@ -3411,7 +3411,6 @@ export const FloorplanRoomSchema = v.strictObject({
 		v.maxLength(MAX_ROOM_POINTS, `A room has at most ${MAX_ROOM_POINTS} corners`),
 	),
 	location_id: LinkedLocationEntry,
-	label: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
 })
 
 export type FloorplanRoom = v.InferOutput<typeof FloorplanRoomSchema>

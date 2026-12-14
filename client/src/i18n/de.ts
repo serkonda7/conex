@@ -1525,7 +1525,7 @@ export const de: Messages = {
 	'drawnPlan.noLocation': 'Kein Bereich',
 	'drawnPlan.unknownLocation': 'Bereich #{id}',
 	'drawnPlan.locationOption': '{name} ({type})',
-	'drawnPlan.roomLabel': 'Beschriftung',
+	'drawnPlan.noRoom': 'Kein Raum',
 	'drawnPlan.sheet': 'Blatt',
 	'drawnPlan.sheetWidth': 'Breite (m)',
 	'drawnPlan.sheetHeight': 'Höhe (m)',

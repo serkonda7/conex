@@ -1504,7 +1504,7 @@ export const en = {
 	'drawnPlan.noLocation': 'No location',
 	'drawnPlan.unknownLocation': 'Location #{id}',
 	'drawnPlan.locationOption': '{name} ({type})',
-	'drawnPlan.roomLabel': 'Label',
+	'drawnPlan.noRoom': 'No room',
 	'drawnPlan.sheet': 'Sheet',
 	'drawnPlan.sheetWidth': 'Width (m)',
 	'drawnPlan.sheetHeight': 'Height (m)',

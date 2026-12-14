@@ -158,8 +158,8 @@ function LayerToggle(props: {
 }
 
 /**
- * Plan or 3D, and the layers: rooms, desks, network markers, labels (of
- * rooms, desks and markers), the reference image (while the plan has one)
+ * Plan or 3D, and the layers: rooms (with their names), desks, network
+ * markers, labels (of desks and markers), the reference image (while the plan has one)
  * and the floor beneath (2D only; offered while the building has other floors).
  */
 export function ViewPanel(props: {

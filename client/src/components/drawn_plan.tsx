@@ -98,10 +98,9 @@ export interface PlanLabel {
 }
 
 /**
- * Labels of the rooms (their label, else the linked location's name) and of
- * the linked desks, also those of desk groups (the location's name). `names` holds the locations the
- * requester may see; a link to another stays unlabelled unless the room has
- * its own label.
+ * Labels of the linked rooms and desks, also those of desk groups (the
+ * location's name). `names` holds the locations the requester may see; a link
+ * to another stays unlabelled.
  */
 export function planLabels(
 	rooms: { key: string; room: FloorplanRoom }[],
@@ -112,7 +111,7 @@ export function planLabels(
 		id === undefined ? undefined : names.get(id)
 	return [
 		...rooms.flatMap(({ key, room }) => {
-			const text = room.label || name(room.location_id)
+			const text = name(room.location_id)
 			return text
 				? [
 						{
@@ -238,11 +237,11 @@ function DrawnPlanViewer(props: {
 	)
 	/** Labels of the shown layers. */
 	const shownLabels = createMemo((): PlanLabel[] =>
-		layerVisible('labels')
-			? labels().filter((label: PlanLabel) =>
-					layerVisible(label.kind === 'room' ? 'rooms' : 'desks'),
-				)
-			: [],
+		labels().filter((label: PlanLabel) =>
+			label.kind === 'room'
+				? layerVisible('rooms')
+				: layerVisible('desks') && layerVisible('labels'),
+		),
 	)
 	/** The drawing without the hidden layers, for the 3D view. */
 	const shownDrawing = createMemo(

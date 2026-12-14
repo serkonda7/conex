@@ -4697,6 +4697,18 @@ del.diff-removed {
 	font-size: var(--font-size-sm);
 }
 
+/* A combobox spans the card; its list opens in the card's flow, which
+   scrolls, instead of being clipped by it. */
+.floorplan-inspector-field {
+	grid-column: 1 / -1;
+	min-width: 0;
+}
+
+.floorplan-inspector-field .combobox-list {
+	position: static;
+	margin-top: 0.2rem;
+}
+
 .floorplan-palette {
 	max-height: 70vh;
 	overflow-y: auto;
