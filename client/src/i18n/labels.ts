@@ -520,6 +520,7 @@ const PERMISSION_KEYS: Record<Permission, MessageKey> = {
 	'contacts.directory': 'permission.contactsDirectory',
 	'ai.use': 'permission.aiUse',
 	'settings.manage': 'permission.settingsManage',
+	'billing.read': 'permission.billingRead',
 	'billing.manage': 'permission.billingManage',
 	'external_links.view': 'permission.externalLinksView',
 }
@@ -543,6 +544,7 @@ const PERMISSION_SHORT_KEYS: Record<Permission, MessageKey> = {
 	'contacts.directory': 'permissionShort.contactsDirectory',
 	'ai.use': 'permissionShort.aiUse',
 	'settings.manage': 'permissionShort.settingsManage',
+	'billing.read': 'permissionShort.billingRead',
 	'billing.manage': 'permissionShort.billingManage',
 	'external_links.view': 'permissionShort.externalLinksView',
 }

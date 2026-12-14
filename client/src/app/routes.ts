@@ -582,7 +582,7 @@ export const SECTIONS: readonly Section[] = [
 		path: 'billing',
 		noun: (): string => t('billing.title'),
 		icon: IconReceipt2,
-		permission: 'billing.manage',
+		permission: 'billing.read',
 		hideAddInNav: true,
 		list: BillingPage,
 	},

@@ -2426,8 +2426,11 @@ export const TraceQuerySchema = v.object({
  * tenant scope of the employee's account. `ai.use` sends prompts to the
  * configured AI provider (`[ai]` in the server config). `settings.manage`
  * edits the global settings (`/global-settings`), e.g. the default AI models.
- * `billing.manage` reads, snapshots and finalizes the monthly lot counts
- * (`/billing`). `external_links.view` shows links into the external systems'
+ * The two billing permissions are cumulative too: `billing.read` shows the
+ * monthly lot counts (`/billing`), a tenant-scoped reader only those of its
+ * own tenants; `billing.manage` (granted together with `billing.read`, global
+ * accounts only) also snapshots and finalizes them and changes the rules and
+ * billing metrics of the managed bundles (which objects a bundle bills, base price). `external_links.view` shows links into the external systems'
  * web UIs (TANSS, Octoja, UniFi, …); it only hides them in the UI, the API
  * still returns the external URLs.
  */
@@ -2445,6 +2448,7 @@ export const PERMISSIONS = [
 	'contacts.directory',
 	'ai.use',
 	'settings.manage',
+	'billing.read',
 	'billing.manage',
 	'external_links.view',
 ] as const

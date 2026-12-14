@@ -1,5 +1,6 @@
 /**
- * /billing — monthly lot counts of the managed bundles (`billing.manage`).
+ * /billing — monthly lot counts of the managed bundles (`billing.read`; snapshot
+ * and finalize need `billing.manage`).
  * One period at a time: live counts while it runs, then the stored
  * snapshot (draft, then final). The tenant grid shows one column per
  * billed metric of each contracted bundle; a cell opens the objects behind
@@ -42,6 +43,7 @@ import { locale, t, tp } from '../../i18n'
 import { billingExceptionLabel, billingLineLabel, billingMetricHint } from '../../i18n/labels'
 import { createRecord, useAction } from '../../lib/resource'
 import { navigate, queryParam } from '../../lib/router'
+import { canGlobal } from '../../lib/session'
 import { formatTime } from '../../lib/time'
 
 /** Exceptions listed per kind before "… and N more". */
@@ -743,7 +745,9 @@ export function BillingPage(): JSX.Element {
 		}
 	}
 	const state = (): 'live' | 'draft' | 'final' => report()?.snapshot?.state ?? 'live'
-	const canSnapshot = (): boolean => period() === overview()?.due_period && state() !== 'final'
+	const canManage = (): boolean => canGlobal('billing.manage')
+	const canSnapshot = (): boolean =>
+		canManage() && period() === overview()?.due_period && state() !== 'final'
 
 	async function refresh(): Promise<void> {
 		await Promise.all([overviewOps.refetch(), reportOps.refetch()])
@@ -823,7 +827,7 @@ export function BillingPage(): JSX.Element {
 					</Show>
 				</div>
 				<div class="page-header-actions">
-					<Show when={state() === 'draft'}>
+					<Show when={canManage() && state() === 'draft'}>
 						<button
 							type="button"
 							class="billing-primary"

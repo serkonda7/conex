@@ -3,8 +3,9 @@ import {
 	type BundleRules,
 	CONTRACT_BILLING_METRICS,
 	type ContractBillingMetric,
+	type ManagedBundleUpdate,
 } from 'shared/src/schemas'
-import { createSignal, For, type JSX } from 'solid-js'
+import { createSignal, For, type JSX, Show } from 'solid-js'
 import {
 	create_managed_bundle,
 	fetch_managed_bundle,
@@ -23,8 +24,10 @@ import { t } from '../../i18n'
 import { billingMetricHint, billingMetricLabel } from '../../i18n/labels'
 import { type FormValues, submit_entity_form, text, useEntityForm } from '../../lib/form'
 import { queryParam, useFormReturnRoute } from '../../lib/router'
+import { canGlobal } from '../../lib/session'
 import { BundleMatches } from './matches'
 import { useRuleOptions } from './rule_options'
+import { RulesSummary } from './rule_summary'
 import { completeRules, RulesEditor, rulesComplete, sumStepsError } from './rules_editor'
 
 /**
@@ -35,6 +38,7 @@ function BillingMetricsField(props: {
 	prefix: string
 	metrics: ReadonlySet<ContractBillingMetric>
 	onToggle: (metric: ContractBillingMetric, on: boolean) => void
+	disabled?: boolean
 }): JSX.Element {
 	return (
 		<Field
@@ -49,6 +53,7 @@ function BillingMetricsField(props: {
 								id={`${props.prefix}-metric-${metric}`}
 								type="checkbox"
 								checked={props.metrics.has(metric)}
+								disabled={props.disabled}
 								onChange={(e: Event & { currentTarget: HTMLInputElement }) =>
 									props.onToggle(metric, e.currentTarget.checked)
 								}
@@ -122,7 +127,17 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 				device_rules: completeRules(rules()),
 			}),
 			create: create_managed_bundle,
-			update: update_managed_bundle,
+			// Rules and metrics need `billing.manage`; without it they stay as they are.
+			update: (
+				id: number,
+				{ device_rules, billing_metrics, ...patch }: ManagedBundleUpdate,
+			) =>
+				update_managed_bundle(
+					id,
+					canGlobal('billing.manage')
+						? { ...patch, device_rules, billing_metrics }
+						: patch,
+				),
 			navigateTo: backTo(),
 			reset: () => {
 				setName('')
@@ -165,16 +180,26 @@ function ManagedBundleForm(props: { id?: number }): JSX.Element {
 			/>
 			<FormSection title={t('managedBundle.rulesTitle')}>
 				<Field label={t('managedBundle.coveredObjects')}>
-					<RulesEditor
-						id={`${prefix}-rules`}
-						rules={rules()}
-						onChange={setRules}
-						options={ruleOptions}
-					/>
+					<Show
+						when={canGlobal('billing.manage')}
+						fallback={<RulesSummary rules={rules()} options={ruleOptions} />}
+					>
+						<RulesEditor
+							id={`${prefix}-rules`}
+							rules={rules()}
+							onChange={setRules}
+							options={ruleOptions}
+						/>
+					</Show>
 				</Field>
 			</FormSection>
 			<FormSection title={t('managedBundle.billingSection')}>
-				<BillingMetricsField prefix={prefix} metrics={metrics()} onToggle={toggleMetric} />
+				<BillingMetricsField
+					prefix={prefix}
+					metrics={metrics()}
+					onToggle={toggleMetric}
+					disabled={!canGlobal('billing.manage')}
+				/>
 			</FormSection>
 		</FormPage>
 	)

@@ -1,9 +1,12 @@
 import { vValidator } from '@hono/valibot-validator'
+import type { Context } from 'hono'
 import {
 	BundlePreviewSchema,
 	EntityParamsSchema,
+	type ManagedBundleCreate,
 	ManagedBundleCreateSchema,
 	ManagedBundleListQuerySchema,
+	type ManagedBundleUpdate,
 	ManagedBundleUpdateSchema,
 	PriorityCreateSchema,
 	PriorityListQuerySchema,
@@ -12,7 +15,7 @@ import {
 	ServiceLevelListQuerySchema,
 	ServiceLevelUpdateSchema,
 } from 'shared/src/schemas'
-import { requestScope } from '../authz'
+import { requestScope, requireGlobalPermission } from '../authz'
 import { previewBundleRules } from '../db/bundle_rules'
 import {
 	createManagedBundle,
@@ -64,7 +67,27 @@ export const serviceLevelsApp = makeCatalogApp({
 	remove: deleteServiceLevel,
 })
 
+/**
+ * Bundle writes: the rules (which objects a bundle bills) and the billing
+ * metrics (base price) need global `billing.manage`, every other field global
+ * `edit`; a body with only those needs no `edit`.
+ */
+function bundleWriteGate(
+	c: Context,
+	{ device_rules, billing_metrics, ...rest }: ManagedBundleCreate | ManagedBundleUpdate,
+): Response | null {
+	const set = (list: readonly unknown[] | undefined): boolean =>
+		list !== undefined && (c.req.method === 'PATCH' || list.length > 0)
+	const rules = set(device_rules) || set(billing_metrics)
+	const other = c.req.method === 'POST' || Object.values(rest).some((v) => v !== undefined)
+	return (
+		(rules ? requireGlobalPermission(c, 'billing.manage') : null) ??
+		(other ? requireGlobalPermission(c, 'edit') : null)
+	)
+}
+
 export const managedBundlesApp = makeCatalogApp({
+	writeGate: bundleWriteGate,
 	listQuerySchema: ManagedBundleListQuerySchema,
 	createSchema: ManagedBundleCreateSchema,
 	updateSchema: ManagedBundleUpdateSchema,

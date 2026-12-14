@@ -6,7 +6,7 @@
  * periods never change.
  */
 import { Result } from 'better-result'
-import { and, asc, count, desc, eq, lt, notExists, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, lt, notExists, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type {
 	BillingCountJson,
@@ -40,6 +40,13 @@ type PeriodRow = typeof billing_periods.$inferSelect
 
 /** Rows inserted per statement (bind parameter limit). */
 const INSERT_CHUNK = 1000
+
+/** Tenants a reader is limited to; `undefined` = every tenant (global reader). */
+type Scope = readonly number[] | undefined
+
+function inScope(scope: Scope, tenant: number | null): boolean {
+	return !scope || (tenant !== null && scope.includes(tenant))
+}
 
 function periodJson(row: PeriodRow): BillingPeriodJson {
 	return {
@@ -81,23 +88,33 @@ function countRow({ period: _p, ...r }: typeof billing_counts.$inferSelect): Cou
 	return { ...r, metric: r.metric as BillingLineMetric }
 }
 
-async function storedCounts(period: string): Promise<CountRow[]> {
+async function storedCounts(period: string, scope?: Scope): Promise<CountRow[]> {
 	const rows = await getDb()
 		.select()
 		.from(billing_counts)
-		.where(eq(billing_counts.period, period))
+		.where(
+			and(
+				eq(billing_counts.period, period),
+				scope && inArray(billing_counts.tenant_id, [...scope]),
+			),
+		)
 		.orderBy(asc(billing_counts.tenant_name), asc(billing_counts.tenant_id))
 	return rows.map(countRow)
 }
 
 /** Stored items of `period`, optionally of one line only. */
-async function storedItems(period: string, line?: BillingItemsQuery): Promise<ItemRow[]> {
+async function storedItems(
+	period: string,
+	line?: BillingItemsQuery,
+	scope?: Scope,
+): Promise<ItemRow[]> {
 	const rows = await getDb()
 		.select()
 		.from(billing_items)
 		.where(
 			and(
 				eq(billing_items.period, period),
+				scope && inArray(billing_items.tenant_id, [...scope]),
 				line && eq(billing_items.tenant_id, line.tenant),
 				line && eq(billing_items.bundle_id, line.bundle),
 				line && eq(billing_items.metric, line.metric),
@@ -138,6 +155,7 @@ function liveCutoffAt(period: string, day: BillingCutoff | null): Result<number,
 async function loadPeriod(
 	period: string,
 	itemsOf: (period: string) => Promise<ItemRow[]>,
+	scope?: Scope,
 ): Promise<Result<PeriodData, Error>> {
 	const day = await billingCutoff()
 	if (Result.isError(day)) {
@@ -146,7 +164,10 @@ async function loadPeriod(
 	try {
 		const row = await periodRow(period)
 		if (row) {
-			const [counts, items] = await Promise.all([storedCounts(period), itemsOf(period)])
+			const [counts, items] = await Promise.all([
+				storedCounts(period, scope),
+				itemsOf(period),
+			])
 			return Result.ok({
 				period,
 				cutoff_at: row.cutoff_at,
@@ -154,7 +175,7 @@ async function loadPeriod(
 				bundles: row.bundles,
 				counts,
 				items,
-				exceptions: row.exceptions,
+				exceptions: row.exceptions.filter((e) => inScope(scope, e.tenant_id)),
 			})
 		}
 		const cutoff = liveCutoffAt(period, day.value)
@@ -163,7 +184,10 @@ async function loadPeriod(
 		}
 		const live = await computeBilling()
 		return live.map((data) => ({
-			...data,
+			bundles: data.bundles,
+			counts: data.counts.filter((c) => inScope(scope, c.tenant_id)),
+			items: data.items.filter((i) => inScope(scope, i.tenant_id)),
+			exceptions: data.exceptions.filter((e) => inScope(scope, e.tenant_id)),
 			period,
 			cutoff_at: cutoff.value,
 			snapshot: null,
@@ -236,28 +260,22 @@ async function countOnlyIn(period: string, other: string): Promise<number> {
 async function countChanges(
 	data: PeriodData,
 	previous: string,
+	scope?: Scope,
 ): Promise<{ added: number; removed: number }> {
-	// Both stored: the database compares them.
-	if (data.snapshot) {
+	// Both stored and every tenant: the database compares them.
+	if (data.snapshot && !scope) {
 		const [added, removed] = await Promise.all([
 			countOnlyIn(data.period, previous),
 			countOnlyIn(previous, data.period),
 		])
 		return { added, removed }
 	}
-	const rows = await getDb()
-		.select({
-			tenant_id: billing_items.tenant_id,
-			bundle_id: billing_items.bundle_id,
-			metric: billing_items.metric,
-			line_name: billing_items.line_name,
-			item_type: billing_items.item_type,
-			item_id: billing_items.item_id,
-		})
-		.from(billing_items)
-		.where(eq(billing_items.period, previous))
+	const [rows, current] = await Promise.all([
+		storedItems(previous, undefined, scope),
+		data.snapshot ? storedItems(data.period, undefined, scope) : data.items,
+	])
 	const before = new Set(rows.map(itemKey))
-	const after = new Set(data.items.map(itemKey))
+	const after = new Set(current.map(itemKey))
 	return {
 		added: [...after].filter((k) => !before.has(k)).length,
 		removed: [...before].filter((k) => !after.has(k)).length,
@@ -265,11 +283,14 @@ async function countChanges(
 }
 
 /** Counts, exceptions and changes of `period` against the previous snapshot. */
-export async function getBillingReport(period: string): Promise<Result<BillingReportJson, Error>> {
+export async function getBillingReport(
+	period: string,
+	scope?: Scope,
+): Promise<Result<BillingReportJson, Error>> {
 	try {
 		const [data, previous] = await Promise.all([
 			// The report lists no items, so none are read from a stored period.
-			loadPeriod(period, async () => []),
+			loadPeriod(period, async () => [], scope),
 			previousRow(period),
 		])
 		if (Result.isError(data)) {
@@ -277,8 +298,8 @@ export async function getBillingReport(period: string): Promise<Result<BillingRe
 		}
 		const [prevCounts, changes] = previous
 			? await Promise.all([
-					storedCounts(previous.period),
-					countChanges(data.value, previous.period),
+					storedCounts(previous.period, scope),
+					countChanges(data.value, previous.period, scope),
 				])
 			: [[], { added: 0, removed: 0 }]
 		const prevLots = new Map(prevCounts.map((c) => [lineKey(c), c.lots]))
@@ -309,9 +330,10 @@ export async function getBillingReport(period: string): Promise<Result<BillingRe
 export async function getBillingItems(
 	period: string,
 	line?: BillingItemsQuery,
+	scope?: Scope,
 ): Promise<Result<BillingItemJson[], Error>> {
-	const itemsOf = (p: string): Promise<ItemRow[]> => storedItems(p, line)
-	const data = await loadPeriod(period, itemsOf)
+	const itemsOf = (p: string): Promise<ItemRow[]> => storedItems(p, line, scope)
+	const data = await loadPeriod(period, itemsOf, scope)
 	if (Result.isError(data)) {
 		return data
 	}
@@ -326,7 +348,7 @@ export async function getBillingItems(
 				i.line_name === line.name)
 		const now = data.value.items.filter(matches)
 		const [prevItems, prevCounts] = previous
-			? await Promise.all([itemsOf(previous.period), storedCounts(previous.period)])
+			? await Promise.all([itemsOf(previous.period), storedCounts(previous.period, scope)])
 			: [null, []]
 		const before = prevItems ? itemMap(prevItems) : null
 		const after = itemMap(now)
@@ -354,8 +376,11 @@ export async function getBillingItems(
 }
 
 /** Added and removed objects of `period` across all lines. */
-export async function getBillingChanges(period: string): Promise<Result<BillingItemJson[], Error>> {
-	return (await getBillingItems(period)).map((items) =>
+export async function getBillingChanges(
+	period: string,
+	scope?: Scope,
+): Promise<Result<BillingItemJson[], Error>> {
+	return (await getBillingItems(period, undefined, scope)).map((items) =>
 		items
 			.filter((i) => i.change !== null)
 			.sort(
@@ -455,8 +480,11 @@ export async function finalizeBillingPeriod(
 }
 
 /** One row per billed line, for the invoicing system. */
-export async function exportBillingCsv(period: string): Promise<Result<string, Error>> {
-	const report = await getBillingReport(period)
+export async function exportBillingCsv(
+	period: string,
+	scope?: Scope,
+): Promise<Result<string, Error>> {
+	const report = await getBillingReport(period, scope)
 	return report.map((r) =>
 		toCsv(
 			[

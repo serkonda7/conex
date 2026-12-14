@@ -1,12 +1,13 @@
 import { vValidator } from '@hono/valibot-validator'
 import { Result } from 'better-result'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { type DeleteQuery, DeleteQuerySchema } from 'shared/src/schemas'
 import type * as v from 'valibot'
 import {
 	checkTenant,
 	checkUpdateTenant,
 	listTenantScope,
+	requireGlobalPermission,
 	resolveCreateTenant,
 	sendTenantRow,
 } from '../authz'
@@ -42,6 +43,12 @@ interface CrudOptions<Row> {
 	/** Extra list filters picked from the validated query, e.g. `(q) => ({ group: q.group })`. */
 	// biome-ignore lint/suspicious/noExplicitAny: validated query shapes vary per entity
 	filters?: (query: any) => Record<string, unknown>
+	/**
+	 * Catalog create/update gate on the validated body, in place of global
+	 * `edit`: a 403 response or null.
+	 */
+	// biome-ignore lint/suspicious/noExplicitAny: validated bodies vary per entity
+	writeGate?: (c: Context, body: any) => Response | null
 }
 
 /** Paging and sorting fields shared by every sortable list query. */
@@ -158,6 +165,8 @@ export function makeTenantApp(
 /** Five-route shared-catalog CRUD: readable by all, writable by global editors. */
 // biome-ignore lint/nursery/useExplicitType: return type intentionally inferred — naming it erases chained-route generics
 export function makeCatalogApp(opts: CrudOptions<unknown>) {
+	const writeGate = (c: Context, body: unknown): Response | null =>
+		opts.writeGate ? opts.writeGate(c, body) : requireGlobalPermission(c, 'edit')
 	return new Hono()
 		.use(authMiddleware)
 		.use(requirePermissionMiddleware('view'))
@@ -165,24 +174,24 @@ export function makeCatalogApp(opts: CrudOptions<unknown>) {
 			const query = c.req.valid('query') as ListQuery
 			return c.json((await opts.list(listParams(opts, query))) as object)
 		})
-		.post(
-			'/',
-			requireGlobalPermissionMiddleware('edit'),
-			vValidator('json', opts.createSchema, onValidationError),
-			async (c) => sendCreated(c, await opts.create(c.req.valid('json'))),
-		)
+		.post('/', vValidator('json', opts.createSchema, onValidationError), async (c) => {
+			const body = c.req.valid('json')
+			const denied = writeGate(c, body)
+			return denied ?? sendCreated(c, await opts.create(body))
+		})
 		.get('/:id', vValidator('param', opts.paramSchema, onValidationError), async (c) => {
 			const { id } = c.req.valid('param') as { id: number }
 			return sendResult(c, await opts.get(id))
 		})
 		.patch(
 			'/:id',
-			requireGlobalPermissionMiddleware('edit'),
 			vValidator('param', opts.paramSchema, onValidationError),
 			vValidator('json', opts.updateSchema, onValidationError),
 			async (c) => {
 				const { id } = c.req.valid('param') as { id: number }
-				return sendResult(c, await opts.update(id, c.req.valid('json')))
+				const body = c.req.valid('json')
+				const denied = writeGate(c, body)
+				return denied ?? sendResult(c, await opts.update(id, body))
 			},
 		)
 		.delete(
