@@ -1116,6 +1116,39 @@ tbody tr:last-child td {
 	margin-right: 0;
 }
 
+/* Logos (MSP and customer): scaled to fit, never stretched. The field sits
+   in the form's value column, like its hint. */
+.logo-field {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.4rem;
+	margin-left: calc(var(--label-width) + 0.75rem);
+}
+
+.logo-preview {
+	max-width: 14rem;
+	max-height: 5rem;
+	object-fit: contain;
+}
+
+.logo-empty {
+	color: var(--text-muted);
+}
+
+.logo-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.tenant-logo {
+	display: block;
+	max-width: 10rem;
+	max-height: 2.5rem;
+	object-fit: contain;
+}
+
 /* Conex login pill of an employee: key icon, then the role. */
 .login-pill {
 	display: inline-flex;

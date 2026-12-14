@@ -1,9 +1,10 @@
 /**
- * Attachments: PNG / JPEG images owned by one site, location or rack. The row
- * holds the metadata, the file lives on disk (`storage.ts`). A new file is
- * written (tmp, then renamed) before its row; a failed insert removes it
- * again. A delete removes the row first and the file after the commit, so a
- * crash leaves at worst an orphan file, which the startup sweep removes.
+ * Attachments: PNG / JPEG images owned by one site, location or rack, or by a
+ * tenant (its customer logo). The MSP logo has no owner. The row holds the
+ * metadata, the file lives on disk (`storage.ts`). A new file is written (tmp,
+ * then renamed) before its row; a failed insert removes it again. A delete
+ * removes the row first and the file after the commit, so a crash leaves at
+ * worst an orphan file, which the startup sweep removes.
  */
 import { Result } from 'better-result'
 import { asc, eq, getTableColumns, type SQL, sql } from 'drizzle-orm'
@@ -20,17 +21,18 @@ import {
 import { IMAGE_EXTENSIONS, readImageInfo } from '../util/image'
 import { nowSeconds } from '../util/time'
 import { logCreate, logDelete, logDeletes, logUpdate } from './changelog'
-import { getDb } from './connection'
+import { getDb, withTransaction } from './connection'
 import { NotFoundError } from './errors'
 import { checkExists, findById, insertedId, isPatchEmpty, pickDefined, tryWrite } from './list'
 
 export type AttachmentRow = typeof attachments.$inferSelect
 
-/** Owner of an attachment: exactly one of the three ids is set. */
+/** Owner of an attachment: exactly one of the four ids is set. */
 export interface AttachmentOwner {
 	site_id?: number
 	location_id?: number
 	rack_id?: number
+	tenant_id?: number
 }
 
 /** Uploaded file: the client's file name and the raw bytes. */
@@ -60,7 +62,17 @@ function ownerCondition(owner: AttachmentOwner): SQL {
 	if (owner.rack_id !== undefined) {
 		return eq(attachments.rack_id, owner.rack_id)
 	}
+	if (owner.tenant_id !== undefined) {
+		return eq(attachments.tenant_id, owner.tenant_id)
+	}
 	return sql`false`
+}
+
+/** A logo has no site, location or rack; the MSP logo has no tenant either. */
+export function isLogoAttachment(
+	row: Pick<AttachmentRow, 'site_id' | 'location_id' | 'rack_id'>,
+): boolean {
+	return row.site_id === null && row.location_id === null && row.rack_id === null
 }
 
 /** 404 when the owning site, location or rack does not exist. */
@@ -139,19 +151,21 @@ function getAttachmentRow(id: number): Promise<Result<AttachmentRow, Error>> {
 }
 
 /**
- * Raw row plus the tenant of its owning site, location or rack (`null` when
- * the owner is shared or gone, as `ownerTenant ?? null`), in one statement
- * for the access gate.
+ * Raw row plus the tenant that scopes it, in one statement for the access
+ * gate: the owning site's, location's, rack's or tenant's. `null` when the
+ * owner is shared (no tenant), `undefined` for the MSP logo, which any
+ * signed-in user with `view` may read.
  */
 export async function getAttachmentWithTenant(
 	id: number,
-): Promise<Result<{ row: AttachmentRow; tenant: number | null }, Error>> {
+): Promise<Result<{ row: AttachmentRow; tenant: number | null | undefined }, Error>> {
 	const [found] = await getDb()
 		.select({
 			...getTableColumns(attachments),
 			owner_tenant: sql<
 				number | null
-			>`coalesce(${sites.tenant_id}, ${locations.tenant_id}, ${racks.tenant_id})`,
+			>`coalesce(${attachments.tenant_id}, ${sites.tenant_id}, ${locations.tenant_id}, ${racks.tenant_id})`,
+			unowned: sql<boolean>`num_nonnulls(${attachments.site_id}, ${attachments.location_id}, ${attachments.rack_id}, ${attachments.tenant_id}) = 0`,
 		})
 		.from(attachments)
 		.leftJoin(sites, eq(sites.id, attachments.site_id))
@@ -162,12 +176,89 @@ export async function getAttachmentWithTenant(
 	if (!found) {
 		return Result.err(new NotFoundError(NOT_FOUND))
 	}
-	const { owner_tenant, ...row } = found
-	return Result.ok({ row, tenant: owner_tenant })
+	const { owner_tenant, unowned, ...row } = found
+	return Result.ok({ row, tenant: unowned ? undefined : owner_tenant })
 }
 
 export async function getAttachment(id: number): Promise<Result<AttachmentJson, Error>> {
 	return (await getAttachmentRow(id)).map(toJson)
+}
+
+export interface SetLogoInput {
+	/** Customer logo: the tenant that owns it. Omit for the MSP logo. */
+	tenant_id?: number
+	/**
+	 * Reads and locks the owner's current logo id on the transaction; that
+	 * attachment is removed once the new one is linked.
+	 */
+	current: () => Promise<number | null>
+	/** The new image; `null` removes the logo. */
+	upload: AttachmentUpload | null
+	created_by: number | null
+	/** Points the owner at the new attachment (`null`: no logo), on the same transaction. */
+	link: (id: number | null) => Promise<void>
+}
+
+/**
+ * Sets or removes a logo in one transaction: stores the new image, points the
+ * owner at it through `link`, and deletes the previous logo attachment. Files
+ * go after the commit; a failed transaction removes the new file again.
+ * Returns the new attachment, `null` when the logo was removed.
+ */
+export async function setLogo(input: SetLogoInput): Promise<Result<AttachmentJson | null, Error>> {
+	const stored = input.upload ? await storeUpload(input.upload) : null
+	if (stored && Result.isError(stored)) {
+		return stored
+	}
+	const written = await tryWrite(() =>
+		withTransaction(
+			async (): Promise<{ newId: number | null; old: AttachmentRow | undefined }> => {
+				const newId = stored
+					? insertedId(
+							await getDb()
+								.insert(attachments)
+								.values({
+									...stored.value,
+									site_id: null,
+									location_id: null,
+									rack_id: null,
+									tenant_id: input.tenant_id ?? null,
+									description: null,
+									created_at: nowSeconds(),
+									created_by: input.created_by,
+								})
+								.returning({ id: attachments.id }),
+						)
+					: null
+				const previous = await input.current()
+				await input.link(newId)
+				let old: AttachmentRow | undefined
+				if (previous !== null) {
+					const removed = await getDb()
+						.delete(attachments)
+						.where(eq(attachments.id, previous))
+						.returning()
+					old = removed[0]
+				}
+				return { newId, old }
+			},
+		),
+	)
+	if (Result.isError(written)) {
+		if (stored && Result.isOk(stored)) {
+			await removeAttachmentFiles([stored.value])
+		}
+		return written
+	}
+	const { newId, old } = written.value
+	if (old) {
+		await removeAttachmentFiles([old])
+		await logDelete('attachment', toJson(old))
+	}
+	if (newId === null) {
+		return Result.ok(null)
+	}
+	return await logCreate('attachment', await getAttachment(newId))
 }
 
 export async function createAttachment(

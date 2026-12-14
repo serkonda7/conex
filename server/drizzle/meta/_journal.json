@@ -372,6 +372,13 @@
       "when": 1797284090116,
       "tag": "0052_tanss_drop_peripheries",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797285118593,
+      "tag": "0053_attachments_tenant_owner_and_logos",
+      "breakpoints": true
     }
   ]
 }

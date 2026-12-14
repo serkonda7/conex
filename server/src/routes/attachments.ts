@@ -17,6 +17,7 @@ import {
 	deleteAttachment,
 	getAttachment,
 	getAttachmentWithTenant,
+	isLogoAttachment,
 	listAttachments,
 	replaceAttachmentFile,
 	updateAttachment,
@@ -33,7 +34,7 @@ import { sendCreated, sendResult } from '../util/result_response'
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
 /** Rejects oversized uploads while reading, before the body is parsed. */
-const uploadLimit = bodyLimit({
+export const uploadLimit = bodyLimit({
 	maxSize: ATTACHMENT_MAX_BYTES + MULTIPART_OVERHEAD_BYTES,
 	onError: (c: Context): Response => jsonError(c, 'Image is larger than 10 MB', 413),
 })
@@ -46,7 +47,19 @@ async function loadAttachment(c: Context, id: number): Promise<AttachmentRow | R
 	return loaded instanceof Response ? loaded : loaded.row
 }
 
-async function uploadOf(file: File): Promise<AttachmentUpload> {
+/**
+ * Like `loadAttachment`, for changes: logos change only through their own
+ * endpoints (MSP and customer logo), so they answer 404 here.
+ */
+async function loadEditableAttachment(c: Context, id: number): Promise<AttachmentRow | Response> {
+	const row = await loadAttachment(c, id)
+	if (row instanceof Response) {
+		return row
+	}
+	return isLogoAttachment(row) ? jsonError(c, 'Attachment not found', 404) : row
+}
+
+export async function uploadOf(file: File): Promise<AttachmentUpload> {
 	return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }
 }
 
@@ -104,7 +117,7 @@ export const attachmentsApp = new Hono()
 		vValidator('json', AttachmentUpdateSchema, onValidationError),
 		async (c) => {
 			const id = c.req.valid('param').id
-			const row = await loadAttachment(c, id)
+			const row = await loadEditableAttachment(c, id)
 			if (row instanceof Response) {
 				return row
 			}
@@ -119,7 +132,7 @@ export const attachmentsApp = new Hono()
 		vValidator('form', AttachmentFileReplaceSchema, onValidationError),
 		async (c) => {
 			const id = c.req.valid('param').id
-			const row = await loadAttachment(c, id)
+			const row = await loadEditableAttachment(c, id)
 			if (row instanceof Response) {
 				return row
 			}
@@ -133,7 +146,7 @@ export const attachmentsApp = new Hono()
 		vValidator('param', EntityParamsSchema, onValidationError),
 		async (c) => {
 			const id = c.req.valid('param').id
-			const row = await loadAttachment(c, id)
+			const row = await loadEditableAttachment(c, id)
 			if (row instanceof Response) {
 				return row
 			}

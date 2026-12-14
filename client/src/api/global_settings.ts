@@ -24,6 +24,17 @@ export async function save_global_settings(
 	return to_result<GlobalSettingsJson>(res, t('globalSettings.saveFailed'))
 }
 
+/** Uploads the MSP logo, replacing the current one. */
+export async function upload_msp_logo(file: File): Promise<Result<GlobalSettingsJson, Error>> {
+	const res = await api.logo.$put({ form: { file } })
+	return to_result<GlobalSettingsJson>(res, t('logo.uploadFailed'))
+}
+
+export async function remove_msp_logo(): Promise<Result<GlobalSettingsJson, Error>> {
+	const res = await api.logo.$delete()
+	return to_result<GlobalSettingsJson>(res, t('logo.removeFailed'))
+}
+
 /** Models the server's credentials can use. */
 export async function fetch_ai_models(): Promise<Result<AiModelJson[], Error>> {
 	const res = await api['ai-models'].$get()

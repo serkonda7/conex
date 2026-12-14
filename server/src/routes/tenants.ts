@@ -2,25 +2,28 @@ import { vValidator } from '@hono/valibot-validator'
 import { Result } from 'better-result'
 import { Hono } from 'hono'
 import {
+	AttachmentFileReplaceSchema,
 	DeleteQuerySchema,
 	EntityParamsSchema,
 	TenantCreateSchema,
 	TenantListQuerySchema,
 	TenantUpdateSchema,
 } from 'shared/src/schemas'
-import { checkTenant, requestScope, requireGlobalScope } from '../authz'
+import { checkTenant, requestScope, requestUser, requireGlobalScope } from '../authz'
 import {
 	createTenant,
 	deleteTenant,
 	getTenantContext,
 	getTenantPage,
 	listTenants,
+	setTenantLogo,
 	updateTenant,
 } from '../db/tenancy'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
 import { sendCreated, sendResult } from '../util/result_response'
+import { uploadLimit, uploadOf } from './attachments'
 import { listQueryParams } from './crud'
 
 /**
@@ -71,6 +74,39 @@ export const tenantsApp = new Hono()
 			return (
 				requireGlobalScope(c, 'Tenant-scoped users cannot rename tenants') ??
 				sendResult(c, await updateTenant(c.req.valid('param').id, c.req.valid('json')))
+			)
+		},
+	)
+	// Customer logo: an image attachment of the tenant, shown on its page.
+	// Changed like the other tenant edits (global scope only).
+	.put(
+		'/:id/logo',
+		requirePermissionMiddleware('edit'),
+		uploadLimit,
+		vValidator('param', EntityParamsSchema, onValidationError),
+		vValidator('form', AttachmentFileReplaceSchema, onValidationError),
+		async (c) => {
+			return (
+				requireGlobalScope(c, 'Tenant-scoped users cannot change tenant logos') ??
+				sendResult(
+					c,
+					await setTenantLogo(
+						c.req.valid('param').id,
+						await uploadOf(c.req.valid('form').file),
+						requestUser(c).id,
+					),
+				)
+			)
+		},
+	)
+	.delete(
+		'/:id/logo',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', EntityParamsSchema, onValidationError),
+		async (c) => {
+			return (
+				requireGlobalScope(c, 'Tenant-scoped users cannot change tenant logos') ??
+				sendResult(c, await setTenantLogo(c.req.valid('param').id, null, requestUser(c).id))
 			)
 		},
 	)

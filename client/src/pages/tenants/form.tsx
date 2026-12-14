@@ -10,8 +10,10 @@ import {
 	create_tenant,
 	fetch_tenant,
 	fetch_tenant_groups,
+	remove_tenant_logo,
 	type TenantDetail,
 	update_tenant,
+	upload_tenant_logo,
 } from '../../api/tenancy'
 import {
 	ContactListField,
@@ -33,6 +35,7 @@ import {
 	SelectField,
 	TextField,
 } from '../../components/form'
+import { LogoField } from '../../components/logo_field'
 import { t, tp } from '../../i18n'
 import { type FormValues, id_value, submit_entity_form, text, useEntityForm } from '../../lib/form'
 import { createRows } from '../../lib/resource'
@@ -58,6 +61,7 @@ function TenantForm(props: { id?: number }): JSX.Element {
 	const [contracts, setContracts] = createSignal<Record<number, string>>({})
 	const [billingIgnored, setBillingIgnored] = createSignal(false)
 	const [comments, setComments] = createSignal('')
+	const [logoId, setLogoId] = createSignal<number | null>(null)
 	const form = useEntityForm({
 		id: props.id,
 		load: fetch_tenant,
@@ -75,6 +79,7 @@ function TenantForm(props: { id?: number }): JSX.Element {
 			)
 			setBillingIgnored(row.billing_ignored)
 			setComments(row.comments ?? '')
+			setLogoId(row.logo_attachment_id)
 		},
 	})
 	const [groups] = createRows(fetch_tenant_groups, form.setError)
@@ -226,6 +231,21 @@ function TenantForm(props: { id?: number }): JSX.Element {
 				/>
 				<Hint>{t('tenant.billingIgnoredHint')}</Hint>
 			</FormSection>
+			<Show when={props.id}>
+				{(id: () => number) => (
+					<FormSection title={t('tenant.logo')}>
+						<LogoField
+							id={`${prefix}-logo`}
+							alt={t('tenant.logo')}
+							logoId={logoId()}
+							hint={t('tenant.logoHint')}
+							upload={(file: File) => upload_tenant_logo(id(), file)}
+							remove={() => remove_tenant_logo(id())}
+							onChanged={(next: TenantDetail) => setLogoId(next.logo_attachment_id)}
+						/>
+					</FormSection>
+				)}
+			</Show>
 			<CommentsField id={`${prefix}-comments`} value={comments()} onInput={setComments} />
 		</FormPage>
 	)

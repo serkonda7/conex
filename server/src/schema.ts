@@ -256,6 +256,11 @@ export const tenants = pgTable(
 		// Not a billed customer: objects without a contract are no billing
 		// finding (`not_contracted`).
 		billing_ignored: boolean('billing_ignored').notNull().default(false),
+		// Customer logo: a tenant-owned attachment, removed with the tenant.
+		logo_attachment_id: integer('logo_attachment_id').references(
+			(): AnyPgColumn => attachments.id,
+			{ onDelete: 'set null' },
+		),
 	},
 	(table) => [
 		index('tenants_name_idx').on(table.name),
@@ -1113,9 +1118,10 @@ export const cables = pgTable(
 
 // ---------------------------------------------------------------------------
 // Attachments and floor plans. An attachment is an image (PNG / JPEG) owned
-// by exactly one site, location or rack; tenant scope comes from that owner. The
-// file lives on disk (`storage.ts`, named by `storage_key`), the row only
-// holds metadata. Owner deletes remove their attachments and files in the
+// by exactly one site, location or rack, or by a tenant (its customer logo);
+// tenant scope comes from that owner. The MSP logo has no owner (`global_settings`
+// points at it). The file lives on disk (`storage.ts`, named by `storage_key`), the row
+// only holds metadata. Owner deletes remove their attachments and files in the
 // service layer, so the owner FKs carry no cascade. A floor plan may use an
 // image of its owner as its reference image.
 // ---------------------------------------------------------------------------
@@ -1127,6 +1133,7 @@ export const attachments = pgTable(
 		site_id: integer('site_id').references(() => sites.id),
 		location_id: integer('location_id').references(() => locations.id),
 		rack_id: integer('rack_id').references(() => racks.id),
+		tenant_id: integer('tenant_id').references(() => tenants.id),
 		// Original file name, for display and download.
 		filename: text('filename').notNull(),
 		// `image/png` | `image/jpeg`, detected from the magic bytes.
@@ -1143,11 +1150,12 @@ export const attachments = pgTable(
 	(table) => [
 		check(
 			'attachments_owner_check',
-			sql`num_nonnulls(${table.site_id}, ${table.location_id}, ${table.rack_id}) = 1`,
+			sql`num_nonnulls(${table.site_id}, ${table.location_id}, ${table.rack_id}, ${table.tenant_id}) <= 1`,
 		),
 		index('attachments_site_id_idx').on(table.site_id),
 		index('attachments_location_id_idx').on(table.location_id),
 		index('attachments_rack_id_idx').on(table.rack_id),
+		index('attachments_tenant_id_idx').on(table.tenant_id),
 	],
 )
 
@@ -1596,6 +1604,10 @@ export const global_settings = pgTable('global_settings', {
 	// When the billing period ends: a day of month ("1"–"28") or "last_friday";
 	// null = the last day of the month.
 	billing_cutoff: text('billing_cutoff'),
+	// The MSP logo: an attachment without owner; null = none uploaded.
+	logo_attachment_id: integer('logo_attachment_id').references(() => attachments.id, {
+		onDelete: 'set null',
+	}),
 	updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
 })
 

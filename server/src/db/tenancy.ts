@@ -67,7 +67,12 @@ import {
 	withTreeLinks,
 } from '../services/hierarchy'
 import { removeAttachmentFiles } from '../storage'
-import { type AttachmentRow, deleteOwnerAttachments } from './attachments'
+import {
+	type AttachmentRow,
+	type AttachmentUpload,
+	deleteOwnerAttachments,
+	setLogo,
+} from './attachments'
 import { logCreate, logDelete, logDeletes, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { type TenantContactPersonJson, tenantContactPersonsOf } from './contacts'
@@ -707,6 +712,7 @@ export async function createTenant(input: TenantCreate): Promise<Result<TenantDe
 		phones: input.phones,
 		comments: input.comments ?? null,
 		billing_ignored: input.billing_ignored,
+		logo_attachment_id: null,
 	}
 	const id = await tryWrite(
 		() =>
@@ -775,6 +781,41 @@ export async function updateTenant(
 		}
 	}
 	return await logUpdate('tenant', current.value, await getTenant(id))
+}
+
+/**
+ * Sets (`upload`) or removes (`null`) the customer logo of a tenant; the
+ * previous logo image is deleted with it.
+ */
+export async function setTenantLogo(
+	id: number,
+	upload: AttachmentUpload | null,
+	createdBy: number | null,
+): Promise<Result<TenantDetail, Error>> {
+	const current = await getTenant(id)
+	if (Result.isError(current)) {
+		return current
+	}
+	const set = await setLogo({
+		tenant_id: id,
+		current: async () => {
+			const [row] = await getDb()
+				.select({ logo: tenants.logo_attachment_id })
+				.from(tenants)
+				.where(eq(tenants.id, id))
+				.for('update')
+			return row?.logo ?? null
+		},
+		upload,
+		created_by: createdBy,
+		link: async (logo: number | null) => {
+			await getDb()
+				.update(tenants)
+				.set({ logo_attachment_id: logo })
+				.where(eq(tenants.id, id))
+		},
+	})
+	return Result.isError(set) ? set : await getTenant(id)
 }
 
 /**
@@ -851,6 +892,8 @@ export async function deleteTenant(
 	const deleted = await tryWrite(() =>
 		withTransaction(async (): Promise<AttachmentRow[]> => {
 			const removed = await removeSites(ownSites, siteLocations)
+			// The customer logo (tenant-owned attachment) goes before the tenant row.
+			removed.push(...(await deleteOwnerAttachments({ tenant_id: id })))
 			await getDb()
 				.delete(site_groups)
 				.where(inArray(site_groups.id, ids(ownGroups)))

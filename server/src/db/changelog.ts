@@ -111,6 +111,11 @@ async function tenantOf(
 				ownerTenant({ site_id: ref('site_id'), location_id: ref('location_id') }),
 			)
 		case 'attachment': {
+			// A customer logo belongs to its tenant directly.
+			const tenant = ref('tenant_id')
+			if (tenant !== null) {
+				return tenant
+			}
 			const owner = {
 				site_id: ref('site_id'),
 				location_id: ref('location_id'),

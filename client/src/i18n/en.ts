@@ -328,6 +328,8 @@ export const en = {
 	'globalSettings.saveFailed': 'Could not save the global settings.',
 	'globalSettings.modelsFailed': 'Could not load the models.',
 	'globalSettings.loadingModels': 'Loading models…',
+	'globalSettings.sectionLogo': 'Logo',
+	'globalSettings.logoHint': 'Cover page and header of documents. PNG or JPEG.',
 	'globalSettings.sectionAi': 'AI',
 	'globalSettings.sectionAiHint':
 		'Free OpenCode models: the default and what users can pick when generating.',
@@ -437,6 +439,8 @@ export const en = {
 	'tenant.bundleNotContracted': 'Not contracted',
 	'tenant.noBundleCatalog': 'Define managed bundles first to contract them.',
 	'tenant.billingIgnored': 'Ignore in billing',
+	'tenant.logo': 'Customer logo',
+	'tenant.logoHint': 'Optional. Shown next to the MSP logo in documents. PNG or JPEG.',
 	'tenant.billingIgnoredHint':
 		'Not a billed customer: objects without a contract are not reported in billing.',
 	'tenant.siteRack': 'Site / Rack',
@@ -1321,6 +1325,14 @@ export const en = {
 	'changeObject.floorplanDrawing': 'Floor plan',
 
 	// attachment
+	'logo.msp': 'MSP logo',
+	'logo.empty': 'No logo',
+	'logo.upload': 'Upload',
+	'logo.replace': 'Replace',
+	'logo.remove': 'Remove',
+	'logo.uploading': 'Uploading…',
+	'logo.uploadFailed': 'Could not upload the logo.',
+	'logo.removeFailed': 'Could not remove the logo.',
 	'attachment.title': 'Images',
 	'attachment.empty': 'No images yet.',
 	'attachment.emptyDrop': 'No images yet. Drop PNG or JPEG files here to upload them.',

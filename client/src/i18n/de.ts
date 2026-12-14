@@ -331,6 +331,8 @@ export const de: Messages = {
 	'globalSettings.saveFailed': 'Globale Einstellungen konnten nicht gespeichert werden.',
 	'globalSettings.modelsFailed': 'Modelle konnten nicht geladen werden.',
 	'globalSettings.loadingModels': 'Modelle werden geladen…',
+	'globalSettings.sectionLogo': 'Logo',
+	'globalSettings.logoHint': 'Deckblatt und Kopfzeile der Dokumente. PNG oder JPEG.',
 	'globalSettings.sectionAi': 'KI',
 	'globalSettings.sectionAiHint':
 		'Kostenlose OpenCode-Modelle: Standard und was Benutzer beim Generieren wählen können.',
@@ -441,6 +443,8 @@ export const de: Messages = {
 	'tenant.bundleNotContracted': 'Nicht vereinbart',
 	'tenant.noBundleCatalog': 'Zuerst Managed-Pakete anlegen, um sie zu vereinbaren.',
 	'tenant.billingIgnored': 'In der Abrechnung ignorieren',
+	'tenant.logo': 'Kundenlogo',
+	'tenant.logoHint': 'Optional. In Dokumenten neben dem MSP-Logo. PNG oder JPEG.',
 	'tenant.billingIgnoredHint':
 		'Kein abgerechneter Kunde: Objekte ohne Vertrag werden in der Abrechnung nicht gemeldet.',
 	'tenant.siteRack': 'Standort / Rack',
@@ -1335,6 +1339,14 @@ export const de: Messages = {
 	'changeObject.floorplanDrawing': 'Grundriss',
 
 	// attachment
+	'logo.msp': 'MSP-Logo',
+	'logo.empty': 'Kein Logo',
+	'logo.upload': 'Hochladen',
+	'logo.replace': 'Ersetzen',
+	'logo.remove': 'Entfernen',
+	'logo.uploading': 'Wird hochgeladen…',
+	'logo.uploadFailed': 'Das Logo konnte nicht hochgeladen werden.',
+	'logo.removeFailed': 'Das Logo konnte nicht entfernt werden.',
 	'attachment.title': 'Bilder',
 	'attachment.empty': 'Noch keine Bilder.',
 	'attachment.emptyDrop':

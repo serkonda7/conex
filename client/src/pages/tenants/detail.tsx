@@ -19,6 +19,7 @@ import {
 	websiteUrl,
 } from 'shared/src/schemas'
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
+import { logo_file_url } from '../../api/attachments'
 import { fetch_changelog, type ObjectChangeJson } from '../../api/changelog'
 import { type FloorplanDrawingListJson, fetch_drawings } from '../../api/floorplan_drawings'
 import {
@@ -374,6 +375,20 @@ function TenantSpecSheet(props: {
 						<dd>
 							<RecordLink id={groupId()} record={props.group} base="/tenant-groups" />
 						</dd>
+					</Show>
+					<Show when={props.tenant?.logo_attachment_id}>
+						{(logo: () => number) => (
+							<>
+								<dt>{t('tenant.logo')}</dt>
+								<dd>
+									<img
+										class="tenant-logo"
+										src={logo_file_url(logo())}
+										alt={t('tenant.logo')}
+									/>
+								</dd>
+							</>
+						)}
 					</Show>
 					<dt>{tp('entity.site', 2)}</dt>
 					<dd>{props.sites}</dd>

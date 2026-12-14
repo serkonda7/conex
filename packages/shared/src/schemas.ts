@@ -2771,10 +2771,14 @@ export type AttachmentUpdate = v.InferOutput<typeof AttachmentUpdateSchema>
 /** Attachment row on the wire (the image itself is `GET /attachments/:id/file`). */
 export interface AttachmentJson {
 	id: number
-	/** Owner: exactly one of `site_id` / `location_id` / `rack_id` is set. */
+	/**
+	 * Owner: one of `site_id` / `location_id` / `rack_id`, or `tenant_id` for a
+	 * customer logo; none is set for the MSP logo.
+	 */
 	site_id: number | null
 	location_id: number | null
 	rack_id: number | null
+	tenant_id: number | null
 	/** Original file name. */
 	filename: string
 	mime: AttachmentMime
@@ -5444,6 +5448,8 @@ export interface GlobalSettingsJson {
 	billing_cutoff: BillingCutoff | null
 	/** The server config has an `[ai]` section. */
 	ai_configured: boolean
+	/** MSP logo (`GET /attachments/:id/file`); null = none uploaded. */
+	logo_attachment_id: number | null
 	updated_at: number | null
 }
 
