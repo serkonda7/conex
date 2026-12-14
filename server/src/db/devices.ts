@@ -43,7 +43,6 @@ import {
 	device_type_interfaces,
 	device_types,
 	devices,
-	employee_desks,
 	employees,
 	floorplan_drawing_placements,
 	floorplan_drawings,
@@ -62,7 +61,7 @@ import { isOutOfSync } from '../services/template_sync'
 import { cableEnds, deviceHasCables } from './cables'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { type DbHandle, getDb, withTransaction } from './connection'
-import { type DeskEmployeeRef, type DeskRef, deskEmployeesOf, deskIdOf, deskRefOf } from './desks'
+import { atDesk, type DeskEmployeeRef, type DeskRef, deskEmployeesOf, deskIdOf } from './desks'
 import { checkDeviceRoleExists, deviceRoleSubtrees } from './device_roles'
 import { checkEmployeeAssignments } from './employees'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
@@ -562,12 +561,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 				params.employee
 					? sql`exists (select 1 from ${device_employees} as "de" where "de"."device_id" = ${devices}."id" and ${inArray(sql`"de"."employee_id"`, params.employee)})`
 					: undefined,
-				params.desk_employee
-					? sql`exists (select 1 from ${employee_desks} as "ed" where "ed"."location_id" = ${deskIdOf(sql`${devices}."location_id"`)} and ${inArray(sql`"ed"."employee_id"`, params.desk_employee)})`
-					: undefined,
-				params.desk
-					? sql`${deskIdOf(sql`${devices}."location_id"`)} = ${params.desk}`
-					: undefined,
+				atDesk(sql`${devices}."location_id"`, params.desk, params.desk_employee),
 				params.module
 					? hasModule('device', sql`${devices}."id"`, params.module)
 					: undefined,
@@ -661,12 +655,15 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			sort_type: sql<string | null>`${device_types.model}`.as('sort_type'),
 			sort_mount: sql<string | null>`${racks.name}`.as('sort_mount'),
 			// First assigned employee by name.
-			sort_employee: sql<string | null>`(
-				select min("e"."name")
-				from ${device_employees} as "de"
-				join ${employees} as "e" on "e"."id" = "de"."employee_id"
-				where "de"."device_id" = ${devices}."id"
-			)`.as('sort_employee'),
+			sort_employee:
+				params.sort === 'employee'
+					? sql<string | null>`(
+						select min("e"."name")
+						from ${device_employees} as "de"
+						join ${employees} as "e" on "e"."id" = "de"."employee_id"
+						where "de"."device_id" = ${devices}."id"
+					)`.as('sort_employee')
+					: nullText('sort_employee'),
 			sort_tenant: sql<string | null>`${tenants.name}`.as('sort_tenant'),
 			sort_site: sql<string | null>`${sites.name}`.as('sort_site'),
 			device_role_key: sql<string | null>`${device_roles.key}`.as('device_role_key'),
@@ -740,11 +737,14 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			sort_role: sql<string>`${device_roles.name}`.as('sort_role'),
 			sort_type: nullText('sort_type'),
 			sort_mount: sql<string | null>`${hosts.name}`.as('sort_mount'),
-			sort_employee: sql<
-				string | null
-			>`${relatedValue(employees.name, employees.id, virtual_machines.employee_id)}`.as(
-				'sort_employee',
-			),
+			sort_employee:
+				params.sort === 'employee'
+					? sql<
+							string | null
+						>`${relatedValue(employees.name, employees.id, virtual_machines.employee_id)}`.as(
+							'sort_employee',
+						)
+					: nullText('sort_employee'),
 			sort_tenant: sql<string | null>`${tenants.name}`.as('sort_tenant'),
 			sort_site: nullText('sort_site'),
 			device_role_key: sql<string | null>`${device_roles.key}`.as('device_role_key'),
@@ -1015,6 +1015,7 @@ export async function getDeviceDetail(
 	scope: readonly number[] | undefined,
 ): Promise<Result<DeviceDetail, Error>> {
 	const shelfRacks = alias(racks, 'shelf_rack')
+	const desk = alias(locations, 'desk')
 	const shelfVisible = scopeCondition(shelfRacks.tenant_id, scope)
 	const [row] = await getDb()
 		.select({
@@ -1039,10 +1040,10 @@ export async function getDeviceDetail(
 			).as('shelf_position_u'),
 			tenant_name: sql<string | null>`${tenants.name}`.as('tenant_name'),
 			employees: deviceEmployeeRefs.as('employees'),
-			desk: deskRefOf(sql`${devices}."location_id"`, scope).as('desk'),
-			desk_employees: deskEmployeesOf(sql`${devices}."location_id"`, scope).as(
-				'desk_employees',
+			desk: sql<DeskRef | null>`case when ${desk.id} is not null then jsonb_build_object('id', ${desk.id}, 'name', ${desk.name}) end`.as(
+				'desk',
 			),
+			desk_employees: deskEmployeesOf(sql`${desk.id}`).as('desk_employees'),
 		})
 		.from(devices)
 		.innerJoin(device_roles, eq(device_roles.id, devices.device_role_id))
@@ -1051,6 +1052,7 @@ export async function getDeviceDetail(
 		.leftJoin(locations, eq(locations.id, devices.location_id))
 		.leftJoin(racks, eq(racks.id, devices.rack_id))
 		.leftJoin(shelves, eq(shelves.id, devices.shelf_id))
+		.leftJoin(desk, eq(desk.id, deskIdOf(sql`${devices}."location_id"`, scope)))
 		.leftJoin(shelfRacks, eq(shelfRacks.id, shelves.rack_id))
 		.leftJoin(tenants, eq(tenants.id, devices.tenant_id))
 		.where(eq(devices.id, id))

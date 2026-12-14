@@ -330,6 +330,13 @@
       "when": 1797238368447,
       "tag": "0046_ip_mac_addresses",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797240299035,
+      "tag": "0047_lookup_indexes",
+      "breakpoints": true
     }
   ]
 }

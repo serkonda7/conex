@@ -2,6 +2,7 @@ import { and, asc, eq, exists, or, type SQL, sql } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 import {
 	devices,
+	hasPortAddress,
 	interfaces,
 	racks,
 	sites,
@@ -36,10 +37,16 @@ export interface GlobalSearchResponse {
 const GROUP_LIMIT = 10
 
 /** Matches a MAC or IP address of a port (`interfaces` / `vm_interfaces` columns). */
-function addressCondition(query: string, mac: PgColumn, ips: PgColumn): SQL | undefined {
-	return or(
-		searchCondition(query, [mac, sql`array_to_string(${ips}, ' ')`]),
-		macSearchCondition(query, mac),
+function addressCondition(
+	query: string,
+	port: typeof interfaces | typeof vm_interfaces,
+): SQL | undefined {
+	return and(
+		hasPortAddress(port),
+		or(
+			searchCondition(query, [port.mac, sql`array_to_string(${port.ip_addresses}, ' ')`]),
+			macSearchCondition(query, port.mac),
+		),
 	)
 }
 
@@ -128,11 +135,7 @@ export async function globalSearch(
 								.where(
 									and(
 										eq(interfaces.device_id, devices.id),
-										addressCondition(
-											query,
-											interfaces.mac,
-											interfaces.ip_addresses,
-										),
+										addressCondition(query, interfaces),
 									),
 								),
 						),
@@ -161,11 +164,7 @@ export async function globalSearch(
 								.where(
 									and(
 										eq(vm_interfaces.vm_id, virtual_machines.id),
-										addressCondition(
-											query,
-											vm_interfaces.mac,
-											vm_interfaces.ip_addresses,
-										),
+										addressCondition(query, vm_interfaces),
 									),
 								),
 						),

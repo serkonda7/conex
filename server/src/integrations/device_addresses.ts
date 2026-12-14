@@ -1,8 +1,8 @@
 /** MAC and static IP addresses of devices' ports, for matching and comparison. */
-import { and, eq, inArray, isNotNull, or, type SQL } from 'drizzle-orm'
+import { and, inArray, type SQL } from 'drizzle-orm'
 import { ipHost, normalizeIpAddress, normalizeMac } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
-import { devices, interfaces } from '../schema'
+import { devices, hasPortAddress, interfaces } from '../schema'
 
 export interface DeviceAddresses {
 	/** Normalized MACs of the device's ports. */
@@ -28,7 +28,7 @@ export async function loadDeviceAddresses(
 					interfaces.device_id,
 					getDb().select({ id: devices.id }).from(devices).where(where),
 				),
-				or(isNotNull(interfaces.mac), eq(interfaces.ip_mode, 'static')),
+				hasPortAddress(interfaces),
 			),
 		)
 	const out = new Map<number, DeviceAddresses>()
