@@ -16,6 +16,7 @@ import {
 	IconX,
 } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
+import { supportsVmMatching } from 'shared/src/schemas'
 import type { Accessor, JSX } from 'solid-js'
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import {
@@ -96,7 +97,7 @@ interface ImportTarget {
 
 /** URL anchor of a level's tab (`#devices`). */
 function kindAnchor(kind: Kind): string {
-	return `${kind}s`
+	return kind === 'virtual_machine' ? 'vms' : `${kind}s`
 }
 
 /** Anchor suffix that scrolls to the external objects section (`#devices/external`). */
@@ -104,6 +105,9 @@ const EXTERNAL_ANCHOR = 'external'
 
 function parseKind(anchor: string): Kind {
 	const raw = anchor.split('/')[0]
+	if (raw === 'vms') {
+		return 'virtual_machine'
+	}
 	return raw === 'devices'
 		? 'device'
 		: raw === 'employees'
@@ -119,6 +123,8 @@ function kindNoun(kind: Kind, count: number): string {
 			return tp('entity.tenant', count)
 		case 'site':
 			return tp('entity.site', count)
+		case 'virtual_machine':
+			return tp('entity.virtualMachine', count)
 		case 'device':
 			return tp('entity.device', count)
 		case 'employee':
@@ -285,7 +291,9 @@ export function MatchingPage(): JSX.Element {
 				i.enabled &&
 				(kind() === 'employee'
 					? i.capabilities.employees
-					: kind() === 'device' || i.capabilities.link_level === kind()),
+					: kind() === 'virtual_machine'
+						? supportsVmMatching(i.provider)
+						: kind() === 'device' || i.capabilities.link_level === kind()),
 		),
 	)
 	// Sites are a level of their own only while an integration links them.
@@ -773,6 +781,9 @@ export function MatchingPage(): JSX.Element {
 			...(isScoped() ? [] : (['tenant'] as const)),
 			...(!isScoped() && hasSiteLevel() ? (['site'] as const) : []),
 			'device' as const,
+			...((integrations() ?? []).some((i) => i.enabled && supportsVmMatching(i.provider))
+				? (['virtual_machine'] as const)
+				: []),
 			'employee' as const,
 		].map((k: Kind) => ({ value: k, label: kindNoun(k, 2) })),
 	)
@@ -943,7 +954,8 @@ export function MatchingPage(): JSX.Element {
 		)
 	}
 
-	const objectPath = (id: number): string => `/${kind()}s/${id}`
+	const objectPath = (id: number): string =>
+		kind() === 'virtual_machine' ? `/devices/vm/${id}` : `/${kind()}s/${id}`
 
 	// Fixed dropdowns follow their field while anything scrolls or resizes.
 	document.addEventListener('scroll', placeFocusedList, true)
@@ -1142,7 +1154,9 @@ export function MatchingPage(): JSX.Element {
 									{t(
 										kind() === 'device'
 											? 'matching.tenantScopeDevices'
-											: 'matching.tenantScopeEmployees',
+											: kind() === 'virtual_machine'
+												? 'matching.tenantScopeVms'
+												: 'matching.tenantScopeEmployees',
 										{ tenant: name() },
 									)}
 								</IconLabel>

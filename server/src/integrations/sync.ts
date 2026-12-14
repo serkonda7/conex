@@ -260,6 +260,9 @@ async function execute(
 	// may have several; they are fetched and auto-linked one by one and the
 	// shared link state keeps a device from being linked twice.
 	const deviceLinks = await linkState(provider, 'device')
+	for (const link of await listLinks(provider, 'virtual_machine')) {
+		deviceLinks.takenExternal.add(link.external_id)
+	}
 	const employeeLinks = await linkState(provider, 'employee')
 	for (const scope of scopes) {
 		const { link } = scope

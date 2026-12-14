@@ -4174,15 +4174,19 @@ export const IntegrationEntityParamsSchema = v.object({
  * `tenant` or, for providers whose `link_level` is `site` (UniFi consoles),
  * to a `site`.
  */
-export const LinkEntityTypeSchema = v.picklist(['tenant', 'site', 'device', 'employee'])
+export const LinkEntityTypeSchema = v.picklist([
+	'tenant',
+	'site',
+	'device',
+	'virtual_machine',
+	'employee',
+])
 
 export type LinkEntityType = v.InferOutput<typeof LinkEntityTypeSchema>
 
-/**
- * Entity types of stored link rows: the API ones plus `virtual_machine`, set
- * only when an external device is imported as a VM (no board or link API).
- */
-export type StoredLinkEntityType = LinkEntityType | 'virtual_machine'
+export function supportsVmMatching(provider: IntegrationProvider): boolean {
+	return provider === 'octoja' || provider === 'tanss'
+}
 
 const ExternalIdSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200))
 

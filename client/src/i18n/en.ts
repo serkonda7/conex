@@ -1708,6 +1708,7 @@ export const en = {
 	// cross-integration matching
 	'matching.title': 'Matching',
 	'matching.kind': 'Object type',
+	'matching.tenantScopeVms': 'Only virtual machines of {tenant}',
 	'matching.tenantScopeDevices': 'Only devices of {tenant}',
 	'matching.tenantScopeEmployees': 'Only employees of {tenant}',
 	'matching.pickTenant': 'Select a tenant in the top bar to match its devices and employees.',

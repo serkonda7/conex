@@ -7,15 +7,14 @@
  * (UniFi consoles). Route handlers do the RBAC/scope checks.
  */
 import { Result } from 'better-result'
-import { and, asc, eq, inArray, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import type {
 	ExternalLinkJson,
 	LinkEntityType,
 	IntegrationProvider as ProviderId,
-	StoredLinkEntityType,
 } from 'shared/src/schemas'
 import { getDb, withTransaction } from '../db/connection'
-import { NotFoundError } from '../db/errors'
+import { ConflictError, NotFoundError } from '../db/errors'
 import { tryWrite } from '../db/list'
 import { devices, external_links, sites } from '../schema'
 import { nowSeconds } from '../util/time'
@@ -40,7 +39,7 @@ export function linkJson(row: ExternalLinkRow): ExternalLinkJson {
 
 export async function listLinks(
 	provider: ProviderId,
-	entityType: StoredLinkEntityType,
+	entityType: LinkEntityType,
 ): Promise<ExternalLinkRow[]> {
 	return getDb()
 		.select()
@@ -182,7 +181,7 @@ export async function deviceScopeLinks(
 }
 
 export interface LinkInput {
-	entity_type: StoredLinkEntityType
+	entity_type: LinkEntityType
 	entity_id: number
 	external_id: string
 	external_tenant_id: string | null
@@ -195,9 +194,30 @@ type NewLink = Omit<ExternalLinkRow, 'id' | 'created_at'>
  * entity type for the same external object or the same conex entity.
  */
 async function replaceLink(link: NewLink): Promise<Result<ExternalLinkRow, Error>> {
-	return tryWrite(() =>
+	const result = await tryWrite(() =>
 		withTransaction(async () => {
 			const db = getDb()
+			// Devices and VMs share external records but have independent local IDs.
+			if (link.entity_type === 'device' || link.entity_type === 'virtual_machine') {
+				await db.execute(
+					sql`select pg_advisory_xact_lock(hashtext(${link.provider}), hashtext(${link.external_id}))`,
+				)
+				const other = link.entity_type === 'device' ? 'virtual_machine' : 'device'
+				const [taken] = await db
+					.select({ id: external_links.id })
+					.from(external_links)
+					.where(
+						and(
+							eq(external_links.provider, link.provider),
+							eq(external_links.entity_type, other),
+							eq(external_links.external_id, link.external_id),
+						),
+					)
+					.limit(1)
+				if (taken) {
+					return null
+				}
+			}
 			await db
 				.delete(external_links)
 				.where(
@@ -218,12 +238,18 @@ async function replaceLink(link: NewLink): Promise<Result<ExternalLinkRow, Error
 					.values({ ...link, created_at: nowSeconds() })
 					.returning()
 			)[0]
-			if (!row) {
-				throw new Error('Link insert returned no row')
-			}
 			return row
 		}),
 	)
+	if (Result.isError(result)) {
+		return Result.err(result.error)
+	}
+	if (result.value === null) {
+		return Result.err(new ConflictError('External device already assigned to a device or VM'))
+	}
+	return result.value
+		? Result.ok(result.value)
+		: Result.err(new Error('Link insert returned no row'))
 }
 
 /**

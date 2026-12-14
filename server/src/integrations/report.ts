@@ -628,7 +628,7 @@ export async function buildReport(
 			ignoredLocalDevices.add(link.entity_id)
 		}
 	}
-	// External devices imported as virtual machines are not missing either.
+	// External devices linked to virtual machines are not missing either.
 	for (const link of await listLinks(provider, 'virtual_machine')) {
 		takenExternal.add(link.external_id)
 	}
@@ -1086,7 +1086,12 @@ export async function deviceStatus(
 	const external = link ? await readDevice(provider, link.external_id) : null
 	let candidates: ExternalDeviceJson[] = []
 	if (external_tenants.length > 0) {
-		const taken = new Set((await listLinks(provider, 'device')).map((l) => l.external_id))
+		const taken = new Set(
+			[
+				...(await listLinks(provider, 'device')),
+				...(await listLinks(provider, 'virtual_machine')),
+			].map((l) => l.external_id),
+		)
 		candidates = (
 			await readDevices(
 				provider,

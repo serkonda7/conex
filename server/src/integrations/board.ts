@@ -17,7 +17,15 @@ import type {
 import { primaryEmail } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { memberOf } from '../db/employees'
-import { devices, employees, sites, tenant_groups, tenants } from '../schema'
+import {
+	devices,
+	employees,
+	sites,
+	tenant_groups,
+	tenants,
+	virtual_machines,
+	vm_interfaces,
+} from '../schema'
 import { deviceRoleScope, inDeviceScope } from './device_scope'
 import { deviceTypeMatcher } from './import_device'
 import { type ExternalLinkRow, listLinks, scopeLinks, tenantLevel } from './links'
@@ -246,21 +254,67 @@ async function boardDeviceMatches(
 	return out
 }
 
-export async function deviceBoard(provider: ProviderId, tenantId: number): Promise<LinkBoard> {
+async function localVms(
+	tenantId: number,
+): Promise<(LocalDevice & { site_id: null; status: string; host: string | null })[]> {
+	const rows = await getDb()
+		.select({
+			id: virtual_machines.id,
+			name: virtual_machines.name,
+			status: virtual_machines.status,
+			host: devices.name,
+		})
+		.from(virtual_machines)
+		.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))
+		.where(eq(virtual_machines.tenant_id, tenantId))
+	const ports = await getDb()
+		.select({ id: vm_interfaces.vm_id, mac: vm_interfaces.mac })
+		.from(vm_interfaces)
+		.where(
+			inArray(
+				vm_interfaces.vm_id,
+				rows.map((r) => r.id),
+			),
+		)
+	const byVm = group(ports, (p) => String(p.id))
+	return rows.map((r) => ({
+		...r,
+		site_id: null,
+		serial: null,
+		asset_tag: null,
+		macs: (byVm.get(String(r.id)) ?? []).flatMap((p) => (p.mac ? [p.mac] : [])),
+	}))
+}
+
+export async function deviceBoard(
+	provider: ProviderId,
+	tenantId: number,
+	kind: 'device' | 'virtual_machine' = 'device',
+): Promise<LinkBoard> {
+	const vm = kind === 'virtual_machine'
+	const otherLinks = await listLinks(provider, vm ? 'device' : 'virtual_machine')
+	const links = await listLinks(provider, kind)
+	// External ignores belong to the shared external device list.
+	if (vm) {
+		links.push(...otherLinks.filter((l) => l.entity_id === null))
+	}
 	const {
 		byExternal: linkByExternal,
 		linked: linkByDevice,
 		ignored: ignoredByDevice,
-	} = indexLinks(await listLinks(provider, 'device'))
+	} = indexLinks(links)
 	// Devices outside the integration's role scope are left off, unless linked.
-	const roleScope = await deviceRoleScope(provider)
-	const locals = (await localDevices(eq(devices.tenant_id, tenantId)))
-		.filter((d) => linkByDevice.has(d.id) || inDeviceScope(roleScope, d.device_role_id))
-		.sort((a, b) => a.name.localeCompare(b.name))
+	const roleScope = vm ? null : await deviceRoleScope(provider)
+	const locals = (
+		roleScope === null
+			? await localVms(tenantId)
+			: (await localDevices(eq(devices.tenant_id, tenantId))).filter(
+					(d) => linkByDevice.has(d.id) || inDeviceScope(roleScope, d.device_role_id),
+				)
+	).sort((a, b) => a.name.localeCompare(b.name))
 	const companies = await linkedExternalTenants(provider, tenantId)
-	// External devices imported as virtual machines are left off the board.
-	const vmLinked = new Set(
-		(await listLinks(provider, 'virtual_machine')).map((l) => l.external_id),
+	const reserved = new Set(
+		otherLinks.filter((l) => l.state === 'linked').map((l) => l.external_id),
 	)
 	const externals = (
 		await readDevices(
@@ -268,15 +322,16 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 			companies.map((c) => c.external_id),
 		)
 	)
-		.filter((e) => !vmLinked.has(e.external_id))
+		.filter((e) => !reserved.has(e.external_id))
 		.sort((a, b) => a.name.localeCompare(b.name))
 
+	const table = vm ? virtual_machines : devices
 	const localName = new Map(locals.map((d) => [d.id, d.name]))
 	await addForeignNames(localName, externals, linkByExternal, (ids) =>
 		getDb()
-			.select({ id: devices.id, name: devices.name })
-			.from(devices)
-			.where(inArray(devices.id, ids)),
+			.select({ id: table.id, name: table.name })
+			.from(table)
+			.where(inArray(table.id, ids)),
 	)
 	const externalById = new Map(externals.map((e) => [e.external_id, e]))
 	const foreignExternal = locals
@@ -311,7 +366,7 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 			return {
 				id: d.id,
 				name: d.name,
-				detail: joinDetail(d.manufacturer, d.model),
+				detail: 'host' in d ? d.host : joinDetail(d.manufacturer, d.model),
 				serial: d.serial,
 				active: d.status === 'active',
 				link_id: link?.id ?? ignored?.id ?? null,
@@ -323,7 +378,7 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 		})
 		.sort(compareLocal)
 	// Preselects the device type when the device is imported into conex.
-	const typeOf = await deviceTypeMatcher()
+	const typeOf = vm ? (): null => null : await deviceTypeMatcher()
 	const external = externals
 		.map((e) => {
 			const row = externalRow(
@@ -345,7 +400,7 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 		.sort(compareExternal)
 	return {
 		provider,
-		entity_type: 'device',
+		entity_type: kind,
 		synced_at: await lastSyncedAt(provider),
 		external_tenants: companies,
 		local,
