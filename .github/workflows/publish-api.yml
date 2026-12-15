@@ -1,0 +1,70 @@
+name: Publish API client
+
+# On a tag `<package>@<version>` (tanss-api@0.7.0, octoja-api@0.3.0,
+# unifi-api@0.2.0), packs packages/<package> and publishes it to npmjs.org
+# via trusted publishing (OIDC), then creates a GitHub release.
+on:
+  push:
+    tags: ["tanss-api@*", "octoja-api@*", "unifi-api@*"]
+
+permissions:
+  id-token: write # For OIDC
+  contents: write # For creating releases
+
+concurrency:
+  group: publish-api-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - id: pkg
+        run: |
+          name="${TAG%@*}"
+          version="${TAG#*@}"
+          dir="packages/$name"
+          actual="$(jq -r .version "$dir/package.json")"
+          if [ "$actual" != "$version" ]; then
+            echo "tag $TAG does not match $dir/package.json version $actual" >&2
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+        working-directory: ${{ steps.pkg.outputs.dir }}
+
+      - name: Build package
+        run: bun run pack
+        working-directory: ${{ steps.pkg.outputs.dir }}
+
+      - name: Publish to npmjs.org
+        run: NODE_AUTH_TOKEN="" npm publish "./${{ steps.pkg.outputs.name }}.tgz" --access public
+        working-directory: ${{ steps.pkg.outputs.dir }}
+
+      - name: Extract release notes
+        run: |
+          # Section of CHANGELOG.md under the heading for this version.
+          awk -v v="${{ steps.pkg.outputs.version }}" '
+            /^## / { if (found) exit; if ($0 == "## " v) { found = 1; next } }
+            found { print }
+          ' "${{ steps.pkg.outputs.dir }}/CHANGELOG.md" > release-notes.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: ${{ github.ref_name }}
+          body_path: release-notes.md

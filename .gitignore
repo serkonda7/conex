@@ -22,3 +22,6 @@ config.toml
 backups/
 *.dump
 local/
+
+# packed npm tarballs
+*.tgz

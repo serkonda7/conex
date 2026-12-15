@@ -19,6 +19,7 @@
       "env": ["CONEX_CONFIG_PATH", "CONEX_DATABASE_URL"]
     },
     "build": {
+      "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
     "check": {

@@ -1,0 +1,50 @@
+{
+  "name": "@serkonda7/unifi-api",
+  "description": "TypeScript client for the UniFi Site Manager API",
+  "version": "0.1.1",
+  "keywords": [
+    "unifi",
+    "ubiquiti",
+    "site-manager",
+    "api",
+    "client"
+  ],
+  "homepage": "https://github.com/serkonda7/conex/tree/main/packages/unifi-api#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/serkonda7/conex.git",
+    "directory": "packages/unifi-api"
+  },
+  "bugs": {
+    "url": "https://github.com/serkonda7/conex/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "check": "bun check",
+    "generate": "openapi-ts -i ./openapi/site-manager-1.0.0.json -o ./src/generated",
+    "test": "bun test",
+    "docs": "bun run scripts/generate-docs.ts",
+    "build": "tsc -p tsconfig.build.json && bun run scripts/build.ts",
+    "prepack": "bun run generate && bun run build",
+    "pack": "bun ../../scripts/pack-api.ts unifi-api.tgz"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "catalog:"
+  }
+}

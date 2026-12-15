@@ -6,7 +6,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/*.md", "!**/*.svg", "!server/drizzle"]
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!**/*.svg",
+      "!server/drizzle",
+      "!packages/*-api/src/generated",
+      "!packages/*-api/docs",
+      "!packages/*-api/openapi"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -49,5 +57,19 @@
     "formatter": {
       "enabled": true
     }
-  }
+  },
+  "overrides": [
+    {
+      // Resource factories return inferred object types; spelling them out
+      // would duplicate every method signature.
+      "includes": ["packages/*-api/**"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "useExplicitType": "off"
+          }
+        }
+      }
+    }
+  ]
 }

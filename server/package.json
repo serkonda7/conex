@@ -16,13 +16,13 @@
     "@microsoft/msgraph-sdk-core": "1.0.0-preview.17",
     "@microsoft/msgraph-sdk-organization": "1.0.0-preview.96",
     "@microsoft/msgraph-sdk-users": "1.0.0-preview.96",
-    "@serkonda7/unifi-api": "~0.1.1",
+    "@serkonda7/unifi-api": "workspace:*",
     "better-result": "catalog:",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
-    "octoja-api": "~0.2.0",
+    "octoja-api": "workspace:*",
     "shared": "workspace:*",
-    "tanss-api": "~0.6.0",
+    "tanss-api": "workspace:*",
     "valibot": "catalog:"
   },
   "devDependencies": {
