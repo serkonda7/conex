@@ -197,9 +197,7 @@ export function SettingsPage(): JSX.Element {
 									/>
 								</span>
 							</dd>
-							<dt>
-								{t('tour.settingsLabel')}
-							</dt>
+							<dt>{t('tour.settingsLabel')}</dt>
 							<dd>
 								<button type="button" onClick={startTour}>
 									<IconLabel icon={IconRoute}>{t('tour.start')}</IconLabel>
