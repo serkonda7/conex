@@ -254,8 +254,7 @@ function App(props: {
 	// A deliberate logout starts the next login on the home page (the next user
 	// may be someone else); a timed-out session (401) keeps the URL to resume.
 	async function handleLogout(): Promise<void> {
-		navigate('/')
-		if (path() !== '/') {
+		if (!navigate('/')) {
 			return // unsaved work: the user chose to stay
 		}
 		await logout()

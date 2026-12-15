@@ -72,7 +72,9 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 					{
 						label: t('employee.createAccount'),
 						icon: IconUserPlus,
-						onSelect: (): void => navigate(`/users/add?employee=${props.id}`),
+						onSelect: (): void => {
+							navigate(`/users/add?employee=${props.id}`)
+						},
 					},
 				]
 			: []
