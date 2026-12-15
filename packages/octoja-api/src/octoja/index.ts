@@ -77,6 +77,7 @@ import { createTicketsResource, type TicketsResource } from './resources/tickets
 import { createTimeEntriesResource, type TimeEntriesResource } from './resources/timeEntries'
 import { createUsersResource, type UsersResource } from './resources/users'
 import { createWebhooksResource, type WebhooksResource } from './resources/webhooks'
+import { createWrappedResource, type WrappedResource } from './resources/wrapped'
 
 export type { CreateOctojaClientOptions } from './client'
 export { createOctojaClientInstance, getOctojaClientToken, setOctojaClientToken } from './client'
@@ -140,6 +141,7 @@ export class OctojaClient {
 	readonly timeEntries: TimeEntriesResource
 	readonly users: UsersResource
 	readonly webhooks: WebhooksResource
+	readonly wrapped: WrappedResource
 
 	/**
 	 * The underlying isolated hey-api client. Useful for interceptors or
@@ -188,6 +190,7 @@ export class OctojaClient {
 		this.timeEntries = createTimeEntriesResource(client)
 		this.users = createUsersResource(client)
 		this.webhooks = createWebhooksResource(client)
+		this.wrapped = createWrappedResource(client)
 	}
 
 	/**

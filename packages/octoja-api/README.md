@@ -3,7 +3,7 @@
 [![npm version][npm-badge]][npm-link]
 [![npm updated][npm-date-badge]][npm-link]
 
-TypeScript client for the Octoja RMM API _(v1.1.1351)_.
+TypeScript client for the Octoja RMM API _(v1.1.1436)_.
 
 > **Disclaimer:**
 > _unofficial_ client, not affiliated with or endorsed by Octoja; trademarks belong to their owners.

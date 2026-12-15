@@ -4,10 +4,13 @@ import {
 	getInventoryServerFeatures,
 	getInventoryServices,
 	getInventoryServicesInstallations,
+	getInventoryServicesInstallationsExport,
 	getInventorySoftware,
 	getInventorySoftwareInstallations,
+	getInventorySoftwareInstallationsExport,
 	getInventoryTags,
 	getInventoryTagsDevices,
+	getInventoryTagsDevicesExport,
 } from '../../generated/sdk.gen'
 import type {
 	GetInventoryDevicesData,
@@ -16,14 +19,20 @@ import type {
 	GetInventoryServerFeaturesResponse,
 	GetInventoryServicesData,
 	GetInventoryServicesInstallationsData,
+	GetInventoryServicesInstallationsExportData,
+	GetInventoryServicesInstallationsExportResponse,
 	GetInventoryServicesInstallationsResponse,
 	GetInventoryServicesResponse,
 	GetInventorySoftwareData,
 	GetInventorySoftwareInstallationsData,
+	GetInventorySoftwareInstallationsExportData,
+	GetInventorySoftwareInstallationsExportResponse,
 	GetInventorySoftwareInstallationsResponse,
 	GetInventorySoftwareResponse,
 	GetInventoryTagsData,
 	GetInventoryTagsDevicesData,
+	GetInventoryTagsDevicesExportData,
+	GetInventoryTagsDevicesExportResponse,
 	GetInventoryTagsDevicesResponse,
 	GetInventoryTagsResponse,
 } from '../../generated/types.gen'
@@ -35,6 +44,9 @@ export type InventoryServicesQuery = GetInventoryServicesData['query']
 export type ServiceInstallationsQuery = GetInventoryServicesInstallationsData['query']
 export type InventorySoftwareQuery = GetInventorySoftwareData['query']
 export type SoftwareInstallationsQuery = GetInventorySoftwareInstallationsData['query']
+export type ServiceInstallationsExportQuery = GetInventoryServicesInstallationsExportData['query']
+export type SoftwareInstallationsExportQuery = GetInventorySoftwareInstallationsExportData['query']
+export type TagDevicesExportQuery = GetInventoryTagsDevicesExportData['query']
 export type TagDevicesQuery = GetInventoryTagsDevicesData['query']
 export type InventoryTagsQuery = GetInventoryTagsData['query']
 
@@ -109,6 +121,39 @@ export function createInventoryResource(client: Client) {
 			return toResult(
 				getInventoryTagsDevices({ query, client }),
 				'octoja.inventory.tagDevices',
+			)
+		},
+		/**
+		 * Export service installations across inventoried devices.
+		 */
+		async serviceInstallationsExport(
+			query?: ServiceInstallationsExportQuery,
+		): Promise<OctojaResult<GetInventoryServicesInstallationsExportResponse>> {
+			return toResult(
+				getInventoryServicesInstallationsExport({ query, client }),
+				'octoja.inventory.serviceInstallationsExport',
+			)
+		},
+		/**
+		 * Export software installations across inventoried devices.
+		 */
+		async softwareInstallationsExport(
+			query?: SoftwareInstallationsExportQuery,
+		): Promise<OctojaResult<GetInventorySoftwareInstallationsExportResponse>> {
+			return toResult(
+				getInventorySoftwareInstallationsExport({ query, client }),
+				'octoja.inventory.softwareInstallationsExport',
+			)
+		},
+		/**
+		 * Export devices carrying tags in the inventory.
+		 */
+		async tagDevicesExport(
+			query?: TagDevicesExportQuery,
+		): Promise<OctojaResult<GetInventoryTagsDevicesExportResponse>> {
+			return toResult(
+				getInventoryTagsDevicesExport({ query, client }),
+				'octoja.inventory.tagDevicesExport',
 			)
 		},
 		/**

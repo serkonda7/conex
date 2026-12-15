@@ -55,7 +55,7 @@ code { font-family: ui-monospace, monospace; }
 <body>
 <header class="top">
 <h1>Octoja client (<code>createOctojaClient</code>)</h1>
-<p class="sub">59 resources, 622 methods. All methods resolve to a <code>OctojaResult&lt;T&gt;</code> (<code>better-result</code> <code>Result</code>) with the success body or a <code>OctojaApiError</code>; they never throw. Regenerate with <code>bun run docs</code>.</p>
+<p class="sub">60 resources, 627 methods. All methods resolve to <code>OctojaResult&lt;T&gt;</code> (a <code>better-result</code> <code>Result</code>) holding the success body or the error (<code>OctojaApiError</code>); they never throw. Regenerate with <code>bun run docs</code>.</p>
 <div class="controls">
 <input id="q" type="search" placeholder="Filter methods, e.g. customers, jira, POST /api/webhooks..." autocomplete="off">
 <button type="button" id="expand">Expand all</button>
@@ -110,7 +110,7 @@ code { font-family: ui-monospace, monospace; }
 <a class="nav-link" href="#octoja-integrations.unifi" data-target="octoja-integrations.unifi"><code>octoja.integrations.unifi</code><span>18</span></a>
 <a class="nav-link" href="#octoja-integrations.woasi" data-target="octoja-integrations.woasi"><code>octoja.integrations.woasi</code><span>8</span></a>
 <a class="nav-link" href="#octoja-integrations.zammad" data-target="octoja-integrations.zammad"><code>octoja.integrations.zammad</code><span>12</span></a>
-<a class="nav-link" href="#octoja-inventory" data-target="octoja-inventory"><code>octoja.inventory</code><span>8</span></a>
+<a class="nav-link" href="#octoja-inventory" data-target="octoja-inventory"><code>octoja.inventory</code><span>11</span></a>
 <a class="nav-link" href="#octoja-mcpClients" data-target="octoja-mcpClients"><code>octoja.mcpClients</code><span>2</span></a>
 <a class="nav-link" href="#octoja-mdm" data-target="octoja-mdm"><code>octoja.mdm</code><span>33</span></a>
 <a class="nav-link" href="#octoja-mobileNotificationGroups" data-target="octoja-mobileNotificationGroups"><code>octoja.mobileNotificationGroups</code><span>5</span></a>
@@ -128,7 +128,8 @@ code { font-family: ui-monospace, monospace; }
 <a class="nav-link" href="#octoja-tickets" data-target="octoja-tickets"><code>octoja.tickets</code><span>8</span></a>
 <a class="nav-link" href="#octoja-timeEntries" data-target="octoja-timeEntries"><code>octoja.timeEntries</code><span>11</span></a>
 <a class="nav-link" href="#octoja-users" data-target="octoja-users"><code>octoja.users</code><span>18</span></a>
-<a class="nav-link" href="#octoja-webhooks" data-target="octoja-webhooks"><code>octoja.webhooks</code><span>11</span></a></nav></aside>
+<a class="nav-link" href="#octoja-webhooks" data-target="octoja-webhooks"><code>octoja.webhooks</code><span>11</span></a>
+<a class="nav-link" href="#octoja-wrapped" data-target="octoja-wrapped"><code>octoja.wrapped</code><span>2</span></a></nav></aside>
 <main>
 <h2 id="usage">Usage</h2>
 <pre><code>import { createOctojaClient } from 'octoja-api'
@@ -2448,7 +2449,7 @@ returned access token on the client. postauthoidctotp post /api/auth/oidc/totp">
 </article>
 </details>
 <details class="resource" id="octoja-inventory" open>
-<summary><code>octoja.inventory</code><span class="count">8 methods</span><span class="src">src/octoja/resources/inventory.ts</span></summary>
+<summary><code>octoja.inventory</code><span class="count">11 methods</span><span class="src">src/octoja/resources/inventory.ts</span></summary>
 <p>Inventory: aggregated device, service, software, feature and tag inventories.</p>
 <article class="method" data-search="octoja.inventory.devices(query?: inventorydevicesquery): promise&lt;octojaresult&lt;getinventorydevicesresponse&gt;&gt; list inventoried devices, optionally filtered by customer and device kind. getinventorydevices get /api/inventory/devices">
 <h4><code>octoja.inventory.devices(query?: InventoryDevicesQuery): Promise&lt;OctojaResult&lt;GetInventoryDevicesResponse&gt;&gt;</code></h4>
@@ -2484,6 +2485,21 @@ returned access token on the client. postauthoidctotp post /api/auth/oidc/totp">
 <h4><code>octoja.inventory.tagDevices(query?: TagDevicesQuery): Promise&lt;OctojaResult&lt;GetInventoryTagsDevicesResponse&gt;&gt;</code></h4>
 <p>List devices carrying a given tag in the inventory.</p>
 <div class="meta"><span class="ep"><span class="badge get">GET</span><code>/api/inventory/tags/devices</code></span><span class="sdk">SDK: <code>getInventoryTagsDevices</code></span></div>
+</article>
+<article class="method" data-search="octoja.inventory.serviceinstallationsexport(query?: serviceinstallationsexportquery): promise&lt;octojaresult&lt;getinventoryservicesinstallationsexportresponse&gt;&gt; export service installations across inventoried devices. getinventoryservicesinstallationsexport get /api/inventory/services/installations/export">
+<h4><code>octoja.inventory.serviceInstallationsExport(query?: ServiceInstallationsExportQuery): Promise&lt;OctojaResult&lt;GetInventoryServicesInstallationsExportResponse&gt;&gt;</code></h4>
+<p>Export service installations across inventoried devices.</p>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/api/inventory/services/installations/export</code></span><span class="sdk">SDK: <code>getInventoryServicesInstallationsExport</code></span></div>
+</article>
+<article class="method" data-search="octoja.inventory.softwareinstallationsexport(query?: softwareinstallationsexportquery): promise&lt;octojaresult&lt;getinventorysoftwareinstallationsexportresponse&gt;&gt; export software installations across inventoried devices. getinventorysoftwareinstallationsexport get /api/inventory/software/installations/export">
+<h4><code>octoja.inventory.softwareInstallationsExport(query?: SoftwareInstallationsExportQuery): Promise&lt;OctojaResult&lt;GetInventorySoftwareInstallationsExportResponse&gt;&gt;</code></h4>
+<p>Export software installations across inventoried devices.</p>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/api/inventory/software/installations/export</code></span><span class="sdk">SDK: <code>getInventorySoftwareInstallationsExport</code></span></div>
+</article>
+<article class="method" data-search="octoja.inventory.tagdevicesexport(query?: tagdevicesexportquery): promise&lt;octojaresult&lt;getinventorytagsdevicesexportresponse&gt;&gt; export devices carrying tags in the inventory. getinventorytagsdevicesexport get /api/inventory/tags/devices/export">
+<h4><code>octoja.inventory.tagDevicesExport(query?: TagDevicesExportQuery): Promise&lt;OctojaResult&lt;GetInventoryTagsDevicesExportResponse&gt;&gt;</code></h4>
+<p>Export devices carrying tags in the inventory.</p>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/api/inventory/tags/devices/export</code></span><span class="sdk">SDK: <code>getInventoryTagsDevicesExport</code></span></div>
 </article>
 <article class="method" data-search="octoja.inventory.tags(query?: inventorytagsquery): promise&lt;octojaresult&lt;getinventorytagsresponse&gt;&gt; list the tags found in the inventory. getinventorytags get /api/inventory/tags">
 <h4><code>octoja.inventory.tags(query?: InventoryTagsQuery): Promise&lt;OctojaResult&lt;GetInventoryTagsResponse&gt;&gt;</code></h4>
@@ -3523,10 +3539,24 @@ returned access token on the client. postauthoidctotp post /api/auth/oidc/totp">
 <div class="meta"><span class="ep"><span class="badge post">POST</span><code>/api/webhooks/{id}/test</code></span><span class="sdk">SDK: <code>postWebhooksByIdTest</code></span></div>
 </article>
 </details>
+<details class="resource" id="octoja-wrapped" open>
+<summary><code>octoja.wrapped</code><span class="count">2 methods</span><span class="src">src/octoja/resources/wrapped.ts</span></summary>
+<p>Wrapped: yearly usage summary.</p>
+<article class="method" data-search="octoja.wrapped.availability(): promise&lt;octojaresult&lt;getwrappedavailabilityresponse2&gt;&gt; read which years have a wrapped summary available. getwrappedavailability get /api/wrapped/availability">
+<h4><code>octoja.wrapped.availability(): Promise&lt;OctojaResult&lt;GetWrappedAvailabilityResponse2&gt;&gt;</code></h4>
+<p>Read which years have a wrapped summary available.</p>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/api/wrapped/availability</code></span><span class="sdk">SDK: <code>getWrappedAvailability</code></span></div>
+</article>
+<article class="method" data-search="octoja.wrapped.byyear(year: number | string, query?: wrappedquery): promise&lt;octojaresult&lt;getwrappedbyyearresponse&gt;&gt; read the wrapped summary for `year`. getwrappedbyyear get /api/wrapped/{year}">
+<h4><code>octoja.wrapped.byYear(year: number | string, query?: WrappedQuery): Promise&lt;OctojaResult&lt;GetWrappedByYearResponse&gt;&gt;</code></h4>
+<p>Read the wrapped summary for `year`.</p>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/api/wrapped/{year}</code></span><span class="sdk">SDK: <code>getWrappedByYear</code></span></div>
+</article>
+</details>
 <p id="empty" hidden>No methods match the current filter.</p>
 </main>
 </div>
-<footer>DO NOT EDIT — generated by <code>bun run docs</code>. Edit JSDoc in <code>src/octoja/**/*.ts</code> instead. Raw generated SDK (<code>src/generated/sdk.gen.ts</code>, 658 functions) is documented via JSDoc/OpenAPI, not here.</footer>
+<footer>DO NOT EDIT — generated by <code>bun run docs</code>. Edit JSDoc in <code>src/octoja/**/*.ts</code> instead. Raw generated SDK (<code>src/generated/sdk.gen.ts</code>, 663 functions) is documented via JSDoc/OpenAPI, not here.</footer>
 <script>
 const q = document.getElementById('q');
 const methods = Array.from(document.querySelectorAll('.method'));

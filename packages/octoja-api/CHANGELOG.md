@@ -11,6 +11,9 @@ _unreleased_
 - **breaking:** `OctojaApiError` is now a `better-result` `TaggedError` (`_tag: 'OctojaApiError'`) with an optional
   `cause`
 - new runtime dependency: `better-result`
+- Update to Octoja API 1.1.1436
+- New `octoja.wrapped` resource (`availability`, `byYear`)
+- New `octoja.inventory` exports: `serviceInstallationsExport`, `softwareInstallationsExport`, `tagDevicesExport`
 
 ## 0.3.0
 _2026-12-15_
