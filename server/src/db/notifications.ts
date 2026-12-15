@@ -11,6 +11,8 @@
 import { Result } from 'better-result'
 import { and, eq, inArray, lte, type SQL, sql } from 'drizzle-orm'
 import type {
+	ChangeProposal,
+	ChangeProposalResultJson,
 	IntegrationProvider,
 	NotificationJson,
 	NotificationKind,
@@ -19,7 +21,7 @@ import type {
 	NotificationSubjectJson,
 	Permission,
 } from 'shared/src/schemas'
-import { notifications } from '../schema'
+import { devices, employee_tenants, employees, notifications } from '../schema'
 import { nowSeconds } from '../util/time'
 import { getDb } from './connection'
 import { NotFoundError } from './errors'
@@ -73,6 +75,108 @@ export async function notify(input: NewNotification): Promise<void> {
 	}
 }
 
+/** The proposing API token: its name and the tenant it is limited to (null = all). */
+export interface ProposalSource {
+	name: string
+	tenant_id: number | null
+}
+
+/**
+ * Subject of a proposal with the tenant its notification belongs to; null
+ * when missing or outside the token's tenant (both answer 404, so a token
+ * learns nothing about other tenants).
+ */
+async function proposalSubject(
+	subject: ChangeProposal['subject'],
+	tokenTenant: number | null,
+): Promise<{ subject: NotificationSubjectJson; tenant_id: number | null } | null> {
+	if (subject.type === 'device') {
+		const [row] = await getDb()
+			.select({ name: devices.name, tenant_id: devices.tenant_id })
+			.from(devices)
+			.where(eq(devices.id, subject.id))
+			.limit(1)
+		if (!row || (tokenTenant !== null && row.tenant_id !== tokenTenant)) {
+			return null
+		}
+		return {
+			subject: { type: 'device', id: subject.id, name: row.name, detail: null },
+			tenant_id: row.tenant_id,
+		}
+	}
+	const [row] = await getDb()
+		.select({ name: employees.name, tenant_id: employees.tenant_id })
+		.from(employees)
+		.where(eq(employees.id, subject.id))
+		.limit(1)
+	if (!row) {
+		return null
+	}
+	// Employees belong to several tenants: a limited token must share one,
+	// which the notification then belongs to; otherwise the home tenant.
+	if (tokenTenant !== null) {
+		const [member] = await getDb()
+			.select({ tenant_id: employee_tenants.tenant_id })
+			.from(employee_tenants)
+			.where(
+				and(
+					eq(employee_tenants.employee_id, subject.id),
+					eq(employee_tenants.tenant_id, tokenTenant),
+				),
+			)
+			.limit(1)
+		if (!member) {
+			return null
+		}
+	}
+	return {
+		subject: { type: 'employee', id: subject.id, name: row.name, detail: null },
+		tenant_id: tokenTenant ?? row.tenant_id,
+	}
+}
+
+/**
+ * Records an external system's proposal as a `change_proposed` notification
+ * for users with `edit` on the subject's tenant. Nothing is applied.
+ */
+export async function proposeChange(
+	source: ProposalSource,
+	input: ChangeProposal,
+): Promise<Result<ChangeProposalResultJson, Error>> {
+	const resolved = await proposalSubject(input.subject, source.tenant_id)
+	if (!resolved) {
+		return Result.err(new NotFoundError(`${input.subject.type} not found`))
+	}
+	try {
+		const [row] = await getDb()
+			.insert(notifications)
+			.values({
+				created_at: nowSeconds(),
+				kind: 'change_proposed',
+				provider: null,
+				tenant_id: resolved.tenant_id,
+				permission: 'edit',
+				params: {
+					source: source.name,
+					title: input.title,
+					...(input.comment ? { comment: input.comment } : {}),
+				},
+				subjects: [resolved.subject],
+				changes: input.changes.map((change) => ({
+					field: change.field,
+					from: change.from ?? null,
+					to: change.to,
+				})),
+			})
+			.returning({ id: notifications.id })
+		return row
+			? Result.ok({ notification_id: row.id })
+			: Result.err(new Error('Insert did not return an id'))
+	} catch (e) {
+		return Result.err(errOf(e))
+	}
+}
+
 /** Who asks: their permissions and, for scoped users, their tenants. */
 export interface NotificationViewer {
 	permissions: ReadonlySet<Permission>
@@ -99,6 +203,7 @@ function notificationJson(row: NotificationRow): NotificationJson {
 		tenant_id: row.tenant_id,
 		params: row.params,
 		subjects: row.subjects,
+		changes: row.changes,
 		state: row.state as NotificationState,
 		resolved_at: row.resolved_at,
 		resolved_by: row.resolved_by,

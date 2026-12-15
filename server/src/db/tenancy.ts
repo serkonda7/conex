@@ -36,6 +36,7 @@ import {
 	type TenantUpdate,
 } from 'shared/src/schemas'
 import {
+	api_tokens,
 	device_roles,
 	devices,
 	employee_tenants,
@@ -863,6 +864,11 @@ export async function deleteTenant(
 			user_tenants,
 			eq(user_tenants.tenant_id, id),
 			'Tenant still has users; reassign them before deleting',
+		],
+		[
+			api_tokens,
+			eq(api_tokens.tenant_id, id),
+			'Tenant still has API tokens; delete them first',
 		],
 		[
 			sites,

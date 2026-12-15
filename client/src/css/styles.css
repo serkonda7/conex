@@ -2288,6 +2288,16 @@ tbody tr:last-child td {
 	}
 }
 
+/* New API token: the secret wraps and its copy button always shows. */
+.api-token-secret .copy-value {
+	white-space: normal;
+	word-break: break-all;
+}
+
+.api-token-secret .copy-value-btn {
+	opacity: 1;
+}
+
 /* Phone numbers with a scope: number, type and scope each get a column. */
 .contact-list-scoped {
 	grid-template-columns: max-content max-content auto;

@@ -38,6 +38,7 @@ import {
 	LOCATION_TYPES,
 	MODULE_KEYS,
 	type ModuleData,
+	type NotificationChangeJson,
 	type NotificationSubjectJson,
 	POE_MODES,
 	POE_TYPES,
@@ -146,6 +147,27 @@ export const user_tenants = pgTable(
 		primaryKey({ columns: [table.user_id, table.tenant_id] }),
 		index('user_tenants_tenant_id_idx').on(table.tenant_id),
 	],
+)
+
+// API tokens for external systems (`db/api_tokens.ts`): only the SHA-256 of
+// the secret is stored; every token expires (`expires_at`). `tenant_id` limits a token to one tenant (NULL = all);
+// tenant delete is blocked while referenced (`db/tenancy.ts`).
+export const api_tokens = pgTable(
+	'api_tokens',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		name: text('name').notNull().unique(),
+		token_hash: text('token_hash').notNull().unique(),
+		prefix: text('prefix').notNull(),
+		tenant_id: integer('tenant_id').references(() => tenants.id),
+		created_at: bigint('created_at', { mode: 'number' }).notNull(),
+		// Kept as text so the row stays readable after the user is deleted.
+		created_by: text('created_by').notNull(),
+		// Requests with the token fail from then on; it stays listed until deleted.
+		expires_at: bigint('expires_at', { mode: 'number' }).notNull(),
+		last_used_at: bigint('last_used_at', { mode: 'number' }),
+	},
+	(table) => [index('api_tokens_tenant_id_idx').on(table.tenant_id)],
 )
 
 export const sessions = pgTable(
@@ -1810,6 +1832,8 @@ export const notifications = pgTable(
 		permission: text('permission').notNull(),
 		params: jsonb('params').$type<Record<string, string | number>>().notNull(),
 		subjects: jsonb('subjects').$type<NotificationSubjectJson[]>().notNull(),
+		// Proposed field changes (`change_proposed`); empty for other kinds.
+		changes: jsonb('changes').$type<NotificationChangeJson[]>().notNull().default([]),
 		// `open` | `done`.
 		state: text('state').notNull().default('open'),
 		resolved_at: bigint('resolved_at', { mode: 'number' }),

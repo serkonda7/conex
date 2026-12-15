@@ -141,6 +141,8 @@ const READS: Record<string, Reach> = {
 	users: [...TENANCY, 'roles', 'employees'],
 	// User counts.
 	roles: ['users'],
+	// Tenant names.
+	'api-tokens': [...TENANCY],
 	// Owners, floor plans with their placed racks, devices, ports and jacks, outlets.
 	attachments: [...INVENTORY, 'users'],
 	// Owner and tenant names, placed racks, devices, outlets and jacks with their
@@ -237,6 +239,7 @@ const WRITES: Record<string, Reach> = {
 	'saved-layouts': [],
 	'calendar-sync': [],
 	notifications: [],
+	'api-tokens': [],
 	// Sign-in, users and roles change the session's permissions and tenant scope.
 	auth: ALL,
 	users: ALL,

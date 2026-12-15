@@ -1,16 +1,21 @@
-import type { NotificationSubjectJson, NotificationSubjectType } from 'shared/src/schemas'
+import type {
+	NotificationChangeJson,
+	NotificationSubjectJson,
+	NotificationSubjectType,
+} from 'shared/src/schemas'
 import { createSignal, For, type JSX, Show } from 'solid-js'
 import { fetch_notification, type NotificationJson } from '../../api/notifications'
 import { DetailCard, DetailShell } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
 import { t, tp } from '../../i18n'
-import { notificationKindLabel, providerLabel } from '../../i18n/labels'
+import { notificationKindLabel } from '../../i18n/labels'
 import { createRecord } from '../../lib/resource'
 import { formatTime } from '../../lib/time'
 import {
 	NotificationStateBadge,
 	NotificationStateButton,
 	notificationMessage,
+	notificationSource,
 	notificationTenant,
 } from './common'
 
@@ -23,6 +28,18 @@ function subjectLabel(type: NotificationSubjectType): string {
 	return tp(type === 'device' ? 'entity.device' : 'entity.employee', 1)
 }
 
+/** A proposed or current value; a muted placeholder for none. */
+function ProposalValue(props: { value: string | null }): JSX.Element {
+	return (
+		<Show
+			when={props.value !== null && props.value !== ''}
+			fallback={<span class="text-muted">{t('notifications.emptyValue')}</span>}
+		>
+			{props.value}
+		</Show>
+	)
+}
+
 /**
  * /notifications/:id — one background result: what happened, when and for
  * which tenant, and every object it touched with what it was matched to, to
@@ -31,6 +48,8 @@ function subjectLabel(type: NotificationSubjectType): string {
 export function NotificationDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [notification] = createRecord(() => props.id, fetch_notification, setError)
+	const hasDetails = (): boolean =>
+		notification()?.subjects.some((s) => s.detail !== null) ?? false
 
 	return (
 		<div>
@@ -61,13 +80,17 @@ export function NotificationDetailPage(props: { id: number }): JSX.Element {
 								<dt>{t('common.type')}</dt>
 								<dd>{notificationKindLabel(n().kind)}</dd>
 								<dt>{t('notifications.source')}</dt>
-								<dd>
-									{n().provider === null
-										? t('changelog.system')
-										: providerLabel(n().provider ?? '')}
-								</dd>
+								<dd>{notificationSource(n())}</dd>
 								<dt>{t('entity.tenant.one')}</dt>
 								<dd>{notificationTenant(n())}</dd>
+								<Show when={n().params.comment}>
+									{(comment: () => string | number): JSX.Element => (
+										<>
+											<dt>{t('notifications.comment')}</dt>
+											<dd>{comment()}</dd>
+										</>
+									)}
+								</Show>
 								<Show when={n().resolved_at}>
 									{(at: () => number): JSX.Element => (
 										<>
@@ -98,7 +121,9 @@ export function NotificationDetailPage(props: { id: number }): JSX.Element {
 											<tr>
 												<th>{t('common.type')}</th>
 												<th>{t('changelog.object')}</th>
-												<th>{t('notifications.matchedWith')}</th>
+												<Show when={hasDetails()}>
+													<th>{t('notifications.matchedWith')}</th>
+												</Show>
 											</tr>
 										</thead>
 										<tbody>
@@ -113,7 +138,9 @@ export function NotificationDetailPage(props: { id: number }): JSX.Element {
 																{s.name}
 															</a>
 														</td>
-														<td>{s.detail ?? '—'}</td>
+														<Show when={hasDetails()}>
+															<td>{s.detail ?? '—'}</td>
+														</Show>
 													</tr>
 												)}
 											</For>
@@ -131,6 +158,41 @@ export function NotificationDetailPage(props: { id: number }): JSX.Element {
 									</Show>
 								</Show>
 							</section>
+
+							<Show when={n().changes.length > 0}>
+								<section aria-label={t('notifications.proposedChanges')}>
+									<div class="page-header">
+										<h3>{t('notifications.proposedChanges')}</h3>
+									</div>
+									<table class="changelog-diff">
+										<thead>
+											<tr>
+												<th>{t('notifications.field')}</th>
+												<th>{t('notifications.currentValue')}</th>
+												<th>{t('notifications.proposedValue')}</th>
+											</tr>
+										</thead>
+										<tbody>
+											<For each={n().changes}>
+												{(change: NotificationChangeJson): JSX.Element => (
+													<tr>
+														<td>{change.field}</td>
+														<td>
+															<ProposalValue value={change.from} />
+														</td>
+														<td>
+															<ProposalValue value={change.to} />
+														</td>
+													</tr>
+												)}
+											</For>
+										</tbody>
+									</table>
+									<Show when={n().state === 'open'}>
+										<p class="text-muted">{t('notifications.applyHint')}</p>
+									</Show>
+								</section>
+							</Show>
 						</>
 					)}
 				</Show>

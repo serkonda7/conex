@@ -438,6 +438,8 @@ const AUDIT_EVENT_KEYS: Record<AuditEvent, MessageKey> = {
 	'role.create': 'auditEvent.roleCreate',
 	'role.update': 'auditEvent.roleUpdate',
 	'role.delete': 'auditEvent.roleDelete',
+	'api_token.create': 'auditEvent.apiTokenCreate',
+	'api_token.delete': 'auditEvent.apiTokenDelete',
 	'integration.device_create': 'auditEvent.integrationDeviceCreate',
 	'integration.device_update': 'auditEvent.integrationDeviceUpdate',
 	'integration.ticket_create': 'auditEvent.integrationTicketCreate',
@@ -455,6 +457,7 @@ export function auditEventOptions(): { value: AuditEvent; label: string }[] {
 
 const NOTIFICATION_KIND_KEYS: Record<NotificationKind, MessageKey> = {
 	auto_linked: 'notificationKind.autoLinked',
+	change_proposed: 'notificationKind.changeProposed',
 }
 
 /** Notification kind (`auto_linked`, …). */

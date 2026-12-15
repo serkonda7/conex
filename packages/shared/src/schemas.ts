@@ -2641,6 +2641,60 @@ export type UserCreate = v.InferOutput<typeof UserCreateSchema>
 export type UserUpdate = v.InferOutput<typeof UserUpdateSchema>
 export type UserListQuery = v.InferOutput<typeof UserListQuerySchema>
 
+/**
+ * API tokens (`users.manage`): let external systems call the external API
+ * (`/external/…`, `Authorization: Bearer <token>`). A token acts for no user;
+ * `tenant_id` limits it to one tenant, null = all tenants. The secret is
+ * shown once on creation and stored only as a hash.
+ */
+/** Lifetimes offered for a new API token, in days; the first is the longest allowed. */
+export const API_TOKEN_VALID_DAYS = [30, 90, 180, 365] as const
+
+export const API_TOKEN_DEFAULT_DAYS = 90
+
+/** A token always expires: `valid_days` after creation, at most a year. */
+export const ApiTokenCreateSchema = v.strictObject({
+	name: NameSchema,
+	tenant_id: NullableIdSchema,
+	valid_days: v.pipe(
+		v.number(),
+		v.integer(),
+		v.minValue(1),
+		v.maxValue(Math.max(...API_TOKEN_VALID_DAYS)),
+	),
+})
+
+export type ApiTokenCreate = v.InferOutput<typeof ApiTokenCreateSchema>
+
+export const ApiTokenListQuerySchema = v.object({
+	...ListQueryEntries,
+	sort: v.optional(v.picklist(['name', 'created_at', 'expires_at', 'last_used_at']), 'name'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type ApiTokenListQuery = v.InferOutput<typeof ApiTokenListQuerySchema>
+
+export interface ApiTokenJson {
+	id: number
+	name: string
+	/** First characters of the secret, to tell tokens apart. */
+	prefix: string
+	/** Tenant the token is limited to; null = all tenants. */
+	tenant_id: number | null
+	/** Unix seconds. */
+	created_at: number
+	created_by: string
+	/** Unix seconds; the token is rejected from then on. */
+	expires_at: number
+	/** Unix seconds of the last accepted request; null = never used. */
+	last_used_at: number | null
+}
+
+/** `POST /api-tokens`: the new token with its secret, returned only here. */
+export interface ApiTokenCreatedJson extends ApiTokenJson {
+	token: string
+}
+
 // ---------------------------------------------------------------------------
 // Audit log (admin-only, read-only)
 // ---------------------------------------------------------------------------
@@ -2663,6 +2717,8 @@ export const AUDIT_EVENTS = [
 	'role.create',
 	'role.update',
 	'role.delete',
+	'api_token.create',
+	'api_token.delete',
 	'integration.device_create',
 	'integration.device_update',
 	'integration.ticket_create',
@@ -2672,7 +2728,7 @@ export const AuditEventSchema = v.picklist(AUDIT_EVENTS)
 
 export type AuditEvent = v.InferOutput<typeof AuditEventSchema>
 
-/** `search` matches username, target user, role name, device name, ticket title, tenant name, peer IP or forwarded-for. Defaults to newest first. */
+/** `search` matches username, target user, role name, device name, ticket title, tenant name, API token name, peer IP or forwarded-for. Defaults to newest first. */
 export const AuditLogListQuerySchema = v.object({
 	...ListQueryEntries,
 	event: v.optional(
@@ -2741,7 +2797,20 @@ export interface AuditTicketDetail {
 	device_name?: string
 }
 
-export type AuditDetail = AuditDeviceDetail | AuditUserDetail | AuditRoleDetail | AuditTicketDetail
+/** API token an `api_token.*` event acted upon, named as it was then. */
+export interface AuditApiTokenDetail {
+	token_id: number
+	token_name: string
+	/** First characters of the secret. */
+	prefix: string
+	/** Tenant the token is limited to; null = all tenants. */
+	tenant_name: string | null
+	/** Unix seconds; absent in entries written before tokens expired. */
+	expires_at?: number
+}
+
+export type AuditDetail =
+	AuditDeviceDetail | AuditUserDetail | AuditRoleDetail | AuditTicketDetail | AuditApiTokenDetail
 
 export interface AuditLogEntryJson {
 	id: number
@@ -3905,8 +3974,10 @@ export interface ObjectChangeJson {
 /**
  * What a background action reports:
  * - `auto_linked`: a sync linked conex objects to external ones on its own.
+ * - `change_proposed`: an external system proposed changes to an object
+ *   (`POST /external/proposals`), for someone with `edit` to apply or drop.
  */
-export const NOTIFICATION_KINDS = ['auto_linked'] as const
+export const NOTIFICATION_KINDS = ['auto_linked', 'change_proposed'] as const
 
 export const NotificationKindSchema = v.picklist(NOTIFICATION_KINDS)
 
@@ -3931,6 +4002,50 @@ export interface NotificationSubjectJson {
 	name: string
 	/** What the action matched or changed it with, e.g. the external name. */
 	detail: string | null
+}
+
+/** One field change of a `change_proposed` notification, as the proposer put it. */
+export interface NotificationChangeJson {
+	field: string
+	/** Value the proposer saw; null when not given. */
+	from: string | null
+	/** Proposed value; null = clear it. */
+	to: string | null
+}
+
+const ProposalTextSchema = v.pipe(v.string(), v.trim(), v.maxLength(1000))
+
+/**
+ * `POST /external/proposals` (API token): an external system proposes
+ * changes to one conex object. Nothing is applied: the proposal becomes a
+ * `change_proposed` notification for users with `edit` on the object's tenant.
+ */
+export const ChangeProposalSchema = v.strictObject({
+	subject: v.strictObject({
+		type: v.picklist(NOTIFICATION_SUBJECT_TYPES),
+		id: IdSchema,
+	}),
+	/** One line saying what and why, e.g. "Serial number differs from RMM". */
+	title: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
+	comment: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(2000)), undefined),
+	changes: v.pipe(
+		v.array(
+			v.strictObject({
+				field: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
+				from: v.optional(v.nullable(ProposalTextSchema), null),
+				to: v.nullable(ProposalTextSchema),
+			}),
+		),
+		v.minLength(1),
+		v.maxLength(50),
+	),
+})
+
+export type ChangeProposal = v.InferOutput<typeof ChangeProposalSchema>
+
+/** `POST /external/proposals`: the notification that now carries the proposal. */
+export interface ChangeProposalResultJson {
+	notification_id: number
 }
 
 /** `search` matches the subjects' names. Defaults to newest first. */
@@ -3966,9 +4081,14 @@ export interface NotificationJson {
 	provider: IntegrationProvider | null
 	/** Tenant the result belongs to; null for shared data (global users only). */
 	tenant_id: number | null
-	/** Values for the kind's message, e.g. counts. */
+	/**
+	 * Values for the kind's message, e.g. counts; `change_proposed` carries
+	 * `source` (the API token's name), `title` and optionally `comment`.
+	 */
 	params: Record<string, string | number>
 	subjects: NotificationSubjectJson[]
+	/** Proposed field changes (`change_proposed`); empty for other kinds. */
+	changes: NotificationChangeJson[]
 	state: NotificationState
 	/** When and by whom it was marked done; null while open. */
 	resolved_at: number | null

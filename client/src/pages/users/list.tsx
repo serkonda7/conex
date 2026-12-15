@@ -14,11 +14,16 @@ import { t, tp } from '../../i18n'
 import { useNameOf } from '../../lib/lookup'
 import { createRows } from '../../lib/resource'
 
-/** Users ↔ roles tabs. */
-export function userTabs(active: 'users' | 'roles'): ListTab[] {
+/** Users ↔ roles ↔ API tokens tabs. */
+export function userTabs(active: 'users' | 'roles' | 'apiTokens'): ListTab[] {
 	return [
 		{ label: tp('entity.user', 2), href: '/users', active: active === 'users' },
 		{ label: tp('entity.role', 2), href: '/roles', active: active === 'roles' },
+		{
+			label: tp('entity.apiToken', 2),
+			href: '/api-tokens',
+			active: active === 'apiTokens',
+		},
 	]
 }
 

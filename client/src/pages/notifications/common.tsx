@@ -6,13 +6,26 @@ import { notificationStateLabel, providerLabel } from '../../i18n/labels'
 import { useAction } from '../../lib/resource'
 import { contextTenantRows } from '../../lib/tenant_context'
 
+/** Who acted: the integration, the proposing API token or conex itself. */
+export function notificationSource(n: NotificationJson): string {
+	if (n.kind === 'change_proposed') {
+		return String(n.params.source ?? t('changelog.system'))
+	}
+	return n.provider === null ? t('changelog.system') : providerLabel(n.provider)
+}
+
 /** What happened, in one line (e.g. "TANSS linked 3 objects on its own"). */
 export function notificationMessage(n: NotificationJson): string {
-	const provider = n.provider === null ? t('changelog.system') : providerLabel(n.provider)
+	const source = notificationSource(n)
 	switch (n.kind) {
 		case 'auto_linked':
 			return tp('notifications.autoLinked', Number(n.params.count ?? n.subjects.length), {
-				provider,
+				provider: source,
+			})
+		case 'change_proposed':
+			return t('notifications.changeProposed', {
+				source,
+				title: String(n.params.title ?? ''),
 			})
 	}
 }

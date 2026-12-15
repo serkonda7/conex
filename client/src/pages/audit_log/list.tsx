@@ -1,4 +1,5 @@
 import type {
+	AuditApiTokenDetail,
 	AuditDetail,
 	AuditDeviceDetail,
 	AuditEvent,
@@ -22,7 +23,7 @@ import {
 	providerLabel,
 } from '../../i18n/labels'
 import { usePagedList } from '../../lib/paged_list'
-import { formatRelative, formatTime } from '../../lib/time'
+import { formatDay, formatRelative, formatTime } from '../../lib/time'
 import { shortUserAgent } from '../../lib/user_agent'
 
 const AUDIT_EVENT_BADGE: Record<AuditEvent, string> = {
@@ -34,6 +35,8 @@ const AUDIT_EVENT_BADGE: Record<AuditEvent, string> = {
 	'role.create': 'badge-planned',
 	'role.update': 'badge-planned',
 	'role.delete': 'badge-decommissioned',
+	'api_token.create': 'badge-planned',
+	'api_token.delete': 'badge-decommissioned',
 	'integration.device_create': 'badge-planned',
 	'integration.device_update': 'badge-planned',
 	'integration.ticket_create': 'badge-planned',
@@ -127,7 +130,28 @@ function RoleDetail(props: { detail: AuditRoleDetail }): JSX.Element {
 	)
 }
 
-/** Event-specific context: the account hit, the role changed, the device written or the ticket opened. */
+/** API token an `api_token.*` event created or deleted: its prefix and tenant. */
+function ApiTokenDetail(props: { detail: AuditApiTokenDetail }): JSX.Element {
+	const d = (): AuditApiTokenDetail => props.detail
+	return (
+		<span>
+			{d().token_name}{' '}
+			<span class="text-muted">
+				{t('audit.apiTokenScope', {
+					prefix: d().prefix,
+					tenant: d().tenant_name ?? t('common.allTenants'),
+				})}
+				<Show when={d().expires_at}>
+					{(at: () => number): JSX.Element => (
+						<>, {t('apiToken.expiresOn', { date: formatDay(at()) })}</>
+					)}
+				</Show>
+			</span>
+		</span>
+	)
+}
+
+/** Event-specific context: the account hit, the role or API token changed, the device written or the ticket opened. */
 function AuditDetailCell(props: { detail: AuditDetail }): JSX.Element {
 	const detail = props.detail
 	if ('target_username' in detail) {
@@ -135,6 +159,9 @@ function AuditDetailCell(props: { detail: AuditDetail }): JSX.Element {
 	}
 	if ('ticket_id' in detail) {
 		return <TicketDetail detail={detail} />
+	}
+	if ('token_name' in detail) {
+		return <ApiTokenDetail detail={detail} />
 	}
 	return 'role_name' in detail ? <RoleDetail detail={detail} /> : <DeviceDetail detail={detail} />
 }

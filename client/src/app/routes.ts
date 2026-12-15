@@ -21,6 +21,7 @@ import {
 	IconFolder,
 	IconHeartbeat,
 	IconHistory,
+	IconKey,
 	IconLayoutColumns,
 	IconLayoutDashboard,
 	IconListDetails,
@@ -60,6 +61,12 @@ function lazyPage<P extends object>(load: () => Promise<Component<P>>): Componen
 	return lazy(async () => ({ default: await load() }))
 }
 
+const ApiTokenAddPage = lazyPage(() =>
+	import('../pages/api_tokens/add').then((m) => m.ApiTokenAddPage),
+)
+const ApiTokensPage = lazyPage(() =>
+	import('../pages/api_tokens/list').then((m) => m.ApiTokensPage),
+)
 const AuditLogPage = lazyPage(() => import('../pages/audit_log/list').then((m) => m.AuditLogPage))
 const BillingPage = lazyPage(() => import('../pages/billing/view').then((m) => m.BillingPage))
 const ChangeDetailPage = lazyPage(() =>
@@ -591,6 +598,16 @@ export const SECTIONS: readonly Section[] = [
 		list: RolesPage,
 		add: RoleAddPage,
 		edit: RoleEditPage,
+	},
+	{
+		path: 'api-tokens',
+		noun: (n: number): string => tp('entity.apiToken', n),
+		permission: 'users.manage',
+		icon: IconKey,
+		// A tab of the users page.
+		hideInNav: true,
+		list: ApiTokensPage,
+		add: ApiTokenAddPage,
 	},
 	{
 		path: 'billing',

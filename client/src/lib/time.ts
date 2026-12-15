@@ -30,6 +30,11 @@ export function formatTime(seconds: number): string {
 	return dateTimeFormat().format(new Date(seconds * 1000))
 }
 
+/** Unix seconds as a local date (no time) in the UI language. */
+export function formatDay(seconds: number): string {
+	return dateFormat().format(new Date(seconds * 1000))
+}
+
 /** `YYYY-MM-DD` calendar date in the UI language; UTC keeps the day from shifting. */
 export function formatDate(date: string): string {
 	return calendarDateFormat().format(new Date(date))
