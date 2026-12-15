@@ -3924,11 +3924,11 @@ del.diff-removed {
 	min-width: 0;
 }
 
-/* List name cell: floor plan button right after the name, centred vertically. */
+/* List name cell: plan buttons lined up by `NameWithPlan`'s margin. */
 .name-with-plan {
 	display: inline-flex;
 	align-items: center;
-	gap: 1rem;
+	white-space: nowrap;
 }
 
 .plan-button {

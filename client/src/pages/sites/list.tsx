@@ -18,7 +18,7 @@ import {
 	useQueryFilter,
 	useQueryFilterList,
 } from '../../components/list_page'
-import { PlanButton } from '../../components/plan_tree'
+import { NameWithPlan, PlanButton } from '../../components/plan_tree'
 import { t, tp } from '../../i18n'
 import { yesNoOptions } from '../../i18n/labels'
 import { useNameOf } from '../../lib/lookup'
@@ -71,10 +71,14 @@ export function SitesPage(): JSX.Element {
 		{
 			...nameColumn<SiteListItem>(tp('entity.site', 1), '/sites', { sortable: true }),
 			getValue: (s: SiteListItem): JSX.Element => (
-				<span class="name-with-plan">
-					<a href={`/sites/${s.id}`}>{s.name}</a>
-					<PlanButton plan={s.floorplan_id === null ? null : { id: s.floorplan_id }} />
-				</span>
+				<NameWithPlan
+					name={<a href={`/sites/${s.id}`}>{s.name}</a>}
+					plan={
+						<PlanButton
+							plan={s.floorplan_id === null ? null : { id: s.floorplan_id }}
+						/>
+					}
+				/>
 			),
 		},
 		descriptionColumn({ sortable: true }),

@@ -1,5 +1,5 @@
 import type { LocationListQuery } from 'shared/src/schemas'
-import type { JSX } from 'solid-js'
+import { type JSX, Show } from 'solid-js'
 import {
 	delete_location,
 	fetch_locations,
@@ -10,7 +10,6 @@ import {
 	type LocationType,
 } from '../../api/tenancy'
 import { type DataTableColumn, descriptionColumn } from '../../components/data_table'
-import { floorplanColumn } from '../../components/drawn_plan_link'
 import { IconLabel } from '../../components/icon_label'
 import {
 	EntityListPage,
@@ -20,6 +19,7 @@ import {
 	useQueryFilter,
 	useQueryFilterList,
 } from '../../components/list_page'
+import { NameWithPlan, PlanButton } from '../../components/plan_tree'
 import { TreeName, type TreeToggle } from '../../components/tree_name'
 import { t, tp } from '../../i18n'
 import { locationTypeLabel, locationTypeOptions, yesNoOptions } from '../../i18n/labels'
@@ -34,10 +34,20 @@ export function LocationTreeName(props: {
 	location: LocationRow
 	depth: number
 	toggle?: TreeToggle
+	/** Shown right after the name, e.g. a floor plan button. */
+	after?: JSX.Element
 }): JSX.Element {
 	return (
 		<TreeName depth={props.depth} toggle={props.toggle}>
-			<a href={`/locations/${props.location.id}`}>{props.location.name}</a>
+			<Show
+				when={props.after}
+				fallback={<a href={`/locations/${props.location.id}`}>{props.location.name}</a>}
+			>
+				<NameWithPlan
+					name={<a href={`/locations/${props.location.id}`}>{props.location.name}</a>}
+					plan={props.after}
+				/>
+			</Show>
 		</TreeName>
 	)
 }
@@ -104,6 +114,13 @@ export function LocationsPage(): JSX.Element {
 						}),
 						onToggle: (): void => tree.toggle(l.id),
 					}}
+					after={
+						<PlanButton
+							plan={l.floorplan_id === null ? null : { id: l.floorplan_id }}
+							linked={l.linked_floorplan}
+							focus={{ location: l.id }}
+						/>
+					}
 				/>
 			),
 		},
@@ -123,7 +140,6 @@ export function LocationsPage(): JSX.Element {
 				<a href={`/sites/${l.site_id}`}>{l.site_name}</a>
 			),
 		},
-		floorplanColumn<LocationListRow>((l: LocationListRow) => l.linked_floorplan),
 		descriptionColumn({ sortable: true }),
 		{
 			key: 'tenant',
@@ -166,7 +182,7 @@ export function LocationsPage(): JSX.Element {
 			filtered={filterTenant() !== '' || tenantContext().kind !== 'all'}
 			columns={columns}
 			columnsKey="locations"
-			defaultColumns={['name', 'type', 'site', 'floorplan']}
+			defaultColumns={['name', 'type', 'site']}
 			rowName={(l: LocationRow): string => l.name}
 			editHref={(l: LocationRow): string => `/locations/${l.id}/edit`}
 			emptyText={t('location.empty')}

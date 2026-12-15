@@ -5,7 +5,7 @@
  * it), else for `offer` a button that draws its own.
  */
 import { IconMap, IconPlus } from '@tabler/icons-solidjs'
-import { type JSX, Show } from 'solid-js'
+import { type JSX, onCleanup, onMount, Show } from 'solid-js'
 import { t, tp } from '../i18n'
 import { type FloorplanFocus, floorplanHref } from '../lib/floorplan_link'
 
@@ -70,5 +70,73 @@ export function PlanButton(props: {
 				</a>
 			)}
 		</Show>
+	)
+}
+
+/** Tables with a pending re-alignment of their `NameWithPlan` cells. */
+const pendingTables = new Set<HTMLTableElement>()
+
+/**
+ * Lines up every plan button of a table 1rem after its longest name: each
+ * button's margin makes up for its own name being shorter.
+ */
+function alignPlanButtons(table: HTMLTableElement): void {
+	const rows = [...table.querySelectorAll<HTMLElement>('.name-with-plan')]
+	const ends = rows.map((row: HTMLElement): number => {
+		const name = row.firstElementChild
+		return name ? name.getBoundingClientRect().right : 0
+	})
+	const longest = Math.max(...ends)
+	rows.forEach((row: HTMLElement, i: number) => {
+		const button = row.children[1] as HTMLElement | undefined
+		if (button) {
+			button.style.marginLeft = `calc(1rem + ${longest - ends[i]}px)`
+		}
+	})
+}
+
+function scheduleAlign(table: HTMLTableElement): void {
+	if (pendingTables.size === 0) {
+		requestAnimationFrame(() => {
+			for (const pending of pendingTables) {
+				alignPlanButtons(pending)
+			}
+			pendingTables.clear()
+		})
+	}
+	pendingTables.add(table)
+}
+
+/** List name cell: the name, then `plan` lined up with the table's other plan buttons. */
+export function NameWithPlan(props: { name: JSX.Element; plan: JSX.Element }): JSX.Element {
+	let span: HTMLSpanElement | undefined
+	const realign = (): void => {
+		const table = span?.closest('table')
+		if (table) {
+			scheduleAlign(table)
+		}
+	}
+	onMount(() => {
+		realign()
+		// Fonts, column resizing and tree expansion change name widths.
+		const observer = new ResizeObserver(realign)
+		const name = span?.firstElementChild
+		if (name) {
+			observer.observe(name)
+		}
+		const cell = span?.closest('td')
+		if (cell) {
+			observer.observe(cell)
+		}
+		onCleanup(() => {
+			observer.disconnect()
+			realign()
+		})
+	})
+	return (
+		<span class="name-with-plan" ref={span}>
+			{props.name}
+			{props.plan}
+		</span>
 	)
 }
