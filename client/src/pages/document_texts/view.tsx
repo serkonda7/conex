@@ -1,7 +1,8 @@
 /**
- * Document texts on the tenant page: the hand-written Markdown chapters of the
- * customer documents (backup and restore plan, BCM concept). Pick a document,
- * edit its sections, save each section on its own. Read-only without edit.
+ * /document-texts — the hand-written Markdown chapters of the customer
+ * documents (backup and restore plan, BCM concept). The tenant follows the
+ * top-bar tenant context (the picker here sets it); pick a document, edit its
+ * sections, save each section on its own. Read-only without edit.
  */
 import {
 	DOCUMENT_TEXT_KINDS,
@@ -13,11 +14,12 @@ import {
 import { createEffect, createSignal, For, type JSX, on, Show } from 'solid-js'
 import { fetch_document_texts, save_document_text } from '../../api/document_texts'
 import { InlineError } from '../../components/feedback'
-import { Hint, SelectField, TextAreaField } from '../../components/form'
+import { SelectField, TextAreaField } from '../../components/form'
 import type { MessageKey } from '../../i18n'
-import { t } from '../../i18n'
+import { t, tp } from '../../i18n'
 import { createRowsFor, useAction } from '../../lib/resource'
-import { canGlobal } from '../../lib/session'
+import { canGlobal, sessionTenantId } from '../../lib/session'
+import { contextTenantRows, newObjectTenantId, setTenantContext } from '../../lib/tenant_context'
 
 /** Message keys of the document kinds. */
 const KIND_KEYS: Record<DocumentTextKind, MessageKey> = {
@@ -132,30 +134,63 @@ function KindSections(props: {
 	)
 }
 
-/** Card of the tenant page: the document picker and the sections of the picked one. */
-export function DocumentTextsCard(props: { tenantId: number }): JSX.Element {
+/** Page: tenant and document pickers, then the sections of the picked document. */
+export function DocumentTextsPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [kind, setKind] = createSignal<DocumentTextKind>('backup_plan')
+	const tenantId = (): number | null => newObjectTenantId()
 	return (
-		<section class="card document-texts" aria-labelledby="tenant-document-texts">
-			<h3 id="tenant-document-texts">{t('docText.section')}</h3>
-			<Hint>{t('docText.hint')}</Hint>
-			<SelectField
-				id="document-text-kind"
-				label={t('docText.document')}
-				value={kind()}
-				onChange={(value: string) => setKind(value as DocumentTextKind)}
-				options={DOCUMENT_TEXT_KINDS.map((k: DocumentTextKind) => ({
-					value: k,
-					label: t(KIND_KEYS[k]),
-				}))}
-			/>
-			<Show when={kind()} keyed>
-				{(current: DocumentTextKind) => (
-					<KindSections tenantId={props.tenantId} kind={current} setError={setError} />
-				)}
-			</Show>
-			<InlineError message={error()} />
-		</section>
+		<div class="settings-page">
+			<div class="page-header">
+				<h2>{t('docText.title')}</h2>
+			</div>
+			<p class="page-subtitle">{t('docText.hint')}</p>
+			<section class="card document-texts">
+				<Show when={sessionTenantId() === null}>
+					<SelectField
+						id="document-text-tenant"
+						label={tp('entity.tenant', 1)}
+						value={tenantId() === null ? '' : String(tenantId())}
+						emptyLabel={t('docText.pickTenant')}
+						onChange={(value: string) =>
+							setTenantContext(
+								value === ''
+									? { kind: 'all' }
+									: { kind: 'tenant', id: Number(value) },
+							)
+						}
+						options={contextTenantRows().map((row) => ({
+							value: String(row.id),
+							label: row.name,
+						}))}
+					/>
+				</Show>
+				<SelectField
+					id="document-text-kind"
+					label={t('docText.document')}
+					value={kind()}
+					onChange={(value: string) => setKind(value as DocumentTextKind)}
+					options={DOCUMENT_TEXT_KINDS.map((k: DocumentTextKind) => ({
+						value: k,
+						label: t(KIND_KEYS[k]),
+					}))}
+				/>
+				<Show
+					when={
+						tenantId() !== null ? { tenant: tenantId() as number, kind: kind() } : null
+					}
+					keyed
+				>
+					{(current: { tenant: number; kind: DocumentTextKind }) => (
+						<KindSections
+							tenantId={current.tenant}
+							kind={current.kind}
+							setError={setError}
+						/>
+					)}
+				</Show>
+				<InlineError message={error()} />
+			</section>
+		</div>
 	)
 }

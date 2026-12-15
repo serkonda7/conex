@@ -365,6 +365,7 @@ export const en = {
 	'app.navImport': 'Import {label}',
 	'app.navGroup.organization': 'Organization',
 	'app.navGroup.catalog': 'Catalog',
+	'app.navGroup.reports': 'Reports',
 	'app.nav.managedService': 'MSP',
 	'app.nav.usersRoles': 'Users & roles',
 	'app.navGroup.customization': 'Customization',
@@ -2221,7 +2222,8 @@ export const en = {
 	'restore.saveFailed': 'Restore plan could not be saved',
 	'restore.clearFailed': 'Restore plan could not be cleared',
 	// document texts (tenant page)
-	'docText.section': 'Document texts',
+	'docText.title': 'Text modules',
+	'docText.pickTenant': 'Pick a tenant',
 	'docText.hint': 'Text chapters of the customer documents. Empty and saved removes the text.',
 	'docText.document': 'Document',
 	'docText.kind.backup_plan': 'Backup and restore plan',

@@ -14,6 +14,7 @@ import {
 	IconBuildingSkyscraper,
 	IconCpu,
 	IconDevices,
+	IconFileText,
 	IconFilter,
 	IconFlag,
 	IconFolder,
@@ -64,6 +65,9 @@ const ChangeDetailPage = lazyPage(() =>
 	import('../pages/changelog/detail').then((m) => m.ChangeDetailPage),
 )
 const ChangelogPage = lazyPage(() => import('../pages/changelog/list').then((m) => m.ChangelogPage))
+const DocumentTextsPage = lazyPage(() =>
+	import('../pages/document_texts/view').then((m) => m.DocumentTextsPage),
+)
 const DeviceTypeDetailPage = lazyPage(() =>
 	import('../pages/device_types/detail').then((m) => m.DeviceTypeDetailPage),
 )
@@ -587,6 +591,14 @@ export const SECTIONS: readonly Section[] = [
 		permission: 'billing.read',
 		hideAddInNav: true,
 		list: BillingPage,
+	},
+	{
+		path: 'document-texts',
+		noun: (): string => t('docText.title'),
+		icon: IconFileText,
+		permission: 'view',
+		hideAddInNav: true,
+		list: DocumentTextsPage,
 	},
 	{
 		path: 'global-settings',

@@ -52,6 +52,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
 		label: 'app.navGroup.catalog',
 		paths: ['manufacturers', 'device-types', 'device-roles', 'rack-types', 'managed-bundles'],
 	},
+	{ label: 'app.navGroup.reports', paths: ['document-texts', 'billing'] },
 	{ label: 'app.navGroup.customization', paths: ['saved-filters', 'saved-layouts'] },
 	{
 		label: 'app.navGroup.integrations',
@@ -59,7 +60,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
 	},
 	{
 		label: 'app.navGroup.administration',
-		paths: ['billing', 'users', 'global-settings', 'audit-log', 'changelog', 'health'],
+		paths: ['users', 'global-settings', 'audit-log', 'changelog', 'health'],
 	},
 ]
 

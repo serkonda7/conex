@@ -369,6 +369,7 @@ export const de: Messages = {
 	'app.navImport': '{label} importieren',
 	'app.navGroup.organization': 'Firma',
 	'app.navGroup.catalog': 'Katalog',
+	'app.navGroup.reports': 'Berichte',
 	'app.nav.managedService': 'MSP',
 	'app.nav.usersRoles': 'Nutzer und Rollen',
 	'app.navGroup.customization': 'Anpassung',
@@ -2265,7 +2266,8 @@ export const de: Messages = {
 	'restore.saveFailed': 'Wiederherstellungsplan konnte nicht gespeichert werden',
 	'restore.clearFailed': 'Wiederherstellungsplan konnte nicht geleert werden',
 	// Dokumenttexte (Kundenseite)
-	'docText.section': 'Dokumenttexte',
+	'docText.title': 'Textbausteine',
+	'docText.pickTenant': 'Firma wählen',
 	'docText.hint': 'Textkapitel der Kundendokumente. Leer speichern entfernt den Text.',
 	'docText.document': 'Dokument',
 	'docText.kind.backup_plan': 'Datensicherungs- und Wiederherstellungsplan',
