@@ -35,6 +35,13 @@ export function layerVisible(layer: PlanLayer): boolean {
 	return !hiddenLayers().includes(layer)
 }
 
+/** Shows `layer` if hidden, e.g. when something is added to it. */
+export function showLayer(layer: PlanLayer): void {
+	if (!layerVisible(layer)) {
+		toggleLayer(layer)
+	}
+}
+
 function toggleLayer(layer: PlanLayer): void {
 	const next = layerVisible(layer)
 		? [...hiddenLayers(), layer]
@@ -131,9 +138,13 @@ export function FloorsPanel(props: {
 	)
 }
 
-/** One layer row of the view panel. */
+/** Element counts of the plan's layers, shown beside their toggles. */
+export type LayerCounts = Record<PlanLayer, number>
+
+/** One layer row: its eye, name, element count (if it has one) and swatch. */
 function LayerToggle(props: {
 	label: MessageKey
+	count?: number
 	/** Swatch class, colored like the layer on the plan. */
 	swatch: string
 	shown: boolean
@@ -152,20 +163,84 @@ function LayerToggle(props: {
 				<IconEye size={14} aria-hidden="true" />
 			</Show>
 			<span>{t(props.label)}</span>
+			<Show when={props.count !== undefined}>
+				<span class="drawn-plan-layer-count">{props.count}</span>
+			</Show>
 			<span class={`drawn-plan-swatch ${props.swatch}`} aria-hidden="true" />
 		</button>
 	)
 }
 
 /**
- * Plan or 3D, and the layers: rooms (with their names), desks, network
- * markers, labels (of desks and markers), the reference image (while the plan has one)
- * and the floor beneath (2D only; offered while the building has other floors).
+ * The layer toggles: rooms (with their names), desks, network markers,
+ * labels (of desks and markers), the reference image (while the plan has
+ * one) and the floor beneath (offered while the building has other floors).
  */
+export function LayerList(props: {
+	stack: FloorStack
+	counts: LayerCounts
+	/** Whether the plan has a reference image. */
+	reference: boolean
+	/** Whether the floor beneath can't show (3D). */
+	underlay_disabled?: boolean
+}): JSX.Element {
+	return (
+		<div class="drawn-plan-layers">
+			<LayerToggle
+				label="drawnPlan.layerRooms"
+				swatch="drawn-plan-swatch-rooms"
+				count={props.counts.rooms}
+				shown={layerVisible('rooms')}
+				on_toggle={() => toggleLayer('rooms')}
+			/>
+			<LayerToggle
+				label="drawnPlan.layerDesks"
+				swatch="drawn-plan-swatch-desks"
+				count={props.counts.desks}
+				shown={layerVisible('desks')}
+				on_toggle={() => toggleLayer('desks')}
+			/>
+			<LayerToggle
+				label="drawnPlan.layerNetwork"
+				swatch="drawn-plan-swatch-network"
+				count={props.counts.network}
+				shown={layerVisible('network')}
+				on_toggle={() => toggleLayer('network')}
+			/>
+			<LayerToggle
+				label="drawnPlan.layerLabels"
+				swatch="drawn-plan-swatch-labels"
+				count={props.counts.labels}
+				shown={layerVisible('labels')}
+				on_toggle={() => toggleLayer('labels')}
+			/>
+			<Show when={props.reference}>
+				<LayerToggle
+					label="drawnPlan.reference"
+					swatch="drawn-plan-swatch-reference"
+					shown={referenceVisible()}
+					on_toggle={toggleReferenceVisible}
+				/>
+			</Show>
+			<Show when={props.stack.floors().length > 0}>
+				<LayerToggle
+					label="drawnPlan.layerFloorBelow"
+					swatch="drawn-plan-swatch-underlay"
+					shown={underlayVisible()}
+					disabled={props.underlay_disabled}
+					on_toggle={() => setUnderlayVisible(!underlayVisible())}
+				/>
+			</Show>
+		</div>
+	)
+}
+
+/** Plan or 3D, and the layers (the floor beneath in 2D only). */
 export function ViewPanel(props: {
 	stack: FloorStack
 	shown3d: boolean
 	on_mode: (shown3d: boolean) => void
+	counts: LayerCounts
 	/** Whether the plan has a reference image. */
 	reference: boolean
 }): JSX.Element {
@@ -186,49 +261,12 @@ export function ViewPanel(props: {
 				value={props.shown3d ? '3d' : '2d'}
 				onChange={(mode: string) => props.on_mode(mode === '3d')}
 			/>
-			<div class="drawn-plan-layers">
-				<LayerToggle
-					label="drawnPlan.layerRooms"
-					swatch="drawn-plan-swatch-rooms"
-					shown={layerVisible('rooms')}
-					on_toggle={() => toggleLayer('rooms')}
-				/>
-				<LayerToggle
-					label="drawnPlan.layerDesks"
-					swatch="drawn-plan-swatch-desks"
-					shown={layerVisible('desks')}
-					on_toggle={() => toggleLayer('desks')}
-				/>
-				<LayerToggle
-					label="drawnPlan.layerNetwork"
-					swatch="drawn-plan-swatch-network"
-					shown={layerVisible('network')}
-					on_toggle={() => toggleLayer('network')}
-				/>
-				<LayerToggle
-					label="drawnPlan.layerLabels"
-					swatch="drawn-plan-swatch-labels"
-					shown={layerVisible('labels')}
-					on_toggle={() => toggleLayer('labels')}
-				/>
-				<Show when={props.reference}>
-					<LayerToggle
-						label="drawnPlan.reference"
-						swatch="drawn-plan-swatch-reference"
-						shown={referenceVisible()}
-						on_toggle={toggleReferenceVisible}
-					/>
-				</Show>
-				<Show when={props.stack.floors().length > 0}>
-					<LayerToggle
-						label="drawnPlan.layerFloorBelow"
-						swatch="drawn-plan-swatch-underlay"
-						shown={underlayVisible()}
-						disabled={props.shown3d}
-						on_toggle={() => setUnderlayVisible(!underlayVisible())}
-					/>
-				</Show>
-			</div>
+			<LayerList
+				stack={props.stack}
+				counts={props.counts}
+				reference={props.reference}
+				underlay_disabled={props.shown3d}
+			/>
 		</section>
 	)
 }

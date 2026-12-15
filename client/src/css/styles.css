@@ -6837,6 +6837,12 @@ a.rack-shelf-plate:hover {
 	opacity: 0.5;
 }
 
+.drawn-plan-layer-count {
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+	font-variant-numeric: tabular-nums;
+}
+
 .drawn-plan-swatch {
 	flex: none;
 	width: 0.65rem;

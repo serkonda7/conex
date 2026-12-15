@@ -38,7 +38,7 @@ import { can } from '../lib/session'
 import { readStored, writeStored } from '../lib/storage'
 import { useDetailDelete } from './detail_page'
 import { type Point, polygonCenter } from './drawn_plan_geometry'
-import { FloorsPanel, layerVisible, ViewPanel } from './drawn_plan_panels'
+import { FloorsPanel, type LayerCounts, layerVisible, ViewPanel } from './drawn_plan_panels'
 import { PLAN_SHORTCUTS, ShortcutsDialog, VIEW_3D_SHORTCUTS } from './drawn_plan_shortcuts'
 import { createFloorStack, type FloorStack, UnderlayLayer } from './drawn_plan_stack'
 import {
@@ -246,6 +246,14 @@ function DrawnPlanViewer(props: {
 				: layerVisible('desks') && layerVisible('labels'),
 		),
 	)
+	const layerCounts = (): LayerCounts => ({
+		rooms: props.drawing.rooms.length,
+		desks: props.drawing.desks.length + props.drawing.desk_groups.length,
+		network: props.drawing.placements.length,
+		labels:
+			labels().filter((label: PlanLabel) => label.kind === 'desk').length +
+			props.drawing.placements.length,
+	})
 	/** The drawing without the hidden layers, for the 3D view. */
 	const shownDrawing = createMemo(
 		(): FloorplanDrawingJson => ({
@@ -310,6 +318,7 @@ function DrawnPlanViewer(props: {
 						stack={props.stack}
 						shown3d={shown3d()}
 						on_mode={switchMode}
+						counts={layerCounts()}
 						reference={props.drawing.reference !== null}
 					/>
 				</aside>

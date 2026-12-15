@@ -180,6 +180,7 @@ import {
 	Index,
 	type JSX,
 	Match,
+	on,
 	onCleanup,
 	onMount,
 	Show,
@@ -278,6 +279,13 @@ import {
 	widenedStair,
 	withFlightLength,
 } from './drawn_plan_geometry'
+import {
+	type LayerCounts,
+	LayerList,
+	layerVisible,
+	type PlanLayer,
+	showLayer,
+} from './drawn_plan_panels'
 import { followWalls, inRoom, type RoomWall, roomAt, roomInWalls } from './drawn_plan_rooms'
 import { EDITOR_SHORTCUTS, type ShortcutGroup, ShortcutsDialog } from './drawn_plan_shortcuts'
 import {
@@ -320,6 +328,7 @@ import {
 	pxPerCm,
 	RoomLayer,
 	referenceOpacity,
+	referenceVisible,
 	type Sheet,
 	SpanDoorLayer,
 	type StageReference,
@@ -329,6 +338,7 @@ import {
 	setReferenceOpacity,
 	svgPoints,
 	TrayLayer,
+	toggleReferenceVisible,
 	WallLayer,
 } from './drawn_plan_stage'
 import { InlineError } from './feedback'
@@ -574,6 +584,27 @@ type Tool =
 	| 'calibrate'
 	| 'align'
 
+/** The layer holding what a tool draws, shown when the tool is picked. */
+const TOOL_LAYERS: Partial<Record<Tool, PlanLayer>> = {
+	room: 'rooms',
+	desk: 'desks',
+	deskGroup: 'desks',
+}
+
+/** The layer of each kind of item that a layer hides. */
+const KIND_LAYERS: Partial<Record<SelectedKind, PlanLayer>> = {
+	room: 'rooms',
+	desk: 'desks',
+	deskGroup: 'desks',
+	marker: 'network',
+}
+
+/** Whether items of `kind` show (their layer isn't hidden). */
+function kindShown(kind: SelectedKind): boolean {
+	const layer = KIND_LAYERS[kind]
+	return layer === undefined || layerVisible(layer)
+}
+
 function isOpeningKind(value: unknown): value is OpeningKind {
 	return value === 'door' || value === 'sliding_door' || value === 'window'
 }
@@ -668,7 +699,7 @@ interface CatalogTile {
 const DOCK_MODES: { value: DockMode; icon: typeof IconDoor; label: MessageKey }[] = [
 	{ value: 'build', icon: IconWall, label: 'drawnPlan.modeBuild' },
 	{ value: 'network', icon: IconTopologyRing, label: 'drawnPlan.modeNetwork' },
-	{ value: 'plan', icon: IconMap, label: 'drawnPlan.modePlan' },
+	{ value: 'plan', icon: IconMap, label: 'drawnPlan.modePlanLayers' },
 ]
 
 const BUILD_TILES: CatalogTile[] = [
@@ -1818,6 +1849,32 @@ export function DrawnPlanEditor(props: {
 	}))
 	/** Every desk, alone or of a group, for its location label. */
 	const seats = createMemo((): DeskSeat[] => deskSeats(stageDesks(), stageGroups()))
+	const layerCounts = (): LayerCounts => ({
+		rooms: rooms().length,
+		desks: desks().length + deskGroups().length,
+		network: placements().length,
+		labels:
+			seats().filter((seat: DeskSeat) => seatLabel(seat) !== undefined).length +
+			placements().length,
+	})
+	// What a tool draws shows; what a hidden layer hides drops out of the selection.
+	createEffect(
+		on(tool, (current: Tool) => {
+			const layer = TOOL_LAYERS[current]
+			if (layer) {
+				showLayer(layer)
+			}
+			if ((current === 'image' || current === 'calibrate') && !referenceVisible()) {
+				toggleReferenceVisible()
+			}
+		}),
+	)
+	createEffect(() => {
+		const current = selection()
+		if (!current.every((item: Selected) => kindShown(item.kind))) {
+			setSelection(current.filter((item: Selected) => kindShown(item.kind)))
+		}
+	})
 	/** Key of the room whose label the pointer is over. */
 	const [hoveredRoom, setHoveredRoom] = createSignal<string | null>(null)
 	const stageRooms = createWrapped(rooms, (room: EditRoom) => ({
@@ -2372,7 +2429,7 @@ export function DrawnPlanEditor(props: {
 		const inside = (p: Point): boolean =>
 			p[0] >= box.x0 && p[0] <= box.x1 && p[1] >= box.y0 && p[1] <= box.y1
 		const found = allItems(snapshot()).filter((item: Selected) => {
-			if (!all && !FURNISHING_KINDS.has(item.kind)) {
+			if ((!all && !FURNISHING_KINDS.has(item.kind)) || !kindShown(item.kind)) {
 				return false
 			}
 			const outline = selectionOutline(item)
@@ -2428,7 +2485,7 @@ export function DrawnPlanEditor(props: {
 			if (moved) {
 				return
 			}
-			const room = roomAt(a, rooms())
+			const room = layerVisible('rooms') ? roomAt(a, rooms()) : undefined
 			if (!room) {
 				setSelection(base)
 				return
@@ -4151,6 +4208,7 @@ export function DrawnPlanEditor(props: {
 			return
 		}
 		checkpoint()
+		showLayer('network')
 		const id = freshId()
 		setPlacements((all: FloorplanDrawingPlacementJson[]) => [
 			...all,
@@ -4259,6 +4317,9 @@ export function DrawnPlanEditor(props: {
 			setReference(null)
 			setTool('select')
 			return
+		}
+		if (!referenceVisible()) {
+			toggleReferenceVisible()
 		}
 		const current = reference()
 		const next: StageReference = current
@@ -5806,6 +5867,14 @@ export function DrawnPlanEditor(props: {
 		return (
 			<>
 				<section>
+					<h5>{t('drawnPlan.layers')}</h5>
+					<LayerList
+						stack={props.stack}
+						counts={layerCounts()}
+						reference={reference() !== null}
+					/>
+				</section>
+				<section>
 					<h5>{t('drawnPlan.sheet')}</h5>
 					<div class="drawn-plan-fields">
 						<NumberField
@@ -6454,7 +6523,7 @@ export function DrawnPlanEditor(props: {
 				<DrawnPlanStage
 					sheet={sheet()}
 					zoom={zoom}
-					reference={reference()}
+					reference={referenceVisible() ? reference() : null}
 					reference_opacity={referenceOpacity()}
 					grid={gridStep()}
 					pointer={pointer()}
@@ -6527,12 +6596,14 @@ export function DrawnPlanEditor(props: {
 					}
 					walls={
 						<>
-							<RoomLayer
-								rooms={stageRooms()}
-								hovered={hoveredRoom()}
-								selected={selectedKeys()}
-								on_press={withRailTool(pressRoom)}
-							/>
+							<Show when={layerVisible('rooms')}>
+								<RoomLayer
+									rooms={stageRooms()}
+									hovered={hoveredRoom()}
+									selected={selectedKeys()}
+									on_press={withRailTool(pressRoom)}
+								/>
+							</Show>
 							<Show when={tool() === 'select'}>
 								<GhostStairLayer stairs={ghostStairs()} on_adopt={adoptStair} />
 							</Show>
@@ -6541,16 +6612,18 @@ export function DrawnPlanEditor(props: {
 								selected={selectedKeys()}
 								on_press={withRailTool(pressStair)}
 							/>
-							<DeskLayer
-								desks={stageDesks()}
-								selected={selectedKeys()}
-								on_press={withRailTool(pressDesk)}
-							/>
-							<DeskGroupLayer
-								groups={stageGroups()}
-								selected={selectedKeys()}
-								on_press={withRailTool(pressDeskGroup)}
-							/>
+							<Show when={layerVisible('desks')}>
+								<DeskLayer
+									desks={stageDesks()}
+									selected={selectedKeys()}
+									on_press={withRailTool(pressDesk)}
+								/>
+								<DeskGroupLayer
+									groups={stageGroups()}
+									selected={selectedKeys()}
+									on_press={withRailTool(pressDeskGroup)}
+								/>
+							</Show>
 							<TrayLayer
 								trays={stageTrays()}
 								selected={selectedKeys()}
@@ -6765,7 +6838,7 @@ export function DrawnPlanEditor(props: {
 						</>
 					}
 				>
-					<For each={rooms()}>
+					<For each={layerVisible('rooms') ? rooms() : []}>
 						{(room: EditRoom) => (
 							<Show when={labelOf(room)}>
 								{(text: () => string) => (
@@ -6787,7 +6860,7 @@ export function DrawnPlanEditor(props: {
 							</Show>
 						)}
 					</For>
-					<For each={seats()}>
+					<For each={layerVisible('desks') && layerVisible('labels') ? seats() : []}>
 						{(seat: DeskSeat) => (
 							<Show when={seatLabel(seat)}>
 								{(text: () => string) => (
@@ -6801,7 +6874,7 @@ export function DrawnPlanEditor(props: {
 							</Show>
 						)}
 					</For>
-					<For each={placements()}>
+					<For each={layerVisible('network') ? placements() : []}>
 						{(placement: FloorplanDrawingPlacementJson) => (
 							<div
 								class="floorplan-marker floorplan-marker-editing"
