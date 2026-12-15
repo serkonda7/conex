@@ -34,7 +34,7 @@
   ],
   "scripts": {
     "check": "bun check",
-    "generate": "openapi-ts -i ./openapi/10.18.0.yaml -o ./src/generated",
+    "generate": "openapi-ts -i ./openapi/10.19.0.yaml -o ./src/generated",
     "docs": "bun run scripts/generate-docs.ts",
     "build": "tsc -p tsconfig.build.json && bun ../../scripts/build-api.ts",
     "prepack": "bun run generate && bun run build",

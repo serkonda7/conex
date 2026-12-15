@@ -2062,13 +2062,21 @@ export type TnsChecklist = TnsChecklistSmall & {
    */
   creatorId?: number;
   /**
-   * id of the the previous version of the checklist
+   * id of the the previous version of the checklist; for a draft the live version it will replace
    */
   predecessorId?: number;
   /**
    * id of the next (newer) version of the checklist (0 = this is the newest version)
    */
   successorId?: number;
+  /**
+   * PUBLISHED versions can be assigned to tickets; a DRAFT (copy of the live version) or a REOPENED version (live version taken back for editing in place) cannot
+   */
+  readonly publicationStatus?: 'PUBLISHED' | 'DRAFT' | 'REOPENED';
+  /**
+   * position in the version chain, derived from publicationStatus and successorId
+   */
+  readonly versionState?: 'LIVE' | 'ARCHIVED' | 'DRAFT';
   /**
    * is checklist active?
    */
@@ -7936,7 +7944,29 @@ export type TnsDocumentFile = {
   modifiedDate?: number;
 };
 
+export type TnsDocumentDetail = TnsDocumentWithContent & {
+  /**
+   * Files attached to this document. Use the `id` of an entry as `fileId` in
+   * GET /api/v1/documents/{id}/file/{fileId} to get a file pass for downloading it.
+   *
+   * Only returned by GET /api/v1/documents/{id} - the list (PUT /api/v1/documents) does not contain it.
+   *
+   */
+  attachedFiles?: Array<TnsDocumentFile>;
+  /**
+   * Only set for documents of type `FILE`: a file pass for the main file of the document
+   * (not for the entries in `attachedFiles`). Valid for 15 minutes and for one download only.
+   *
+   */
+  fileLink?: TnsFilePassResponse;
+};
+
 export type TnsDocumentWithFile = TnsDocumentWithContent & {
+  /**
+   * The file that was just uploaded. Only returned in the response of the upload
+   * (POST /api/v1/documents/{id}/file), not by GET /api/v1/documents/{id} - there the files are listed in `attachedFiles`.
+   *
+   */
   uploadedFile?: TnsDocumentFile;
 };
 
@@ -11279,7 +11309,7 @@ export type TnsChecklistWritable = TnsChecklistSmall & {
    */
   creatorId?: number;
   /**
-   * id of the the previous version of the checklist
+   * id of the the previous version of the checklist; for a draft the live version it will replace
    */
   predecessorId?: number;
   /**
@@ -13485,7 +13515,29 @@ export type TnsDocumentWithContentWritable = TnsDocumentWritable & {
   decodedContent?: string;
 };
 
+export type TnsDocumentDetailWritable = TnsDocumentWithContentWritable & {
+  /**
+   * Files attached to this document. Use the `id` of an entry as `fileId` in
+   * GET /api/v1/documents/{id}/file/{fileId} to get a file pass for downloading it.
+   *
+   * Only returned by GET /api/v1/documents/{id} - the list (PUT /api/v1/documents) does not contain it.
+   *
+   */
+  attachedFiles?: Array<TnsDocumentFile>;
+  /**
+   * Only set for documents of type `FILE`: a file pass for the main file of the document
+   * (not for the entries in `attachedFiles`). Valid for 15 minutes and for one download only.
+   *
+   */
+  fileLink?: TnsFilePassResponse;
+};
+
 export type TnsDocumentWithFileWritable = TnsDocumentWithContentWritable & {
+  /**
+   * The file that was just uploaded. Only returned in the response of the upload
+   * (POST /api/v1/documents/{id}/file), not by GET /api/v1/documents/{id} - there the files are listed in `attachedFiles`.
+   *
+   */
   uploadedFile?: TnsDocumentFile;
 };
 
@@ -14431,6 +14483,12 @@ export type GetApiV1TicketsHistoryTicketIdErrors = {
    * error response
    */
   403: {
+    error?: TnsException;
+  };
+  /**
+   * error response
+   */
+  404: {
     error?: TnsException;
   };
 };
@@ -24570,7 +24628,22 @@ export type PostApiV1VacationRequestsErrors = {
   /**
    * error response
    */
+  400: {
+    error?: TnsException;
+  };
+  /**
+   * error response
+   */
   403: {
+    error?: TnsException;
+  };
+  /**
+   * Another request or absence already exists in the same period
+   * (`text: REQUEST_AT_THE_SAME_TIME`, type `ConflictingVacationRequestException`).
+   * The overlapping entries are listed in `error.conflictingRequests`.
+   *
+   */
+  409: {
     error?: TnsException;
   };
 };
@@ -24640,7 +24713,25 @@ export type PutApiV1VacationRequestsIdErrors = {
   /**
    * error response
    */
+  400: {
+    error?: TnsException;
+  };
+  /**
+   * error response
+   */
   403: {
+    error?: TnsException;
+  };
+  /**
+   * Another request or absence already exists in the same period
+   * (`text: REQUEST_AT_THE_SAME_TIME`, type `ConflictingVacationRequestException`).
+   * The overlapping entries are listed in `error.conflictingRequests`.
+   * Also returned when the requested status change is not possible from the current status
+   * (`text: STATE_CHANGE_OF_VACATION_REQUEST_NOT_POSSIBLE`, type `CantChangeVacationRequestStateException`);
+   * the allowed target states are listed in `error.possibleNewStates`.
+   *
+   */
+  409: {
     error?: TnsException;
   };
 };
@@ -25086,7 +25177,7 @@ export type GetApiV1DocumentsIdResponses = {
    */
   200: {
     meta?: TnsMetaMessage;
-    content?: TnsDocumentWithContent;
+    content?: TnsDocumentDetail;
   };
 };
 
@@ -29663,71 +29754,6 @@ export type PostApiV1ChecklistsCopyChecklistIdResponses = {
 
 export type PostApiV1ChecklistsCopyChecklistIdResponse = PostApiV1ChecklistsCopyChecklistIdResponses[keyof PostApiV1ChecklistsCopyChecklistIdResponses];
 
-export type PostApiV1ChecklistsCreateNewVersionChecklistIdData = {
-  body?: never;
-  path: {
-    /**
-     * ID of the source checklist to create a new version of.
-     */
-    checklistId: number;
-  };
-  query?: {
-    /**
-     * If true, rewire parent checklists embedding the source to the new version.
-     */
-    updateIncludedInChecklists?: boolean;
-  };
-  url: '/api/v1/checklists/createNewVersion/{checklistId}';
-};
-
-export type PostApiV1ChecklistsCreateNewVersionChecklistIdErrors = {
-  /**
-   * error response
-   */
-  403: {
-    error?: TnsException;
-  };
-};
-
-export type PostApiV1ChecklistsCreateNewVersionChecklistIdError = PostApiV1ChecklistsCreateNewVersionChecklistIdErrors[keyof PostApiV1ChecklistsCreateNewVersionChecklistIdErrors];
-
-export type PostApiV1ChecklistsCreateNewVersionChecklistIdResponses = {
-  /**
-   * Resource created.
-   */
-  201: {
-    meta?: TnsMetaMessage;
-    /**
-     * Result holding ids of the source and the newly created successor checklist.
-     */
-    content?: {
-      /**
-       * ID of the source checklist
-       */
-      sourceId?: number;
-      /**
-       * ID of the newly created successor checklist
-       */
-      destinationId?: number;
-      /**
-       * checklists that embed the source checklist as an included checklist
-       */
-      includeChecklistCreateNewVersionInfos?: {
-        /**
-         * embedding checklists that are assigned to open tickets (and have no successor yet)
-         */
-        embeddedInChecklists_assignedToTickets?: Array<number>;
-        /**
-         * embedding checklists that are not assigned to any ticket
-         */
-        embeddedInChecklists_notAssignedToTickets?: Array<number>;
-      };
-    };
-  };
-};
-
-export type PostApiV1ChecklistsCreateNewVersionChecklistIdResponse = PostApiV1ChecklistsCreateNewVersionChecklistIdResponses[keyof PostApiV1ChecklistsCreateNewVersionChecklistIdResponses];
-
 export type DeleteApiV1ChecklistsIdData = {
   body?: never;
   path: {
@@ -29865,6 +29891,101 @@ export type PutApiV1ChecklistsIdResponses = {
 };
 
 export type PutApiV1ChecklistsIdResponse = PutApiV1ChecklistsIdResponses[keyof PutApiV1ChecklistsIdResponses];
+
+export type PostApiV1ChecklistsIdDraftData = {
+  body?: never;
+  path: {
+    /**
+     * ID of the live or an archived version of the checklist.
+     */
+    id: number;
+  };
+  query?: never;
+  url: '/api/v1/checklists/{id}/draft';
+};
+
+export type PostApiV1ChecklistsIdDraftErrors = {
+  /**
+   * error response
+   */
+  400: {
+    error?: TnsException;
+  };
+  /**
+   * error response
+   */
+  403: {
+    error?: TnsException;
+  };
+};
+
+export type PostApiV1ChecklistsIdDraftError = PostApiV1ChecklistsIdDraftErrors[keyof PostApiV1ChecklistsIdDraftErrors];
+
+export type PostApiV1ChecklistsIdDraftResponses = {
+  /**
+   * The draft already existed and is returned.
+   */
+  200: {
+    meta?: TnsMetaMessage;
+    content?: TnsChecklist;
+  };
+  /**
+   * The draft was created (or the live version reopened).
+   */
+  201: {
+    meta?: TnsMetaMessage;
+    content?: TnsChecklist;
+  };
+};
+
+export type PostApiV1ChecklistsIdDraftResponse = PostApiV1ChecklistsIdDraftResponses[keyof PostApiV1ChecklistsIdDraftResponses];
+
+export type PostApiV1ChecklistsIdPublishData = {
+  body?: never;
+  path: {
+    /**
+     * ID of the draft (or reopened version).
+     */
+    id: number;
+  };
+  query?: never;
+  url: '/api/v1/checklists/{id}/publish';
+};
+
+export type PostApiV1ChecklistsIdPublishErrors = {
+  /**
+   * error response
+   */
+  400: {
+    error?: TnsException;
+  };
+  /**
+   * error response
+   */
+  403: {
+    error?: TnsException;
+  };
+  /**
+   * error response
+   */
+  404: {
+    error?: TnsException;
+  };
+};
+
+export type PostApiV1ChecklistsIdPublishError = PostApiV1ChecklistsIdPublishErrors[keyof PostApiV1ChecklistsIdPublishErrors];
+
+export type PostApiV1ChecklistsIdPublishResponses = {
+  /**
+   * The draft was published.
+   */
+  202: {
+    meta?: TnsMetaMessage;
+    content?: TnsChecklist;
+  };
+};
+
+export type PostApiV1ChecklistsIdPublishResponse = PostApiV1ChecklistsIdPublishResponses[keyof PostApiV1ChecklistsIdPublishResponses];
 
 export type PostApiV1ChecklistsIdConvertAdhocLinkTypeIdLinkIdData = {
   body?: never;
@@ -31375,6 +31496,12 @@ export type GetApiV1DocumentsIdFileFileIdData = {
 };
 
 export type GetApiV1DocumentsIdFileFileIdErrors = {
+  /**
+   * error response
+   */
+  400: {
+    error?: TnsException;
+  };
   /**
    * error response
    */
@@ -55237,6 +55364,12 @@ export type GetApiV1UtilFilesTagErrors = {
    * error response
    */
   403: {
+    error?: TnsException;
+  };
+  /**
+   * error response
+   */
+  404: {
     error?: TnsException;
   };
 };
