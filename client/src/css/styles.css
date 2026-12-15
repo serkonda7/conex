@@ -633,6 +633,37 @@ tbody tr:last-child td {
 	color: var(--primary-hover);
 }
 
+/* Bell to the notification queue, with the open count on its corner. */
+.app-notification-bell {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0.3rem;
+	border-radius: 0.3rem;
+	color: var(--primary);
+}
+
+.app-notification-bell:hover {
+	background-color: var(--bg-hover);
+	color: var(--primary-hover);
+}
+
+.app-notification-count {
+	position: absolute;
+	top: -0.1rem;
+	right: -0.2rem;
+	min-width: 1.1rem;
+	padding: 0 0.25rem;
+	border-radius: 0.55rem;
+	background-color: var(--primary);
+	color: var(--primary-contrast);
+	font-size: 0.7rem;
+	font-weight: 600;
+	line-height: 1.1rem;
+	text-align: center;
+}
+
 /* Search button and account menu at the right end of the top bar. */
 .app-topbar-user {
 	display: flex;
@@ -1175,7 +1206,7 @@ tbody tr:last-child td {
 }
 
 .external-remote-link {
-	margin-left: 0.6rem;
+	margin-right: 0.6rem;
 	padding: 0 0.5rem;
 	border: 1px solid var(--border);
 	border-radius: 999px;
@@ -2255,6 +2286,16 @@ tbody tr:last-child td {
 	.copy-value-btn {
 		opacity: 1;
 	}
+}
+
+/* New API token: the secret wraps and its copy button always shows. */
+.api-token-secret .copy-value {
+	white-space: normal;
+	word-break: break-all;
+}
+
+.api-token-secret .copy-value-btn {
+	opacity: 1;
 }
 
 /* Phone numbers with a scope: number, type and scope each get a column. */
@@ -4800,6 +4841,15 @@ tbody .plan-button:hover {
 	pointer-events: none;
 }
 
+/* The wall face a selected outlet is snapped onto. */
+.drawn-plan-mounted-face {
+	stroke: var(--primary);
+	stroke-width: calc(4px * var(--inv-zoom, 1));
+	stroke-linecap: round;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+
 .floorplan-snap-mark {
 	position: absolute;
 	transform-origin: 0 0;
@@ -6604,6 +6654,10 @@ a.rack-shelf-plate:hover {
 
 .settings-icon-view-as {
 	color: var(--warning);
+}
+
+.settings-icon-tours {
+	color: var(--primary);
 }
 
 @media (max-width: 30rem) {

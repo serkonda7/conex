@@ -400,7 +400,9 @@ export function DevicesPage(): JSX.Element {
 						actions.push({
 							label: t('vm.addVm'),
 							icon: IconCloudPlus,
-							onSelect: (): void => navigate(`/devices/vm/add?host=${d.id}`),
+							onSelect: (): void => {
+								navigate(`/devices/vm/add?host=${d.id}`)
+							},
 						})
 					}
 					// A hosted VM follows its host's tenant.

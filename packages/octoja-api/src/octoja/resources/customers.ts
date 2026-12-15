@@ -26,7 +26,7 @@ import type {
 	PostCustomersImportResponse,
 	PostCustomersResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type CustomersListQuery = GetCustomersData['query']
 export type CreateCustomerBody = PostCustomersData['body']
@@ -42,78 +42,79 @@ export function createCustomersResource(client: Client) {
 		/**
 		 * List customers, optionally filtered by a `search` term.
 		 */
-		async list(query?: CustomersListQuery): Promise<GetCustomersResponse> {
-			return ensureData(await getCustomers({ query, client }), 'octoja.customers.list')
+		async list(query?: CustomersListQuery): Promise<OctojaResult<GetCustomersResponse>> {
+			return toResult(getCustomers({ query, client }), 'octoja.customers.list')
 		},
 		/**
 		 * Read the customer identified by `id`.
 		 */
-		async get(id: string): Promise<GetCustomersByIdResponse> {
-			return ensureData(
-				await getCustomersById({ path: { id }, client }),
-				'octoja.customers.get',
-			)
+		async get(id: string): Promise<OctojaResult<GetCustomersByIdResponse>> {
+			return toResult(getCustomersById({ path: { id }, client }), 'octoja.customers.get')
 		},
 		/**
 		 * Create a new customer.
 		 */
-		async create(body: CreateCustomerBody): Promise<PostCustomersResponse> {
-			return ensureData(await postCustomers({ body, client }), 'octoja.customers.create')
+		async create(body: CreateCustomerBody): Promise<OctojaResult<PostCustomersResponse>> {
+			return toResult(postCustomers({ body, client }), 'octoja.customers.create')
 		},
 		/**
 		 * Update the customer identified by `id`.
 		 */
-		async update(id: string, body: UpdateCustomerBody): Promise<PostCustomersByIdResponse> {
-			return ensureData(
-				await postCustomersById({ path: { id }, body, client }),
+		async update(
+			id: string,
+			body: UpdateCustomerBody,
+		): Promise<OctojaResult<PostCustomersByIdResponse>> {
+			return toResult(
+				postCustomersById({ path: { id }, body, client }),
 				'octoja.customers.update',
 			)
 		},
 		/**
 		 * Delete the customer identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteCustomersById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteCustomersById({ path: { id }, client }),
 				'octoja.customers.remove',
 			)
 		},
 		/**
 		 * Dashboard figures (assets, alerts, patch state, ...) for one customer.
 		 */
-		async dashboard(id: string): Promise<GetCustomersByIdDashboardResponse> {
-			return ensureData(
-				await getCustomersByIdDashboard({ path: { id }, client }),
+		async dashboard(id: string): Promise<OctojaResult<GetCustomersByIdDashboardResponse>> {
+			return toResult(
+				getCustomersByIdDashboard({ path: { id }, client }),
 				'octoja.customers.dashboard',
 			)
 		},
 		/**
 		 * Lightweight id/name list of all customers, e.g. for select boxes.
 		 */
-		async options(): Promise<GetCustomersOptionsResponse> {
-			return ensureData(await getCustomersOptions({ client }), 'octoja.customers.options')
+		async options(): Promise<OctojaResult<GetCustomersOptionsResponse>> {
+			return toResult(getCustomersOptions({ client }), 'octoja.customers.options')
 		},
 		/**
 		 * Aggregated overview of all customers.
 		 */
-		async overview(): Promise<GetCustomersOverviewResponse> {
-			return ensureData(await getCustomersOverview({ client }), 'octoja.customers.overview')
+		async overview(): Promise<OctojaResult<GetCustomersOverviewResponse>> {
+			return toResult(getCustomersOverview({ client }), 'octoja.customers.overview')
 		},
 		/**
 		 * Bulk-import customers.
 		 */
-		async import(body: ImportCustomersBody): Promise<PostCustomersImportResponse> {
-			return ensureData(
-				await postCustomersImport({ body, client }),
-				'octoja.customers.import',
-			)
+		async import(
+			body: ImportCustomersBody,
+		): Promise<OctojaResult<PostCustomersImportResponse>> {
+			return toResult(postCustomersImport({ body, client }), 'octoja.customers.import')
 		},
 		/**
 		 * Daily alarm history for the dashboard of customer `id`.
 		 */
-		async alarmHistory(id: string): Promise<GetCustomersByIdDashboardAlarmHistoryResponse> {
-			return ensureData(
-				await getCustomersByIdDashboardAlarmHistory({ path: { id }, client }),
+		async alarmHistory(
+			id: string,
+		): Promise<OctojaResult<GetCustomersByIdDashboardAlarmHistoryResponse>> {
+			return toResult(
+				getCustomersByIdDashboardAlarmHistory({ path: { id }, client }),
 				'octoja.customers.alarmHistory',
 			)
 		},

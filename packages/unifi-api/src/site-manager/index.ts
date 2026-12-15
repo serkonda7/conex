@@ -47,10 +47,11 @@ export type { ListSitesOptions, Site, SitesResource } from './resources/sites'
  * Namespaced facade over the UniFi Site Manager API (`https://api.ui.com`).
  *
  * Obtain an instance via `createUnifiClient({ apiKey })`. All resource methods
- * return the payload from the response envelope directly and throw a
- * `UnifiApiError` on non-2xx responses — no `{ data, error }` union handling
- * required. The connector resource is the exception: it returns the raw
- * upstream response of the proxied UniFi application.
+ * resolve to a `UnifiResult<T>` (a `better-result` `Result`) holding the
+ * payload from the response envelope or a `UnifiApiError`; they never throw.
+ * The connector resource returns the raw upstream response of the proxied
+ * UniFi application instead of an envelope payload. `iterate` yields one
+ * `UnifiResult` per item and ends after the first `Err`.
  *
  * ```ts
  * import { createUnifiClient } from '@serkonda7/unifi-api'
@@ -58,8 +59,8 @@ export type { ListSitesOptions, Site, SitesResource } from './resources/sites'
  * const unifi = createUnifiClient({ apiKey: process.env.UNIFI_API_KEY! })
  *
  * const hosts = await unifi.hosts.listAll()
- * const sites = await unifi.sites.list()
- * const networkSites = await unifi.connector.network(hosts[0].id!).get('/v1/sites')
+ * if (hosts.isErr()) throw hosts.error
+ * const sites = await unifi.connector.network(hosts.value[0].id).get('/v1/sites')
  * ```
  */
 export class UnifiClient {

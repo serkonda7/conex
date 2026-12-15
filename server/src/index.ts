@@ -9,6 +9,7 @@ import { sweepAttachmentFiles } from './db/attachments'
 import { initDb } from './db/connection'
 import { failInterruptedSyncs, runDueSyncs } from './integrations/sync'
 import { aiApp } from './routes/ai'
+import { apiTokensApp } from './routes/api_tokens'
 import { attachmentsApp } from './routes/attachments'
 import { auditLogApp } from './routes/audit_log'
 import { authApp } from './routes/auth'
@@ -22,6 +23,7 @@ import { devicesApp } from './routes/devices'
 import { directoryApp } from './routes/directory'
 import { documentsApp } from './routes/documents'
 import { employeesApp } from './routes/employees'
+import { externalApp } from './routes/external'
 import { floorplanDrawingsApp } from './routes/floorplan_drawings'
 import { globalSettingsApp } from './routes/global_settings'
 import { healthApp } from './routes/health'
@@ -30,6 +32,7 @@ import { interfacesApp } from './routes/interfaces'
 import { locationsApp } from './routes/locations'
 import { m365ConsentApp } from './routes/m365_consent'
 import { manufacturersApp } from './routes/manufacturers'
+import { notificationsApp } from './routes/notifications'
 import { outletsApp } from './routes/outlets'
 import { rackTypesApp } from './routes/rack_types'
 import { racksApp } from './routes/racks'
@@ -84,6 +87,7 @@ export function createApp() {
 			.route('/auth', authApp)
 			.route('/users', usersApp)
 			.route('/roles', rolesApp)
+			.route('/api-tokens', apiTokensApp)
 			.route('/audit-log', auditLogApp)
 			.route('/changelog', changelogApp)
 			.route('/tenants', tenantsApp)
@@ -120,6 +124,9 @@ export function createApp() {
 			.route('/global-settings', globalSettingsApp)
 			.route('/billing', billingApp)
 			.route('/documents', documentsApp)
+			.route('/notifications', notificationsApp)
+			// API-token auth for external systems, no session.
+			.route('/external', externalApp)
 	)
 }
 

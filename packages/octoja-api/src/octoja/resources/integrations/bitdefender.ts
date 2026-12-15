@@ -17,7 +17,7 @@ import type {
 	PostIntegrationsBitdefenderData,
 	PutIntegrationsBitdefenderMatchesData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type BitdefenderCheckConnectionBody = PostIntegrationsBitdefenderCheckConnectionData['body']
 export type BitdefenderConnectBody = PostIntegrationsBitdefenderData['body']
@@ -33,63 +33,63 @@ export function createBitdefenderIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: BitdefenderCheckConnectionBody,
-		): Promise<PostIntegrationsBitdefenderCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsBitdefenderCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsBitdefenderCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsBitdefenderCheckConnection({ body, client }),
 				'octoja.integrations.bitdefender.testConnection',
 			)
 		},
 		/**
 		 * Connect the Bitdefender integration with the supplied credentials.
 		 */
-		async connect(body: BitdefenderConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsBitdefender({ body, client }),
+		async connect(body: BitdefenderConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsBitdefender({ body, client }),
 				'octoja.integrations.bitdefender.connect',
 			)
 		},
 		/**
 		 * Remove the Bitdefender integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsBitdefender({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsBitdefender({ client }),
 				'octoja.integrations.bitdefender.remove',
 			)
 		},
 		/**
 		 * Read the current Bitdefender integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsBitdefenderResponse> {
-			return ensureData(
-				await getIntegrationsBitdefender({ client }),
+		async settings(): Promise<OctojaResult<GetIntegrationsBitdefenderResponse>> {
+			return toResult(
+				getIntegrationsBitdefender({ client }),
 				'octoja.integrations.bitdefender.settings',
 			)
 		},
 		/**
 		 * List companies from the Bitdefender account.
 		 */
-		async companies(): Promise<GetIntegrationsBitdefenderCompaniesResponse> {
-			return ensureData(
-				await getIntegrationsBitdefenderCompanies({ client }),
+		async companies(): Promise<OctojaResult<GetIntegrationsBitdefenderCompaniesResponse>> {
+			return toResult(
+				getIntegrationsBitdefenderCompanies({ client }),
 				'octoja.integrations.bitdefender.companies',
 			)
 		},
 		/**
 		 * Update the customer matches for the Bitdefender integration.
 		 */
-		async updateMatches(body: BitdefenderUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsBitdefenderMatches({ body, client }),
+		async updateMatches(body: BitdefenderUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsBitdefenderMatches({ body, client }),
 				'octoja.integrations.bitdefender.updateMatches',
 			)
 		},
 		/**
 		 * Verify the stored Bitdefender connection.
 		 */
-		async verify(): Promise<GetIntegrationsBitdefenderVerifyResponse> {
-			return ensureData(
-				await getIntegrationsBitdefenderVerify({ client }),
+		async verify(): Promise<OctojaResult<GetIntegrationsBitdefenderVerifyResponse>> {
+			return toResult(
+				getIntegrationsBitdefenderVerify({ client }),
 				'octoja.integrations.bitdefender.verify',
 			)
 		},

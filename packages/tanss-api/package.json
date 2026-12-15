@@ -1,7 +1,7 @@
 {
   "name": "tanss-api",
   "description": "TypeScript client for the TANSS API",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "UNLICENSED",
   "author": "Lukas Neubert (serkonda7)",
   "homepage": "https://github.com/serkonda7/conex/tree/main/packages/tanss-api#readme",
@@ -34,9 +34,9 @@
   ],
   "scripts": {
     "check": "bun check",
-    "generate": "openapi-ts -i ./openapi/10.18.0.yaml -o ./src/generated",
+    "generate": "openapi-ts -i ./openapi/10.19.0.yaml -o ./src/generated",
     "docs": "bun run scripts/generate-docs.ts",
-    "build": "tsc -p tsconfig.build.json && bun run scripts/build.ts",
+    "build": "tsc -p tsconfig.build.json && bun ../../scripts/build-api.ts",
     "prepack": "bun run generate && bun run build",
     "pack": "bun ../../scripts/pack-api.ts tanss-api.tgz"
   },

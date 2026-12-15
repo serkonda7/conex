@@ -1,5 +1,5 @@
 import type { Client } from '../../generated/client/types.gen'
-import { ensureData } from '../../shared/errors'
+import { toResult, type UnifiResult } from '../../shared/result'
 
 /** HTTP methods supported by the connector proxy. */
 export type ConnectorMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -29,7 +29,7 @@ async function rawRequest<T>(
 	consoleId: string,
 	path: string,
 	options: ConnectorRequestOptions = {},
-): Promise<T> {
+): Promise<UnifiResult<T>> {
 	const url = `/v1/connector/consoles/${encodeURIComponent(consoleId)}/${path.replace(/^\/+/, '')}`
 	const headers: Record<string, string> = { ...options.headers }
 	if (
@@ -38,8 +38,8 @@ async function rawRequest<T>(
 	) {
 		headers['Content-Type'] = 'application/json'
 	}
-	return ensureData(
-		await client.request({
+	const result = await toResult(
+		client.request({
 			method,
 			url,
 			query: options.query,
@@ -48,7 +48,8 @@ async function rawRequest<T>(
 			security: [{ name: 'X-API-Key', type: 'apiKey' }],
 		}),
 		`connector.${method.toLowerCase()}`,
-	) as T
+	)
+	return result as UnifiResult<T>
 }
 
 /**
@@ -80,7 +81,7 @@ export function createConnectorResource(client: Client) {
 		consoleId: string,
 		path: string,
 		options?: ConnectorRequestOptions,
-	): Promise<T> {
+	): Promise<UnifiResult<T>> {
 		return rawRequest<T>(client, method, consoleId, path, options)
 	}
 
@@ -88,7 +89,7 @@ export function createConnectorResource(client: Client) {
 		consoleId: string,
 		path: string,
 		options?: ConnectorRequestOptions,
-	): Promise<T> {
+	): Promise<UnifiResult<T>> {
 		return request<T>('GET', consoleId, path, options)
 	}
 
@@ -97,7 +98,7 @@ export function createConnectorResource(client: Client) {
 		path: string,
 		body?: unknown,
 		options?: ConnectorRequestOptions,
-	): Promise<T> {
+	): Promise<UnifiResult<T>> {
 		return request<T>(
 			'POST',
 			consoleId,
@@ -111,7 +112,7 @@ export function createConnectorResource(client: Client) {
 		path: string,
 		body?: unknown,
 		options?: ConnectorRequestOptions,
-	): Promise<T> {
+	): Promise<UnifiResult<T>> {
 		return request<T>(
 			'PUT',
 			consoleId,
@@ -125,7 +126,7 @@ export function createConnectorResource(client: Client) {
 		path: string,
 		body?: unknown,
 		options?: ConnectorRequestOptions,
-	): Promise<T> {
+	): Promise<UnifiResult<T>> {
 		return request<T>(
 			'PATCH',
 			consoleId,
@@ -138,7 +139,7 @@ export function createConnectorResource(client: Client) {
 		consoleId: string,
 		path: string,
 		options?: ConnectorRequestOptions,
-	): Promise<T> {
+	): Promise<UnifiResult<T>> {
 		return request<T>('DELETE', consoleId, path, options)
 	}
 
@@ -150,27 +151,39 @@ export function createConnectorResource(client: Client) {
 				method: ConnectorMethod,
 				path: string,
 				options?: ConnectorRequestOptions,
-			): Promise<T> {
+			): Promise<UnifiResult<T>> {
 				return request<T>(method, consoleId, at(path), options)
 			},
 			/** GET a path on this console under `prefix`. */
-			get<T>(path: string, options?: ConnectorRequestOptions): Promise<T> {
+			get<T>(path: string, options?: ConnectorRequestOptions): Promise<UnifiResult<T>> {
 				return get<T>(consoleId, at(path), options)
 			},
 			/** POST a body to a path on this console under `prefix`. */
-			post<T>(path: string, body?: unknown, options?: ConnectorRequestOptions): Promise<T> {
+			post<T>(
+				path: string,
+				body?: unknown,
+				options?: ConnectorRequestOptions,
+			): Promise<UnifiResult<T>> {
 				return post<T>(consoleId, at(path), body, options)
 			},
 			/** PUT a body to a path on this console under `prefix`. */
-			put<T>(path: string, body?: unknown, options?: ConnectorRequestOptions): Promise<T> {
+			put<T>(
+				path: string,
+				body?: unknown,
+				options?: ConnectorRequestOptions,
+			): Promise<UnifiResult<T>> {
 				return put<T>(consoleId, at(path), body, options)
 			},
 			/** PATCH a body on this console under `prefix`. */
-			patch<T>(path: string, body?: unknown, options?: ConnectorRequestOptions): Promise<T> {
+			patch<T>(
+				path: string,
+				body?: unknown,
+				options?: ConnectorRequestOptions,
+			): Promise<UnifiResult<T>> {
 				return patch<T>(consoleId, at(path), body, options)
 			},
 			/** DELETE a path on this console under `prefix`. */
-			delete<T>(path: string, options?: ConnectorRequestOptions): Promise<T> {
+			delete<T>(path: string, options?: ConnectorRequestOptions): Promise<UnifiResult<T>> {
 				return remove<T>(consoleId, at(path), options)
 			},
 		}

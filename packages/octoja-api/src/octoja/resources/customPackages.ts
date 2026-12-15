@@ -40,7 +40,7 @@ import type {
 	PostCustomPackagesData,
 	PostCustomPackagesResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type CreateCustomPackageBody = PostCustomPackagesData['body']
 export type UpdateCustomPackageBody = PatchCustomPackagesByIdData['body']
@@ -64,42 +64,41 @@ export function createCustomPackagesResource(client: Client) {
 		/**
 		 * List custom packages.
 		 */
-		async list(): Promise<GetCustomPackagesResponse> {
-			return ensureData(await getCustomPackages({ client }), 'octoja.customPackages.list')
+		async list(): Promise<OctojaResult<GetCustomPackagesResponse>> {
+			return toResult(getCustomPackages({ client }), 'octoja.customPackages.list')
 		},
 		/**
 		 * Read the custom package identified by `id`.
 		 */
-		async get(id: string): Promise<GetCustomPackagesByIdResponse> {
-			return ensureData(
-				await getCustomPackagesById({ path: { id }, client }),
+		async get(id: string): Promise<OctojaResult<GetCustomPackagesByIdResponse>> {
+			return toResult(
+				getCustomPackagesById({ path: { id }, client }),
 				'octoja.customPackages.get',
 			)
 		},
 		/**
 		 * Create a custom package.
 		 */
-		async create(body: CreateCustomPackageBody): Promise<PostCustomPackagesResponse> {
-			return ensureData(
-				await postCustomPackages({ body, client }),
-				'octoja.customPackages.create',
-			)
+		async create(
+			body: CreateCustomPackageBody,
+		): Promise<OctojaResult<PostCustomPackagesResponse>> {
+			return toResult(postCustomPackages({ body, client }), 'octoja.customPackages.create')
 		},
 		/**
 		 * Update the custom package identified by `id`.
 		 */
-		async update(id: string, body: UpdateCustomPackageBody): Promise<void> {
-			ensureSuccess(
-				await patchCustomPackagesById({ path: { id }, body, client }),
+		async update(id: string, body: UpdateCustomPackageBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				patchCustomPackagesById({ path: { id }, body, client }),
 				'octoja.customPackages.update',
 			)
 		},
 		/**
 		 * Delete the custom package identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteCustomPackagesById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteCustomPackagesById({ path: { id }, client }),
 				'octoja.customPackages.remove',
 			)
 		},
@@ -110,9 +109,9 @@ export function createCustomPackagesResource(client: Client) {
 			async create(
 				id: string,
 				body: CreateCustomPackageVersionBody,
-			): Promise<PostCustomPackagesByIdVersionsResponse> {
-				return ensureData(
-					await postCustomPackagesByIdVersions({ path: { id }, body, client }),
+			): Promise<OctojaResult<PostCustomPackagesByIdVersionsResponse>> {
+				return toResult(
+					postCustomPackagesByIdVersions({ path: { id }, body, client }),
 					'octoja.customPackages.versions.create',
 				)
 			},
@@ -122,9 +121,9 @@ export function createCustomPackagesResource(client: Client) {
 			async get(
 				id: string,
 				versionId: string,
-			): Promise<GetCustomPackagesByIdVersionsByVersionidResponse> {
-				return ensureData(
-					await getCustomPackagesByIdVersionsByVersionid({
+			): Promise<OctojaResult<GetCustomPackagesByIdVersionsByVersionidResponse>> {
+				return toResult(
+					getCustomPackagesByIdVersionsByVersionid({
 						path: { id, versionId },
 						client,
 					}),
@@ -138,9 +137,9 @@ export function createCustomPackagesResource(client: Client) {
 				id: string,
 				versionId: string,
 				body: UpdateCustomPackageVersionBody,
-			): Promise<void> {
-				ensureSuccess(
-					await patchCustomPackagesByIdVersionsByVersionid({
+			): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					patchCustomPackagesByIdVersionsByVersionid({
 						path: { id, versionId },
 						body,
 						client,
@@ -151,9 +150,9 @@ export function createCustomPackagesResource(client: Client) {
 			/**
 			 * Delete version `versionId` of the custom package identified by `id`.
 			 */
-			async remove(id: string, versionId: string): Promise<void> {
-				ensureSuccess(
-					await deleteCustomPackagesByIdVersionsByVersionid({
+			async remove(id: string, versionId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteCustomPackagesByIdVersionsByVersionid({
 						path: { id, versionId },
 						client,
 					}),
@@ -166,9 +165,11 @@ export function createCustomPackagesResource(client: Client) {
 			async parameterSchema(
 				id: string,
 				versionId: string,
-			): Promise<GetCustomPackagesByIdVersionsByVersionidParameterSchemaResponse> {
-				return ensureData(
-					await getCustomPackagesByIdVersionsByVersionidParameterSchema({
+			): Promise<
+				OctojaResult<GetCustomPackagesByIdVersionsByVersionidParameterSchemaResponse>
+			> {
+				return toResult(
+					getCustomPackagesByIdVersionsByVersionidParameterSchema({
 						path: { id, versionId },
 						client,
 					}),
@@ -181,9 +182,9 @@ export function createCustomPackagesResource(client: Client) {
 			async publish(
 				id: string,
 				versionId: string,
-			): Promise<PostCustomPackagesByIdVersionsByVersionidPublishResponse> {
-				return ensureData(
-					await postCustomPackagesByIdVersionsByVersionidPublish({
+			): Promise<OctojaResult<PostCustomPackagesByIdVersionsByVersionidPublishResponse>> {
+				return toResult(
+					postCustomPackagesByIdVersionsByVersionidPublish({
 						path: { id, versionId },
 						client,
 					}),
@@ -199,9 +200,11 @@ export function createCustomPackagesResource(client: Client) {
 				id: string,
 				versionId: string,
 				body: InitArtifactUploadBody,
-			): Promise<PostCustomPackagesByIdVersionsByVersionidArtifactsUploadInitResponse> {
-				return ensureData(
-					await postCustomPackagesByIdVersionsByVersionidArtifactsUploadInit({
+			): Promise<
+				OctojaResult<PostCustomPackagesByIdVersionsByVersionidArtifactsUploadInitResponse>
+			> {
+				return toResult(
+					postCustomPackagesByIdVersionsByVersionidArtifactsUploadInit({
 						path: { id, versionId },
 						body,
 						client,
@@ -216,9 +219,9 @@ export function createCustomPackagesResource(client: Client) {
 				id: string,
 				versionId: string,
 				body: CompleteArtifactUploadBody,
-			): Promise<void> {
-				ensureSuccess(
-					await postCustomPackagesByIdVersionsByVersionidArtifactsUploadComplete({
+			): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postCustomPackagesByIdVersionsByVersionidArtifactsUploadComplete({
 						path: { id, versionId },
 						body,
 						client,
@@ -235,9 +238,11 @@ export function createCustomPackagesResource(client: Client) {
 				id: string,
 				versionId: string,
 				body: InitCompanionFileUploadBody,
-			): Promise<PostCustomPackagesByIdVersionsByVersionidCompanionFilesUploadInitResponse> {
-				return ensureData(
-					await postCustomPackagesByIdVersionsByVersionidCompanionFilesUploadInit({
+			): Promise<
+				OctojaResult<PostCustomPackagesByIdVersionsByVersionidCompanionFilesUploadInitResponse>
+			> {
+				return toResult(
+					postCustomPackagesByIdVersionsByVersionidCompanionFilesUploadInit({
 						path: { id, versionId },
 						body,
 						client,
@@ -253,24 +258,26 @@ export function createCustomPackagesResource(client: Client) {
 				versionId: string,
 				fileId: string,
 				body: CompleteCompanionFileUploadBody,
-			): Promise<void> {
-				ensureSuccess(
-					await postCustomPackagesByIdVersionsByVersionidCompanionFilesByFileidUploadComplete(
-						{
-							path: { id, versionId, fileId },
-							body,
-							client,
-						},
-					),
+			): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postCustomPackagesByIdVersionsByVersionidCompanionFilesByFileidUploadComplete({
+						path: { id, versionId, fileId },
+						body,
+						client,
+					}),
 					'octoja.customPackages.companionFiles.uploadComplete',
 				)
 			},
 			/**
 			 * Delete companion file `fileId` of version `versionId` of package `id`.
 			 */
-			async remove(id: string, versionId: string, fileId: string): Promise<void> {
-				ensureSuccess(
-					await deleteCustomPackagesByIdVersionsByVersionidCompanionFilesByFileid({
+			async remove(
+				id: string,
+				versionId: string,
+				fileId: string,
+			): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteCustomPackagesByIdVersionsByVersionidCompanionFilesByFileid({
 						path: { id, versionId, fileId },
 						client,
 					}),
@@ -285,9 +292,9 @@ export function createCustomPackagesResource(client: Client) {
 			async getPackage(
 				packageId: string,
 				version: string,
-			): Promise<GetFeedsChocoPackageByPackageidByVersionResponse> {
-				return ensureData(
-					await getFeedsChocoPackageByPackageidByVersion({
+			): Promise<OctojaResult<GetFeedsChocoPackageByPackageidByVersionResponse>> {
+				return toResult(
+					getFeedsChocoPackageByPackageidByVersion({
 						path: { packageId, version },
 						client,
 					}),
@@ -297,11 +304,8 @@ export function createCustomPackagesResource(client: Client) {
 			/**
 			 * The Chocolatey v2 feed endpoint.
 			 */
-			async feed(): Promise<GetFeedsChocoV2Response> {
-				return ensureData(
-					await getFeedsChocoV2({ client }),
-					'octoja.customPackages.choco.feed',
-				)
+			async feed(): Promise<OctojaResult<GetFeedsChocoV2Response>> {
+				return toResult(getFeedsChocoV2({ client }), 'octoja.customPackages.choco.feed')
 			},
 		},
 	}

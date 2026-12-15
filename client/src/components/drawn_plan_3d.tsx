@@ -36,7 +36,7 @@ import type { PlanLabel } from './drawn_plan'
 import type { Point } from './drawn_plan_geometry'
 import {
 	buildPlanScene,
-	markerHeight,
+	markerAnchor,
 	type PlanScene,
 	type SceneColors,
 	tallestWall,
@@ -207,6 +207,8 @@ function sceneColors(host: HTMLElement): SceneColors {
 		deskLinked: `#${raised.clone().lerp(link, 0.25).getHexString()}`,
 		rack: color('--border-strong'),
 		pole: color('--text-muted'),
+		plate: color('--bg-raised'),
+		jack: color('--text'),
 		edge: color('--text-secondary'),
 	}
 	probe.remove()
@@ -838,7 +840,8 @@ export default function DrawnPlan3D(props: {
 					</a>
 				)
 			) as HTMLElement
-			pin(el, [placement.x, placement.y], markerHeight(placement))
+			const anchor = markerAnchor(placement, props.drawing.walls)
+			pin(el, anchor.at, anchor.height)
 		}
 		pins = pinned
 		current.render()

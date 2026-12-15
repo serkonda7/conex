@@ -1,4 +1,10 @@
 # Changelog
+## 0.8.0
+_2026-12-15_
+
+- update to TANSS API 10.19.0 (`openapi/10.19.0.yaml`): checklists `createNewVersion/{checklistId}` replaced by
+  `POST /api/v1/checklists/{id}/draft` and `/publish` (`postApiV1ChecklistsIdDraft`, `postApiV1ChecklistsIdPublish`)
+
 ## 0.7.0
 _2026-12-15_
 

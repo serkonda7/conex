@@ -9,7 +9,7 @@ import type {
 	PostSoftwareDeploymentPackagesVersionsData,
 	PostSoftwareDeploymentPackagesVersionsResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type GetPackageVersionsBody = PostSoftwareDeploymentPackagesVersionsData['body']
 export type SearchPackageCatalogBody = PostSoftwareDeploymentPackagesSearchData['body']
@@ -25,9 +25,9 @@ export function createSoftwareDeploymentResource(client: Client) {
 			 */
 			async versions(
 				body: GetPackageVersionsBody,
-			): Promise<PostSoftwareDeploymentPackagesVersionsResponse> {
-				return ensureData(
-					await postSoftwareDeploymentPackagesVersions({ body, client }),
+			): Promise<OctojaResult<PostSoftwareDeploymentPackagesVersionsResponse>> {
+				return toResult(
+					postSoftwareDeploymentPackagesVersions({ body, client }),
 					'octoja.softwareDeployment.packages.versions',
 				)
 			},
@@ -36,9 +36,9 @@ export function createSoftwareDeploymentResource(client: Client) {
 			 */
 			async search(
 				body: SearchPackageCatalogBody,
-			): Promise<PostSoftwareDeploymentPackagesSearchResponse> {
-				return ensureData(
-					await postSoftwareDeploymentPackagesSearch({ body, client }),
+			): Promise<OctojaResult<PostSoftwareDeploymentPackagesSearchResponse>> {
+				return toResult(
+					postSoftwareDeploymentPackagesSearch({ body, client }),
 					'octoja.softwareDeployment.packages.search',
 				)
 			},

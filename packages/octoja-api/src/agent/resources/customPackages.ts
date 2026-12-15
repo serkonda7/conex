@@ -9,7 +9,7 @@ import type {
 	GetAgentsMeCustomPackagesByPackageidByVersionDownloadUrlResponse,
 	GetAgentsMeSoftwareDeploymentsByAssignmentidResolvedResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 /**
  * Download URLs for custom packages and their companion files, plus resolved
@@ -24,14 +24,14 @@ export function createAgentCustomPackagesResource(client: Client) {
 			packageId: string,
 			version: string,
 			fileId: string,
-		): Promise<GetAgentsMeCustomPackagesByPackageidByVersionCompanionFilesByFileidDownloadUrlResponse> {
-			return ensureData(
-				await getAgentsMeCustomPackagesByPackageidByVersionCompanionFilesByFileidDownloadUrl(
-					{
-						path: { packageId, version, fileId },
-						client,
-					},
-				),
+		): Promise<
+			OctojaResult<GetAgentsMeCustomPackagesByPackageidByVersionCompanionFilesByFileidDownloadUrlResponse>
+		> {
+			return toResult(
+				getAgentsMeCustomPackagesByPackageidByVersionCompanionFilesByFileidDownloadUrl({
+					path: { packageId, version, fileId },
+					client,
+				}),
 				'agent.customPackages.companionFileDownloadUrl',
 			)
 		},
@@ -41,9 +41,9 @@ export function createAgentCustomPackagesResource(client: Client) {
 		async downloadUrl(
 			packageId: string,
 			version: string,
-		): Promise<GetAgentsMeCustomPackagesByPackageidByVersionDownloadUrlResponse> {
-			return ensureData(
-				await getAgentsMeCustomPackagesByPackageidByVersionDownloadUrl({
+		): Promise<OctojaResult<GetAgentsMeCustomPackagesByPackageidByVersionDownloadUrlResponse>> {
+			return toResult(
+				getAgentsMeCustomPackagesByPackageidByVersionDownloadUrl({
 					path: { packageId, version },
 					client,
 				}),
@@ -55,9 +55,9 @@ export function createAgentCustomPackagesResource(client: Client) {
 		 */
 		async resolvedDeployment(
 			assignmentId: string,
-		): Promise<GetAgentsMeSoftwareDeploymentsByAssignmentidResolvedResponse> {
-			return ensureData(
-				await getAgentsMeSoftwareDeploymentsByAssignmentidResolved({
+		): Promise<OctojaResult<GetAgentsMeSoftwareDeploymentsByAssignmentidResolvedResponse>> {
+			return toResult(
+				getAgentsMeSoftwareDeploymentsByAssignmentidResolved({
 					path: { assignmentId },
 					client,
 				}),

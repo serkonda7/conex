@@ -38,6 +38,8 @@ import {
 	LOCATION_TYPES,
 	MODULE_KEYS,
 	type ModuleData,
+	type NotificationChangeJson,
+	type NotificationSubjectJson,
 	POE_MODES,
 	POE_TYPES,
 	PORT_SIDES,
@@ -145,6 +147,27 @@ export const user_tenants = pgTable(
 		primaryKey({ columns: [table.user_id, table.tenant_id] }),
 		index('user_tenants_tenant_id_idx').on(table.tenant_id),
 	],
+)
+
+// API tokens for external systems (`db/api_tokens.ts`): only the SHA-256 of
+// the secret is stored; every token expires (`expires_at`). `tenant_id` limits a token to one tenant (NULL = all);
+// tenant delete is blocked while referenced (`db/tenancy.ts`).
+export const api_tokens = pgTable(
+	'api_tokens',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		name: text('name').notNull().unique(),
+		token_hash: text('token_hash').notNull().unique(),
+		prefix: text('prefix').notNull(),
+		tenant_id: integer('tenant_id').references(() => tenants.id),
+		created_at: bigint('created_at', { mode: 'number' }).notNull(),
+		// Kept as text so the row stays readable after the user is deleted.
+		created_by: text('created_by').notNull(),
+		// Requests with the token fail from then on; it stays listed until deleted.
+		expires_at: bigint('expires_at', { mode: 'number' }).notNull(),
+		last_used_at: bigint('last_used_at', { mode: 'number' }),
+	},
+	(table) => [index('api_tokens_tenant_id_idx').on(table.tenant_id)],
 )
 
 export const sessions = pgTable(
@@ -926,37 +949,6 @@ export const object_modules = pgTable(
 		index('object_modules_module_idx').on(table.module),
 		check(
 			'object_modules_one_object',
-			sql`num_nonnulls(${table.device_id}, ${table.virtual_machine_id}) = 1`,
-		),
-	],
-)
-
-// ---------------------------------------------------------------------------
-// Backup and restore plan: restore fields of one device or VM (at most one
-// row per object, removed with it). Exactly one of the two object columns is
-// set, as in `object_modules`.
-// ---------------------------------------------------------------------------
-
-export const restore_plans = pgTable(
-	'restore_plans',
-	{
-		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
-		device_id: integer('device_id').references(() => devices.id, { onDelete: 'cascade' }),
-		virtual_machine_id: integer('virtual_machine_id').references(() => virtual_machines.id, {
-			onDelete: 'cascade',
-		}),
-		restore_order: integer('restore_order'),
-		rto_minutes: integer('rto_minutes'),
-		rpo_minutes: integer('rpo_minutes'),
-		contact: text('contact'),
-		notes: text('notes'),
-	},
-	(table) => [
-		// NULL object columns never collide, so each index covers one kind.
-		uniqueIndex('restore_plans_device_idx').on(table.device_id),
-		uniqueIndex('restore_plans_vm_idx').on(table.virtual_machine_id),
-		check(
-			'restore_plans_one_object',
 			sql`num_nonnulls(${table.device_id}, ${table.virtual_machine_id}) = 1`,
 		),
 	],
@@ -1786,5 +1778,45 @@ export const billing_items = pgTable(
 				table.item_id,
 			],
 		}),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// Notifications: results of background actions for someone to verify
+// (`db/notifications.ts`). Shared, not per user: whoever holds `permission`
+// and has `tenant_id` in scope sees one (NULL tenant: global users only, as
+// everywhere). `kind` is service-enforced (`NotificationKindSchema`);
+// `subjects` name the objects as they were, so the row outlives them.
+// ---------------------------------------------------------------------------
+
+export const notifications = pgTable(
+	'notifications',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		created_at: bigint('created_at', { mode: 'number' }).notNull(),
+		kind: text('kind').notNull(),
+		// Integration that acted; NULL for conex's own tasks.
+		provider: text('provider'),
+		tenant_id: integer('tenant_id').references(() => tenants.id, { onDelete: 'cascade' }),
+		permission: text('permission').notNull(),
+		params: jsonb('params').$type<Record<string, string | number>>().notNull(),
+		subjects: jsonb('subjects').$type<NotificationSubjectJson[]>().notNull(),
+		// Proposed field changes (`change_proposed`); empty for other kinds.
+		changes: jsonb('changes').$type<NotificationChangeJson[]>().notNull().default([]),
+		// `open` | `done`.
+		state: text('state').notNull().default('open'),
+		resolved_at: bigint('resolved_at', { mode: 'number' }),
+		resolved_by_id: integer('resolved_by_id').references(() => users.id, {
+			onDelete: 'set null',
+		}),
+		// Kept so the row stays readable after the user is deleted.
+		resolved_by: text('resolved_by'),
+	},
+	(table) => [
+		index('notifications_state_created_at_idx').on(table.state, table.created_at, table.id),
+		index('notifications_tenant_idx').on(table.tenant_id),
+		index('notifications_resolved_by_id_idx')
+			.on(table.resolved_by_id)
+			.where(sql`${table.resolved_by_id} IS NOT NULL`),
 	],
 )

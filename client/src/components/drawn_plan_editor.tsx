@@ -72,7 +72,7 @@
  *   wall ends, then onto walls; pillars, stairs, desks, desk groups and
  *   rooms to the walls' faces and to each other's corners and edges (and
  *   the dividers' faces), trays and dividers to the faces and others of
- *   their kind, markers to desks and rooms. A moved object snaps corner
+ *   their kind, markers to desks and rooms, outlets onto wall faces. A moved object snaps corner
  *   on corner or flush against an edge (sliding into the next contact), else
  *   lines up its edges or center with other objects along dashed guides;
  *   otherwise everything takes 10 cm steps. Lines from a previous point keep
@@ -276,6 +276,7 @@ import {
 	stairWithWidth,
 	wallFaceTargets,
 	wallLength,
+	wallMountAt,
 	widenedStair,
 	withFlightLength,
 } from './drawn_plan_geometry'
@@ -353,6 +354,9 @@ const SNAP_PX = 10
 
 /** Snap step of points, lengths and moves, cm, whatever the grid size. */
 const SNAP_STEP = 10
+
+/** Distance (cm) within which an outlet counts as on a wall face: snapped, then rounded on save. */
+const ON_FACE = 0.5
 
 /** Shortest wall kept, cm. */
 const MIN_WALL = 1
@@ -1911,6 +1915,13 @@ export function DrawnPlanEditor(props: {
 			? placements().find((p: FloorplanDrawingPlacementJson) => p.id === current.id)
 			: undefined
 	})
+	/** The wall face the selected outlet sits on (snapped onto it), shown highlighted. */
+	const mountedFace = createMemo((): [Point, Point] | null => {
+		const marker = selectedMarker()
+		return marker?.port
+			? (wallMountAt([marker.x, marker.y], walls(), ON_FACE)?.face ?? null)
+			: null
+	})
 
 	// --- undo / redo -------------------------------------------------------
 
@@ -3053,13 +3064,39 @@ export function DrawnPlanEditor(props: {
 		const from = stagePoint(e)
 		const start: Point = [placement.x, placement.y]
 		const targets = markerTargets(placement.id)
+		const outlet = placement.port !== null
 		startEdit(e, (at: Point, ev: PointerEvent) => {
+			const raw: Point = [start[0] + at[0] - from[0], start[1] + at[1] - from[1]]
+			const mounted = outlet ? snapOutlet(ev, raw) : null
+			if (mounted) {
+				patchPlacement(placement.id, { x: mounted[0], y: mounted[1] })
+				return
+			}
 			const [dx, dy] = keepOnSheet(
 				[start],
 				snapMove(ev, [start], [], [at[0] - from[0], at[1] - from[1]], targets),
 			)
 			patchPlacement(placement.id, { x: start[0] + dx, y: start[1] + dy })
 		})
+	}
+
+	/**
+	 * An outlet at `raw` while snapping: on the nearest wall face within the
+	 * snap range (or from inside the wall), which `mountedFace` then
+	 * highlights; `null` when none is close.
+	 */
+	function snapOutlet(e: { altKey: boolean }, raw: Point): Point | null {
+		if (!snapping(e)) {
+			return null
+		}
+		const mount = wallMountAt(raw, walls(), snapRange())
+		if (!mount) {
+			return null
+		}
+		const { width, height } = sheet()
+		setSnapMark(null)
+		setGuides([])
+		return clampPoint(mount.at, width, height)
 	}
 
 	function dragReference(e: PointerEvent): void {
@@ -4202,7 +4239,12 @@ export function DrawnPlanEditor(props: {
 		}
 	}
 
-	function addPlacement(candidate: FloorplanCandidateJson, at: Point): void {
+	/** Places `candidate` at `at`; an outlet snaps onto a nearby wall face (`e`: Alt skips it). */
+	function addPlacement(
+		candidate: FloorplanCandidateJson,
+		at: Point,
+		e: { altKey: boolean } = { altKey: false },
+	): void {
 		const key = candidateKey(candidate)
 		if (placed().has(key)) {
 			return
@@ -4210,6 +4252,8 @@ export function DrawnPlanEditor(props: {
 		checkpoint()
 		showLayer('network')
 		const id = freshId()
+		const [x, y] = (candidate.port !== null && snapOutlet(e, at)) || at
+		setSnapMark(null)
 		setPlacements((all: FloorplanDrawingPlacementJson[]) => [
 			...all,
 			{
@@ -4219,8 +4263,8 @@ export function DrawnPlanEditor(props: {
 				interface_id: candidate.interface_id,
 				jack_id: candidate.jack_id,
 				port: candidate.port,
-				x: at[0],
-				y: at[1],
+				x,
+				y,
 				name: candidate.name,
 				status: candidate.status,
 				role_icon: candidate.role_icon,
@@ -4245,7 +4289,7 @@ export function DrawnPlanEditor(props: {
 		const panelId = sequence()
 		const [next, ...rest] = panelId === null ? [] : freeOutlets(panelId)
 		if (next) {
-			addPlacement(next, stagePoint(e))
+			addPlacement(next, stagePoint(e), e)
 		}
 		if (rest.length === 0) {
 			setSequence(null)
@@ -4272,7 +4316,7 @@ export function DrawnPlanEditor(props: {
 			(item: FloorplanCandidateJson) => candidateKey(item) === key,
 		)
 		if (candidate) {
-			addPlacement(candidate, stagePoint(e))
+			addPlacement(candidate, stagePoint(e), e)
 		}
 	}
 
@@ -6812,6 +6856,17 @@ export function DrawnPlanEditor(props: {
 										/>
 									)
 								}}
+							</Show>
+							<Show when={mountedFace()}>
+								{(face: () => [Point, Point]) => (
+									<line
+										class="drawn-plan-mounted-face"
+										x1={face()[0][0]}
+										y1={face()[0][1]}
+										x2={face()[1][0]}
+										y2={face()[1][1]}
+									/>
+								)}
 							</Show>
 							<For each={guides()}>
 								{(guide: Guide) => (

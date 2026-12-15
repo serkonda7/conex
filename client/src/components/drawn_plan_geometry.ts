@@ -414,6 +414,59 @@ export function wallFaceTargets(walls: Pick<FloorplanWall, 'a' | 'b' | 'thicknes
 	return { points, faces: faces.flat() }
 }
 
+/** Where a wall-mounted object sits: the point on a wall face and the face's outward normal. */
+export interface WallMount {
+	at: Point
+	/** Unit vector out of the wall. */
+	normal: Point
+	/** Unit vector along the face. */
+	along: Point
+	/** The face from the wall's start to its end. */
+	face: [Point, Point]
+}
+
+/**
+ * The wall face `p` lies on or nearest to, within `reach` cm of it (or
+ * anywhere inside the wall): the point on it and which way it faces; `null`
+ * when no wall is that close. Faces stop at the wall's ends.
+ */
+export function wallMountAt(
+	p: Point,
+	walls: Pick<FloorplanWall, 'a' | 'b' | 'thickness'>[],
+	reach: number,
+): WallMount | null {
+	let best: (WallMount & { distance: number }) | null = null
+	for (const wall of walls) {
+		const u = direction(wall.a, wall.b)
+		const n = leftNormal(u)
+		const d: Point = [p[0] - wall.a[0], p[1] - wall.a[1]]
+		const offset = d[0] * u[0] + d[1] * u[1]
+		// Past an end the wall's cap, not its face, is nearest.
+		if (offset < 0 || offset > wallLength(wall)) {
+			continue
+		}
+		const side = d[0] * n[0] + d[1] * n[1]
+		const half = wall.thickness / 2
+		const off = Math.abs(side) - half
+		if (off > reach || (best && Math.abs(off) >= best.distance)) {
+			continue
+		}
+		const normal: Point = side >= 0 ? n : [-n[0], -n[1]]
+		best = {
+			at: along(along(wall.a, u, offset), normal, half),
+			normal,
+			along: u,
+			face: [along(wall.a, normal, half), along(wall.b, normal, half)],
+			distance: Math.abs(off),
+		}
+	}
+	if (!best) {
+		return null
+	}
+	const { distance: _, ...mount } = best
+	return mount
+}
+
 /** Opening's extent along its wall (cm from the wall's start), kept on the wall. */
 /** What places a door or window along its wall, and how it opens. */
 export type OpeningPlan = Pick<FloorplanOpening, 'kind' | 'offset' | 'width' | 'hinge' | 'side'>

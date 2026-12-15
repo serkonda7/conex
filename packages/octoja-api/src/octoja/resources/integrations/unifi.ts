@@ -37,7 +37,7 @@ import type {
 	PutAssetsByAssetidUnifiFirewallPoliciesOrderingData,
 	PutIntegrationsUnifiMatchesData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type UnifiCheckConnectionBody = PostIntegrationsUnifiCheckConnectionData['body']
 export type UnifiConnectBody = PostIntegrationsUnifiData['body']
@@ -61,45 +61,42 @@ export function createUnifiIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: UnifiCheckConnectionBody,
-		): Promise<PostIntegrationsUnifiCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsUnifiCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsUnifiCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsUnifiCheckConnection({ body, client }),
 				'octoja.integrations.unifi.testConnection',
 			)
 		},
 		/**
 		 * Connect the UniFi integration with the supplied credentials.
 		 */
-		async connect(body: UnifiConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsUnifi({ body, client }),
+		async connect(body: UnifiConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsUnifi({ body, client }),
 				'octoja.integrations.unifi.connect',
 			)
 		},
 		/**
 		 * Disconnect and remove the UniFi integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsUnifi({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsUnifi({ client }),
 				'octoja.integrations.unifi.remove',
 			)
 		},
 		/**
 		 * Read the current UniFi integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsUnifiResponse> {
-			return ensureData(
-				await getIntegrationsUnifi({ client }),
-				'octoja.integrations.unifi.settings',
-			)
+		async settings(): Promise<OctojaResult<GetIntegrationsUnifiResponse>> {
+			return toResult(getIntegrationsUnifi({ client }), 'octoja.integrations.unifi.settings')
 		},
 		/**
 		 * Remove the UniFi customer identified by `customerId`.
 		 */
-		async removeCustomer(customerId: string): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsUnifiCustomersByCustomerid({
+		async removeCustomer(customerId: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsUnifiCustomersByCustomerid({
 					path: { customerId },
 					client,
 				}),
@@ -109,45 +106,49 @@ export function createUnifiIntegrationResource(client: Client) {
 		/**
 		 * List UniFi clients for the asset identified by `assetId`.
 		 */
-		async clients(assetId: string): Promise<GetAssetsByAssetidUnifiClientsResponse> {
-			return ensureData(
-				await getAssetsByAssetidUnifiClients({ path: { assetId }, client }),
+		async clients(
+			assetId: string,
+		): Promise<OctojaResult<GetAssetsByAssetidUnifiClientsResponse>> {
+			return toResult(
+				getAssetsByAssetidUnifiClients({ path: { assetId }, client }),
 				'octoja.integrations.unifi.clients',
 			)
 		},
 		/**
 		 * List UniFi hosts, optionally filtered by `customerId`.
 		 */
-		async hosts(query?: UnifiHostsQuery): Promise<GetIntegrationsUnifiHostsResponse> {
-			return ensureData(
-				await getIntegrationsUnifiHosts({ query, client }),
+		async hosts(
+			query?: UnifiHostsQuery,
+		): Promise<OctojaResult<GetIntegrationsUnifiHostsResponse>> {
+			return toResult(
+				getIntegrationsUnifiHosts({ query, client }),
 				'octoja.integrations.unifi.hosts',
 			)
 		},
 		/**
 		 * Synchronize devices from UniFi.
 		 */
-		async sync(): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsUnifiSyncDevices({ client }),
+		async sync(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsUnifiSyncDevices({ client }),
 				'octoja.integrations.unifi.sync',
 			)
 		},
 		/**
 		 * Update the customer-to-host matches for UniFi.
 		 */
-		async updateMatches(body: UnifiUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsUnifiMatches({ body, client }),
+		async updateMatches(body: UnifiUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsUnifiMatches({ body, client }),
 				'octoja.integrations.unifi.updateMatches',
 			)
 		},
 		/**
 		 * Verify the current UniFi integration connection.
 		 */
-		async verify(): Promise<GetIntegrationsUnifiVerifyResponse> {
-			return ensureData(
-				await getIntegrationsUnifiVerify({ client }),
+		async verify(): Promise<OctojaResult<GetIntegrationsUnifiVerifyResponse>> {
+			return toResult(
+				getIntegrationsUnifiVerify({ client }),
 				'octoja.integrations.unifi.verify',
 			)
 		},
@@ -155,9 +156,11 @@ export function createUnifiIntegrationResource(client: Client) {
 			/**
 			 * Read the UniFi firewall overview for the asset identified by `assetId`.
 			 */
-			async get(assetId: string): Promise<GetAssetsByAssetidUnifiFirewallResponse> {
-				return ensureData(
-					await getAssetsByAssetidUnifiFirewall({ path: { assetId }, client }),
+			async get(
+				assetId: string,
+			): Promise<OctojaResult<GetAssetsByAssetidUnifiFirewallResponse>> {
+				return toResult(
+					getAssetsByAssetidUnifiFirewall({ path: { assetId }, client }),
 					'octoja.integrations.unifi.firewall.get',
 				)
 			},
@@ -167,9 +170,9 @@ export function createUnifiIntegrationResource(client: Client) {
 			async createPolicy(
 				assetId: string,
 				body: UnifiCreateFirewallPolicyBody,
-			): Promise<PostAssetsByAssetidUnifiFirewallPoliciesResponse> {
-				return ensureData(
-					await postAssetsByAssetidUnifiFirewallPolicies({
+			): Promise<OctojaResult<PostAssetsByAssetidUnifiFirewallPoliciesResponse>> {
+				return toResult(
+					postAssetsByAssetidUnifiFirewallPolicies({
 						path: { assetId },
 						body,
 						client,
@@ -184,9 +187,9 @@ export function createUnifiIntegrationResource(client: Client) {
 				assetId: string,
 				policyId: string,
 				body: UnifiUpdateFirewallPolicyBody,
-			): Promise<PutAssetsByAssetidUnifiFirewallPoliciesByPolicyidResponse> {
-				return ensureData(
-					await putAssetsByAssetidUnifiFirewallPoliciesByPolicyid({
+			): Promise<OctojaResult<PutAssetsByAssetidUnifiFirewallPoliciesByPolicyidResponse>> {
+				return toResult(
+					putAssetsByAssetidUnifiFirewallPoliciesByPolicyid({
 						path: { assetId, policyId },
 						body,
 						client,
@@ -197,9 +200,9 @@ export function createUnifiIntegrationResource(client: Client) {
 			/**
 			 * Delete the UniFi firewall policy `policyId` from the asset `assetId`.
 			 */
-			async removePolicy(assetId: string, policyId: string): Promise<void> {
-				ensureSuccess(
-					await deleteAssetsByAssetidUnifiFirewallPoliciesByPolicyid({
+			async removePolicy(assetId: string, policyId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteAssetsByAssetidUnifiFirewallPoliciesByPolicyid({
 						path: { assetId, policyId },
 						client,
 					}),
@@ -212,9 +215,9 @@ export function createUnifiIntegrationResource(client: Client) {
 			async reorderPolicies(
 				assetId: string,
 				body: UnifiReorderFirewallPoliciesBody,
-			): Promise<void> {
-				ensureSuccess(
-					await putAssetsByAssetidUnifiFirewallPoliciesOrdering({
+			): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					putAssetsByAssetidUnifiFirewallPoliciesOrdering({
 						path: { assetId },
 						body,
 						client,
@@ -225,9 +228,12 @@ export function createUnifiIntegrationResource(client: Client) {
 			/**
 			 * Create a UniFi firewall zone for the asset identified by `assetId`.
 			 */
-			async createZone(assetId: string, body: UnifiUpsertFirewallZoneBody): Promise<void> {
-				ensureSuccess(
-					await postAssetsByAssetidUnifiFirewallZones({
+			async createZone(
+				assetId: string,
+				body: UnifiUpsertFirewallZoneBody,
+			): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postAssetsByAssetidUnifiFirewallZones({
 						path: { assetId },
 						body,
 						client,
@@ -242,9 +248,9 @@ export function createUnifiIntegrationResource(client: Client) {
 				assetId: string,
 				zoneId: string,
 				body: UnifiUpsertFirewallZoneBody,
-			): Promise<void> {
-				ensureSuccess(
-					await putAssetsByAssetidUnifiFirewallZonesByZoneid({
+			): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					putAssetsByAssetidUnifiFirewallZonesByZoneid({
 						path: { assetId, zoneId },
 						body,
 						client,
@@ -255,9 +261,9 @@ export function createUnifiIntegrationResource(client: Client) {
 			/**
 			 * Delete the UniFi firewall zone `zoneId` from the asset `assetId`.
 			 */
-			async removeZone(assetId: string, zoneId: string): Promise<void> {
-				ensureSuccess(
-					await deleteAssetsByAssetidUnifiFirewallZonesByZoneid({
+			async removeZone(assetId: string, zoneId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteAssetsByAssetidUnifiFirewallZonesByZoneid({
 						path: { assetId, zoneId },
 						client,
 					}),

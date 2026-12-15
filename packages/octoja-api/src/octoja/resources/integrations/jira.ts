@@ -43,7 +43,7 @@ import type {
 	PutIntegrationsJiraMatchesData,
 	PutIntegrationsJiraSettingsData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type JiraTestConnectionBody = PostIntegrationsJiraCheckConnectionData['body']
 export type JiraConnectBody = PostIntegrationsJiraData['body']
@@ -68,65 +68,62 @@ export function createJiraIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: JiraTestConnectionBody,
-		): Promise<PostIntegrationsJiraCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsJiraCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsJiraCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsJiraCheckConnection({ body, client }),
 				'octoja.integrations.jira.testConnection',
 			)
 		},
 		/**
 		 * Create and enable the Jira integration with the supplied credentials.
 		 */
-		async connect(body: JiraConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsJira({ body, client }),
+		async connect(body: JiraConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsJira({ body, client }),
 				'octoja.integrations.jira.connect',
 			)
 		},
 		/**
 		 * Remove the Jira integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsJira({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsJira({ client }),
 				'octoja.integrations.jira.remove',
 			)
 		},
 		/**
 		 * Get the current Jira integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsJiraResponse> {
-			return ensureData(
-				await getIntegrationsJira({ client }),
-				'octoja.integrations.jira.settings',
-			)
+		async settings(): Promise<OctojaResult<GetIntegrationsJiraResponse>> {
+			return toResult(getIntegrationsJira({ client }), 'octoja.integrations.jira.settings')
 		},
 		/**
 		 * List Jira organization customers, optionally filtered by organization.
 		 */
 		async organizationCustomers(
 			query?: JiraOrganizationCustomersQuery,
-		): Promise<GetIntegrationsJiraOrganizationCustomersResponse> {
-			return ensureData(
-				await getIntegrationsJiraOrganizationCustomers({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsJiraOrganizationCustomersResponse>> {
+			return toResult(
+				getIntegrationsJiraOrganizationCustomers({ query, client }),
 				'octoja.integrations.jira.organizationCustomers',
 			)
 		},
 		/**
 		 * List Jira organizations.
 		 */
-		async organizations(): Promise<GetIntegrationsJiraOrganizationsResponse> {
-			return ensureData(
-				await getIntegrationsJiraOrganizations({ client }),
+		async organizations(): Promise<OctojaResult<GetIntegrationsJiraOrganizationsResponse>> {
+			return toResult(
+				getIntegrationsJiraOrganizations({ client }),
 				'octoja.integrations.jira.organizations',
 			)
 		},
 		/**
 		 * List Jira priorities.
 		 */
-		async priorities(): Promise<GetIntegrationsJiraPrioritiesResponse> {
-			return ensureData(
-				await getIntegrationsJiraPriorities({ client }),
+		async priorities(): Promise<OctojaResult<GetIntegrationsJiraPrioritiesResponse>> {
+			return toResult(
+				getIntegrationsJiraPriorities({ client }),
 				'octoja.integrations.jira.priorities',
 			)
 		},
@@ -135,27 +132,29 @@ export function createJiraIntegrationResource(client: Client) {
 		 */
 		async requestTypes(
 			query?: JiraRequestTypesQuery,
-		): Promise<GetIntegrationsJiraRequestTypesResponse> {
-			return ensureData(
-				await getIntegrationsJiraRequestTypes({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsJiraRequestTypesResponse>> {
+			return toResult(
+				getIntegrationsJiraRequestTypes({ query, client }),
 				'octoja.integrations.jira.requestTypes',
 			)
 		},
 		/**
 		 * List Jira service desks.
 		 */
-		async serviceDesks(): Promise<GetIntegrationsJiraServiceDesksResponse> {
-			return ensureData(
-				await getIntegrationsJiraServiceDesks({ client }),
+		async serviceDesks(): Promise<OctojaResult<GetIntegrationsJiraServiceDesksResponse>> {
+			return toResult(
+				getIntegrationsJiraServiceDesks({ client }),
 				'octoja.integrations.jira.serviceDesks',
 			)
 		},
 		/**
 		 * List Jira statuses, optionally filtered.
 		 */
-		async statuses(query?: JiraStatusesQuery): Promise<GetIntegrationsJiraStatusesResponse> {
-			return ensureData(
-				await getIntegrationsJiraStatuses({ query, client }),
+		async statuses(
+			query?: JiraStatusesQuery,
+		): Promise<OctojaResult<GetIntegrationsJiraStatusesResponse>> {
+			return toResult(
+				getIntegrationsJiraStatuses({ query, client }),
 				'octoja.integrations.jira.statuses',
 			)
 		},
@@ -164,9 +163,9 @@ export function createJiraIntegrationResource(client: Client) {
 		 */
 		async importCustomers(
 			body: JiraImportCustomersBody,
-		): Promise<PostIntegrationsJiraImportCustomersResponse> {
-			return ensureData(
-				await postIntegrationsJiraImportCustomers({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsJiraImportCustomersResponse>> {
+			return toResult(
+				postIntegrationsJiraImportCustomers({ body, client }),
 				'octoja.integrations.jira.importCustomers',
 			)
 		},
@@ -175,27 +174,27 @@ export function createJiraIntegrationResource(client: Client) {
 		 */
 		async deliveries(
 			query?: JiraDeliveriesQuery,
-		): Promise<GetIntegrationsJiraDeliveriesResponse> {
-			return ensureData(
-				await getIntegrationsJiraDeliveries({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsJiraDeliveriesResponse>> {
+			return toResult(
+				getIntegrationsJiraDeliveries({ query, client }),
 				'octoja.integrations.jira.deliveries',
 			)
 		},
 		/**
 		 * Update the Jira customer matches.
 		 */
-		async updateMatches(body: JiraUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsJiraMatches({ body, client }),
+		async updateMatches(body: JiraUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsJiraMatches({ body, client }),
 				'octoja.integrations.jira.updateMatches',
 			)
 		},
 		/**
 		 * Update the Jira integration settings.
 		 */
-		async updateSettings(body: JiraUpdateSettingsBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsJiraSettings({ body, client }),
+		async updateSettings(body: JiraUpdateSettingsBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsJiraSettings({ body, client }),
 				'octoja.integrations.jira.updateSettings',
 			)
 		},
@@ -203,9 +202,11 @@ export function createJiraIntegrationResource(client: Client) {
 			/**
 			 * List Jira Assets object schemas.
 			 */
-			async objectSchemas(): Promise<GetIntegrationsJiraAssetsObjectSchemasResponse> {
-				return ensureData(
-					await getIntegrationsJiraAssetsObjectSchemas({ client }),
+			async objectSchemas(): Promise<
+				OctojaResult<GetIntegrationsJiraAssetsObjectSchemasResponse>
+			> {
+				return toResult(
+					getIntegrationsJiraAssetsObjectSchemas({ client }),
 					'octoja.integrations.jira.assets.objectSchemas',
 				)
 			},
@@ -214,18 +215,20 @@ export function createJiraIntegrationResource(client: Client) {
 			 */
 			async objectTypes(
 				query?: JiraObjectTypesQuery,
-			): Promise<GetIntegrationsJiraAssetsObjectTypesResponse> {
-				return ensureData(
-					await getIntegrationsJiraAssetsObjectTypes({ query, client }),
+			): Promise<OctojaResult<GetIntegrationsJiraAssetsObjectTypesResponse>> {
+				return toResult(
+					getIntegrationsJiraAssetsObjectTypes({ query, client }),
 					'octoja.integrations.jira.assets.objectTypes',
 				)
 			},
 			/**
 			 * Update the Jira Assets device mappings.
 			 */
-			async updateDeviceMappings(body: JiraUpdateDeviceMappingsBody): Promise<void> {
-				ensureSuccess(
-					await putIntegrationsJiraAssetsDeviceMappings({ body, client }),
+			async updateDeviceMappings(
+				body: JiraUpdateDeviceMappingsBody,
+			): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					putIntegrationsJiraAssetsDeviceMappings({ body, client }),
 					'octoja.integrations.jira.assets.updateDeviceMappings',
 				)
 			},

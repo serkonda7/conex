@@ -21,7 +21,6 @@ import { type TenantContactPersonJson, tenantContactPersonsOf } from '../../db/c
 import { type DeviceListItem, listDevices } from '../../db/devices'
 import { listDocumentTexts } from '../../db/document_texts'
 import { inScope } from '../../db/list'
-import { listTenantRestorePlans, type RestorePlanListItem } from '../../db/restore_plans'
 import { getTenant, type TenantDetail } from '../../db/tenancy'
 import type { BuildContext } from '../registry'
 import { NONE } from './rack_sheet'
@@ -30,10 +29,35 @@ import { authorName } from './site_doc'
 /** Above this a tenant is beyond what a printed document can hold. */
 const ALL = 100_000
 
+/** Restore fields of a system: its `restore` module, empty fields as null. */
+export interface RestorePlan {
+	restore_order: number | null
+	rto_minutes: number | null
+	rpo_minutes: number | null
+	contact: string | null
+	notes: string | null
+}
+
 /** A device or VM with its restore plan, if it has one. */
 export interface System {
 	item: DeviceListItem
-	plan: RestorePlanListItem | null
+	plan: RestorePlan | null
+}
+
+function planOf(item: DeviceListItem): RestorePlan | null {
+	const data = item.modules.restore
+	if (!data) {
+		return null
+	}
+	const num = (value: unknown): number | null => (typeof value === 'number' ? value : null)
+	const str = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+	return {
+		restore_order: num(data.restore_order),
+		rto_minutes: num(data.rto_minutes),
+		rpo_minutes: num(data.rpo_minutes),
+		contact: str(data.contact),
+		notes: str(data.notes),
+	}
 }
 
 export interface Continuity {
@@ -44,7 +68,7 @@ export interface Continuity {
 	/** Hand-written Markdown by section; only sections with text. */
 	texts: Map<string, string>
 	/** Systems with a restore plan, in restore order (those without an order last). */
-	planned: (System & { plan: RestorePlanListItem })[]
+	planned: (System & { plan: RestorePlan })[]
 	/** All devices and VMs of the tenant that are not decommissioned, by name. */
 	systems: System[]
 	/** Active contact persons, by name. */
@@ -64,9 +88,8 @@ export async function loadContinuity(
 	if (!inScope(id, scope)) {
 		return Result.err(new Error('Tenant is outside your tenant scope'))
 	}
-	const [texts, plans, list, contacts, author] = await Promise.all([
+	const [texts, list, contacts, author] = await Promise.all([
 		listDocumentTexts(id, kind),
-		listTenantRestorePlans(id),
 		listDevices({
 			search: '',
 			page: 1,
@@ -82,20 +105,16 @@ export async function loadContinuity(
 	if (Result.isError(texts)) {
 		return texts
 	}
-	if (Result.isError(plans)) {
-		return plans
-	}
 	const items = list.items.filter((item) => item.status !== 'decommissioned')
-	const planOf = new Map(plans.value.map((plan) => [`${plan.target}:${plan.object_id}`, plan]))
-	const systems: System[] = items.map((item) => ({
-		item,
-		plan: planOf.get(`${item.kind}:${item.id}`) ?? null,
-	}))
-	const byObject = new Map(systems.map((s) => [`${s.item.kind}:${s.item.id}`, s]))
-	const planned = plans.value.flatMap((plan) => {
-		const system = byObject.get(`${plan.target}:${plan.object_id}`)
-		return system ? [{ item: system.item, plan }] : []
-	})
+	const systems: System[] = items.map((item) => ({ item, plan: planOf(item) }))
+	// In restore order (those without one last), then by name as listed.
+	const planned = systems
+		.flatMap((system) => (system.plan ? [{ item: system.item, plan: system.plan }] : []))
+		.sort(
+			(a, b) =>
+				(a.plan.restore_order ?? Number.MAX_SAFE_INTEGER) -
+				(b.plan.restore_order ?? Number.MAX_SAFE_INTEGER),
+		)
 	const order: readonly string[] = DOCUMENT_TEXT_SECTIONS[kind]
 	return Result.ok({
 		tenant: tenant.value,
@@ -179,7 +198,7 @@ export const systemRole = (system: System): DocumentText => ({
 	role_key: system.item.device_role_key,
 })
 
-export const restoreOrder = (plan: RestorePlanListItem): string =>
+export const restoreOrder = (plan: RestorePlan): string =>
 	plan.restore_order === null ? NONE : String(plan.restore_order)
 
 /** The tenant's contact persons; a notice without any. */

@@ -26,7 +26,7 @@ import type {
 	PostBrandingCustomersByIdData,
 	PostBrandingCustomersByIdResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type BrandingIconQuery = GetBrandingIconData['query']
 export type BrandingLogoQuery = GetBrandingLogoData['query']
@@ -41,39 +41,39 @@ export function createBrandingResource(client: Client) {
 		/**
 		 * Read the generated branding CSS.
 		 */
-		async css(): Promise<GetBrandingCssResponse> {
-			return ensureData(await getBrandingCss({ client }), 'octoja.branding.css')
+		async css(): Promise<OctojaResult<GetBrandingCssResponse>> {
+			return toResult(getBrandingCss({ client }), 'octoja.branding.css')
 		},
 		/**
 		 * Read the instance branding metadata.
 		 */
-		async get(): Promise<GetBrandingResponse> {
-			return ensureData(await getBranding({ client }), 'octoja.branding.get')
+		async get(): Promise<OctojaResult<GetBrandingResponse>> {
+			return toResult(getBranding({ client }), 'octoja.branding.get')
 		},
 		/**
 		 * Read the branding icon, optionally for a specific `theme`.
 		 */
-		async icon(query?: BrandingIconQuery): Promise<GetBrandingIconResponse> {
-			return ensureData(await getBrandingIcon({ query, client }), 'octoja.branding.icon')
+		async icon(query?: BrandingIconQuery): Promise<OctojaResult<GetBrandingIconResponse>> {
+			return toResult(getBrandingIcon({ query, client }), 'octoja.branding.icon')
 		},
 		/**
 		 * Read the branding logo, optionally for a specific `theme`.
 		 */
-		async logo(query?: BrandingLogoQuery): Promise<GetBrandingLogoResponse> {
-			return ensureData(await getBrandingLogo({ query, client }), 'octoja.branding.logo')
+		async logo(query?: BrandingLogoQuery): Promise<OctojaResult<GetBrandingLogoResponse>> {
+			return toResult(getBrandingLogo({ query, client }), 'octoja.branding.logo')
 		},
 		/**
 		 * Read the branding mascot image.
 		 */
-		async mascot(): Promise<GetBrandingMascotResponse> {
-			return ensureData(await getBrandingMascot({ client }), 'octoja.branding.mascot')
+		async mascot(): Promise<OctojaResult<GetBrandingMascotResponse>> {
+			return toResult(getBrandingMascot({ client }), 'octoja.branding.mascot')
 		},
 		/**
 		 * Read the quick-support logo.
 		 */
-		async quickSupportLogo(): Promise<GetBrandingQuickSupportLogoResponse> {
-			return ensureData(
-				await getBrandingQuickSupportLogo({ client }),
+		async quickSupportLogo(): Promise<OctojaResult<GetBrandingQuickSupportLogoResponse>> {
+			return toResult(
+				getBrandingQuickSupportLogo({ client }),
 				'octoja.branding.quickSupportLogo',
 			)
 		},
@@ -81,9 +81,9 @@ export function createBrandingResource(client: Client) {
 			/**
 			 * Read the branding overrides of the customer identified by `id`.
 			 */
-			async get(id: string): Promise<GetBrandingCustomersByIdResponse> {
-				return ensureData(
-					await getBrandingCustomersById({ path: { id }, client }),
+			async get(id: string): Promise<OctojaResult<GetBrandingCustomersByIdResponse>> {
+				return toResult(
+					getBrandingCustomersById({ path: { id }, client }),
 					'octoja.branding.customers.get',
 				)
 			},
@@ -93,27 +93,27 @@ export function createBrandingResource(client: Client) {
 			async update(
 				id: string,
 				body: UpdateCustomerBrandingBody,
-			): Promise<PostBrandingCustomersByIdResponse> {
-				return ensureData(
-					await postBrandingCustomersById({ path: { id }, body, client }),
+			): Promise<OctojaResult<PostBrandingCustomersByIdResponse>> {
+				return toResult(
+					postBrandingCustomersById({ path: { id }, body, client }),
 					'octoja.branding.customers.update',
 				)
 			},
 			/**
 			 * Read the icon of the customer identified by `id`.
 			 */
-			async icon(id: string): Promise<GetBrandingCustomersByIdIconResponse> {
-				return ensureData(
-					await getBrandingCustomersByIdIcon({ path: { id }, client }),
+			async icon(id: string): Promise<OctojaResult<GetBrandingCustomersByIdIconResponse>> {
+				return toResult(
+					getBrandingCustomersByIdIcon({ path: { id }, client }),
 					'octoja.branding.customers.icon',
 				)
 			},
 			/**
 			 * Read the logo of the customer identified by `id`.
 			 */
-			async logo(id: string): Promise<GetBrandingCustomersByIdLogoResponse> {
-				return ensureData(
-					await getBrandingCustomersByIdLogo({ path: { id }, client }),
+			async logo(id: string): Promise<OctojaResult<GetBrandingCustomersByIdLogoResponse>> {
+				return toResult(
+					getBrandingCustomersByIdLogo({ path: { id }, client }),
 					'octoja.branding.customers.logo',
 				)
 			},

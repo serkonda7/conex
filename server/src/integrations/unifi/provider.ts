@@ -7,17 +7,18 @@
  * API on its console. Ubiquiti prints the MAC address as the serial number,
  * so the serial is derived from it.
  *
- * The `unifi-api` facades throw `UnifiApiError` on non-2xx (and `fetch` can
- * throw on network errors); every call goes through {@link UnifiProvider.call}
- * so nothing escapes as an exception. One client per provider instance keeps
- * the API key isolated from other integrations.
+ * The `unifi-api` facades return a `Result`; every call goes through
+ * {@link UnifiProvider.call} for the offline guard and a readable error. One
+ * client per provider instance keeps the API key isolated from other
+ * integrations.
  */
 import {
 	createUnifiClient,
 	type Device,
 	type Host,
 	type Site,
-	UnifiApiError,
+	type UnifiApiError,
+	type UnifiResult,
 } from '@serkonda7/unifi-api'
 import { Result } from 'better-result'
 import type { PortNeighbor } from 'shared/src/schemas'
@@ -77,8 +78,15 @@ interface NetworkPort {
 	last_connection?: { last_seen?: number }
 }
 
-/** Per-port settings of a device; `forward: 'disabled'` turns a port off. */
-type PortOverride = Record<string, unknown> & { port_idx: number; forward?: string }
+/**
+ * Per-port settings of a device; `enable: false` turns a port off (current
+ * Network versions ignore the older `forward: 'disabled'`).
+ */
+type PortOverride = Record<string, unknown> & {
+	port_idx: number
+	enable?: boolean
+	forward?: string
+}
 
 interface NetworkDevice {
 	_id?: string
@@ -224,8 +232,9 @@ function portLastSeen(port: NetworkPort, now: number): number | null {
 }
 
 /**
- * `overrides` with port `port` enabled or disabled. Enabling drops the
- * `disabled` forwarding so the port follows its profile again.
+ * `overrides` with port `port` enabled or disabled; the port's other settings
+ * stay, since the controller replaces the whole list. Enabling also drops a
+ * legacy `disabled` forwarding, so the port follows its profile again.
  */
 export function withPortEnabled(
 	overrides: readonly PortOverride[],
@@ -233,15 +242,10 @@ export function withPortEnabled(
 	enabled: boolean,
 ): PortOverride[] {
 	const others = overrides.filter((o) => o.port_idx !== port)
-	const current = overrides.find((o) => o.port_idx === port)
-	if (enabled) {
-		if (!current) {
-			return others
-		}
-		const { forward, ...rest } = current
-		return [...others, forward === 'disabled' ? rest : current]
-	}
-	return [...others, { ...(current ?? { port_idx: port }), forward: 'disabled' }]
+	const { forward, ...rest } = overrides.find((o) => o.port_idx === port) ?? { port_idx: port }
+	const kept =
+		forward === undefined || (enabled && forward === 'disabled') ? rest : { ...rest, forward }
+	return [...others, { ...kept, port_idx: port, enable: enabled }]
 }
 
 /** `data` of a legacy response, or its error message. */
@@ -252,24 +256,21 @@ function legacyData<T>(what: string, res: LegacyResponse<T>): Result<T[], Error>
 	return Result.ok(res.data ?? [])
 }
 
-/** Turns a thrown facade error into a readable message, never rethrowing. */
-function failure(what: string, error: unknown): Error {
-	if (error instanceof UnifiApiError) {
-		if (error.status === 401 || error.status === 403) {
-			return new Error(`UniFi ${what} failed: invalid API key or missing permission`)
-		}
-		if (error.status === 429) {
-			const retry =
-				error.retryAfter === undefined ? '' : ` Retry after ${error.retryAfter} seconds.`
-			return new Error(`UniFi ${what} failed (HTTP 429): rate limited.${retry}`)
-		}
-		return new Error(
-			`UniFi ${what} failed (HTTP ${error.status ?? 'unknown'}): ${error.message}`,
-		)
+/** Turns a facade error into a readable message; network errors carry no status. */
+function failure(what: string, error: UnifiApiError): Error {
+	if (error.status === undefined) {
+		const cause = error.cause instanceof Error ? error.cause.message : error.message
+		return new Error(`UniFi ${what} failed: ${cause}`)
 	}
-	return new Error(
-		`UniFi ${what} failed: ${error instanceof Error ? error.message : String(error)}`,
-	)
+	if (error.status === 401 || error.status === 403) {
+		return new Error(`UniFi ${what} failed: invalid API key or missing permission`)
+	}
+	if (error.status === 429) {
+		const retry =
+			error.retryAfter === undefined ? '' : ` Retry after ${error.retryAfter} seconds.`
+		return new Error(`UniFi ${what} failed (HTTP 429): rate limited.${retry}`)
+	}
+	return new Error(`UniFi ${what} failed (HTTP ${error.status}): ${error.message}`)
 }
 
 /** Slug of a Network site in the web UI (`meta.name`, e.g. `default`). */
@@ -375,8 +376,9 @@ export class UnifiProvider implements IntegrationProvider {
 	/** Single network choke point: offline guard and no throws. */
 	private async call<T>(
 		what: string,
-		run: () => Promise<T>,
-		mapError: (error: unknown) => Error = (error: unknown): Error => failure(what, error),
+		run: () => Promise<UnifiResult<T>>,
+		mapError: (error: UnifiApiError) => Error = (error: UnifiApiError): Error =>
+			failure(what, error),
 	): Promise<Result<T, Error>> {
 		return externalCall('UniFi', run, mapError)
 	}
@@ -578,8 +580,8 @@ export class UnifiProvider implements IntegrationProvider {
 	}
 
 	/**
-	 * Disables a port via a port override (`forward: 'disabled'`), or enables
-	 * it by dropping that again; other overrides stay as they are.
+	 * Enables or disables a port via its port override (`enable`); other
+	 * overrides stay as they are.
 	 */
 	async setPortEnabled(
 		externalId: string,

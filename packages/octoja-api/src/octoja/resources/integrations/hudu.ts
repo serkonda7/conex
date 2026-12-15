@@ -28,7 +28,7 @@ import type {
 	PutIntegrationsHuduMatchesData,
 	PutIntegrationsHuduSettingsData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type HuduCheckConnectionBody = PostIntegrationsHuduCheckConnectionData['body']
 export type HuduConnectBody = PostIntegrationsHuduData['body']
@@ -49,65 +49,62 @@ export function createHuduIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: HuduCheckConnectionBody,
-		): Promise<PostIntegrationsHuduCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsHuduCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsHuduCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsHuduCheckConnection({ body, client }),
 				'octoja.integrations.hudu.testConnection',
 			)
 		},
 		/**
 		 * Connect the Hudu integration with the supplied credentials.
 		 */
-		async connect(body: HuduConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsHudu({ body, client }),
+		async connect(body: HuduConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsHudu({ body, client }),
 				'octoja.integrations.hudu.connect',
 			)
 		},
 		/**
 		 * Remove the Hudu integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsHudu({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsHudu({ client }),
 				'octoja.integrations.hudu.remove',
 			)
 		},
 		/**
 		 * Read the current Hudu integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsHuduResponse> {
-			return ensureData(
-				await getIntegrationsHudu({ client }),
-				'octoja.integrations.hudu.settings',
-			)
+		async settings(): Promise<OctojaResult<GetIntegrationsHuduResponse>> {
+			return toResult(getIntegrationsHudu({ client }), 'octoja.integrations.hudu.settings')
 		},
 		/**
 		 * Create a Hudu asset layout.
 		 */
 		async createAssetLayout(
 			body: HuduCreateAssetLayoutBody,
-		): Promise<PostIntegrationsHuduAssetLayoutsResponse> {
-			return ensureData(
-				await postIntegrationsHuduAssetLayouts({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsHuduAssetLayoutsResponse>> {
+			return toResult(
+				postIntegrationsHuduAssetLayouts({ body, client }),
 				'octoja.integrations.hudu.createAssetLayout',
 			)
 		},
 		/**
 		 * List Hudu asset layouts.
 		 */
-		async assetLayouts(): Promise<GetIntegrationsHuduAssetLayoutsResponse> {
-			return ensureData(
-				await getIntegrationsHuduAssetLayouts({ client }),
+		async assetLayouts(): Promise<OctojaResult<GetIntegrationsHuduAssetLayoutsResponse>> {
+			return toResult(
+				getIntegrationsHuduAssetLayouts({ client }),
 				'octoja.integrations.hudu.assetLayouts',
 			)
 		},
 		/**
 		 * List companies from the Hudu account.
 		 */
-		async companies(): Promise<GetIntegrationsHuduCompaniesResponse> {
-			return ensureData(
-				await getIntegrationsHuduCompanies({ client }),
+		async companies(): Promise<OctojaResult<GetIntegrationsHuduCompaniesResponse>> {
+			return toResult(
+				getIntegrationsHuduCompanies({ client }),
 				'octoja.integrations.hudu.companies',
 			)
 		},
@@ -116,9 +113,9 @@ export function createHuduIntegrationResource(client: Client) {
 		 */
 		async importCustomers(
 			body: HuduImportCustomersBody,
-		): Promise<PostIntegrationsHuduImportCustomersResponse> {
-			return ensureData(
-				await postIntegrationsHuduImportCustomers({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsHuduImportCustomersResponse>> {
+			return toResult(
+				postIntegrationsHuduImportCustomers({ body, client }),
 				'octoja.integrations.hudu.importCustomers',
 			)
 		},
@@ -127,27 +124,27 @@ export function createHuduIntegrationResource(client: Client) {
 		 */
 		async deliveries(
 			query?: HuduDeliveriesQuery,
-		): Promise<GetIntegrationsHuduDeliveriesResponse> {
-			return ensureData(
-				await getIntegrationsHuduDeliveries({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsHuduDeliveriesResponse>> {
+			return toResult(
+				getIntegrationsHuduDeliveries({ query, client }),
 				'octoja.integrations.hudu.deliveries',
 			)
 		},
 		/**
 		 * Update the customer matches for the Hudu integration.
 		 */
-		async updateMatches(body: HuduUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsHuduMatches({ body, client }),
+		async updateMatches(body: HuduUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsHuduMatches({ body, client }),
 				'octoja.integrations.hudu.updateMatches',
 			)
 		},
 		/**
 		 * Update the Hudu integration settings.
 		 */
-		async updateSettings(body: HuduUpdateSettingsBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsHuduSettings({ body, client }),
+		async updateSettings(body: HuduUpdateSettingsBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsHuduSettings({ body, client }),
 				'octoja.integrations.hudu.updateSettings',
 			)
 		},

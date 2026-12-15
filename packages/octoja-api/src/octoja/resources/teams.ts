@@ -22,7 +22,7 @@ import type {
 	PostTeamsChannelsDeliveriesByIdReplayResponse,
 	PostTeamsChannelsResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type CreateTeamsChannelBody = PostTeamsChannelsData['body']
 export type UpdateTeamsChannelBody = PostTeamsChannelsByIdData['body']
@@ -37,23 +37,22 @@ export function createTeamsResource(client: Client) {
 		/**
 		 * List all Teams channels.
 		 */
-		async list(): Promise<GetTeamsChannelsResponse> {
-			return ensureData(await getTeamsChannels({ client }), 'octoja.teams.list')
+		async list(): Promise<OctojaResult<GetTeamsChannelsResponse>> {
+			return toResult(getTeamsChannels({ client }), 'octoja.teams.list')
 		},
 		/**
 		 * Read the Teams channel identified by `id`.
 		 */
-		async get(id: string): Promise<GetTeamsChannelsByIdResponse> {
-			return ensureData(
-				await getTeamsChannelsById({ path: { id }, client }),
-				'octoja.teams.get',
-			)
+		async get(id: string): Promise<OctojaResult<GetTeamsChannelsByIdResponse>> {
+			return toResult(getTeamsChannelsById({ path: { id }, client }), 'octoja.teams.get')
 		},
 		/**
 		 * Create a new Teams channel.
 		 */
-		async create(body: CreateTeamsChannelBody): Promise<PostTeamsChannelsResponse> {
-			return ensureData(await postTeamsChannels({ body, client }), 'octoja.teams.create')
+		async create(
+			body: CreateTeamsChannelBody,
+		): Promise<OctojaResult<PostTeamsChannelsResponse>> {
+			return toResult(postTeamsChannels({ body, client }), 'octoja.teams.create')
 		},
 		/**
 		 * Update the Teams channel identified by `id`.
@@ -61,18 +60,18 @@ export function createTeamsResource(client: Client) {
 		async update(
 			id: string,
 			body: UpdateTeamsChannelBody,
-		): Promise<PostTeamsChannelsByIdResponse> {
-			return ensureData(
-				await postTeamsChannelsById({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostTeamsChannelsByIdResponse>> {
+			return toResult(
+				postTeamsChannelsById({ path: { id }, body, client }),
 				'octoja.teams.update',
 			)
 		},
 		/**
 		 * Delete the Teams channel identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteTeamsChannelsById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteTeamsChannelsById({ path: { id }, client }),
 				'octoja.teams.remove',
 			)
 		},
@@ -82,9 +81,9 @@ export function createTeamsResource(client: Client) {
 		async deliveries(
 			id: string,
 			query?: TeamsDeliveriesQuery,
-		): Promise<GetTeamsChannelsByIdDeliveriesResponse> {
-			return ensureData(
-				await getTeamsChannelsByIdDeliveries({ path: { id }, query, client }),
+		): Promise<OctojaResult<GetTeamsChannelsByIdDeliveriesResponse>> {
+			return toResult(
+				getTeamsChannelsByIdDeliveries({ path: { id }, query, client }),
 				'octoja.teams.deliveries',
 			)
 		},
@@ -94,18 +93,18 @@ export function createTeamsResource(client: Client) {
 		async replayDelivery(
 			id: string,
 			body: ReplayTeamsDeliveryBody,
-		): Promise<PostTeamsChannelsDeliveriesByIdReplayResponse> {
-			return ensureData(
-				await postTeamsChannelsDeliveriesByIdReplay({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostTeamsChannelsDeliveriesByIdReplayResponse>> {
+			return toResult(
+				postTeamsChannelsDeliveriesByIdReplay({ path: { id }, body, client }),
 				'octoja.teams.replayDelivery',
 			)
 		},
 		/**
 		 * Send a test message to the channel identified by `id`.
 		 */
-		async test(id: string): Promise<PostTeamsChannelsByIdTestResponse> {
-			return ensureData(
-				await postTeamsChannelsByIdTest({ path: { id }, client }),
+		async test(id: string): Promise<OctojaResult<PostTeamsChannelsByIdTestResponse>> {
+			return toResult(
+				postTeamsChannelsByIdTest({ path: { id }, client }),
 				'octoja.teams.test',
 			)
 		},

@@ -1552,7 +1552,7 @@ export type Automation = {
 
 export type AutomationActionKind = 'RunScript' | 'InstallSoftware' | 'RestartDevice' | 'ShutdownDevice' | 'SendWebhook' | 'SendTeamsMessage' | 'CreateTicket' | 'EnsureLywandAgent' | 'ManageTag' | 'WriteCustomField' | 'EnableBitLocker' | 'CreateUserAccount' | 'WakeDevice' | 'EnsureBitdefenderAgent' | 'SendUserNotification' | 'PromptUser' | 'ManageService' | 'SetRegistryValue' | 'DisableLocalUser' | 'KillProcess' | 'SetMaintenanceMode' | 'UpdateTicket' | 'DeployBrowserExtensions' | 'UninstallSoftware' | 'Pause';
 
-export type AutomationAgentActionKind = 'RunScript' | 'InstallSoftware' | 'PowerAction' | 'ManageService';
+export type AutomationAgentActionKind = 'RunScript' | 'InstallSoftware' | 'PowerAction' | 'ManageService' | 'UninstallSoftware' | 'PromptUser';
 
 export type AutomationConditionItem = {
   type?: AutomationConditionItemType;
@@ -1693,6 +1693,8 @@ export type AutomationStepDispatch = {
   installSoftware?: ManagePackageRequest;
   power?: PowerActionRequest;
   service?: ServiceActionRequest;
+  uninstallSoftware?: UninstallSoftwareRequest;
+  userPrompt?: UserPromptRequest;
 };
 
 export type AutomationStepLateResult = {
@@ -2947,6 +2949,7 @@ export type CreateAgentlessAssetRequest = {
   webManagementPort?: null | number | string;
   tags?: null | Array<string>;
   discoveredDeviceId?: null | string;
+  addStandardChecks?: boolean;
 };
 
 export type CreateAgentTicketRequest = {
@@ -3214,6 +3217,7 @@ export type CreatePatchRingRequest = {
   keepFinalRestartPrompt?: null | boolean;
   catchUpMissedDevices?: boolean;
   actionAfterPatching?: null | PatchActionAfterPatching;
+  unansweredPromptAction?: null | PatchUnansweredPromptAction;
 };
 
 export type CreatePatchScheduleRequest = {
@@ -4165,7 +4169,7 @@ export type EventLogQueryResult = {
   hasMore: boolean;
 };
 
-export type FeatureFlag = 'MacOsRemoteDesktop' | 'SecurepointIntegration' | 'HyperVManagement' | 'UnifiIntegration' | 'PatchManagementSaga' | 'ProxmoxHostManagement' | 'LauncherUpdates' | 'QuickSupport' | 'NetworkDiscovery' | 'WindowsMaintenanceDesktop' | 'TanssTimeSync' | 'MobileDeviceManagement';
+export type FeatureFlag = 'MacOsRemoteDesktop' | 'SecurepointIntegration' | 'HyperVManagement' | 'UnifiIntegration' | 'PatchManagementSaga' | 'ProxmoxHostManagement' | 'LauncherUpdates' | 'QuickSupport' | 'NetworkDiscovery' | 'WindowsMaintenanceDesktop' | 'TanssTimeSync' | 'MobileDeviceManagement' | 'WindowsPrivateSession';
 
 export type FeatureFlagSettings = {
   enabledFeatures?: null | Array<FeatureFlag>;
@@ -4386,6 +4390,7 @@ export type GetInstanceSettingsResponse = {
   tv: TvSettings;
   email: EmailSenderSettings;
   remoteSupport: RemoteSupportSettings;
+  supportPlatform: SupportPlatformSettings;
   platformFromAddress: null | string;
   platformFromName: null | string;
   customDomainTarget: null | string;
@@ -4568,6 +4573,39 @@ export type GetUpdateCatalogResponse = {
 
 export type GetUserInvitationLinkResponse = {
   url: null | string;
+};
+
+export type GetWrappedAvailabilityResponse = {
+  available: boolean;
+};
+
+export type GetWrappedResponse = {
+  year: number | string;
+  firstName: string;
+  personality: WrappedPersonality;
+  sessions: number | string;
+  devicesVisited: number | string;
+  customersHelped: number | string;
+  sessionsByMonth: Array<number | string>;
+  sessionsByHour: Array<number | string>;
+  topDevices: Array<WrappedTopDevice>;
+  firstSession: null | string;
+  busiestDay: null | string;
+  busiestDaySessions: number | string;
+  longestStreakDays: number | string;
+  powerDayOfWeek: null | number | string;
+  powerHour: null | number | string;
+  nightSessions: number | string;
+  weekendSessions: number | string;
+  directActions: number | string;
+  realtimeActions: number | string;
+  logins: number | string;
+  changes: number | string;
+  favoriteArea: null | AuditSourceType;
+  favoriteAreaChanges: number | string;
+  coverageFrom: null | string;
+  remoteMinutes: number | string;
+  remoteTopPercent: null | number | string;
 };
 
 export type GlobalUpdateApproval = {
@@ -6063,6 +6101,7 @@ export type MonitorDiscoveredDevicesRequest = {
   onlineCheckType?: AssetOnlineCheckType;
   tcpPort?: null | number | string;
   monitoringAssetId?: null | string;
+  addStandardChecks?: boolean;
 };
 
 export type MonitoringCheck = {
@@ -6185,6 +6224,8 @@ export type NetworkScanSettings = {
   networkScannerAssetIds?: Array<string>;
   networkScanIntervalMinutes?: null | number | string;
   autoMonitorDiscoveredDevices?: boolean;
+  addStandardChecks?: boolean;
+  standardChecksLocale?: null | string;
   defaultMonitoringAssetId?: null | string;
   networkScanGateway?: null | NetworkScanGateway;
   snmpCommunitiesConfigured?: boolean;
@@ -6776,6 +6817,7 @@ export type PatchRebootPromptDispatch = {
   deferralMinutes: number;
   responseTimeoutSeconds: number;
   waitForUser?: null | boolean;
+  restartWhenUnanswered?: null | boolean;
 };
 
 export type PatchRebootPromptResponse = 'RestartNow' | 'Postpone' | 'Dismissed';
@@ -6792,6 +6834,7 @@ export type PatchRing = {
   rebootDeferralMinutes?: number | string;
   promptResponseTimeoutMinutes?: number | string;
   keepFinalRestartPrompt?: boolean;
+  unansweredPromptAction?: PatchUnansweredPromptAction;
   catchUpMissedDevices?: boolean;
   actionAfterPatching?: PatchActionAfterPatching;
 };
@@ -6880,6 +6923,8 @@ export type PatchSupersedingUpdate = {
   updateId?: string;
   title?: string;
 };
+
+export type PatchUnansweredPromptAction = 'Postpone' | 'Restart';
 
 export type PatchUpdateResultResponse = {
   updateId?: string;
@@ -7372,6 +7417,12 @@ export type RemoteDesktopInputKind = 'PointerMove' | 'PointerDown' | 'PointerUp'
 export type RemoteDesktopInputModifier = 'Shift' | 'Control' | 'Alt' | 'Meta' | 'CapsLock' | 'NumLock' | 'ScrollLock' | 'AltGr';
 
 export type RemoteDesktopKey = 'KeyA' | 'KeyB' | 'KeyC' | 'KeyD' | 'KeyE' | 'KeyF' | 'KeyG' | 'KeyH' | 'KeyI' | 'KeyJ' | 'KeyK' | 'KeyL' | 'KeyM' | 'KeyN' | 'KeyO' | 'KeyP' | 'KeyQ' | 'KeyR' | 'KeyS' | 'KeyT' | 'KeyU' | 'KeyV' | 'KeyW' | 'KeyX' | 'KeyY' | 'KeyZ' | 'Digit0' | 'Digit1' | 'Digit2' | 'Digit3' | 'Digit4' | 'Digit5' | 'Digit6' | 'Digit7' | 'Digit8' | 'Digit9' | 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'F6' | 'F7' | 'F8' | 'F9' | 'F10' | 'F11' | 'F12' | 'F13' | 'F14' | 'F15' | 'F16' | 'F17' | 'F18' | 'F19' | 'F20' | 'ShiftLeft' | 'ShiftRight' | 'ControlLeft' | 'ControlRight' | 'AltLeft' | 'AltRight' | 'MetaLeft' | 'MetaRight' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End' | 'PageUp' | 'PageDown' | 'Insert' | 'Delete' | 'Backspace' | 'Tab' | 'Enter' | 'NumpadEnter' | 'Escape' | 'Space' | 'CapsLock' | 'NumLock' | 'ScrollLock' | 'PrintScreen' | 'Pause' | 'ContextMenu' | 'Minus' | 'Equal' | 'BracketLeft' | 'BracketRight' | 'Backslash' | 'Semicolon' | 'Quote' | 'Comma' | 'Period' | 'Slash' | 'Backquote' | 'IntlBackslash' | 'Numpad0' | 'Numpad1' | 'Numpad2' | 'Numpad3' | 'Numpad4' | 'Numpad5' | 'Numpad6' | 'Numpad7' | 'Numpad8' | 'Numpad9' | 'NumpadMultiply' | 'NumpadAdd' | 'NumpadSubtract' | 'NumpadDecimal' | 'NumpadDivide';
+
+export type RemoteDesktopNewSessionLogon = {
+  username: string;
+  password: string;
+  domain: null | string;
+};
 
 export type RemoteDesktopPlatform = 'Windows' | 'MacOs' | 'Unsupported' | 'Ios';
 
@@ -8525,6 +8576,7 @@ export type StartRemoteDesktopSessionRequest = {
   allowRdsHostPhysicalConsoleWithoutConsent?: null | boolean;
   lockOnlyConsoleSessionOnTerminalServers?: null | boolean;
   allowElevatedShell?: null | boolean;
+  newSessionLogon?: RemoteDesktopNewSessionLogon;
 };
 
 export type StartTimeEntryRequest = {
@@ -8583,6 +8635,10 @@ export type SubmitCheckResultRequest = {
   status: CheckResultStatus;
   outputJson?: null | string;
   truncated?: boolean;
+};
+
+export type SupportPlatformSettings = {
+  mainMailDomains?: Array<string>;
 };
 
 export type SyncDepDevicesRequest = {
@@ -9675,6 +9731,7 @@ export type UpdateInstanceSettingsRequest = {
   tv?: null | UpdateTvSettingsRequest;
   email?: null | UpdateEmailSettingsRequest;
   remoteSupport?: null | UpdateRemoteSupportSettingsRequest;
+  supportPlatform?: null | UpdateSupportPlatformSettingsRequest;
 };
 
 export type UpdateItGlueMatchesRequest = {
@@ -9773,6 +9830,7 @@ export type UpdateNetworkScanSettings = {
   networkScanGateway?: null | UpdateValueOfUpdateNetworkScanGateway;
   defaultMonitoringAssetId?: null | UpdateValueOfGuid;
   snmpCommunities?: null | UpdateValueOfListOfstring;
+  addStandardChecks?: null | UpdateValueOfboolean;
 };
 
 export type UpdateNovaStorMatchesRequest = {
@@ -9881,6 +9939,10 @@ export type UpdateServiceBoardSettingsRequest = {
 
 export type UpdateSeverity = 'Critical' | 'Important' | 'Moderate' | 'Low' | 'Unspecified';
 
+export type UpdateSupportPlatformSettingsRequest = {
+  mainMailDomains?: null | UpdateValueOfListOfstring;
+};
+
 export type UpdateTagRuleRequest = {
   newTagValue?: null | UpdateValueOfstring;
   newDescription?: null | UpdateValueOfstring;
@@ -9977,6 +10039,8 @@ export type UpdateUserPreferenceRequest = {
   startPage?: null | UpdateValueOfStartPage;
   openDevicesInNewTab?: null | UpdateValueOfboolean;
   welcomeSeen?: null | UpdateValueOfboolean;
+  wrappedSeenYear?: null | UpdateValueOfint;
+  hideWrapped?: null | UpdateValueOfboolean;
   locale?: null | UpdateValueOfstring;
   toggleHiddenCheckKey?: null | string;
   enabledFeatures?: null | UpdateValueOfListOfUserFeatureFlag;
@@ -10522,6 +10586,8 @@ export type UserPreference = {
   openDevicesInNewTab?: boolean;
   enabledFeatures?: Array<UserFeatureFlag>;
   welcomeSeen?: boolean;
+  wrappedSeenYear?: null | number | string;
+  hideWrapped?: boolean;
   locale?: null | string;
   id?: string;
 };
@@ -10955,6 +11021,14 @@ export type WoasiIntegrationResponse = {
   consecutiveFailures: number | string;
   lastSuccessAt: null | string;
   lastDeliveryAt: null | string;
+};
+
+export type WrappedPersonality = 'Explorer' | 'NightOwl' | 'WeekendWarrior' | 'EarlyBird' | 'AlwaysOn' | 'LoyalOne' | 'Automator';
+
+export type WrappedTopDevice = {
+  assetId: string;
+  name: string;
+  sessions: number | string;
 };
 
 export type ZammadCustomerMatchDto = {
@@ -26410,6 +26484,112 @@ export type PutIntegrationsZammadSettingsResponses = {
 
 export type PutIntegrationsZammadSettingsResponse = PutIntegrationsZammadSettingsResponses[keyof PutIntegrationsZammadSettingsResponses];
 
+export type GetInventoryServicesInstallationsExportData = {
+  body?: never;
+  path?: never;
+  query?: {
+    search?: string;
+    customerId?: string;
+    deviceKind?: DeviceKind;
+  };
+  url: '/api/inventory/services/installations/export';
+};
+
+export type GetInventoryServicesInstallationsExportErrors = {
+  /**
+   * Unauthorized - Authentication required
+   */
+  401: unknown;
+  /**
+   * Forbidden - Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Not Found
+   */
+  404: unknown;
+};
+
+export type GetInventoryServicesInstallationsExportResponses = {
+  /**
+   * OK
+   */
+  200: IResult;
+};
+
+export type GetInventoryServicesInstallationsExportResponse = GetInventoryServicesInstallationsExportResponses[keyof GetInventoryServicesInstallationsExportResponses];
+
+export type GetInventorySoftwareInstallationsExportData = {
+  body?: never;
+  path?: never;
+  query?: {
+    source?: AssetSoftwareSource;
+    search?: string;
+    customerId?: string;
+    deviceKind?: DeviceKind;
+  };
+  url: '/api/inventory/software/installations/export';
+};
+
+export type GetInventorySoftwareInstallationsExportErrors = {
+  /**
+   * Unauthorized - Authentication required
+   */
+  401: unknown;
+  /**
+   * Forbidden - Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Not Found
+   */
+  404: unknown;
+};
+
+export type GetInventorySoftwareInstallationsExportResponses = {
+  /**
+   * OK
+   */
+  200: IResult;
+};
+
+export type GetInventorySoftwareInstallationsExportResponse = GetInventorySoftwareInstallationsExportResponses[keyof GetInventorySoftwareInstallationsExportResponses];
+
+export type GetInventoryTagsDevicesExportData = {
+  body?: never;
+  path?: never;
+  query?: {
+    search?: string;
+    customerId?: string;
+    deviceKind?: DeviceKind;
+  };
+  url: '/api/inventory/tags/devices/export';
+};
+
+export type GetInventoryTagsDevicesExportErrors = {
+  /**
+   * Unauthorized - Authentication required
+   */
+  401: unknown;
+  /**
+   * Forbidden - Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Not Found
+   */
+  404: unknown;
+};
+
+export type GetInventoryTagsDevicesExportResponses = {
+  /**
+   * OK
+   */
+  200: IResult;
+};
+
+export type GetInventoryTagsDevicesExportResponse = GetInventoryTagsDevicesExportResponses[keyof GetInventoryTagsDevicesExportResponses];
+
 export type GetInventoryDevicesData = {
   body?: never;
   path?: never;
@@ -34180,6 +34360,78 @@ export type PostWebhooksByIdTestResponses = {
 };
 
 export type PostWebhooksByIdTestResponse = PostWebhooksByIdTestResponses[keyof PostWebhooksByIdTestResponses];
+
+export type GetWrappedAvailabilityData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/wrapped/availability';
+};
+
+export type GetWrappedAvailabilityErrors = {
+  /**
+   * Unauthorized - Authentication required
+   */
+  401: unknown;
+  /**
+   * Forbidden - Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Not Found
+   */
+  404: unknown;
+};
+
+export type GetWrappedAvailabilityResponses = {
+  /**
+   * OK
+   */
+  200: GetWrappedAvailabilityResponse;
+};
+
+export type GetWrappedAvailabilityResponse2 = GetWrappedAvailabilityResponses[keyof GetWrappedAvailabilityResponses];
+
+export type GetWrappedByYearData = {
+  body?: never;
+  path: {
+    year: number | string;
+  };
+  query?: {
+    tz?: string;
+  };
+  url: '/api/wrapped/{year}';
+};
+
+export type GetWrappedByYearErrors = {
+  /**
+   * Bad Request
+   */
+  400: ProblemDetails;
+  /**
+   * Unauthorized - Authentication required
+   */
+  401: unknown;
+  /**
+   * Forbidden - Insufficient permissions
+   */
+  403: unknown;
+  /**
+   * Not Found
+   */
+  404: unknown;
+};
+
+export type GetWrappedByYearError = GetWrappedByYearErrors[keyof GetWrappedByYearErrors];
+
+export type GetWrappedByYearResponses = {
+  /**
+   * OK
+   */
+  200: GetWrappedResponse;
+};
+
+export type GetWrappedByYearResponse = GetWrappedByYearResponses[keyof GetWrappedByYearResponses];
 
 export type DeleteSettingsMcpClientsByIdData = {
   body?: never;

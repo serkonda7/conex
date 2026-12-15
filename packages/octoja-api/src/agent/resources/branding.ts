@@ -11,7 +11,7 @@ import type {
 	GetAgentsBrandingLogoResponse,
 	GetAgentsBrandingResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type AgentBrandingIconQuery = GetAgentsBrandingIconData['query']
 export type AgentBrandingLogoQuery = GetAgentsBrandingLogoData['query']
@@ -24,20 +24,24 @@ export function createAgentBrandingResource(client: Client) {
 		/**
 		 * Fetch the branding configuration.
 		 */
-		async get(): Promise<GetAgentsBrandingResponse> {
-			return ensureData(await getAgentsBranding({ client }), 'agent.branding.get')
+		async get(): Promise<OctojaResult<GetAgentsBrandingResponse>> {
+			return toResult(getAgentsBranding({ client }), 'agent.branding.get')
 		},
 		/**
 		 * Fetch the branding icon for the requested theme.
 		 */
-		async icon(query?: AgentBrandingIconQuery): Promise<GetAgentsBrandingIconResponse> {
-			return ensureData(await getAgentsBrandingIcon({ query, client }), 'agent.branding.icon')
+		async icon(
+			query?: AgentBrandingIconQuery,
+		): Promise<OctojaResult<GetAgentsBrandingIconResponse>> {
+			return toResult(getAgentsBrandingIcon({ query, client }), 'agent.branding.icon')
 		},
 		/**
 		 * Fetch the branding logo for the requested theme.
 		 */
-		async logo(query?: AgentBrandingLogoQuery): Promise<GetAgentsBrandingLogoResponse> {
-			return ensureData(await getAgentsBrandingLogo({ query, client }), 'agent.branding.logo')
+		async logo(
+			query?: AgentBrandingLogoQuery,
+		): Promise<OctojaResult<GetAgentsBrandingLogoResponse>> {
+			return toResult(getAgentsBrandingLogo({ query, client }), 'agent.branding.logo')
 		},
 	}
 }

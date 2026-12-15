@@ -12,7 +12,7 @@ import type {
 	GetAccessOverviewUsersByUseridDevicesResponse,
 	GetAccessOverviewUsersByUseridResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type UserDevicesQuery = GetAccessOverviewUsersByUseridDevicesData['query']
 
@@ -24,9 +24,11 @@ export function createAccessOverviewResource(client: Client) {
 		/**
 		 * Access overview for the asset identified by `assetId`.
 		 */
-		async asset(assetId: string): Promise<GetAccessOverviewAssetsByAssetidResponse> {
-			return ensureData(
-				await getAccessOverviewAssetsByAssetid({ path: { assetId }, client }),
+		async asset(
+			assetId: string,
+		): Promise<OctojaResult<GetAccessOverviewAssetsByAssetidResponse>> {
+			return toResult(
+				getAccessOverviewAssetsByAssetid({ path: { assetId }, client }),
 				'octoja.accessOverview.asset',
 			)
 		},
@@ -35,18 +37,18 @@ export function createAccessOverviewResource(client: Client) {
 		 */
 		async customer(
 			customerId: string,
-		): Promise<GetAccessOverviewCustomersByCustomeridResponse> {
-			return ensureData(
-				await getAccessOverviewCustomersByCustomerid({ path: { customerId }, client }),
+		): Promise<OctojaResult<GetAccessOverviewCustomersByCustomeridResponse>> {
+			return toResult(
+				getAccessOverviewCustomersByCustomerid({ path: { customerId }, client }),
 				'octoja.accessOverview.customer',
 			)
 		},
 		/**
 		 * Access overview for the user identified by `userId`.
 		 */
-		async user(userId: string): Promise<GetAccessOverviewUsersByUseridResponse> {
-			return ensureData(
-				await getAccessOverviewUsersByUserid({ path: { userId }, client }),
+		async user(userId: string): Promise<OctojaResult<GetAccessOverviewUsersByUseridResponse>> {
+			return toResult(
+				getAccessOverviewUsersByUserid({ path: { userId }, client }),
 				'octoja.accessOverview.user',
 			)
 		},
@@ -56,9 +58,9 @@ export function createAccessOverviewResource(client: Client) {
 		async userDevices(
 			userId: string,
 			query?: UserDevicesQuery,
-		): Promise<GetAccessOverviewUsersByUseridDevicesResponse> {
-			return ensureData(
-				await getAccessOverviewUsersByUseridDevices({ path: { userId }, query, client }),
+		): Promise<OctojaResult<GetAccessOverviewUsersByUseridDevicesResponse>> {
+			return toResult(
+				getAccessOverviewUsersByUseridDevices({ path: { userId }, query, client }),
 				'octoja.accessOverview.userDevices',
 			)
 		},

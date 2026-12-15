@@ -29,6 +29,7 @@ import { CreateTicketButton } from '../pages/tickets/button'
 import { APP_TITLE, LoginPage, SetupPage } from './auth_page'
 import { CommandPalette, CommandPaletteButton } from './command_palette'
 import { IntegrationErrorBanner } from './integration_error_banner'
+import { NotificationBell } from './notification_bell'
 import { RouteContent } from './route_content'
 import { pageTitle, preloadRoute, routeDocs } from './routes'
 import { MobileSidebar, Sidebar, SidebarCorner } from './sidebar'
@@ -186,6 +187,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 				</Show>
 				<div class="app-topbar-user">
 					<HelpLink href={routeDocs(path())} />
+					<NotificationBell />
 					<UserMenu user={props.user} />
 					<LogoutButton onLogout={props.onLogout} />
 				</div>
@@ -252,8 +254,7 @@ function App(props: {
 	// A deliberate logout starts the next login on the home page (the next user
 	// may be someone else); a timed-out session (401) keeps the URL to resume.
 	async function handleLogout(): Promise<void> {
-		navigate('/')
-		if (path() !== '/') {
+		if (!navigate('/')) {
 			return // unsaved work: the user chose to stay
 		}
 		await logout()

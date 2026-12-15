@@ -97,7 +97,6 @@ import {
 	setObjectModule,
 } from './object_modules'
 import { rackHeightOf, rackSpansOf } from './racks'
-import { dropRestorePlans } from './restore_plans'
 import { getDeviceType, stubsOf } from './templates'
 import {
 	deviceHasVirtualMachines,
@@ -1279,7 +1278,6 @@ export async function updateDevice(
 					}
 					if (patch.tenant_id !== undefined && patch.tenant_id !== node.tenant_id) {
 						await retenantHostedVms(id, patch.tenant_id)
-						await dropRestorePlans('device', [node])
 					}
 					if (
 						(patch.site_id !== undefined && patch.site_id !== node.site_id) ||

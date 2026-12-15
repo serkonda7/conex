@@ -1,4 +1,16 @@
 # Changelog
+## 0.3.0
+_2026-12-15_
+
+- **breaking:** all `UnifiClient` methods now resolve to a [`better-result`](https://better-result.dev) `Result`
+  (exported type `UnifiResult<T>`) instead of throwing: `Ok` with the payload, `Err` with a `UnifiApiError`.
+  Replace `try/catch` with `result.isErr()` / `result.match(...)` / `Result.gen`. Network errors also end up as `Err`
+- **breaking:** `iterate()` yields one `UnifiResult` per item; a failed page yields one `Err` and ends the
+  iteration. `listAll()` resolves to the first `Err` instead of throwing
+- **breaking:** `UnifiApiError` is now a `better-result` `TaggedError` (`_tag: 'UnifiApiError'`) with an optional
+  `cause`; `code`, `traceId` and `retryAfter` are unchanged
+- new runtime dependency: `better-result`
+
 ## 0.2.0
 _2026-12-15_
 

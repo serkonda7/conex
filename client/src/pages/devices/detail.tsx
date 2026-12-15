@@ -54,7 +54,6 @@ import { PanelPortTable, type PanelRow, panelRowsOf } from './panel_ports'
 import { PanelRowDialog } from './panel_row_dialog'
 import { DevicePortTable } from './port_table'
 import { DeviceQrDialog } from './qr_dialog'
-import { RestorePlanSheet } from './restore_plan'
 import { DeviceStatusBadge } from './status'
 
 /** The device's role as `deviceRoleLabel` reads it. */
@@ -575,7 +574,6 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					editing={editingModule()}
 					onEdit={setEditingModule}
 				/>
-				<RestorePlanSheet target="device" id={props.id} name={device()?.name ?? ''} />
 			</DetailShell>
 			<div class="detail-sections">
 				<Show when={panelPorts().length > 0}>

@@ -1,7 +1,7 @@
 openapi: 3.0.0
 info:
   title: TANSS API
-  version: 10.18.0
+  version: 10.19.0
   contact:
     email: support@tanss.de
   x-logo:
@@ -14,7 +14,7 @@ info:
     | Base URL  | `https://<your-tanss-host>`                                                 |
     |-----------|------------------------------------------------------------------------------|
     | Auth      | `POST /api/v1/login` → send `apiToken: Bearer <jwt>` header on every request |
-    | Version   | **10.15.0**                                                                  |
+    | Version   | **10.19.0**                                                                  |
     | Envelope  | All responses follow `{ meta, content }`                                     |
 
     #### Reading this reference
@@ -1368,7 +1368,13 @@ paths:
       summary: Gets a ticket history
       description: >
         This route will fetch a list of comments, supports and mails from a
-        ticket
+        ticket.
+
+
+        Returns 404 if no ticket with the given id exists, and 403 if the ticket
+        exists but the user has no access to it
+
+        (or lacks the basic permission to see tickets - this check runs first).
       parameters:
         - in: path
           name: ticketId
@@ -1390,6 +1396,8 @@ paths:
                   content:
                     $ref: "#/components/schemas/Ticket-History"
         "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
           $ref: "#/components/responses/ErrorResponse"
   /api/v1/tickets/{ticketId}/comments:
     post:
@@ -7566,8 +7574,11 @@ paths:
       tags:
         - checklists
       summary: Assigns a checklist to a ticket
-      description: |
-        This route will assign a checklist to a ticket
+      description: >
+        This route will assign a checklist to a ticket.
+
+        Only a published checklist can be assigned - a draft returns 400
+        `CANNOT_ASSIGN_DRAFT_CHECKLIST`.
       parameters:
         - in: path
           name: linkTypeId
@@ -7743,8 +7754,16 @@ paths:
       tags:
         - checklists
       summary: Check an item
-      description: |
-        This route will check (or uncheck) an item in a checklist
+      description: >
+        This route will check (or uncheck) an item in a checklist.
+
+        For an item of an included checklist, send `mainChecklistId` (the
+        checklist assigned to the ticket) and the item's
+
+        `includePath` exactly as delivered by the process route - the same
+        checklist can be included several times, and
+
+        the path tells which instance the check belongs to.
       requestBody:
         description: infos regarding the item to be checked
         required: true
@@ -7770,6 +7789,7 @@ paths:
                   itemId: 1
                   checklistId: 1
                   mainChecklistId: 1
+                  includePath: 4711/4712
                   linkTypeId: 1
                   linkId: 1
                   value: 1
@@ -16983,8 +17003,25 @@ paths:
                     $ref: "#/components/schemas/TnsMetaMessage"
                   content:
                     $ref: "#/components/schemas/TnsVacationRequest"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
         "403":
           $ref: "#/components/responses/ErrorResponse"
+        "409":
+          description: >
+            Another request or absence already exists in the same period
+
+            (`text: REQUEST_AT_THE_SAME_TIME`, type
+            `ConflictingVacationRequestException`).
+
+            The overlapping entries are listed in `error.conflictingRequests`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    $ref: "#/components/schemas/TnsException"
   /api/v1/vacationRequests/{id}:
     put:
       operationId: put_api_v1_vacationRequests_id
@@ -17071,8 +17108,33 @@ paths:
                     $ref: "#/components/schemas/TnsMetaMessage"
                   content:
                     $ref: "#/components/schemas/TnsVacationRequest"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
         "403":
           $ref: "#/components/responses/ErrorResponse"
+        "409":
+          description: >
+            Another request or absence already exists in the same period
+
+            (`text: REQUEST_AT_THE_SAME_TIME`, type
+            `ConflictingVacationRequestException`).
+
+            The overlapping entries are listed in `error.conflictingRequests`.
+
+            Also returned when the requested status change is not possible from
+            the current status
+
+            (`text: STATE_CHANGE_OF_VACATION_REQUEST_NOT_POSSIBLE`, type
+            `CantChangeVacationRequestStateException`);
+
+            the allowed target states are listed in `error.possibleNewStates`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    $ref: "#/components/schemas/TnsException"
     delete:
       operationId: delete_api_v1_vacationRequests_id
       tags:
@@ -17508,6 +17570,12 @@ paths:
       tags:
         - documents
       summary: Get a single document (including content)
+      description: >
+        Returns the document including its content and the list of attached
+        files (`attachedFiles`).
+
+        The ids in `attachedFiles` are the `fileId`s for GET
+        /api/v1/documents/{id}/file/{fileId}.
       parameters:
         - in: path
           name: id
@@ -17527,7 +17595,7 @@ paths:
                   meta:
                     $ref: "#/components/schemas/TnsMetaMessage"
                   content:
-                    $ref: "#/components/schemas/TnsDocument-With-Content"
+                    $ref: "#/components/schemas/TnsDocument-Detail"
         "403":
           $ref: "#/components/responses/ErrorResponse"
     put:
@@ -22319,6 +22387,10 @@ paths:
         item is checked, a multi-select option is picked, or some other
         condition is met during checklist processing. Standard CRUD permission
         check applies.
+
+        Only a draft can be changed: on a published checklist this returns 400
+        `ONLY_DRAFTS_CAN_BE_EDITED` - create a draft first (`POST
+        /api/v1/checklists/{id}/draft`). Adhoc checklists are edited directly.
       requestBody:
         description: Event to create.
         required: true
@@ -22421,7 +22493,10 @@ paths:
       tags:
         - checklists - events
       summary: Delete checklist event
-      description: Deletes the checklist event with the given id.
+      description: "Deletes the checklist event with the given id. Only a draft can be
+        changed: on a published checklist this returns 400
+        `ONLY_DRAFTS_CAN_BE_EDITED` - create a draft first (`POST
+        /api/v1/checklists/{id}/draft`). Adhoc checklists are edited directly."
       parameters:
         - in: path
           name: id
@@ -22440,7 +22515,10 @@ paths:
       tags:
         - checklists - events
       summary: Update checklist event
-      description: Updates the checklist event with the given id.
+      description: "Updates the checklist event with the given id. Only a draft can be
+        changed: on a published checklist this returns 400
+        `ONLY_DRAFTS_CAN_BE_EDITED` - create a draft first (`POST
+        /api/v1/checklists/{id}/draft`). Adhoc checklists are edited directly."
       parameters:
         - in: path
           name: id
@@ -22496,6 +22574,13 @@ paths:
         text input, multi-select, etc.). The caller's access to and permission
         to modify the parent checklist are verified before the item is
         persisted.
+
+        Only a draft can be changed: on a published checklist this returns 400
+        `ONLY_DRAFTS_CAN_BE_EDITED` - create a draft first (`POST
+        /api/v1/checklists/{id}/draft`). Adhoc checklists are edited directly.
+        An include (`INCLUDED_CHECKLIST`, `INCLUDED_CONTAINER`) that leads back
+        to the checklist itself is refused with 400
+        `INCLUDE_WOULD_CREATE_CYCLE`.
       requestBody:
         description: JSON request body — see the example for the field shape.
         required: true
@@ -22613,6 +22698,10 @@ paths:
         Adds a new choice (label) to an existing multi-select checklist item.
         The caller must have access to the parent item and update permissions on
         it before the option is persisted.
+
+        Only a draft can be changed: on a published checklist this returns 400
+        `ONLY_DRAFTS_CAN_BE_EDITED` - create a draft first (`POST
+        /api/v1/checklists/{id}/draft`). Adhoc checklists are edited directly.
       requestBody:
         description: JSON request body — see the example for the field shape.
         required: true
@@ -22687,6 +22776,10 @@ paths:
       description: >
         Removes a single choice from a multi-select checklist item. Standard
         admin permission check applies.
+
+        Only a draft can be changed: on a published checklist this returns 400
+        `ONLY_DRAFTS_CAN_BE_EDITED` - create a draft first (`POST
+        /api/v1/checklists/{id}/draft`). Adhoc checklists are edited directly.
       parameters:
         - in: path
           name: id
@@ -22708,6 +22801,10 @@ paths:
       description: >
         Updates the label, rank or description of an existing multi-select
         option attached to a checklist item.
+
+        Only a draft can be changed: on a published checklist this returns 400
+        `ONLY_DRAFTS_CAN_BE_EDITED` - create a draft first (`POST
+        /api/v1/checklists/{id}/draft`). Adhoc checklists are edited directly.
       parameters:
         - in: path
           name: id
@@ -22787,7 +22884,10 @@ paths:
       tags:
         - checklists - items
       summary: Delete checklist item
-      description: Deletes the checklist item with the given id.
+      description: "Deletes the checklist item with the given id. Only a draft can be
+        changed: on a published checklist this returns 400
+        `ONLY_DRAFTS_CAN_BE_EDITED` - create a draft first (`POST
+        /api/v1/checklists/{id}/draft`). Adhoc checklists are edited directly."
       parameters:
         - in: path
           name: id
@@ -22834,7 +22934,12 @@ paths:
       tags:
         - checklists - items
       summary: Update checklist item
-      description: Updates the checklist item with the given id.
+      description: "Updates the checklist item with the given id. Only a draft can be
+        changed: on a published checklist this returns 400
+        `ONLY_DRAFTS_CAN_BE_EDITED` - create a draft first (`POST
+        /api/v1/checklists/{id}/draft`). Adhoc checklists are edited directly.
+        An include that leads back to the checklist itself is refused with 400
+        `INCLUDE_WOULD_CREATE_CYCLE`."
       parameters:
         - in: path
           name: id
@@ -23118,8 +23223,11 @@ paths:
         Duplicates an existing checklist (template) — items, multi-select
         options, events and actions are all cloned into a brand-new checklist
         independent of the source. Predecessor/successor (versioning) chain is
-        NOT continued; use the createNewVersion route for that. Permission to
-        copy is checked against the source checklist.
+        NOT continued; to change a checklist as a new version, use the draft
+        route (`POST /api/v1/checklists/{id}/draft`). Permission to copy is
+        checked against the source checklist. The copy of a non-adhoc checklist
+        is created as a draft (`publicationStatus: DRAFT`) and has to be
+        published before it can be assigned to tickets.
       parameters:
         - in: path
           name: checklistId
@@ -23148,89 +23256,12 @@ paths:
                   categoryId: 1
                   predecessorId: 0
                   successorId: 0
+                  publicationStatus: DRAFT
                   active: true
                   items:
                     - id: 101
                       title: Backup erstellen
                       checked: false
-        "403":
-          $ref: "#/components/responses/ErrorResponse"
-  /api/v1/checklists/createNewVersion/{checklistId}:
-    post:
-      operationId: post_api_v1_checklists_createNewVersion_checklistId
-      tags:
-        - checklists
-      summary: Create new version of checklist
-      description: >
-        Creates a successor version of an existing checklist. The new checklist
-        is linked to the source via predecessor/successor ids; the source is
-        deactivated so that future ticket assignments pick up the latest version
-        while in-flight processed instances keep referring to the old version.
-        If `updateIncludedInChecklists` is true, parent checklists that embed
-        the source as a sub-checklist are automatically rewired to the new
-        version.
-      parameters:
-        - in: path
-          name: checklistId
-          description: ID of the source checklist to create a new version of.
-          required: true
-          example: 1
-          schema:
-            type: integer
-        - in: query
-          name: updateIncludedInChecklists
-          description: If true, rewire parent checklists embedding the source to the new
-            version.
-          required: false
-          example: true
-          schema:
-            type: boolean
-      responses:
-        "201":
-          description: Resource created.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  meta:
-                    $ref: "#/components/schemas/TnsMetaMessage"
-                  content:
-                    type: object
-                    description: Result holding ids of the source and the newly created successor
-                      checklist.
-                    properties:
-                      sourceId:
-                        type: integer
-                        description: ID of the source checklist
-                      destinationId:
-                        type: integer
-                        description: ID of the newly created successor checklist
-                      includeChecklistCreateNewVersionInfos:
-                        type: object
-                        description: checklists that embed the source checklist as an included checklist
-                        properties:
-                          embeddedInChecklists_assignedToTickets:
-                            type: array
-                            description: embedding checklists that are assigned to open tickets (and have no
-                              successor yet)
-                            items:
-                              type: integer
-                          embeddedInChecklists_notAssignedToTickets:
-                            type: array
-                            description: embedding checklists that are not assigned to any ticket
-                            items:
-                              type: integer
-              example:
-                meta: {}
-                content:
-                  sourceId: 1
-                  destinationId: 42
-                  includeChecklistCreateNewVersionInfos:
-                    embeddedInChecklists_assignedToTickets:
-                      - 7
-                    embeddedInChecklists_notAssignedToTickets:
-                      - 9
         "403":
           $ref: "#/components/responses/ErrorResponse"
   /api/v1/checklists/{id}:
@@ -23242,7 +23273,9 @@ paths:
       description: >
         Deletes a checklist template along with its items, multi-select options,
         events and actions. Requires the DELETE_PROCESSES permission; a
-        checklist that has a successor (i.e. a newer version) cannot be deleted.
+        checklist that has a successor (i.e. a newer version) cannot be deleted,
+        nor can a version that has an open draft (400 `DRAFT_ALREADY_EXISTS`).
+        Deleting a draft discards it.
       parameters:
         - in: path
           name: id
@@ -23419,6 +23452,141 @@ paths:
                     - id: 1
                       name: Server
         "403":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/checklists/{id}/draft:
+    post:
+      operationId: post_api_v1_checklists_id_draft
+      tags:
+        - checklists
+      summary: Open draft of checklist
+      description: >
+        The steps of a published checklist (items, multi-select options, events)
+        are not edited directly - changes go through a draft, which is published
+        afterwards (`POST /api/v1/checklists/{id}/publish`). Name and settings
+        of the checklist itself can still be changed directly (`PUT
+        /api/v1/checklists/{id}`). Depending on the given version:
+
+        - **live version:** returns its open draft, or creates one as a copy
+        linked to the live version (`predecessorId`). A live version that no
+        ticket, other checklist or container uses yet is reopened instead: no
+        copy is made, the version itself becomes editable (`publicationStatus:
+        REOPENED`) until it is published again.
+
+        - **archived version:** its content is restored as the new draft of the
+        live version.
+
+        Drafts are never offered to or assigned to tickets.
+
+        Errors (400): `ADHOC_CHECKLISTS_HAVE_NO_DRAFTS` (adhoc checklists have
+        no drafts), `CANT_CREATE_DRAFT_OF_A_DRAFT`, `DRAFT_ALREADY_EXISTS` (an
+        archived version is restored while a draft exists, or the live version
+        is currently reopened).
+      parameters:
+        - in: path
+          name: id
+          description: ID of the live or an archived version of the checklist.
+          required: true
+          example: 1
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The draft already existed and is returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/TnsMetaMessage"
+                  content:
+                    $ref: "#/components/schemas/TnsChecklist"
+        "201":
+          description: The draft was created (or the live version reopened).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/TnsMetaMessage"
+                  content:
+                    $ref: "#/components/schemas/TnsChecklist"
+              example:
+                meta: {}
+                content:
+                  id: 43
+                  name: Server-Migration
+                  predecessorId: 42
+                  publicationStatus: DRAFT
+                  versionState: DRAFT
+                  active: true
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/checklists/{id}/publish:
+    post:
+      operationId: post_api_v1_checklists_id_publish
+      tags:
+        - checklists
+      summary: Publish draft of checklist
+      description: >
+        Makes the draft the live version: the previous live version is archived
+        (it gets the draft as `successorId`), and from now on new tickets and
+        automations (mail robot, ticket templates, events, ticket types) get the
+        published version. A reopened version (`publicationStatus: REOPENED`) is
+        simply published again under the same id.
+
+
+        Before publishing, the draft is validated; on problems it returns 400
+        `CHECKLIST_PUBLISH_VALIDATION_FAILED` with a `problems` list
+        (`EMPTY_CHECKLIST`, `BROKEN_NEXT_ITEM`, `BROKEN_JUMP_TARGET`,
+        `INCLUDES_DRAFT_TEMPLATE`, `INCLUDE_CYCLE`, each with the `itemId`
+        concerned). If the given checklist is not (or no longer) a draft of the
+        current version - e.g. it was published meanwhile - the call returns 400
+        `CHECKLIST_IS_NOT_A_DRAFT`.
+
+
+        **Checklists including this one** are not changed: an include always
+        points to the version chain and is resolved to its latest published
+        version at the moment a checklist is assigned to a ticket. Tickets that
+        already have the checklist keep the content they were started with; new
+        assignments get the newly published version.
+      parameters:
+        - in: path
+          name: id
+          description: ID of the draft (or reopened version).
+          required: true
+          example: 43
+          schema:
+            type: integer
+      responses:
+        "202":
+          description: The draft was published.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/TnsMetaMessage"
+                  content:
+                    $ref: "#/components/schemas/TnsChecklist"
+              example:
+                meta: {}
+                content:
+                  id: 43
+                  name: Server-Migration
+                  predecessorId: 42
+                  publicationStatus: PUBLISHED
+                  versionState: LIVE
+                  active: true
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
           $ref: "#/components/responses/ErrorResponse"
   /api/v1/checklists/{id}/convert/adhoc/{linkTypeId}/{linkId}:
     post:
@@ -25650,7 +25818,11 @@ paths:
         `COMPANY_DOCUMENT_ACCESS` permission, access to the document's company,
         and must be allowed to see internal documents if the document is flagged
         internal. The `fileId` is verified against the requested `documentId`
-        (mismatched IDs return 403).
+        (mismatched IDs return 403). The file ids of a document are listed in
+        `attachedFiles` of GET /api/v1/documents/{id}.
+
+        The pass is valid for 15 minutes and for one successful download only -
+        every further download needs a new pass.
       parameters:
         - in: path
           name: id
@@ -25692,6 +25864,8 @@ paths:
                 content:
                   key: 3f786850e387550fdab836ed7e6dc881de23001b
                   url: /api/v1/util/files/3f786850e387550fdab836ed7e6dc881de23001b
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
         "403":
           $ref: "#/components/responses/ErrorResponse"
   /api/v1/domains/nslookup:
@@ -61603,12 +61777,36 @@ paths:
       tags:
         - administration
       summary: Get file via tag
+      security: []
       description: >
         Streams a previously prepared file (ticket document, screenshot,
-        temporary upload, mail attachment, or files-and-links media) identified
-        by a one-time `tag`. The file pass is validated against its `validTill`
-        and deleted automatically once expired; the response body is the binary
-        file, not a JSON envelope.
+        temporary upload, mail attachment, company
+
+        document file or files-and-links media) identified by a one-time `tag`
+        (the `key` of a file pass). The response body
+
+        is the binary file, not a JSON envelope.
+
+
+        **Authentication:** none. The tag alone authorizes the download. Send
+        this request **without** the `apiToken`
+
+        and `refreshToken` headers:
+
+        - an expired or invalid `apiToken` (or a token of a dashboard login) is
+        rejected with 403, although the tag is valid
+
+        - a `refreshToken` header returns a new token pair instead of the file
+
+
+        **Validity:** a file pass is valid for 15 minutes and is deleted after
+        the first successful download, so it can be
+
+        used only once. A further download needs a new file pass from the route
+        that issued it
+
+        (e.g. GET /api/v1/documents/{id}/file/{fileId}). An unknown, already
+        used or expired tag returns 404.
       parameters:
         - in: path
           name: tag
@@ -61628,6 +61826,8 @@ paths:
                 format: binary
               example: <binary file content>
         "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
           $ref: "#/components/responses/ErrorResponse"
   /api/v1/util/graph/invalidateAccessTokenCache:
     get:
@@ -67328,11 +67528,31 @@ components:
               description: id of the employee who created this checklist
             predecessorId:
               type: integer
-              description: id of the the previous version of the checklist
+              description: id of the the previous version of the checklist; for a draft the
+                live version it will replace
             successorId:
               type: integer
               description: id of the next (newer) version of the checklist (0 = this is the
                 newest version)
+            publicationStatus:
+              type: string
+              enum:
+                - PUBLISHED
+                - DRAFT
+                - REOPENED
+              readOnly: true
+              description: PUBLISHED versions can be assigned to tickets; a DRAFT (copy of the
+                live version) or a REOPENED version (live version taken back for
+                editing in place) cannot
+            versionState:
+              type: string
+              enum:
+                - LIVE
+                - ARCHIVED
+                - DRAFT
+              readOnly: true
+              description: position in the version chain, derived from publicationStatus and
+                successorId
             active:
               type: boolean
               description: is checklist active?
@@ -74225,13 +74445,49 @@ components:
           type: integer
           description: timestamp of the modification
           example: 1726749928
+    TnsDocument-Detail:
+      allOf:
+        - $ref: "#/components/schemas/TnsDocument-With-Content"
+        - type: object
+          properties:
+            attachedFiles:
+              type: array
+              description: >
+                Files attached to this document. Use the `id` of an entry as
+                `fileId` in
+
+                GET /api/v1/documents/{id}/file/{fileId} to get a file pass for
+                downloading it.
+
+
+                Only returned by GET /api/v1/documents/{id} - the list (PUT
+                /api/v1/documents) does not contain it.
+              items:
+                $ref: "#/components/schemas/TnsDocumentFile"
+            fileLink:
+              description: >
+                Only set for documents of type `FILE`: a file pass for the main
+                file of the document
+
+                (not for the entries in `attachedFiles`). Valid for 15 minutes
+                and for one download only.
+              allOf:
+                - $ref: "#/components/schemas/TnsFilePassResponse"
     TnsDocument-With-File:
       allOf:
         - $ref: "#/components/schemas/TnsDocument-With-Content"
         - type: object
           properties:
             uploadedFile:
-              $ref: "#/components/schemas/TnsDocumentFile"
+              description: >
+                The file that was just uploaded. Only returned in the response
+                of the upload
+
+                (POST /api/v1/documents/{id}/file), not by GET
+                /api/v1/documents/{id} - there the files are listed in
+                `attachedFiles`.
+              allOf:
+                - $ref: "#/components/schemas/TnsDocumentFile"
     TnsDomain:
       type: object
       description: represents a domain

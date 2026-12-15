@@ -3,7 +3,7 @@
 [![npm version][npm-badge]][npm-link]
 [![npm updated][npm-date-badge]][npm-link]
 
-TypeScript client for the Octoja RMM API _(v1.1.1351)_.
+TypeScript client for the Octoja RMM API _(v1.1.1436)_.
 
 > **Disclaimer:**
 > _unofficial_ client, not affiliated with or endorsed by Octoja; trademarks belong to their owners.
@@ -26,7 +26,9 @@ The package ships three layers:
 | Device-agent facade   | `createAgentClient` → `OctojaAgentClient`             | agent access token                 |
 | Raw generated SDK     | `getCustomers`, `postAuthLogin`, ... (650+ functions) | `client` singleton or `{ client }` |
 
-The facades return response bodies directly and throw an `OctojaApiError` on non-2xx responses.
+Facade methods never throw: they resolve to a [`better-result`](https://better-result.dev) `Result`
+(exported type `OctojaResult<T>`), `Ok` with the response body or `Err` with an `OctojaApiError`
+(also for network errors, then `status` is unset).
 
 ### Authenticate
 Octoja issues short-lived bearer tokens from `POST /api/auth/login`. The facades send them as
@@ -38,11 +40,13 @@ import { createOctojaClient } from 'octoja-api'
 
 const octoja = createOctojaClient({ baseUrl: 'https://acme.eu1.octoja.cloud' })
 
-const { refreshToken, expiresIn } = await octoja.auth.login({
+const login = await octoja.auth.login({
   mailAddress: process.env.OCTOJA_USER!,
   password: process.env.OCTOJA_PASS!,
   // totp: '123456', // when 2FA is enabled
 })
+if (login.isErr()) throw login.error
+const { refreshToken, expiresIn } = login.value
 
 // later, before the access token expires:
 await octoja.auth.refresh(refreshToken)
@@ -53,26 +57,26 @@ with `octoja.setToken(nextToken)`.
 
 ### Make requests
 ```ts
-import { createOctojaClient, OctojaApiError } from 'octoja-api'
+import { Result } from 'better-result'
+import { createOctojaClient } from 'octoja-api'
 
 const octoja = createOctojaClient({ baseUrl: 'https://acme.eu1.octoja.cloud', token })
 
-try {
-  // GET /api/customers?search=acme
-  const customers = await octoja.customers.list({ search: 'acme' })
-
-  // GET /api/customers/{id}/dashboard
-  const dashboard = await octoja.customers.dashboard(customers[0].id)
-
-  // Integrations are grouped per vendor
-  const jira = await octoja.integrations.jira.settings()
-} catch (error) {
-  if (error instanceof OctojaApiError) {
-    console.error(error.message, error.status, error.body)
-  } else {
-    throw error
-  }
+// GET /api/customers?search=acme
+const customers = await octoja.customers.list({ search: 'acme' })
+if (customers.isErr()) {
+  console.error(customers.error.message, customers.error.status, customers.error.body)
 }
+
+// Chain calls; the first Err short-circuits
+const dashboard = await Result.gen(async function* () {
+  const [first] = yield* Result.await(octoja.customers.list({ search: 'acme' }))
+  // GET /api/customers/{id}/dashboard
+  return octoja.customers.dashboard(first.id)
+})
+
+// Integrations are grouped per vendor
+const jira = await octoja.integrations.jira.settings()
 ```
 
 Full method reference (regenerated via `bun run docs`): [`docs/octoja-client.html`](./docs/octoja-client.html).

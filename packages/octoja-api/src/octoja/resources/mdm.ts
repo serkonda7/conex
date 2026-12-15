@@ -79,7 +79,7 @@ import type {
 	PostMdmEnrollmentsData,
 	PostMdmEnrollmentsResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type CreateMdmEnrollmentBody = PostMdmEnrollmentsData['body']
 export type MdmCommandHistoryQuery = GetMdmDevicesByAssetidCommandsData['query']
@@ -113,31 +113,30 @@ export function createMdmResource(client: Client) {
 		/**
 		 * Read the MDM feature status of this instance (e.g. vendor certificate availability).
 		 */
-		async status(): Promise<GetMdmStatusResponse> {
-			return ensureData(await getMdmStatus({ client }), 'octoja.mdm.status')
+		async status(): Promise<OctojaResult<GetMdmStatusResponse>> {
+			return toResult(getMdmStatus({ client }), 'octoja.mdm.status')
 		},
 		/**
 		 * List the MDM policy fields available for config packages.
 		 */
-		async policyFields(): Promise<GetMdmPolicyFieldsResponse> {
-			return ensureData(await getMdmPolicyFields({ client }), 'octoja.mdm.policyFields')
+		async policyFields(): Promise<OctojaResult<GetMdmPolicyFieldsResponse>> {
+			return toResult(getMdmPolicyFields({ client }), 'octoja.mdm.policyFields')
 		},
 		/**
 		 * Create an MDM enrollment (e.g. an enrollment profile for a customer).
 		 */
-		async createEnrollment(body: CreateMdmEnrollmentBody): Promise<PostMdmEnrollmentsResponse> {
-			return ensureData(
-				await postMdmEnrollments({ body, client }),
-				'octoja.mdm.createEnrollment',
-			)
+		async createEnrollment(
+			body: CreateMdmEnrollmentBody,
+		): Promise<OctojaResult<PostMdmEnrollmentsResponse>> {
+			return toResult(postMdmEnrollments({ body, client }), 'octoja.mdm.createEnrollment')
 		},
 		devices: {
 			/**
 			 * Read the MDM state of the device `assetId`.
 			 */
-			async get(assetId: string): Promise<GetMdmDevicesByAssetidResponse> {
-				return ensureData(
-					await getMdmDevicesByAssetid({ path: { assetId }, client }),
+			async get(assetId: string): Promise<OctojaResult<GetMdmDevicesByAssetidResponse>> {
+				return toResult(
+					getMdmDevicesByAssetid({ path: { assetId }, client }),
 					'octoja.mdm.devices.get',
 				)
 			},
@@ -147,9 +146,9 @@ export function createMdmResource(client: Client) {
 			async commands(
 				assetId: string,
 				query?: MdmCommandHistoryQuery,
-			): Promise<GetMdmDevicesByAssetidCommandsResponse> {
-				return ensureData(
-					await getMdmDevicesByAssetidCommands({ path: { assetId }, query, client }),
+			): Promise<OctojaResult<GetMdmDevicesByAssetidCommandsResponse>> {
+				return toResult(
+					getMdmDevicesByAssetidCommands({ path: { assetId }, query, client }),
 					'octoja.mdm.devices.commands',
 				)
 			},
@@ -159,9 +158,9 @@ export function createMdmResource(client: Client) {
 			async sendCommand(
 				assetId: string,
 				body: SendMdmCommandBody,
-			): Promise<PostMdmDevicesByAssetidCommandsResponse> {
-				return ensureData(
-					await postMdmDevicesByAssetidCommands({ path: { assetId }, body, client }),
+			): Promise<OctojaResult<PostMdmDevicesByAssetidCommandsResponse>> {
+				return toResult(
+					postMdmDevicesByAssetidCommands({ path: { assetId }, body, client }),
 					'octoja.mdm.devices.sendCommand',
 				)
 			},
@@ -171,9 +170,9 @@ export function createMdmResource(client: Client) {
 			async cancelCommand(
 				assetId: string,
 				commandId: string,
-			): Promise<PostMdmDevicesByAssetidCommandsByCommandidCancelResponse> {
-				return ensureData(
-					await postMdmDevicesByAssetidCommandsByCommandidCancel({
+			): Promise<OctojaResult<PostMdmDevicesByAssetidCommandsByCommandidCancelResponse>> {
+				return toResult(
+					postMdmDevicesByAssetidCommandsByCommandidCancel({
 						path: { assetId, commandId },
 						client,
 					}),
@@ -186,9 +185,9 @@ export function createMdmResource(client: Client) {
 			async wipePin(
 				assetId: string,
 				commandId: string,
-			): Promise<GetMdmDevicesByAssetidCommandsByCommandidWipePinResponse> {
-				return ensureData(
-					await getMdmDevicesByAssetidCommandsByCommandidWipePin({
+			): Promise<OctojaResult<GetMdmDevicesByAssetidCommandsByCommandidWipePinResponse>> {
+				return toResult(
+					getMdmDevicesByAssetidCommandsByCommandidWipePin({
 						path: { assetId, commandId },
 						client,
 					}),
@@ -201,9 +200,9 @@ export function createMdmResource(client: Client) {
 			async wipe(
 				assetId: string,
 				body: WipeMdmDeviceBody,
-			): Promise<PostMdmDevicesByAssetidWipeResponse> {
-				return ensureData(
-					await postMdmDevicesByAssetidWipe({ path: { assetId }, body, client }),
+			): Promise<OctojaResult<PostMdmDevicesByAssetidWipeResponse>> {
+				return toResult(
+					postMdmDevicesByAssetidWipe({ path: { assetId }, body, client }),
 					'octoja.mdm.devices.wipe',
 				)
 			},
@@ -213,9 +212,9 @@ export function createMdmResource(client: Client) {
 			async replacementProfile(
 				assetId: string,
 				body: CreateMdmReplacementProfileBody,
-			): Promise<PostMdmDevicesByAssetidReplacementProfileResponse> {
-				return ensureData(
-					await postMdmDevicesByAssetidReplacementProfile({
+			): Promise<OctojaResult<PostMdmDevicesByAssetidReplacementProfileResponse>> {
+				return toResult(
+					postMdmDevicesByAssetidReplacementProfile({
 						path: { assetId },
 						body,
 						client,
@@ -226,9 +225,11 @@ export function createMdmResource(client: Client) {
 			/**
 			 * List the MDM-managed apps installed on device `assetId`.
 			 */
-			async managedApps(assetId: string): Promise<GetMdmDevicesByAssetidManagedAppsResponse> {
-				return ensureData(
-					await getMdmDevicesByAssetidManagedApps({ path: { assetId }, client }),
+			async managedApps(
+				assetId: string,
+			): Promise<OctojaResult<GetMdmDevicesByAssetidManagedAppsResponse>> {
+				return toResult(
+					getMdmDevicesByAssetidManagedApps({ path: { assetId }, client }),
 					'octoja.mdm.devices.managedApps',
 				)
 			},
@@ -238,9 +239,9 @@ export function createMdmResource(client: Client) {
 			async uninstallApp(
 				assetId: string,
 				body: MdmManagedAppActionBody,
-			): Promise<PostMdmDevicesByAssetidManagedAppsUninstallResponse> {
-				return ensureData(
-					await postMdmDevicesByAssetidManagedAppsUninstall({
+			): Promise<OctojaResult<PostMdmDevicesByAssetidManagedAppsUninstallResponse>> {
+				return toResult(
+					postMdmDevicesByAssetidManagedAppsUninstall({
 						path: { assetId },
 						body,
 						client,
@@ -254,9 +255,9 @@ export function createMdmResource(client: Client) {
 			async reclaimAppLicense(
 				assetId: string,
 				body: MdmManagedAppActionBody,
-			): Promise<PostMdmDevicesByAssetidManagedAppsReclaimLicenseResponse> {
-				return ensureData(
-					await postMdmDevicesByAssetidManagedAppsReclaimLicense({
+			): Promise<OctojaResult<PostMdmDevicesByAssetidManagedAppsReclaimLicenseResponse>> {
+				return toResult(
+					postMdmDevicesByAssetidManagedAppsReclaimLicense({
 						path: { assetId },
 						body,
 						client,
@@ -272,9 +273,9 @@ export function createMdmResource(client: Client) {
 			async get(
 				assetId: string,
 				attemptId: string,
-			): Promise<GetMdmAssistedEnrollmentByAssetidByAttemptidResponse> {
-				return ensureData(
-					await getMdmAssistedEnrollmentByAssetidByAttemptid({
+			): Promise<OctojaResult<GetMdmAssistedEnrollmentByAssetidByAttemptidResponse>> {
+				return toResult(
+					getMdmAssistedEnrollmentByAssetidByAttemptid({
 						path: { assetId, attemptId },
 						client,
 					}),
@@ -288,9 +289,9 @@ export function createMdmResource(client: Client) {
 				assetId: string,
 				attemptId: string,
 				body: DownloadAssistedMdmEnrollmentBody,
-			): Promise<PostMdmAssistedEnrollmentByAssetidByAttemptidProfileResponse> {
-				return ensureData(
-					await postMdmAssistedEnrollmentByAssetidByAttemptidProfile({
+			): Promise<OctojaResult<PostMdmAssistedEnrollmentByAssetidByAttemptidProfileResponse>> {
+				return toResult(
+					postMdmAssistedEnrollmentByAssetidByAttemptidProfile({
 						path: { assetId, attemptId },
 						body,
 						client,
@@ -305,9 +306,9 @@ export function createMdmResource(client: Client) {
 				assetId: string,
 				attemptId: string,
 				body: CancelAssistedMdmEnrollmentBody,
-			): Promise<void> {
-				ensureSuccess(
-					await postMdmAssistedEnrollmentByAssetidByAttemptidCancel({
+			): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postMdmAssistedEnrollmentByAssetidByAttemptidCancel({
 						path: { assetId, attemptId },
 						body,
 						client,
@@ -322,27 +323,27 @@ export function createMdmResource(client: Client) {
 			 */
 			async request(
 				body: CreatePushCertificateRequestBody,
-			): Promise<PostMdmApplePushCertificateRequestResponse> {
-				return ensureData(
-					await postMdmApplePushCertificateRequest({ body, client }),
+			): Promise<OctojaResult<PostMdmApplePushCertificateRequestResponse>> {
+				return toResult(
+					postMdmApplePushCertificateRequest({ body, client }),
 					'octoja.mdm.pushCertificate.request',
 				)
 			},
 			/**
 			 * Upload the Apple push certificate (APNs) issued by Apple.
 			 */
-			async upload(body: UploadPushCertificateBody): Promise<void> {
-				ensureSuccess(
-					await postMdmApplePushCertificate({ body, client }),
+			async upload(body: UploadPushCertificateBody): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postMdmApplePushCertificate({ body, client }),
 					'octoja.mdm.pushCertificate.upload',
 				)
 			},
 			/**
 			 * Remove the Apple push certificate of customer `customerId`.
 			 */
-			async remove(customerId: string): Promise<void> {
-				ensureSuccess(
-					await deleteMdmApplePushCertificateByCustomerid({
+			async remove(customerId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteMdmApplePushCertificateByCustomerid({
 						path: { customerId },
 						client,
 					}),
@@ -354,9 +355,11 @@ export function createMdmResource(client: Client) {
 			/**
 			 * Read the Apple Business Manager (DEP) connection, optionally for one customer.
 			 */
-			async connection(query?: DepCustomerQuery): Promise<GetMdmAppleDepConnectionResponse> {
-				return ensureData(
-					await getMdmAppleDepConnection({ query, client }),
+			async connection(
+				query?: DepCustomerQuery,
+			): Promise<OctojaResult<GetMdmAppleDepConnectionResponse>> {
+				return toResult(
+					getMdmAppleDepConnection({ query, client }),
 					'octoja.mdm.dep.connection',
 				)
 			},
@@ -365,81 +368,81 @@ export function createMdmResource(client: Client) {
 			 */
 			async createPublicKey(
 				body: CreateDepPublicKeyBody,
-			): Promise<PostMdmAppleDepPublicKeyResponse> {
-				return ensureData(
-					await postMdmAppleDepPublicKey({ body, client }),
+			): Promise<OctojaResult<PostMdmAppleDepPublicKeyResponse>> {
+				return toResult(
+					postMdmAppleDepPublicKey({ body, client }),
 					'octoja.mdm.dep.createPublicKey',
 				)
 			},
 			/**
 			 * Upload the DEP server token downloaded from Apple Business Manager.
 			 */
-			async uploadToken(body: UploadDepTokenBody): Promise<void> {
-				ensureSuccess(
-					await postMdmAppleDepToken({ body, client }),
+			async uploadToken(body: UploadDepTokenBody): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postMdmAppleDepToken({ body, client }),
 					'octoja.mdm.dep.uploadToken',
 				)
 			},
 			/**
 			 * Remove the DEP connection of customer `customerId`.
 			 */
-			async remove(customerId: string): Promise<void> {
-				ensureSuccess(
-					await deleteMdmAppleDepByCustomerid({ path: { customerId }, client }),
+			async remove(customerId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteMdmAppleDepByCustomerid({ path: { customerId }, client }),
 					'octoja.mdm.dep.remove',
 				)
 			},
 			/**
 			 * List devices assigned via DEP, optionally for one customer.
 			 */
-			async devices(query?: DepCustomerQuery): Promise<GetMdmAppleDepDevicesResponse> {
-				return ensureData(
-					await getMdmAppleDepDevices({ query, client }),
-					'octoja.mdm.dep.devices',
-				)
+			async devices(
+				query?: DepCustomerQuery,
+			): Promise<OctojaResult<GetMdmAppleDepDevicesResponse>> {
+				return toResult(getMdmAppleDepDevices({ query, client }), 'octoja.mdm.dep.devices')
 			},
 			/**
 			 * Assign DEP devices to an enrollment profile.
 			 */
-			async assignDevices(body: AssignDepDevicesBody): Promise<void> {
-				ensureSuccess(
-					await postMdmAppleDepDevicesAssign({ body, client }),
+			async assignDevices(body: AssignDepDevicesBody): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postMdmAppleDepDevicesAssign({ body, client }),
 					'octoja.mdm.dep.assignDevices',
 				)
 			},
 			/**
 			 * Sync devices from Apple Business Manager.
 			 */
-			async sync(body: SyncDepDevicesBody): Promise<PostMdmAppleDepSyncResponse> {
-				return ensureData(
-					await postMdmAppleDepSync({ body, client }),
-					'octoja.mdm.dep.sync',
-				)
+			async sync(
+				body: SyncDepDevicesBody,
+			): Promise<OctojaResult<PostMdmAppleDepSyncResponse>> {
+				return toResult(postMdmAppleDepSync({ body, client }), 'octoja.mdm.dep.sync')
 			},
 			/**
 			 * List DEP enrollment profiles, optionally for one customer.
 			 */
-			async profiles(query?: DepCustomerQuery): Promise<GetMdmAppleDepProfilesResponse> {
-				return ensureData(
-					await getMdmAppleDepProfiles({ query, client }),
+			async profiles(
+				query?: DepCustomerQuery,
+			): Promise<OctojaResult<GetMdmAppleDepProfilesResponse>> {
+				return toResult(
+					getMdmAppleDepProfiles({ query, client }),
 					'octoja.mdm.dep.profiles',
 				)
 			},
 			/**
 			 * Create or update a DEP enrollment profile.
 			 */
-			async saveProfile(body: SaveDepProfileBody): Promise<void> {
-				ensureSuccess(
-					await postMdmAppleDepProfile({ body, client }),
+			async saveProfile(body: SaveDepProfileBody): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postMdmAppleDepProfile({ body, client }),
 					'octoja.mdm.dep.saveProfile',
 				)
 			},
 			/**
 			 * Delete the DEP enrollment profile `profileId`.
 			 */
-			async removeProfile(profileId: string): Promise<void> {
-				ensureSuccess(
-					await deleteMdmAppleDepProfilesByProfileid({ path: { profileId }, client }),
+			async removeProfile(profileId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteMdmAppleDepProfilesByProfileid({ path: { profileId }, client }),
 					'octoja.mdm.dep.removeProfile',
 				)
 			},
@@ -448,35 +451,31 @@ export function createMdmResource(client: Client) {
 			/**
 			 * Upload an Apple Volume Purchase Program (VPP) content token.
 			 */
-			async upload(body: UploadVppTokenBody): Promise<PostMdmAppleVppResponse> {
-				return ensureData(await postMdmAppleVpp({ body, client }), 'octoja.mdm.vpp.upload')
+			async upload(body: UploadVppTokenBody): Promise<OctojaResult<PostMdmAppleVppResponse>> {
+				return toResult(postMdmAppleVpp({ body, client }), 'octoja.mdm.vpp.upload')
 			},
 			/**
 			 * Remove the VPP token of customer `customerId`.
 			 */
-			async remove(customerId: string): Promise<void> {
-				ensureSuccess(
-					await deleteMdmAppleVppByCustomerid({ path: { customerId }, client }),
+			async remove(customerId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteMdmAppleVppByCustomerid({ path: { customerId }, client }),
 					'octoja.mdm.vpp.remove',
 				)
 			},
 			/**
 			 * List apps licensed via VPP, optionally for one customer.
 			 */
-			async apps(query?: VppCustomerQuery): Promise<GetMdmAppleVppAppsResponse> {
-				return ensureData(
-					await getMdmAppleVppApps({ query, client }),
-					'octoja.mdm.vpp.apps',
-				)
+			async apps(
+				query?: VppCustomerQuery,
+			): Promise<OctojaResult<GetMdmAppleVppAppsResponse>> {
+				return toResult(getMdmAppleVppApps({ query, client }), 'octoja.mdm.vpp.apps')
 			},
 			/**
 			 * Sync licensed apps from Apple VPP.
 			 */
-			async sync(body: SyncVppAppsBody): Promise<PostMdmAppleVppSyncResponse> {
-				return ensureData(
-					await postMdmAppleVppSync({ body, client }),
-					'octoja.mdm.vpp.sync',
-				)
+			async sync(body: SyncVppAppsBody): Promise<OctojaResult<PostMdmAppleVppSyncResponse>> {
+				return toResult(postMdmAppleVppSync({ body, client }), 'octoja.mdm.vpp.sync')
 			},
 		},
 	}

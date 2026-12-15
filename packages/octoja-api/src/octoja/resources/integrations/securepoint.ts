@@ -22,7 +22,7 @@ import type {
 	PutIntegrationsSecurepointMatchesData,
 	PutIntegrationsSecurepointUtmSitesData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type SecurepointCheckConnectionBody = PostIntegrationsSecurepointCheckConnectionData['body']
 export type SecurepointConnectBody = PostIntegrationsSecurepointData['body']
@@ -40,90 +40,90 @@ export function createSecurepointIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: SecurepointCheckConnectionBody,
-		): Promise<PostIntegrationsSecurepointCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsSecurepointCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsSecurepointCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsSecurepointCheckConnection({ body, client }),
 				'octoja.integrations.securepoint.testConnection',
 			)
 		},
 		/**
 		 * Connect the Securepoint integration with the supplied credentials.
 		 */
-		async connect(body: SecurepointConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsSecurepoint({ body, client }),
+		async connect(body: SecurepointConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsSecurepoint({ body, client }),
 				'octoja.integrations.securepoint.connect',
 			)
 		},
 		/**
 		 * Disconnect and remove the Securepoint integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsSecurepoint({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsSecurepoint({ client }),
 				'octoja.integrations.securepoint.remove',
 			)
 		},
 		/**
 		 * Read the current Securepoint integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsSecurepointResponse> {
-			return ensureData(
-				await getIntegrationsSecurepoint({ client }),
+		async settings(): Promise<OctojaResult<GetIntegrationsSecurepointResponse>> {
+			return toResult(
+				getIntegrationsSecurepoint({ client }),
 				'octoja.integrations.securepoint.settings',
 			)
 		},
 		/**
 		 * List Securepoint tenants available for selection.
 		 */
-		async tenants(): Promise<GetIntegrationsSecurepointTenantsResponse> {
-			return ensureData(
-				await getIntegrationsSecurepointTenants({ client }),
+		async tenants(): Promise<OctojaResult<GetIntegrationsSecurepointTenantsResponse>> {
+			return toResult(
+				getIntegrationsSecurepointTenants({ client }),
 				'octoja.integrations.securepoint.tenants',
 			)
 		},
 		/**
 		 * List Securepoint UTM sites available for selection.
 		 */
-		async utmSites(): Promise<GetIntegrationsSecurepointUtmSitesResponse> {
-			return ensureData(
-				await getIntegrationsSecurepointUtmSites({ client }),
+		async utmSites(): Promise<OctojaResult<GetIntegrationsSecurepointUtmSitesResponse>> {
+			return toResult(
+				getIntegrationsSecurepointUtmSites({ client }),
 				'octoja.integrations.securepoint.utmSites',
 			)
 		},
 		/**
 		 * Update the selected Securepoint UTM sites.
 		 */
-		async updateUtmSites(body: SecurepointUpdateUtmSitesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsSecurepointUtmSites({ body, client }),
+		async updateUtmSites(body: SecurepointUpdateUtmSitesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsSecurepointUtmSites({ body, client }),
 				'octoja.integrations.securepoint.updateUtmSites',
 			)
 		},
 		/**
 		 * Synchronize devices from Securepoint.
 		 */
-		async sync(): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsSecurepointSyncDevices({ client }),
+		async sync(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsSecurepointSyncDevices({ client }),
 				'octoja.integrations.securepoint.sync',
 			)
 		},
 		/**
 		 * Update the customer-to-tenant matches for Securepoint.
 		 */
-		async updateMatches(body: SecurepointUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsSecurepointMatches({ body, client }),
+		async updateMatches(body: SecurepointUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsSecurepointMatches({ body, client }),
 				'octoja.integrations.securepoint.updateMatches',
 			)
 		},
 		/**
 		 * Verify the current Securepoint integration connection.
 		 */
-		async verify(): Promise<GetIntegrationsSecurepointVerifyResponse> {
-			return ensureData(
-				await getIntegrationsSecurepointVerify({ client }),
+		async verify(): Promise<OctojaResult<GetIntegrationsSecurepointVerifyResponse>> {
+			return toResult(
+				getIntegrationsSecurepointVerify({ client }),
 				'octoja.integrations.securepoint.verify',
 			)
 		},

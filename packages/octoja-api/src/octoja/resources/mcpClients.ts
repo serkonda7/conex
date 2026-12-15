@@ -1,7 +1,7 @@
 import type { Client } from '../../generated/client/types.gen'
 import { deleteSettingsMcpClientsById, getSettingsMcpClients } from '../../generated/sdk.gen'
 import type { GetSettingsMcpClientsResponse } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 /**
  * Connected MCP clients: list active connections and disconnect one by id.
@@ -11,15 +11,15 @@ export function createMcpClientsResource(client: Client) {
 		/**
 		 * List the currently connected MCP clients.
 		 */
-		async list(): Promise<GetSettingsMcpClientsResponse> {
-			return ensureData(await getSettingsMcpClients({ client }), 'octoja.mcpClients.list')
+		async list(): Promise<OctojaResult<GetSettingsMcpClientsResponse>> {
+			return toResult(getSettingsMcpClients({ client }), 'octoja.mcpClients.list')
 		},
 		/**
 		 * Disconnect the MCP client identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteSettingsMcpClientsById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteSettingsMcpClientsById({ path: { id }, client }),
 				'octoja.mcpClients.remove',
 			)
 		},

@@ -1,7 +1,8 @@
 /**
  * Sync runs: fetch external tenants, employees and ticket tags (always all)
  * and the devices of linked tenants (or sites), store the snapshot, then
- * auto-link devices and employees (`match.ts`).
+ * auto-link devices and employees (`match.ts`), reporting the new links as
+ * notifications to check.
  *
  * A run is started in the background and tracked in `sync_runs`; the API
  * answers right away with the `running` row and the client polls. One run
@@ -10,12 +11,17 @@
  */
 import { Result } from 'better-result'
 import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
-import type { IntegrationProvider as ProviderId, SyncRunJson } from 'shared/src/schemas'
+import type {
+	NotificationSubjectJson,
+	IntegrationProvider as ProviderId,
+	SyncRunJson,
+} from 'shared/src/schemas'
 import { getConfig } from '../config'
 import { getDb } from '../db/connection'
 import { memberOf } from '../db/employees'
 import { ConflictError, NotFoundError } from '../db/errors'
 import { checkTenantExists, errOf } from '../db/list'
+import { notify } from '../db/notifications'
 import { failInterruptedRuns } from '../db/runs'
 import { devices, employees, external_links, integrations, sync_runs } from '../schema'
 import { nowSeconds } from '../util/time'
@@ -77,16 +83,37 @@ async function linkState(
 	return state
 }
 
-/** Writes auto links, adding them to `state`; returns the number of new links. */
+/** A matched pair, named for the notification about it. */
+interface AutoPair {
+	local_id: number
+	local_name: string
+	external_id: string
+	external_name: string
+}
+
+/** Auto links a run wrote, by the conex tenant they were made for. */
+type AutoLinked = Map<number | null, NotificationSubjectJson[]>
+
+function addAutoLinked(
+	linked: AutoLinked,
+	tenantId: number | null,
+	subjects: NotificationSubjectJson[],
+): void {
+	if (subjects.length > 0) {
+		linked.set(tenantId, [...(linked.get(tenantId) ?? []), ...subjects])
+	}
+}
+
+/** Writes auto links, adding them to `state`; returns the new links as subjects. */
 async function writeAutoLinks(
 	provider: ProviderId,
 	entityType: 'device' | 'employee',
 	externalTenantId: string,
-	pairs: { local_id: number; external_id: string }[],
+	pairs: AutoPair[],
 	state: LinkState,
-): Promise<number> {
+): Promise<NotificationSubjectJson[]> {
 	if (pairs.length === 0) {
-		return 0
+		return []
 	}
 	// `state` dates from the start of the run, and `setLink` replaces: look up
 	// the matched pairs again to keep links and ignores made since.
@@ -112,7 +139,7 @@ async function writeAutoLinks(
 	for (const link of since) {
 		addLink(state, link)
 	}
-	let linked = 0
+	const linked: NotificationSubjectJson[] = []
 	for (const pair of pairs) {
 		if (state.linkedLocal.has(pair.local_id) || state.takenExternal.has(pair.external_id)) {
 			continue
@@ -130,7 +157,12 @@ async function writeAutoLinks(
 		)
 		if (Result.isOk(res)) {
 			addLink(state, res.value)
-			linked++
+			linked.push({
+				type: entityType,
+				id: pair.local_id,
+				name: pair.local_name,
+				detail: pair.external_name,
+			})
 		}
 	}
 	return linked
@@ -138,14 +170,14 @@ async function writeAutoLinks(
 
 /**
  * Auto-links unlinked devices of the linked tenant, or of the linked site for
- * site links; returns the number of new links.
+ * site links; returns the new links.
  */
 async function autoLink(
 	provider: ProviderId,
 	scope: ScopeLink,
 	fetched: ExternalDevice[],
 	state: LinkState,
-): Promise<number> {
+): Promise<NotificationSubjectJson[]> {
 	const where =
 		scope.site_id !== null
 			? eq(devices.site_id, scope.site_id)
@@ -153,7 +185,7 @@ async function autoLink(
 				? eq(devices.tenant_id, scope.tenant_id)
 				: null
 	if (where === null) {
-		return 0
+		return []
 	}
 	const roleScope = await deviceRoleScope(provider)
 	const addresses = await loadDeviceAddresses(where)
@@ -173,23 +205,30 @@ async function autoLink(
 		.map((d) => ({ ...d, macs: addresses.get(d.id)?.macs ?? [] }))
 	const externals = fetched.filter((e) => !state.takenExternal.has(e.external_id))
 	const { auto } = matchDevices(locals, externals)
+	const localNames = new Map(locals.map((d) => [d.id, d.name]))
+	const externalNames = new Map(externals.map((e) => [e.external_id, e.name]))
 	return writeAutoLinks(
 		provider,
 		'device',
 		scope.link.external_id,
-		auto.map((pair) => ({ local_id: pair.device_id, external_id: pair.external_id })),
+		auto.map((pair) => ({
+			local_id: pair.device_id,
+			local_name: localNames.get(pair.device_id) ?? `#${pair.device_id}`,
+			external_id: pair.external_id,
+			external_name: externalNames.get(pair.external_id) ?? pair.external_id,
+		})),
 		state,
 	)
 }
 
-/** Auto-links unlinked employees of one tenant; returns the number of new links. */
+/** Auto-links unlinked employees of one tenant; returns the new links. */
 async function autoLinkEmployees(
 	provider: ProviderId,
 	tenantId: number,
 	externalTenantId: string,
 	snapshot: ExternalEmployee[],
 	state: LinkState,
-): Promise<number> {
+): Promise<NotificationSubjectJson[]> {
 	const locals = (
 		await getDb()
 			.select({ id: employees.id, name: employees.name, emails: employees.emails })
@@ -202,11 +241,18 @@ async function autoLinkEmployees(
 			!state.takenExternal.has(e.external_id),
 	)
 	const { auto } = matchEmployees(locals, externals)
+	const localNames = new Map(locals.map((e) => [e.id, e.name]))
+	const externalNames = new Map(externals.map((e) => [e.external_id, e.name]))
 	return writeAutoLinks(
 		provider,
 		'employee',
 		externalTenantId,
-		auto.map((pair) => ({ local_id: pair.employee_id, external_id: pair.external_id })),
+		auto.map((pair) => ({
+			local_id: pair.employee_id,
+			local_name: localNames.get(pair.employee_id) ?? `#${pair.employee_id}`,
+			external_id: pair.external_id,
+			external_name: externalNames.get(pair.external_id) ?? pair.external_id,
+		})),
 		state,
 	)
 }
@@ -216,6 +262,7 @@ async function execute(
 	instance: IntegrationProvider,
 	tenantId: number | null,
 	clean: boolean,
+	autoLinked: AutoLinked,
 ): Promise<Result<Counts, Error>> {
 	const now = nowSeconds()
 	const definition = providerDefinition(provider)
@@ -276,15 +323,19 @@ async function execute(
 		}
 		await replaceDevices(provider, link.external_id, fetched.value, now)
 		counts.devices += fetched.value.length
-		counts.auto_linked += await autoLink(provider, scope, fetched.value, deviceLinks)
+		const linkedDevices = await autoLink(provider, scope, fetched.value, deviceLinks)
+		counts.auto_linked += linkedDevices.length
+		addAutoLinked(autoLinked, scope.tenant_id, linkedDevices)
 		if (definition.capabilities.employees && scope.tenant_id !== null) {
-			counts.auto_linked += await autoLinkEmployees(
+			const linkedEmployees = await autoLinkEmployees(
 				provider,
 				scope.tenant_id,
 				link.external_id,
 				employeeSnapshot,
 				employeeLinks,
 			)
+			counts.auto_linked += linkedEmployees.length
+			addAutoLinked(autoLinked, scope.tenant_id, linkedEmployees)
 		}
 	}
 	if (tenantId === null) {
@@ -296,6 +347,24 @@ async function execute(
 		)
 	}
 	return Result.ok(counts)
+}
+
+/**
+ * One notification per tenant about the links a run made on its own, for
+ * someone with `integrations.write` to check. Sent also when the run failed
+ * later on, as the links it wrote stay.
+ */
+async function notifyAutoLinked(provider: ProviderId, autoLinked: AutoLinked): Promise<void> {
+	for (const [tenantId, subjects] of autoLinked) {
+		await notify({
+			kind: 'auto_linked',
+			provider,
+			tenant_id: tenantId,
+			permission: 'integrations.write',
+			params: { count: subjects.length },
+			subjects,
+		})
+	}
 }
 
 async function finish(
@@ -368,14 +437,16 @@ export async function startSync(
 	const runId = run.id
 	void (async (): Promise<void> => {
 		let result: Result<Counts, Error>
+		const autoLinked: AutoLinked = new Map()
 		try {
 			result = Result.isError(instance)
 				? instance
-				: await execute(provider, instance.value, tenantId, clean)
+				: await execute(provider, instance.value, tenantId, clean, autoLinked)
 		} catch (e) {
 			result = Result.err(errOf(e))
 		}
 		await finish(runId, provider, result)
+		await notifyAutoLinked(provider, autoLinked)
 		running.delete(provider)
 	})()
 	return Result.ok(syncRunJson(run))

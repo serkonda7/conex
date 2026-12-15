@@ -663,7 +663,13 @@ function ListPageHeader(props: {
 	can_add: boolean
 }): JSX.Element {
 	const addButton = (
-		<button type="button" class="btn-add" onClick={(): void => navigate(props.add_href)}>
+		<button
+			type="button"
+			class="btn-add"
+			onClick={(): void => {
+				navigate(props.add_href)
+			}}
+		>
 			{t('common.add')}
 		</button>
 	)

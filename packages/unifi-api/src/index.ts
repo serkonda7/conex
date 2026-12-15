@@ -2,6 +2,7 @@ export * from './generated'
 export { client } from './generated/client.gen'
 export { UnifiApiError } from './shared/errors'
 export type { Page } from './shared/pagination'
+export type { UnifiResult } from './shared/result'
 export type {
 	ConnectorMethod,
 	ConnectorRequestOptions,

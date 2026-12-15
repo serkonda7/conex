@@ -32,7 +32,7 @@ import type {
 	PutIntegrationsOdooMatchesData,
 	PutIntegrationsOdooSettingsData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type OdooTestConnectionBody = PostIntegrationsOdooCheckConnectionData['body']
 export type OdooConnectBody = PostIntegrationsOdooData['body']
@@ -53,85 +53,79 @@ export function createOdooIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: OdooTestConnectionBody,
-		): Promise<PostIntegrationsOdooCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsOdooCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsOdooCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsOdooCheckConnection({ body, client }),
 				'octoja.integrations.odoo.testConnection',
 			)
 		},
 		/**
 		 * Create and enable the Odoo integration with the supplied credentials.
 		 */
-		async connect(body: OdooConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsOdoo({ body, client }),
+		async connect(body: OdooConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsOdoo({ body, client }),
 				'octoja.integrations.odoo.connect',
 			)
 		},
 		/**
 		 * Remove the Odoo integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsOdoo({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsOdoo({ client }),
 				'octoja.integrations.odoo.remove',
 			)
 		},
 		/**
 		 * Get the current Odoo integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsOdooResponse> {
-			return ensureData(
-				await getIntegrationsOdoo({ client }),
-				'octoja.integrations.odoo.settings',
-			)
+		async settings(): Promise<OctojaResult<GetIntegrationsOdooResponse>> {
+			return toResult(getIntegrationsOdoo({ client }), 'octoja.integrations.odoo.settings')
 		},
 		/**
 		 * List Odoo customer locations, optionally filtered by partner.
 		 */
 		async customerLocations(
 			query?: OdooCustomerLocationsQuery,
-		): Promise<GetIntegrationsOdooCustomerLocationsResponse> {
-			return ensureData(
-				await getIntegrationsOdooCustomerLocations({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsOdooCustomerLocationsResponse>> {
+			return toResult(
+				getIntegrationsOdooCustomerLocations({ query, client }),
 				'octoja.integrations.odoo.customerLocations',
 			)
 		},
 		/**
 		 * List Odoo customers.
 		 */
-		async customers(): Promise<GetIntegrationsOdooCustomersResponse> {
-			return ensureData(
-				await getIntegrationsOdooCustomers({ client }),
+		async customers(): Promise<OctojaResult<GetIntegrationsOdooCustomersResponse>> {
+			return toResult(
+				getIntegrationsOdooCustomers({ client }),
 				'octoja.integrations.odoo.customers',
 			)
 		},
 		/**
 		 * List Odoo stages.
 		 */
-		async stages(): Promise<GetIntegrationsOdooStagesResponse> {
-			return ensureData(
-				await getIntegrationsOdooStages({ client }),
+		async stages(): Promise<OctojaResult<GetIntegrationsOdooStagesResponse>> {
+			return toResult(
+				getIntegrationsOdooStages({ client }),
 				'octoja.integrations.odoo.stages',
 			)
 		},
 		/**
 		 * List Odoo teams.
 		 */
-		async teams(): Promise<GetIntegrationsOdooTeamsResponse> {
-			return ensureData(
-				await getIntegrationsOdooTeams({ client }),
-				'octoja.integrations.odoo.teams',
-			)
+		async teams(): Promise<OctojaResult<GetIntegrationsOdooTeamsResponse>> {
+			return toResult(getIntegrationsOdooTeams({ client }), 'octoja.integrations.odoo.teams')
 		},
 		/**
 		 * Import customers from Odoo.
 		 */
 		async importCustomers(
 			body: OdooImportCustomersBody,
-		): Promise<PostIntegrationsOdooImportCustomersResponse> {
-			return ensureData(
-				await postIntegrationsOdooImportCustomers({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsOdooImportCustomersResponse>> {
+			return toResult(
+				postIntegrationsOdooImportCustomers({ body, client }),
 				'octoja.integrations.odoo.importCustomers',
 			)
 		},
@@ -140,36 +134,38 @@ export function createOdooIntegrationResource(client: Client) {
 		 */
 		async deliveries(
 			query?: OdooDeliveriesQuery,
-		): Promise<GetIntegrationsOdooDeliveriesResponse> {
-			return ensureData(
-				await getIntegrationsOdooDeliveries({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsOdooDeliveriesResponse>> {
+			return toResult(
+				getIntegrationsOdooDeliveries({ query, client }),
 				'octoja.integrations.odoo.deliveries',
 			)
 		},
 		/**
 		 * Update the Odoo customer matches.
 		 */
-		async updateMatches(body: OdooUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsOdooMatches({ body, client }),
+		async updateMatches(body: OdooUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsOdooMatches({ body, client }),
 				'octoja.integrations.odoo.updateMatches',
 			)
 		},
 		/**
 		 * Update the Odoo integration settings.
 		 */
-		async updateSettings(body: OdooUpdateSettingsBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsOdooSettings({ body, client }),
+		async updateSettings(body: OdooUpdateSettingsBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsOdooSettings({ body, client }),
 				'octoja.integrations.odoo.updateSettings',
 			)
 		},
 		/**
 		 * List Odoo locations matched to Octoja customers.
 		 */
-		async matchedLocations(): Promise<GetIntegrationsOdooMatchedLocationsResponse> {
-			return ensureData(
-				await getIntegrationsOdooMatchedLocations({ client }),
+		async matchedLocations(): Promise<
+			OctojaResult<GetIntegrationsOdooMatchedLocationsResponse>
+		> {
+			return toResult(
+				getIntegrationsOdooMatchedLocations({ client }),
 				'octoja.integrations.odoo.matchedLocations',
 			)
 		},

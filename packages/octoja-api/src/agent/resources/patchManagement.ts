@@ -9,7 +9,7 @@ import type {
 	PostAgentsPatchOperationResultsData,
 	PostAgentsPatchRestartOutcomesData,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type AgentPatchOperationBody = PostAgentsPatchOperationResultsData['body']
 export type AgentPatchRestartOutcomesBody = PostAgentsPatchRestartOutcomesData['body']
@@ -22,29 +22,28 @@ export function createAgentPatchManagementResource(client: Client) {
 		/**
 		 * Report the outcome of a patch operation.
 		 */
-		async reportOperation(body: AgentPatchOperationBody): Promise<void> {
-			ensureSuccess(
-				await postAgentsPatchOperationResults({ body, client }),
+		async reportOperation(body: AgentPatchOperationBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postAgentsPatchOperationResults({ body, client }),
 				'agent.patchManagement.reportOperation',
 			)
 		},
 		/**
 		 * Report the outcomes of restarts after patch operations.
 		 */
-		async reportRestartOutcomes(body: AgentPatchRestartOutcomesBody): Promise<void> {
-			ensureSuccess(
-				await postAgentsPatchRestartOutcomes({ body, client }),
+		async reportRestartOutcomes(
+			body: AgentPatchRestartOutcomesBody,
+		): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postAgentsPatchRestartOutcomes({ body, client }),
 				'agent.patchManagement.reportRestartOutcomes',
 			)
 		},
 		/**
 		 * Fetch the patch-related UI policy for this agent.
 		 */
-		async uiPolicy(): Promise<GetAgentsPatchUiPolicyResponse> {
-			return ensureData(
-				await getAgentsPatchUiPolicy({ client }),
-				'agent.patchManagement.uiPolicy',
-			)
+		async uiPolicy(): Promise<OctojaResult<GetAgentsPatchUiPolicyResponse>> {
+			return toResult(getAgentsPatchUiPolicy({ client }), 'agent.patchManagement.uiPolicy')
 		},
 	}
 }

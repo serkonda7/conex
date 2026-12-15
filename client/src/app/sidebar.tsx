@@ -183,6 +183,8 @@ function navGroups(): NavSidebarGroup[] {
 export interface TourNavGroup {
 	label: string
 	description: string
+	/** The group's label key, to pick out a group. */
+	key: MessageKey
 	/** The group's element in the rendered sidebar; null when not shown (mobile drawer closed). */
 	element: () => Element | null
 }
@@ -202,6 +204,7 @@ export function tourNavGroups(): TourNavGroup[] {
 		}
 		const index = rendered.findIndex((g) => g.id === group.label)
 		out.push({
+			key: group.label,
 			label: t(group.label),
 			description: t(group.tour),
 			element: () =>

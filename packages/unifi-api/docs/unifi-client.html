@@ -46,7 +46,7 @@ article.method h4 code { overflow-wrap: anywhere; }
 .badge { font-weight: 700; font-size: 0.75rem; padding: 0.1rem 0.4rem; border-radius: 4px; color: #fff; }
 .badge.get { background: #2a7f3f; } .badge.post { background: #0b5fff; } .badge.put { background: #b26a00; }
 .badge.del { background: #c0392b; } .badge.patch { background: #6c3483; } .badge.other { background: #666; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.note { font-style: italic; }
 #empty { padding: 2rem 1rem; color: var(--muted); }
 footer { padding: 1rem; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--border); }
 code { font-family: ui-monospace, monospace; }
@@ -55,7 +55,7 @@ code { font-family: ui-monospace, monospace; }
 <body>
 <header class="top">
 <h1>UniFi Site Manager client (<code>createUnifiClient</code>)</h1>
-<p class="sub">6 resources, 24 methods. All methods return the envelope <code>data</code> directly and throw <code>UnifiApiError</code> on non-2xx. Regenerate with <code>bun run docs</code>.</p>
+<p class="sub">6 resources, 24 methods. All methods resolve to a <code>UnifiResult&lt;T&gt;</code> (<code>better-result</code> <code>Result</code>) with the success body or a <code>UnifiApiError</code>; they never throw. Regenerate with <code>bun run docs</code>.</p>
 <div class="controls">
 <input id="q" type="search" placeholder="Filter methods, e.g. hosts, iterate, GET /v1/sites" autocomplete="off">
 <button type="button" id="expand">Expand all</button>
@@ -85,6 +85,8 @@ const unifi = createUnifiClient({
 })
 
 const hosts = await unifi.hosts.listAll()
+if (hosts.isOk()) console.log(hosts.value)
+else console.error(hosts.error.status, hosts.error.code)
 unifi.setApiKey(nextKey) // rotate without rebuilding</code></pre>
 <h2 id="options">createUnifiClient(options)</h2>
 <p>Isolated hey-api instance (no shared <code>client</code> singleton). <code>baseUrl</code> defaults to <code>https://api.ui.com</code>.</p>
@@ -111,8 +113,8 @@ unifi.setApiKey(nextKey) // rotate without rebuilding</code></pre>
 	config?: Omit&lt;Config, 'baseUrl' | 'auth' | 'fetch'&gt;
 }</code></pre>
 <h2 id="errors">UnifiApiError</h2>
-<p>Thrown on any non-2xx response. Fields: <code>message</code>, <code>status?</code>, <code>body</code>, <code>request?</code>, <code>response?</code>, <code>code?</code>, <code>traceId?</code>, <code>retryAfter?</code>. Catch with <code>error instanceof UnifiApiError</code>.</p>
-<p><strong>Note:</strong> methods return the envelope <code>data</code> directly and throw <code>UnifiApiError</code> on non-2xx responses. The <code>connector</code> passes upstream Network/Protect responses through unchanged.</p>
+<p>Error branch of every <code>UnifiResult</code>: returned (never thrown) on any non-2xx response or failed request. A <code>better-result</code> <code>TaggedError</code> with <code>_tag: 'UnifiApiError'</code>. Fields: <code>message</code>, <code>status?</code>, <code>body</code>, <code>request?</code>, <code>response?</code>, <code>cause?</code>, <code>code?</code>, <code>traceId?</code>, <code>retryAfter?</code> (<code>status</code> is unset for network errors). Check with <code>result.isErr()</code>, then read <code>result.error</code>; chain calls with <code>Result.gen</code>.</p>
+<p><strong>Note:</strong> methods resolve to the envelope <code>data</code>. <code>iterate</code> yields one <code>UnifiResult</code> per item and ends after the first <code>Err</code>. The <code>connector</code> passes upstream Network/Protect responses through unchanged.</p>
 <h2 id="resources">Resources</h2>
 <details class="resource" id="unifi-connector" open>
 <summary><code>unifi.connector</code><span class="count">9 methods</span><span class="src">src/site-manager/resources/connector.ts</span></summary>
@@ -121,41 +123,41 @@ unifi.setApiKey(nextKey) // rotate without rebuilding</code></pre>
 <p>Requirements and limits of the upstream proxy:<br>- Console firmware must be &gt;= 5.0.3.<br>- 100 requests per minute per console.<br>- 25 second timeout for each proxied request.<br>- 10 MB maximum response body.</p>
 <p>API documentation: https://developer.ui.com/network and<br>https://developer.ui.com/protect.</p>
 <p>```ts<br>await unifi.connector.network(hostId).get('/v1/sites')<br>// GET /v1/connector/consoles/{hostId}/network/integration/v1/sites<br>```</p>
-<article class="method" data-search="unifi.connector.request(method: connectormethod, consoleid: string, path: string, options?: connectorrequestoptions): promise&lt;t&gt; send an arbitrary http method through the connector proxy.  any /v1/connector/consoles/{consoleid}/{path}">
-<h4><code>unifi.connector.request(method: ConnectorMethod, consoleId: string, path: string, options?: ConnectorRequestOptions): Promise&lt;T&gt;</code></h4>
+<article class="method" data-search="unifi.connector.request(method: connectormethod, consoleid: string, path: string, options?: connectorrequestoptions): promise&lt;unifiresult&lt;t&gt;&gt; send an arbitrary http method through the connector proxy.  any /v1/connector/consoles/{consoleid}/{path}">
+<h4><code>unifi.connector.request(method: ConnectorMethod, consoleId: string, path: string, options?: ConnectorRequestOptions): Promise&lt;UnifiResult&lt;T&gt;&gt;</code></h4>
 <p>Send an arbitrary HTTP method through the connector proxy.</p>
-<div class="meta"><span class="ep"><span class="badge other">ANY</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="sr-only">ANY /v1/connector/consoles/{consoleId}/{path}</span></div>
+<div class="meta"><span class="ep"><span class="badge other">ANY</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span></div>
 </article>
-<article class="method" data-search="unifi.connector.get(consoleid: string, path: string, options?: connectorrequestoptions): promise&lt;t&gt; get an arbitrary upstream path on a console.  get /v1/connector/consoles/{consoleid}/{path}">
-<h4><code>unifi.connector.get(consoleId: string, path: string, options?: ConnectorRequestOptions): Promise&lt;T&gt;</code></h4>
+<article class="method" data-search="unifi.connector.get(consoleid: string, path: string, options?: connectorrequestoptions): promise&lt;unifiresult&lt;t&gt;&gt; get an arbitrary upstream path on a console.  get /v1/connector/consoles/{consoleid}/{path}">
+<h4><code>unifi.connector.get(consoleId: string, path: string, options?: ConnectorRequestOptions): Promise&lt;UnifiResult&lt;T&gt;&gt;</code></h4>
 <p>GET an arbitrary upstream path on a console.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="sr-only">GET /v1/connector/consoles/{consoleId}/{path}</span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span></div>
 </article>
-<article class="method" data-search="unifi.connector.post(consoleid: string, path: string, body?: unknown, options?: connectorrequestoptions): promise&lt;t&gt; post a json body to an arbitrary upstream path on a console.  post /v1/connector/consoles/{consoleid}/{path}">
-<h4><code>unifi.connector.post(consoleId: string, path: string, body?: unknown, options?: ConnectorRequestOptions): Promise&lt;T&gt;</code></h4>
+<article class="method" data-search="unifi.connector.post(consoleid: string, path: string, body?: unknown, options?: connectorrequestoptions): promise&lt;unifiresult&lt;t&gt;&gt; post a json body to an arbitrary upstream path on a console.  post /v1/connector/consoles/{consoleid}/{path}">
+<h4><code>unifi.connector.post(consoleId: string, path: string, body?: unknown, options?: ConnectorRequestOptions): Promise&lt;UnifiResult&lt;T&gt;&gt;</code></h4>
 <p>POST a JSON body to an arbitrary upstream path on a console.</p>
-<div class="meta"><span class="ep"><span class="badge post">POST</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="sr-only">POST /v1/connector/consoles/{consoleId}/{path}</span></div>
+<div class="meta"><span class="ep"><span class="badge post">POST</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span></div>
 </article>
-<article class="method" data-search="unifi.connector.put(consoleid: string, path: string, body?: unknown, options?: connectorrequestoptions): promise&lt;t&gt; put a json body to an arbitrary upstream path on a console.  put /v1/connector/consoles/{consoleid}/{path}">
-<h4><code>unifi.connector.put(consoleId: string, path: string, body?: unknown, options?: ConnectorRequestOptions): Promise&lt;T&gt;</code></h4>
+<article class="method" data-search="unifi.connector.put(consoleid: string, path: string, body?: unknown, options?: connectorrequestoptions): promise&lt;unifiresult&lt;t&gt;&gt; put a json body to an arbitrary upstream path on a console.  put /v1/connector/consoles/{consoleid}/{path}">
+<h4><code>unifi.connector.put(consoleId: string, path: string, body?: unknown, options?: ConnectorRequestOptions): Promise&lt;UnifiResult&lt;T&gt;&gt;</code></h4>
 <p>PUT a JSON body to an arbitrary upstream path on a console.</p>
-<div class="meta"><span class="ep"><span class="badge put">PUT</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="sr-only">PUT /v1/connector/consoles/{consoleId}/{path}</span></div>
+<div class="meta"><span class="ep"><span class="badge put">PUT</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span></div>
 </article>
-<article class="method" data-search="unifi.connector.patch(consoleid: string, path: string, body?: unknown, options?: connectorrequestoptions): promise&lt;t&gt; patch a json body on an arbitrary upstream path on a console.  patch /v1/connector/consoles/{consoleid}/{path}">
-<h4><code>unifi.connector.patch(consoleId: string, path: string, body?: unknown, options?: ConnectorRequestOptions): Promise&lt;T&gt;</code></h4>
+<article class="method" data-search="unifi.connector.patch(consoleid: string, path: string, body?: unknown, options?: connectorrequestoptions): promise&lt;unifiresult&lt;t&gt;&gt; patch a json body on an arbitrary upstream path on a console.  patch /v1/connector/consoles/{consoleid}/{path}">
+<h4><code>unifi.connector.patch(consoleId: string, path: string, body?: unknown, options?: ConnectorRequestOptions): Promise&lt;UnifiResult&lt;T&gt;&gt;</code></h4>
 <p>PATCH a JSON body on an arbitrary upstream path on a console.</p>
-<div class="meta"><span class="ep"><span class="badge patch">PATCH</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="sr-only">PATCH /v1/connector/consoles/{consoleId}/{path}</span></div>
+<div class="meta"><span class="ep"><span class="badge patch">PATCH</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span></div>
 </article>
-<article class="method" data-search="unifi.connector.delete(consoleid: string, path: string, options?: connectorrequestoptions): promise&lt;t&gt; delete an arbitrary upstream path on a console.  delete /v1/connector/consoles/{consoleid}/{path}">
-<h4><code>unifi.connector.delete(consoleId: string, path: string, options?: ConnectorRequestOptions): Promise&lt;T&gt;</code></h4>
+<article class="method" data-search="unifi.connector.delete(consoleid: string, path: string, options?: connectorrequestoptions): promise&lt;unifiresult&lt;t&gt;&gt; delete an arbitrary upstream path on a console.  delete /v1/connector/consoles/{consoleid}/{path}">
+<h4><code>unifi.connector.delete(consoleId: string, path: string, options?: ConnectorRequestOptions): Promise&lt;UnifiResult&lt;T&gt;&gt;</code></h4>
 <p>DELETE an arbitrary upstream path on a console.</p>
-<div class="meta"><span class="ep"><span class="badge del">DELETE</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="sr-only">DELETE /v1/connector/consoles/{consoleId}/{path}</span></div>
+<div class="meta"><span class="ep"><span class="badge del">DELETE</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span></div>
 </article>
 <article class="method" data-search="unifi.connector.forconsole(consoleid: string, prefix = ''): unknown bind all connector methods to one console and prepend `prefix` to
 every path (joined with a single `/`).  any /v1/connector/consoles/{consoleid}/{path}">
 <h4><code>unifi.connector.forConsole(consoleId: string, prefix = ''): unknown</code></h4>
 <p>Bind all connector methods to one console and prepend `prefix` to<br>every path (joined with a single `/`).</p>
-<div class="meta"><span class="ep"><span class="badge other">ANY</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="sr-only">ANY /v1/connector/consoles/{consoleId}/{path}</span><span class="note">returns a console-bound connector (pass a <code>prefix</code> for custom paths)</span></div>
+<div class="meta"><span class="ep"><span class="badge other">ANY</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="note">returns a console-bound connector (pass a <code>prefix</code> for custom paths)</span></div>
 </article>
 <article class="method" data-search="unifi.connector.network(consoleid: string): unknown connector scoped to the network integration api of a console.
 
@@ -166,115 +168,115 @@ await unifi.connector.network(hostid).get('/v1/sites')
 <h4><code>unifi.connector.network(consoleId: string): unknown</code></h4>
 <p>Connector scoped to the Network integration API of a console.</p>
 <p>```ts<br>await unifi.connector.network(hostId).get('/v1/sites')<br>// GET /v1/connector/consoles/{hostId}/network/integration/v1/sites<br>```</p>
-<div class="meta"><span class="ep"><span class="badge other">ANY</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="sr-only">ANY /v1/connector/consoles/{consoleId}/{path}</span><span class="note">returns a console-bound connector (prefix <code>network/integration</code>)</span></div>
+<div class="meta"><span class="ep"><span class="badge other">ANY</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="note">returns a console-bound connector (prefix <code>network/integration</code>)</span></div>
 </article>
 <article class="method" data-search="unifi.connector.protect(consoleid: string): unknown connector scoped to the protect integration api of a console.  any /v1/connector/consoles/{consoleid}/{path}">
 <h4><code>unifi.connector.protect(consoleId: string): unknown</code></h4>
 <p>Connector scoped to the Protect integration API of a console.</p>
-<div class="meta"><span class="ep"><span class="badge other">ANY</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="sr-only">ANY /v1/connector/consoles/{consoleId}/{path}</span><span class="note">returns a console-bound connector (prefix <code>protect/integration</code>)</span></div>
+<div class="meta"><span class="ep"><span class="badge other">ANY</span><code>/v1/connector/consoles/{consoleId}/{path}</code></span><span class="note">returns a console-bound connector (prefix <code>protect/integration</code>)</span></div>
 </article>
 </details>
 <details class="resource" id="unifi-devices" open>
 <summary><code>unifi.devices</code><span class="count">3 methods</span><span class="src">src/site-manager/resources/devices.ts</span></summary>
 <p>Devices managed by the hosts visible to the API key, grouped per host.</p>
-<article class="method" data-search="unifi.devices.list(options: listdevicesoptions = {}): promise&lt;page&lt;hostdevices&gt;&gt; fetch one page of per-host device groups. pass `nexttoken` to continue. listdevices get /v1/devices">
-<h4><code>unifi.devices.list(options: ListDevicesOptions = {}): Promise&lt;Page&lt;HostDevices&gt;&gt;</code></h4>
+<article class="method" data-search="unifi.devices.list(options: listdevicesoptions = {}): promise&lt;unifiresult&lt;page&lt;hostdevices&gt;&gt;&gt; fetch one page of per-host device groups. pass `nexttoken` to continue. listdevices get /v1/devices">
+<h4><code>unifi.devices.list(options: ListDevicesOptions = {}): Promise&lt;UnifiResult&lt;Page&lt;HostDevices&gt;&gt;&gt;</code></h4>
 <p>Fetch one page of per-host device groups. Pass `nextToken` to continue.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/devices</code></span><span class="sr-only">GET /v1/devices</span><span class="sdk">SDK: <code>listDevices</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/devices</code></span><span class="sdk">SDK: <code>listDevices</code></span></div>
 </article>
-<article class="method" data-search="unifi.devices.iterate(options: omit&lt;listdevicesoptions, 'nexttoken'&gt; = {}): asyncgenerator&lt;hostdevices&gt; lazily yield per-host device groups across all pages.  get /v1/devices">
-<h4><code>unifi.devices.iterate(options: Omit&lt;ListDevicesOptions, 'nextToken'&gt; = {}): AsyncGenerator&lt;HostDevices&gt;</code></h4>
+<article class="method" data-search="unifi.devices.iterate(options: omit&lt;listdevicesoptions, 'nexttoken'&gt; = {}): asyncgenerator&lt;unifiresult&lt;hostdevices&gt;&gt; lazily yield per-host device groups across all pages.  get /v1/devices">
+<h4><code>unifi.devices.iterate(options: Omit&lt;ListDevicesOptions, 'nextToken'&gt; = {}): AsyncGenerator&lt;UnifiResult&lt;HostDevices&gt;&gt;</code></h4>
 <p>Lazily yield per-host device groups across all pages.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/devices</code></span><span class="sr-only">GET /v1/devices</span><span class="note">paginates <code>list</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/devices</code></span><span class="note">paginates <code>list</code></span></div>
 </article>
-<article class="method" data-search="unifi.devices.listall(options: omit&lt;listdevicesoptions, 'nexttoken'&gt; = {}): promise&lt;hostdevices[]&gt; fetch every per-host device group by following all pagination tokens.  get /v1/devices">
-<h4><code>unifi.devices.listAll(options: Omit&lt;ListDevicesOptions, 'nextToken'&gt; = {}): Promise&lt;HostDevices[]&gt;</code></h4>
+<article class="method" data-search="unifi.devices.listall(options: omit&lt;listdevicesoptions, 'nexttoken'&gt; = {}): promise&lt;unifiresult&lt;hostdevices[]&gt;&gt; fetch every per-host device group by following all pagination tokens.  get /v1/devices">
+<h4><code>unifi.devices.listAll(options: Omit&lt;ListDevicesOptions, 'nextToken'&gt; = {}): Promise&lt;UnifiResult&lt;HostDevices[]&gt;&gt;</code></h4>
 <p>Fetch every per-host device group by following all pagination tokens.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/devices</code></span><span class="sr-only">GET /v1/devices</span><span class="note">paginates <code>iterate</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/devices</code></span><span class="note">paginates <code>iterate</code></span></div>
 </article>
 </details>
 <details class="resource" id="unifi-hosts" open>
 <summary><code>unifi.hosts</code><span class="count">4 methods</span><span class="src">src/site-manager/resources/hosts.ts</span></summary>
 <p>Hosts registered with the UI account: consoles and network servers that<br>the API key can see.</p>
-<article class="method" data-search="unifi.hosts.list(options: listhostsoptions = {}): promise&lt;page&lt;host&gt;&gt; fetch one page of hosts. pass `nexttoken` to continue a previous page. listhosts get /v1/hosts">
-<h4><code>unifi.hosts.list(options: ListHostsOptions = {}): Promise&lt;Page&lt;Host&gt;&gt;</code></h4>
+<article class="method" data-search="unifi.hosts.list(options: listhostsoptions = {}): promise&lt;unifiresult&lt;page&lt;host&gt;&gt;&gt; fetch one page of hosts. pass `nexttoken` to continue a previous page. listhosts get /v1/hosts">
+<h4><code>unifi.hosts.list(options: ListHostsOptions = {}): Promise&lt;UnifiResult&lt;Page&lt;Host&gt;&gt;&gt;</code></h4>
 <p>Fetch one page of hosts. Pass `nextToken` to continue a previous page.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/hosts</code></span><span class="sr-only">GET /v1/hosts</span><span class="sdk">SDK: <code>listHosts</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/hosts</code></span><span class="sdk">SDK: <code>listHosts</code></span></div>
 </article>
-<article class="method" data-search="unifi.hosts.iterate(options: { pagesize?: number } = {}): asyncgenerator&lt;host&gt; lazily yield hosts across all pages, fetching pages on demand.  get /v1/hosts">
-<h4><code>unifi.hosts.iterate(options: { pageSize?: number } = {}): AsyncGenerator&lt;Host&gt;</code></h4>
+<article class="method" data-search="unifi.hosts.iterate(options: { pagesize?: number } = {}): asyncgenerator&lt;unifiresult&lt;host&gt;&gt; lazily yield hosts across all pages, fetching pages on demand.  get /v1/hosts">
+<h4><code>unifi.hosts.iterate(options: { pageSize?: number } = {}): AsyncGenerator&lt;UnifiResult&lt;Host&gt;&gt;</code></h4>
 <p>Lazily yield hosts across all pages, fetching pages on demand.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/hosts</code></span><span class="sr-only">GET /v1/hosts</span><span class="note">paginates <code>list</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/hosts</code></span><span class="note">paginates <code>list</code></span></div>
 </article>
-<article class="method" data-search="unifi.hosts.listall(options: { pagesize?: number } = {}): promise&lt;host[]&gt; fetch every host by following all pagination tokens.  get /v1/hosts">
-<h4><code>unifi.hosts.listAll(options: { pageSize?: number } = {}): Promise&lt;Host[]&gt;</code></h4>
+<article class="method" data-search="unifi.hosts.listall(options: { pagesize?: number } = {}): promise&lt;unifiresult&lt;host[]&gt;&gt; fetch every host by following all pagination tokens.  get /v1/hosts">
+<h4><code>unifi.hosts.listAll(options: { pageSize?: number } = {}): Promise&lt;UnifiResult&lt;Host[]&gt;&gt;</code></h4>
 <p>Fetch every host by following all pagination tokens.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/hosts</code></span><span class="sr-only">GET /v1/hosts</span><span class="note">paginates <code>iterate</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/hosts</code></span><span class="note">paginates <code>iterate</code></span></div>
 </article>
-<article class="method" data-search="unifi.hosts.get(id: string): promise&lt;hostdetails&gt; fetch detailed information for the host identified by `id`. gethostbyid get /v1/hosts/{id}">
-<h4><code>unifi.hosts.get(id: string): Promise&lt;HostDetails&gt;</code></h4>
+<article class="method" data-search="unifi.hosts.get(id: string): promise&lt;unifiresult&lt;hostdetails&gt;&gt; fetch detailed information for the host identified by `id`. gethostbyid get /v1/hosts/{id}">
+<h4><code>unifi.hosts.get(id: string): Promise&lt;UnifiResult&lt;HostDetails&gt;&gt;</code></h4>
 <p>Fetch detailed information for the host identified by `id`.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/hosts/{id}</code></span><span class="sr-only">GET /v1/hosts/{id}</span><span class="sdk">SDK: <code>getHostById</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/hosts/{id}</code></span><span class="sdk">SDK: <code>getHostById</code></span></div>
 </article>
 </details>
 <details class="resource" id="unifi-ispMetrics" open>
 <summary><code>unifi.ispMetrics</code><span class="count">2 methods</span><span class="src">src/site-manager/resources/ispMetrics.ts</span></summary>
 <p>ISP (WAN) metrics for the sites visible to the API key, either for all<br>sites in a relative window or for an explicit set of sites.</p>
-<article class="method" data-search="unifi.ispmetrics.get(type: ispmetricsinterval, options?: getispmetricsoptions): promise&lt;ispmetrics&gt; get metrics for every site using `5m` or `1h` intervals. use either
+<article class="method" data-search="unifi.ispmetrics.get(type: ispmetricsinterval, options?: getispmetricsoptions): promise&lt;unifiresult&lt;ispmetrics&gt;&gt; get metrics for every site using `5m` or `1h` intervals. use either
 a relative `duration` or absolute `begintimestamp`/`endtimestamp`. getispmetrics get /v1/isp-metrics/{type}">
-<h4><code>unifi.ispMetrics.get(type: IspMetricsInterval, options?: GetIspMetricsOptions): Promise&lt;IspMetrics&gt;</code></h4>
+<h4><code>unifi.ispMetrics.get(type: IspMetricsInterval, options?: GetIspMetricsOptions): Promise&lt;UnifiResult&lt;IspMetrics&gt;&gt;</code></h4>
 <p>Get metrics for every site using `5m` or `1h` intervals. Use either<br>a relative `duration` or absolute `beginTimestamp`/`endTimestamp`.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/isp-metrics/{type}</code></span><span class="sr-only">GET /v1/isp-metrics/{type}</span><span class="sdk">SDK: <code>getIspMetrics</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/isp-metrics/{type}</code></span><span class="sdk">SDK: <code>getIspMetrics</code></span></div>
 </article>
-<article class="method" data-search="unifi.ispmetrics.query(type: ispmetricsinterval, sites: queryispmetricssite[]): promise&lt;ispmetricsqueryresult&gt; query metrics for specific sites, optionally overriding the time
+<article class="method" data-search="unifi.ispmetrics.query(type: ispmetricsinterval, sites: queryispmetricssite[]): promise&lt;unifiresult&lt;ispmetricsqueryresult&gt;&gt; query metrics for specific sites, optionally overriding the time
 range per site. the upstream response is returned unchanged. queryispmetrics post /v1/isp-metrics/{type}/query">
-<h4><code>unifi.ispMetrics.query(type: IspMetricsInterval, sites: QueryIspMetricsSite[]): Promise&lt;IspMetricsQueryResult&gt;</code></h4>
+<h4><code>unifi.ispMetrics.query(type: IspMetricsInterval, sites: QueryIspMetricsSite[]): Promise&lt;UnifiResult&lt;IspMetricsQueryResult&gt;&gt;</code></h4>
 <p>Query metrics for specific sites, optionally overriding the time<br>range per site. The upstream response is returned unchanged.</p>
-<div class="meta"><span class="ep"><span class="badge post">POST</span><code>/v1/isp-metrics/{type}/query</code></span><span class="sr-only">POST /v1/isp-metrics/{type}/query</span><span class="sdk">SDK: <code>queryIspMetrics</code></span></div>
+<div class="meta"><span class="ep"><span class="badge post">POST</span><code>/v1/isp-metrics/{type}/query</code></span><span class="sdk">SDK: <code>queryIspMetrics</code></span></div>
 </article>
 </details>
 <details class="resource" id="unifi-sdWan" open>
 <summary><code>unifi.sdWan</code><span class="count">3 methods</span><span class="src">src/site-manager/resources/sdWan.ts</span></summary>
 <p>SD-WAN configurations associated with the UI account and their deployment<br>status.</p>
-<article class="method" data-search="unifi.sdwan.list(): promise&lt;sdwanconfigsummary[]&gt; list all sd-wan configurations visible to the api key. listsdwanconfigs get /v1/sd-wan-configs">
-<h4><code>unifi.sdWan.list(): Promise&lt;SdWanConfigSummary[]&gt;</code></h4>
+<article class="method" data-search="unifi.sdwan.list(): promise&lt;unifiresult&lt;sdwanconfigsummary[]&gt;&gt; list all sd-wan configurations visible to the api key. listsdwanconfigs get /v1/sd-wan-configs">
+<h4><code>unifi.sdWan.list(): Promise&lt;UnifiResult&lt;SdWanConfigSummary[]&gt;&gt;</code></h4>
 <p>List all SD-WAN configurations visible to the API key.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sd-wan-configs</code></span><span class="sr-only">GET /v1/sd-wan-configs</span><span class="sdk">SDK: <code>listSdWanConfigs</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sd-wan-configs</code></span><span class="sdk">SDK: <code>listSdWanConfigs</code></span></div>
 </article>
-<article class="method" data-search="unifi.sdwan.get(id: string): promise&lt;sdwanconfig&gt; fetch the full sd-wan configuration identified by `id`. getsdwanconfigbyid get /v1/sd-wan-configs/{id}">
-<h4><code>unifi.sdWan.get(id: string): Promise&lt;SdWanConfig&gt;</code></h4>
+<article class="method" data-search="unifi.sdwan.get(id: string): promise&lt;unifiresult&lt;sdwanconfig&gt;&gt; fetch the full sd-wan configuration identified by `id`. getsdwanconfigbyid get /v1/sd-wan-configs/{id}">
+<h4><code>unifi.sdWan.get(id: string): Promise&lt;UnifiResult&lt;SdWanConfig&gt;&gt;</code></h4>
 <p>Fetch the full SD-WAN configuration identified by `id`.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sd-wan-configs/{id}</code></span><span class="sr-only">GET /v1/sd-wan-configs/{id}</span><span class="sdk">SDK: <code>getSdWanConfigById</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sd-wan-configs/{id}</code></span><span class="sdk">SDK: <code>getSdWanConfigById</code></span></div>
 </article>
-<article class="method" data-search="unifi.sdwan.status(id: string): promise&lt;sdwanconfigstatus&gt; fetch the deployment status (hubs, spokes, errors) of config `id`. getsdwanconfigstatus get /v1/sd-wan-configs/{id}/status">
-<h4><code>unifi.sdWan.status(id: string): Promise&lt;SdWanConfigStatus&gt;</code></h4>
+<article class="method" data-search="unifi.sdwan.status(id: string): promise&lt;unifiresult&lt;sdwanconfigstatus&gt;&gt; fetch the deployment status (hubs, spokes, errors) of config `id`. getsdwanconfigstatus get /v1/sd-wan-configs/{id}/status">
+<h4><code>unifi.sdWan.status(id: string): Promise&lt;UnifiResult&lt;SdWanConfigStatus&gt;&gt;</code></h4>
 <p>Fetch the deployment status (hubs, spokes, errors) of config `id`.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sd-wan-configs/{id}/status</code></span><span class="sr-only">GET /v1/sd-wan-configs/{id}/status</span><span class="sdk">SDK: <code>getSdWanConfigStatus</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sd-wan-configs/{id}/status</code></span><span class="sdk">SDK: <code>getSdWanConfigStatus</code></span></div>
 </article>
 </details>
 <details class="resource" id="unifi-sites" open>
 <summary><code>unifi.sites</code><span class="count">3 methods</span><span class="src">src/site-manager/resources/sites.ts</span></summary>
 <p>Sites managed by the hosts visible to the API key.</p>
-<article class="method" data-search="unifi.sites.list(options: listsitesoptions = {}): promise&lt;page&lt;site&gt;&gt; fetch one page of sites. pass `nexttoken` to continue a previous page. listsites get /v1/sites">
-<h4><code>unifi.sites.list(options: ListSitesOptions = {}): Promise&lt;Page&lt;Site&gt;&gt;</code></h4>
+<article class="method" data-search="unifi.sites.list(options: listsitesoptions = {}): promise&lt;unifiresult&lt;page&lt;site&gt;&gt;&gt; fetch one page of sites. pass `nexttoken` to continue a previous page. listsites get /v1/sites">
+<h4><code>unifi.sites.list(options: ListSitesOptions = {}): Promise&lt;UnifiResult&lt;Page&lt;Site&gt;&gt;&gt;</code></h4>
 <p>Fetch one page of sites. Pass `nextToken` to continue a previous page.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sites</code></span><span class="sr-only">GET /v1/sites</span><span class="sdk">SDK: <code>listSites</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sites</code></span><span class="sdk">SDK: <code>listSites</code></span></div>
 </article>
-<article class="method" data-search="unifi.sites.iterate(options: { pagesize?: number } = {}): asyncgenerator&lt;site&gt; lazily yield sites across all pages, fetching pages on demand.  get /v1/sites">
-<h4><code>unifi.sites.iterate(options: { pageSize?: number } = {}): AsyncGenerator&lt;Site&gt;</code></h4>
+<article class="method" data-search="unifi.sites.iterate(options: { pagesize?: number } = {}): asyncgenerator&lt;unifiresult&lt;site&gt;&gt; lazily yield sites across all pages, fetching pages on demand.  get /v1/sites">
+<h4><code>unifi.sites.iterate(options: { pageSize?: number } = {}): AsyncGenerator&lt;UnifiResult&lt;Site&gt;&gt;</code></h4>
 <p>Lazily yield sites across all pages, fetching pages on demand.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sites</code></span><span class="sr-only">GET /v1/sites</span><span class="note">paginates <code>list</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sites</code></span><span class="note">paginates <code>list</code></span></div>
 </article>
-<article class="method" data-search="unifi.sites.listall(options: { pagesize?: number } = {}): promise&lt;site[]&gt; fetch every site by following all pagination tokens.  get /v1/sites">
-<h4><code>unifi.sites.listAll(options: { pageSize?: number } = {}): Promise&lt;Site[]&gt;</code></h4>
+<article class="method" data-search="unifi.sites.listall(options: { pagesize?: number } = {}): promise&lt;unifiresult&lt;site[]&gt;&gt; fetch every site by following all pagination tokens.  get /v1/sites">
+<h4><code>unifi.sites.listAll(options: { pageSize?: number } = {}): Promise&lt;UnifiResult&lt;Site[]&gt;&gt;</code></h4>
 <p>Fetch every site by following all pagination tokens.</p>
-<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sites</code></span><span class="sr-only">GET /v1/sites</span><span class="note">paginates <code>iterate</code></span></div>
+<div class="meta"><span class="ep"><span class="badge get">GET</span><code>/v1/sites</code></span><span class="note">paginates <code>iterate</code></span></div>
 </article>
 </details>
 <p id="empty" hidden>No methods match the current filter.</p>
 </main>
 </div>
-<footer>DO NOT EDIT — generated by <code>bun run docs</code>. Edit JSDoc in <code>src/site-manager/**/*.ts</code> instead. Raw generated SDK (<code>src/generated/sdk.gen.ts</code>) is documented via JSDoc/OpenAPI, not here.</footer>
+<footer>DO NOT EDIT — generated by <code>bun run docs</code>. Edit JSDoc in <code>src/site-manager/**/*.ts</code> instead. Raw generated SDK (<code>src/generated/sdk.gen.ts</code>, 14 functions) is documented via JSDoc/OpenAPI, not here.</footer>
 <script>
 const q = document.getElementById('q');
 const methods = Array.from(document.querySelectorAll('.method'));

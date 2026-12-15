@@ -309,26 +309,28 @@ function closeOpenerWindow(): boolean {
  * - form route being left (save/cancel): close a nested popup, step back to
  *   the opener when possible, else replace the form's entry
  * - otherwise: push (or replace) `to` in the browser history
+ *
+ * Returns false when unsaved work kept the current page.
  */
-export function navigate(to: string, opts: NavigateOptions = {}): void {
+export function navigate(to: string, opts: NavigateOptions = {}): boolean {
 	if (opts.newTab === true) {
 		window.open(to, '_blank', 'noopener')
-		return
+		return true
 	}
 	const current = path()
 	const leavingForm = isFormRoute(current)
 	if (to === current && !leavingForm) {
-		return
+		return true
 	}
 	if (to !== current && leaveBlocked()) {
-		return
+		return false
 	}
 	if (leavingForm && closeOpenerWindow()) {
-		return
+		return true
 	}
 	if (opts.back === true) {
 		leaveFormBack(to)
-		return
+		return true
 	}
 	if (leavingForm) {
 		// Saving a form opened from `to` reuses that entry instead of adding
@@ -338,13 +340,14 @@ export function navigate(to: string, opts: NavigateOptions = {}): void {
 		} else {
 			replace(to)
 		}
-		return
+		return true
 	}
 	if (opts.replace === true) {
 		replace(to)
 	} else {
 		push(to)
 	}
+	return true
 }
 
 /**

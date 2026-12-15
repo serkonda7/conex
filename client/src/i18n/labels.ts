@@ -39,6 +39,8 @@ import {
 	MODULE_KEYS,
 	type ModuleKey,
 	NETBOX_INTERFACE_TYPES,
+	type NotificationKind,
+	type NotificationState,
 	PASS_THROUGH_PORT_TYPES,
 	type Permission,
 	PHONE_TYPES,
@@ -436,6 +438,8 @@ const AUDIT_EVENT_KEYS: Record<AuditEvent, MessageKey> = {
 	'role.create': 'auditEvent.roleCreate',
 	'role.update': 'auditEvent.roleUpdate',
 	'role.delete': 'auditEvent.roleDelete',
+	'api_token.create': 'auditEvent.apiTokenCreate',
+	'api_token.delete': 'auditEvent.apiTokenDelete',
 	'integration.device_create': 'auditEvent.integrationDeviceCreate',
 	'integration.device_update': 'auditEvent.integrationDeviceUpdate',
 	'integration.ticket_create': 'auditEvent.integrationTicketCreate',
@@ -449,6 +453,26 @@ export function auditEventLabel(value: string): string {
 /** `<select>` options for every audit log event. */
 export function auditEventOptions(): { value: AuditEvent; label: string }[] {
 	return AUDIT_EVENTS.map((value) => ({ value, label: auditEventLabel(value) }))
+}
+
+const NOTIFICATION_KIND_KEYS: Record<NotificationKind, MessageKey> = {
+	auto_linked: 'notificationKind.autoLinked',
+	change_proposed: 'notificationKind.changeProposed',
+}
+
+/** Notification kind (`auto_linked`, …). */
+export function notificationKindLabel(value: string): string {
+	return lookup(NOTIFICATION_KIND_KEYS, value)
+}
+
+const NOTIFICATION_STATE_KEYS: Record<NotificationState, MessageKey> = {
+	open: 'notificationState.open',
+	done: 'notificationState.done',
+}
+
+/** Notification state (`open` / `done`). */
+export function notificationStateLabel(value: string): string {
+	return lookup(NOTIFICATION_STATE_KEYS, value)
 }
 
 const CHANGE_ACTION_KEYS: Record<ChangeAction, MessageKey> = {
@@ -902,6 +926,7 @@ export function aiVariantLabel(value: string): string {
 const MODULE_KEYS_I18N: Record<ModuleKey, MessageKey> = {
 	backup: 'module.backup',
 	rental: 'module.rental',
+	restore: 'module.restore',
 }
 
 /** Labels of the fields of each module (`MODULES` in `shared/src/modules.ts`). */
@@ -914,6 +939,13 @@ const MODULE_FIELD_KEYS: Record<ModuleKey, Record<string, MessageKey>> = {
 		start_date: 'module.rental.startDate',
 		term_months: 'module.rental.termMonths',
 		end_date: 'module.rental.endDate',
+	},
+	restore: {
+		restore_order: 'module.restore.order',
+		rto_minutes: 'module.restore.rto',
+		rpo_minutes: 'module.restore.rpo',
+		contact: 'module.restore.contact',
+		notes: 'module.restore.notes',
 	},
 }
 

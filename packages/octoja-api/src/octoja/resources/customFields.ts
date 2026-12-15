@@ -13,7 +13,7 @@ import type {
 	PostCustomFieldsData,
 	PostCustomFieldsResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type CreateCustomFieldBody = PostCustomFieldsData['body']
 export type CustomFieldsListQuery = GetCustomFieldsData['query']
@@ -27,24 +27,21 @@ export function createCustomFieldsResource(client: Client) {
 		/**
 		 * Create a new custom field definition.
 		 */
-		async create(body: CreateCustomFieldBody): Promise<PostCustomFieldsResponse> {
-			return ensureData(
-				await postCustomFields({ body, client }),
-				'octoja.customFields.create',
-			)
+		async create(body: CreateCustomFieldBody): Promise<OctojaResult<PostCustomFieldsResponse>> {
+			return toResult(postCustomFields({ body, client }), 'octoja.customFields.create')
 		},
 		/**
 		 * List custom field definitions, optionally filtered by `entityType`.
 		 */
-		async list(query?: CustomFieldsListQuery): Promise<GetCustomFieldsResponse> {
-			return ensureData(await getCustomFields({ query, client }), 'octoja.customFields.list')
+		async list(query?: CustomFieldsListQuery): Promise<OctojaResult<GetCustomFieldsResponse>> {
+			return toResult(getCustomFields({ query, client }), 'octoja.customFields.list')
 		},
 		/**
 		 * Delete the custom field definition identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteCustomFieldsById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteCustomFieldsById({ path: { id }, client }),
 				'octoja.customFields.remove',
 			)
 		},
@@ -54,9 +51,9 @@ export function createCustomFieldsResource(client: Client) {
 		async update(
 			id: string,
 			body: UpdateCustomFieldBody,
-		): Promise<PostCustomFieldsByIdResponse> {
-			return ensureData(
-				await postCustomFieldsById({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostCustomFieldsByIdResponse>> {
+			return toResult(
+				postCustomFieldsById({ path: { id }, body, client }),
 				'octoja.customFields.update',
 			)
 		},

@@ -8,7 +8,7 @@ import type {
 	PostTagsRenameData,
 	PostTagsRenameResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type TagsRenamePreviewQuery = GetTagsRenamePreviewData['query']
 export type TagsListQuery = GetTagsData['query']
@@ -22,23 +22,22 @@ export function createTagsResource(client: Client) {
 		/**
 		 * Preview the impact of renaming a tag.
 		 */
-		async renamePreview(query?: TagsRenamePreviewQuery): Promise<GetTagsRenamePreviewResponse> {
-			return ensureData(
-				await getTagsRenamePreview({ query, client }),
-				'octoja.tags.renamePreview',
-			)
+		async renamePreview(
+			query?: TagsRenamePreviewQuery,
+		): Promise<OctojaResult<GetTagsRenamePreviewResponse>> {
+			return toResult(getTagsRenamePreview({ query, client }), 'octoja.tags.renamePreview')
 		},
 		/**
 		 * List tags, optionally filtered by `category`.
 		 */
-		async list(query?: TagsListQuery): Promise<GetTagsResponse> {
-			return ensureData(await getTags({ query, client }), 'octoja.tags.list')
+		async list(query?: TagsListQuery): Promise<OctojaResult<GetTagsResponse>> {
+			return toResult(getTags({ query, client }), 'octoja.tags.list')
 		},
 		/**
 		 * Rename a tag.
 		 */
-		async rename(body: RenameTagBody): Promise<PostTagsRenameResponse> {
-			return ensureData(await postTagsRename({ body, client }), 'octoja.tags.rename')
+		async rename(body: RenameTagBody): Promise<OctojaResult<PostTagsRenameResponse>> {
+			return toResult(postTagsRename({ body, client }), 'octoja.tags.rename')
 		},
 	}
 }

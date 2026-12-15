@@ -5,7 +5,7 @@ import type {
 	PostAgentsMdmEnrollmentData,
 	PostAgentsMdmEnrollmentResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type AgentStartMdmEnrollmentBody = PostAgentsMdmEnrollmentData['body']
 
@@ -17,22 +17,16 @@ export function createAgentMdmResource(client: Client) {
 		/**
 		 * Read the assisted MDM enrollment status of this device.
 		 */
-		async enrollmentStatus(): Promise<GetAgentsMdmEnrollmentResponse> {
-			return ensureData(
-				await getAgentsMdmEnrollment({ client }),
-				'agent.mdm.enrollmentStatus',
-			)
+		async enrollmentStatus(): Promise<OctojaResult<GetAgentsMdmEnrollmentResponse>> {
+			return toResult(getAgentsMdmEnrollment({ client }), 'agent.mdm.enrollmentStatus')
 		},
 		/**
 		 * Start an assisted MDM enrollment for this device.
 		 */
 		async startEnrollment(
 			body: AgentStartMdmEnrollmentBody,
-		): Promise<PostAgentsMdmEnrollmentResponse> {
-			return ensureData(
-				await postAgentsMdmEnrollment({ body, client }),
-				'agent.mdm.startEnrollment',
-			)
+		): Promise<OctojaResult<PostAgentsMdmEnrollmentResponse>> {
+			return toResult(postAgentsMdmEnrollment({ body, client }), 'agent.mdm.startEnrollment')
 		},
 	}
 }

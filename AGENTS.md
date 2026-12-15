@@ -15,6 +15,10 @@
   client change and its use in conex land in the same commit. Release with a
   version bump, a `CHANGELOG.md` entry and a `<package>@<version>` tag
   (`.github/workflows/publish-api.yml`).
+  Facade methods return a `better-result` `Result` (`TanssResult`,
+  `OctojaResult`, `UnifiResult`) and never throw. Build, docs and coverage
+  tooling is shared: `scripts/{build-api,api-docs,api-coverage}.ts` and
+  `packages/tsconfig.api{,-build}.json`.
 - DB: `drizzle-orm` + Postgres (Bun's built-in `bun:sql` driver), migrations in
   `server/drizzle/`, auto-run on startup; connection via `CONEX_DATABASE_URL`
   (see `server/src/db/connection.ts`).

@@ -13,7 +13,7 @@ import type {
 	PostUsersMeTableLayoutsData,
 	PostUsersMeTableLayoutsResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type SavedLayoutsListQuery = GetUsersMeTableLayoutsData['query']
 export type CreateSavedLayoutBody = PostUsersMeTableLayoutsData['body']
@@ -27,20 +27,18 @@ export function createSavedLayoutsResource(client: Client) {
 		/**
 		 * List the current user's saved table layouts, optionally filtered by `tableKey`.
 		 */
-		async list(query?: SavedLayoutsListQuery): Promise<GetUsersMeTableLayoutsResponse> {
-			return ensureData(
-				await getUsersMeTableLayouts({ query, client }),
-				'octoja.savedLayouts.list',
-			)
+		async list(
+			query?: SavedLayoutsListQuery,
+		): Promise<OctojaResult<GetUsersMeTableLayoutsResponse>> {
+			return toResult(getUsersMeTableLayouts({ query, client }), 'octoja.savedLayouts.list')
 		},
 		/**
 		 * Save a new table layout for the current user.
 		 */
-		async create(body: CreateSavedLayoutBody): Promise<PostUsersMeTableLayoutsResponse> {
-			return ensureData(
-				await postUsersMeTableLayouts({ body, client }),
-				'octoja.savedLayouts.create',
-			)
+		async create(
+			body: CreateSavedLayoutBody,
+		): Promise<OctojaResult<PostUsersMeTableLayoutsResponse>> {
+			return toResult(postUsersMeTableLayouts({ body, client }), 'octoja.savedLayouts.create')
 		},
 		/**
 		 * Update the saved table layout identified by `id`.
@@ -48,18 +46,18 @@ export function createSavedLayoutsResource(client: Client) {
 		async update(
 			id: string,
 			body: UpdateSavedLayoutBody,
-		): Promise<PostUsersMeTableLayoutsByIdResponse> {
-			return ensureData(
-				await postUsersMeTableLayoutsById({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostUsersMeTableLayoutsByIdResponse>> {
+			return toResult(
+				postUsersMeTableLayoutsById({ path: { id }, body, client }),
 				'octoja.savedLayouts.update',
 			)
 		},
 		/**
 		 * Delete the saved table layout identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteUsersMeTableLayoutsById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteUsersMeTableLayoutsById({ path: { id }, client }),
 				'octoja.savedLayouts.remove',
 			)
 		},

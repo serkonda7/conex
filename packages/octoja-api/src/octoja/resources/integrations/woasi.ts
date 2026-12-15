@@ -22,7 +22,7 @@ import type {
 	PostIntegrationsWoasiUpdateData,
 	PostIntegrationsWoasiUpdateResponse,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type WoasiConnectBody = PostIntegrationsWoasiData['body']
 export type WoasiDeliveriesQuery = GetIntegrationsWoasiDeliveriesData['query']
@@ -38,36 +38,35 @@ export function createWoasiIntegrationResource(client: Client) {
 		/**
 		 * Connect the WOASI integration with the supplied credentials.
 		 */
-		async connect(body: WoasiConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsWoasi({ body, client }),
+		async connect(body: WoasiConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsWoasi({ body, client }),
 				'octoja.integrations.woasi.connect',
 			)
 		},
 		/**
 		 * Disconnect and remove the WOASI integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsWoasi({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsWoasi({ client }),
 				'octoja.integrations.woasi.remove',
 			)
 		},
 		/**
 		 * Read the current WOASI integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsWoasiResponse> {
-			return ensureData(
-				await getIntegrationsWoasi({ client }),
-				'octoja.integrations.woasi.settings',
-			)
+		async settings(): Promise<OctojaResult<GetIntegrationsWoasiResponse>> {
+			return toResult(getIntegrationsWoasi({ client }), 'octoja.integrations.woasi.settings')
 		},
 		/**
 		 * Read a single WOASI delivery by `id`.
 		 */
-		async delivery(id: string): Promise<GetIntegrationsWoasiDeliveriesByIdResponse> {
-			return ensureData(
-				await getIntegrationsWoasiDeliveriesById({ path: { id }, client }),
+		async delivery(
+			id: string,
+		): Promise<OctojaResult<GetIntegrationsWoasiDeliveriesByIdResponse>> {
+			return toResult(
+				getIntegrationsWoasiDeliveriesById({ path: { id }, client }),
 				'octoja.integrations.woasi.delivery',
 			)
 		},
@@ -76,9 +75,9 @@ export function createWoasiIntegrationResource(client: Client) {
 		 */
 		async deliveries(
 			query?: WoasiDeliveriesQuery,
-		): Promise<GetIntegrationsWoasiDeliveriesResponse> {
-			return ensureData(
-				await getIntegrationsWoasiDeliveries({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsWoasiDeliveriesResponse>> {
+			return toResult(
+				getIntegrationsWoasiDeliveries({ query, client }),
 				'octoja.integrations.woasi.deliveries',
 			)
 		},
@@ -88,27 +87,29 @@ export function createWoasiIntegrationResource(client: Client) {
 		async replayDelivery(
 			id: string,
 			body: WoasiReplayDeliveryBody,
-		): Promise<PostIntegrationsWoasiDeliveriesByIdReplayResponse> {
-			return ensureData(
-				await postIntegrationsWoasiDeliveriesByIdReplay({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostIntegrationsWoasiDeliveriesByIdReplayResponse>> {
+			return toResult(
+				postIntegrationsWoasiDeliveriesByIdReplay({ path: { id }, body, client }),
 				'octoja.integrations.woasi.replayDelivery',
 			)
 		},
 		/**
 		 * Send a test message through the WOASI integration.
 		 */
-		async test(body: WoasiTestBody): Promise<PostIntegrationsWoasiTestResponse> {
-			return ensureData(
-				await postIntegrationsWoasiTest({ body, client }),
+		async test(body: WoasiTestBody): Promise<OctojaResult<PostIntegrationsWoasiTestResponse>> {
+			return toResult(
+				postIntegrationsWoasiTest({ body, client }),
 				'octoja.integrations.woasi.test',
 			)
 		},
 		/**
 		 * Update the WOASI integration.
 		 */
-		async update(body: WoasiUpdateBody): Promise<PostIntegrationsWoasiUpdateResponse> {
-			return ensureData(
-				await postIntegrationsWoasiUpdate({ body, client }),
+		async update(
+			body: WoasiUpdateBody,
+		): Promise<OctojaResult<PostIntegrationsWoasiUpdateResponse>> {
+			return toResult(
+				postIntegrationsWoasiUpdate({ body, client }),
 				'octoja.integrations.woasi.update',
 			)
 		},

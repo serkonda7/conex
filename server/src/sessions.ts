@@ -13,6 +13,7 @@ import { pruneAuditLog } from './db/audit'
 import { pruneChangelog } from './db/changelog'
 import { getDb, withTransaction } from './db/connection'
 import { deleteCounted } from './db/list'
+import { pruneNotifications } from './db/notifications'
 import { type ViewAsOwner, viewAsRole } from './db/roles'
 import { getSigningKey } from './keys'
 import { JWT_ALGO, type JwtPayload } from './middleware/auth'
@@ -210,7 +211,7 @@ export async function invalidateUserSessions(userId: number, keepSid?: string): 
 
 /**
  * Removes expired sessions and PKCE states in one scheduled sweep, plus
- * audit log and changelog entries past their retention.
+ * audit log and changelog entries and done notifications past their retention.
  */
 export async function sweepExpired(): Promise<number> {
 	const now = nowSeconds()
@@ -225,7 +226,8 @@ export async function sweepExpired(): Promise<number> {
 	})
 	const auditRemoved = await pruneAuditLog(now)
 	const changesRemoved = await pruneChangelog(now)
-	return removed + auditRemoved + changesRemoved
+	const notificationsRemoved = await pruneNotifications(now)
+	return removed + auditRemoved + changesRemoved + notificationsRemoved
 }
 
 export async function get_signed_jwt(user: User): Promise<string> {

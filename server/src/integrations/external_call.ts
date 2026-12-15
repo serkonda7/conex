@@ -7,15 +7,19 @@ export function trimmedText(value: string | null | undefined): string | null {
 	return trimmed === '' ? null : trimmed
 }
 
-/** Runs an external call behind the offline guard, returning errors as a `Result`. */
-export async function externalCall<T>(
+/**
+ * Runs a facade call behind the offline guard. The API client facades return
+ * a `Result` and never throw, so only their error needs a readable message.
+ */
+export async function externalCall<T, E>(
 	system: string,
-	run: () => Promise<T>,
-	mapError: (error: unknown) => Error,
+	run: () => Promise<Result<T, E>>,
+	mapError: (error: E) => Error,
 ): Promise<Result<T, Error>> {
 	const live = ensureIntegrationsLive(system)
 	if (Result.isError(live)) {
 		return live
 	}
-	return Result.tryPromise({ try: run, catch: mapError })
+	const res = await run()
+	return Result.isError(res) ? Result.err(mapError(res.error)) : Result.ok(res.value)
 }

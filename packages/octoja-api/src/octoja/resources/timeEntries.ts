@@ -26,7 +26,7 @@ import type {
 	PutTimeEntriesByIdNoteData,
 	PutTimeEntriesByIdTicketData,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type TimeEntriesListQuery = GetTimeEntriesData['query']
 export type StartTimeEntryBody = PostTimeEntriesData['body']
@@ -45,75 +45,78 @@ export function createTimeEntriesResource(client: Client) {
 		/**
 		 * List time entries with optional filters and pagination.
 		 */
-		async list(query?: TimeEntriesListQuery): Promise<GetTimeEntriesResponse> {
-			return ensureData(await getTimeEntries({ query, client }), 'octoja.timeEntries.list')
+		async list(query?: TimeEntriesListQuery): Promise<OctojaResult<GetTimeEntriesResponse>> {
+			return toResult(getTimeEntries({ query, client }), 'octoja.timeEntries.list')
 		},
 		/**
 		 * Start a new time entry.
 		 */
-		async create(body: StartTimeEntryBody): Promise<PostTimeEntriesResponse> {
-			return ensureData(await postTimeEntries({ body, client }), 'octoja.timeEntries.create')
+		async create(body: StartTimeEntryBody): Promise<OctojaResult<PostTimeEntriesResponse>> {
+			return toResult(postTimeEntries({ body, client }), 'octoja.timeEntries.create')
 		},
 		/**
 		 * Delete the time entry identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteTimeEntriesById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteTimeEntriesById({ path: { id }, client }),
 				'octoja.timeEntries.remove',
 			)
 		},
 		/**
 		 * Finish the running time entry identified by `id`.
 		 */
-		async finish(id: string, body: FinishTimeEntryBody): Promise<void> {
-			ensureSuccess(
-				await postTimeEntriesByIdFinish({ path: { id }, body, client }),
+		async finish(id: string, body: FinishTimeEntryBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postTimeEntriesByIdFinish({ path: { id }, body, client }),
 				'octoja.timeEntries.finish',
 			)
 		},
 		/**
 		 * List time entries with notes that are still pending.
 		 */
-		async pendingNotes(): Promise<GetTimeEntriesPendingNotesResponse> {
-			return ensureData(
-				await getTimeEntriesPendingNotes({ client }),
+		async pendingNotes(): Promise<OctojaResult<GetTimeEntriesPendingNotesResponse>> {
+			return toResult(
+				getTimeEntriesPendingNotes({ client }),
 				'octoja.timeEntries.pendingNotes',
 			)
 		},
 		/**
 		 * Send a heartbeat for the running time entry identified by `id`.
 		 */
-		async heartbeat(id: string): Promise<void> {
-			ensureSuccess(
-				await postTimeEntriesByIdHeartbeat({ path: { id }, client }),
+		async heartbeat(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postTimeEntriesByIdHeartbeat({ path: { id }, client }),
 				'octoja.timeEntries.heartbeat',
 			)
 		},
 		/**
 		 * Stop the running time entry identified by `id`.
 		 */
-		async stop(id: string): Promise<void> {
-			ensureSuccess(
-				await postTimeEntriesByIdStop({ path: { id }, client }),
+		async stop(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postTimeEntriesByIdStop({ path: { id }, client }),
 				'octoja.timeEntries.stop',
 			)
 		},
 		/**
 		 * Update the note of the time entry identified by `id`.
 		 */
-		async updateNote(id: string, body: UpdateTimeEntryNoteBody): Promise<void> {
-			ensureSuccess(
-				await putTimeEntriesByIdNote({ path: { id }, body, client }),
+		async updateNote(id: string, body: UpdateTimeEntryNoteBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putTimeEntriesByIdNote({ path: { id }, body, client }),
 				'octoja.timeEntries.updateNote',
 			)
 		},
 		/**
 		 * Update the ticket of the time entry identified by `id`.
 		 */
-		async updateTicket(id: string, body: UpdateTimeEntryTicketBody): Promise<void> {
-			ensureSuccess(
-				await putTimeEntriesByIdTicket({ path: { id }, body, client }),
+		async updateTicket(
+			id: string,
+			body: UpdateTimeEntryTicketBody,
+		): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putTimeEntriesByIdTicket({ path: { id }, body, client }),
 				'octoja.timeEntries.updateTicket',
 			)
 		},
@@ -121,9 +124,11 @@ export function createTimeEntriesResource(client: Client) {
 			/**
 			 * Create a single manual time entry.
 			 */
-			async create(body: CreateManualTimeEntryBody): Promise<PostTimeEntriesManualResponse> {
-				return ensureData(
-					await postTimeEntriesManual({ body, client }),
+			async create(
+				body: CreateManualTimeEntryBody,
+			): Promise<OctojaResult<PostTimeEntriesManualResponse>> {
+				return toResult(
+					postTimeEntriesManual({ body, client }),
 					'octoja.timeEntries.manual.create',
 				)
 			},
@@ -132,9 +137,9 @@ export function createTimeEntriesResource(client: Client) {
 			 */
 			async bulk(
 				body: BulkCreateManualTimeEntriesBody,
-			): Promise<PostTimeEntriesManualBulkResponse> {
-				return ensureData(
-					await postTimeEntriesManualBulk({ body, client }),
+			): Promise<OctojaResult<PostTimeEntriesManualBulkResponse>> {
+				return toResult(
+					postTimeEntriesManualBulk({ body, client }),
 					'octoja.timeEntries.manual.bulk',
 				)
 			},

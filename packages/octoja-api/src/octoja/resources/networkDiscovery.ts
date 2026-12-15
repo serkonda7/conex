@@ -21,7 +21,7 @@ import type {
 	PostCustomersByCustomeridDiscoveredDevicesMonitorData,
 	PostCustomersByCustomeridDiscoveredDevicesScanData,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type ListDiscoveredDevicesQuery = GetCustomersByCustomeridDiscoveredDevicesData['query']
 export type ClearDiscoveredDevicesQuery = DeleteCustomersByCustomeridDiscoveredDevicesData['query']
@@ -44,9 +44,9 @@ export function createNetworkDiscoveryResource(client: Client) {
 		async list(
 			customerId: string,
 			query?: ListDiscoveredDevicesQuery,
-		): Promise<GetCustomersByCustomeridDiscoveredDevicesResponse> {
-			return ensureData(
-				await getCustomersByCustomeridDiscoveredDevices({
+		): Promise<OctojaResult<GetCustomersByCustomeridDiscoveredDevicesResponse>> {
+			return toResult(
+				getCustomersByCustomeridDiscoveredDevices({
 					path: { customerId },
 					query,
 					client,
@@ -57,9 +57,12 @@ export function createNetworkDiscoveryResource(client: Client) {
 		/**
 		 * Delete all discovered devices for a customer.
 		 */
-		async removeAll(customerId: string, query?: ClearDiscoveredDevicesQuery): Promise<void> {
-			ensureSuccess(
-				await deleteCustomersByCustomeridDiscoveredDevices({
+		async removeAll(
+			customerId: string,
+			query?: ClearDiscoveredDevicesQuery,
+		): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteCustomersByCustomeridDiscoveredDevices({
 					path: { customerId },
 					query,
 					client,
@@ -70,9 +73,9 @@ export function createNetworkDiscoveryResource(client: Client) {
 		/**
 		 * Delete the discovered device identified by `deviceId` for a customer.
 		 */
-		async remove(customerId: string, deviceId: string): Promise<void> {
-			ensureSuccess(
-				await deleteCustomersByCustomeridDiscoveredDevicesByDeviceid({
+		async remove(customerId: string, deviceId: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteCustomersByCustomeridDiscoveredDevicesByDeviceid({
 					path: { customerId, deviceId },
 					client,
 				}),
@@ -82,9 +85,12 @@ export function createNetworkDiscoveryResource(client: Client) {
 		/**
 		 * Dismiss the discovered devices specified in the request.
 		 */
-		async dismiss(customerId: string, body: DismissDiscoveredDevicesBody): Promise<void> {
-			ensureSuccess(
-				await postCustomersByCustomeridDiscoveredDevicesDismiss({
+		async dismiss(
+			customerId: string,
+			body: DismissDiscoveredDevicesBody,
+		): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postCustomersByCustomeridDiscoveredDevicesDismiss({
 					path: { customerId },
 					body,
 					client,
@@ -97,9 +103,9 @@ export function createNetworkDiscoveryResource(client: Client) {
 		 */
 		async scanStatus(
 			customerId: string,
-		): Promise<GetCustomersByCustomeridDiscoveredDevicesScanStatusResponse> {
-			return ensureData(
-				await getCustomersByCustomeridDiscoveredDevicesScanStatus({
+		): Promise<OctojaResult<GetCustomersByCustomeridDiscoveredDevicesScanStatusResponse>> {
+			return toResult(
+				getCustomersByCustomeridDiscoveredDevicesScanStatus({
 					path: { customerId },
 					client,
 				}),
@@ -112,9 +118,9 @@ export function createNetworkDiscoveryResource(client: Client) {
 		async scanners(
 			customerId: string,
 			query?: ScannersQuery,
-		): Promise<GetCustomersByCustomeridDiscoveredDevicesScannersResponse> {
-			return ensureData(
-				await getCustomersByCustomeridDiscoveredDevicesScanners({
+		): Promise<OctojaResult<GetCustomersByCustomeridDiscoveredDevicesScannersResponse>> {
+			return toResult(
+				getCustomersByCustomeridDiscoveredDevicesScanners({
 					path: { customerId },
 					query,
 					client,
@@ -125,9 +131,12 @@ export function createNetworkDiscoveryResource(client: Client) {
 		/**
 		 * Start monitoring the discovered devices specified in the request.
 		 */
-		async monitor(customerId: string, body: MonitorDiscoveredDevicesBody): Promise<void> {
-			ensureSuccess(
-				await postCustomersByCustomeridDiscoveredDevicesMonitor({
+		async monitor(
+			customerId: string,
+			body: MonitorDiscoveredDevicesBody,
+		): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postCustomersByCustomeridDiscoveredDevicesMonitor({
 					path: { customerId },
 					body,
 					client,
@@ -138,9 +147,9 @@ export function createNetworkDiscoveryResource(client: Client) {
 		/**
 		 * Restore a previously dismissed discovered device.
 		 */
-		async restore(customerId: string, deviceId: string): Promise<void> {
-			ensureSuccess(
-				await postCustomersByCustomeridDiscoveredDevicesByDeviceidRestore({
+		async restore(customerId: string, deviceId: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postCustomersByCustomeridDiscoveredDevicesByDeviceidRestore({
 					path: { customerId, deviceId },
 					client,
 				}),
@@ -150,9 +159,12 @@ export function createNetworkDiscoveryResource(client: Client) {
 		/**
 		 * Trigger a network discovery scan for a customer.
 		 */
-		async scan(customerId: string, query?: ScanDiscoveredDevicesQuery): Promise<void> {
-			ensureSuccess(
-				await postCustomersByCustomeridDiscoveredDevicesScan({
+		async scan(
+			customerId: string,
+			query?: ScanDiscoveredDevicesQuery,
+		): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postCustomersByCustomeridDiscoveredDevicesScan({
 					path: { customerId },
 					query,
 					client,

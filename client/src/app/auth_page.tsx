@@ -4,7 +4,7 @@
  */
 import { Result } from 'better-result'
 import type { InputEventAndTarget } from 'shared/src/types'
-import { createSignal, type JSX } from 'solid-js'
+import { createSignal, type JSX, onMount } from 'solid-js'
 import { fetchMe, login, type SessionUser, setupAdmin } from '../api/auth'
 import { InlineError } from '../components/feedback'
 import { t } from '../i18n'
@@ -17,15 +17,24 @@ function AuthInput(props: {
 	label: string
 	type: 'text' | 'password'
 	autocomplete: string
+	autofocus?: boolean
 	value: string
 	onInput: (value: string) => void
 }): JSX.Element {
+	let input: HTMLInputElement | undefined
+	// The `autofocus` attribute only applies on page load, not after logout.
+	onMount(() => {
+		if (props.autofocus === true) {
+			input?.focus()
+		}
+	})
 	return (
 		<>
 			<label class="visually-hidden" for={props.id}>
 				{props.label}
 			</label>
 			<input
+				ref={input}
 				id={props.id}
 				type={props.type}
 				placeholder={props.label}
@@ -96,6 +105,7 @@ export function LoginPage(props: { onLogin: (user: SessionUser) => void }): JSX.
 					label={t('auth.usernameOrEmail')}
 					type="text"
 					autocomplete="username"
+					autofocus
 					value={username()}
 					onInput={setUsername}
 				/>

@@ -3,7 +3,7 @@
 [![npm version][npm-badge]][npm-link]
 [![npm updated][npm-date-badge]][npm-link]
 
-TypeScript client for the TANSS API _(v10.18.0)_.
+TypeScript client for the TANSS API _(v10.19.0)_.
 
 > **Disclaimer:**
 > _unofficial_ client, not affiliated with or endorsed by TANSS or HUCK IT GmbH; trademarks belong to their owners.

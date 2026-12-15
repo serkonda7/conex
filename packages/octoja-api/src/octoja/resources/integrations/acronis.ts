@@ -17,7 +17,7 @@ import type {
 	PostIntegrationsAcronisData,
 	PutIntegrationsAcronisMatchesData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type AcronisCheckConnectionBody = PostIntegrationsAcronisCheckConnectionData['body']
 export type AcronisConnectBody = PostIntegrationsAcronisData['body']
@@ -33,63 +33,63 @@ export function createAcronisIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: AcronisCheckConnectionBody,
-		): Promise<PostIntegrationsAcronisCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsAcronisCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsAcronisCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsAcronisCheckConnection({ body, client }),
 				'octoja.integrations.acronis.testConnection',
 			)
 		},
 		/**
 		 * Connect the Acronis integration with the supplied credentials.
 		 */
-		async connect(body: AcronisConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsAcronis({ body, client }),
+		async connect(body: AcronisConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsAcronis({ body, client }),
 				'octoja.integrations.acronis.connect',
 			)
 		},
 		/**
 		 * Remove the Acronis integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsAcronis({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsAcronis({ client }),
 				'octoja.integrations.acronis.remove',
 			)
 		},
 		/**
 		 * Read the current Acronis integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsAcronisResponse> {
-			return ensureData(
-				await getIntegrationsAcronis({ client }),
+		async settings(): Promise<OctojaResult<GetIntegrationsAcronisResponse>> {
+			return toResult(
+				getIntegrationsAcronis({ client }),
 				'octoja.integrations.acronis.settings',
 			)
 		},
 		/**
 		 * List Acronis tenants available for matching.
 		 */
-		async tenants(): Promise<GetIntegrationsAcronisTenantsResponse> {
-			return ensureData(
-				await getIntegrationsAcronisTenants({ client }),
+		async tenants(): Promise<OctojaResult<GetIntegrationsAcronisTenantsResponse>> {
+			return toResult(
+				getIntegrationsAcronisTenants({ client }),
 				'octoja.integrations.acronis.tenants',
 			)
 		},
 		/**
 		 * Update the customer matches for the Acronis integration.
 		 */
-		async updateMatches(body: AcronisUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsAcronisMatches({ body, client }),
+		async updateMatches(body: AcronisUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsAcronisMatches({ body, client }),
 				'octoja.integrations.acronis.updateMatches',
 			)
 		},
 		/**
 		 * Verify the stored Acronis connection.
 		 */
-		async verify(): Promise<GetIntegrationsAcronisVerifyResponse> {
-			return ensureData(
-				await getIntegrationsAcronisVerify({ client }),
+		async verify(): Promise<OctojaResult<GetIntegrationsAcronisVerifyResponse>> {
+			return toResult(
+				getIntegrationsAcronisVerify({ client }),
 				'octoja.integrations.acronis.verify',
 			)
 		},

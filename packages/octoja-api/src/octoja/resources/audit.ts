@@ -1,7 +1,7 @@
 import type { Client } from '../../generated/client/types.gen'
 import { getAuditLog } from '../../generated/sdk.gen'
 import type { GetAuditLogData, GetAuditLogResponse } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type AuditLogListQuery = GetAuditLogData['query']
 
@@ -13,8 +13,8 @@ export function createAuditResource(client: Client) {
 		/**
 		 * List audit log entries, optionally filtered and paginated.
 		 */
-		async list(query?: AuditLogListQuery): Promise<GetAuditLogResponse> {
-			return ensureData(await getAuditLog({ query, client }), 'octoja.audit.list')
+		async list(query?: AuditLogListQuery): Promise<OctojaResult<GetAuditLogResponse>> {
+			return toResult(getAuditLog({ query, client }), 'octoja.audit.list')
 		},
 	}
 }

@@ -17,7 +17,7 @@ import type {
 	PostIntegrationsNovastorData,
 	PutIntegrationsNovastorMatchesData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type NovastorTestConnectionBody = PostIntegrationsNovastorCheckConnectionData['body']
 export type NovastorConnectBody = PostIntegrationsNovastorData['body']
@@ -34,63 +34,63 @@ export function createNovastorIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: NovastorTestConnectionBody,
-		): Promise<PostIntegrationsNovastorCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsNovastorCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsNovastorCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsNovastorCheckConnection({ body, client }),
 				'octoja.integrations.novastor.testConnection',
 			)
 		},
 		/**
 		 * Create and enable the NovaStor integration with the supplied credentials.
 		 */
-		async connect(body: NovastorConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsNovastor({ body, client }),
+		async connect(body: NovastorConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsNovastor({ body, client }),
 				'octoja.integrations.novastor.connect',
 			)
 		},
 		/**
 		 * Remove the NovaStor integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsNovastor({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsNovastor({ client }),
 				'octoja.integrations.novastor.remove',
 			)
 		},
 		/**
 		 * Get the current NovaStor integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsNovastorResponse> {
-			return ensureData(
-				await getIntegrationsNovastor({ client }),
+		async settings(): Promise<OctojaResult<GetIntegrationsNovastorResponse>> {
+			return toResult(
+				getIntegrationsNovastor({ client }),
 				'octoja.integrations.novastor.settings',
 			)
 		},
 		/**
 		 * List NovaStor organizations.
 		 */
-		async organizations(): Promise<GetIntegrationsNovastorOrganizationsResponse> {
-			return ensureData(
-				await getIntegrationsNovastorOrganizations({ client }),
+		async organizations(): Promise<OctojaResult<GetIntegrationsNovastorOrganizationsResponse>> {
+			return toResult(
+				getIntegrationsNovastorOrganizations({ client }),
 				'octoja.integrations.novastor.organizations',
 			)
 		},
 		/**
 		 * Verify the NovaStor connection.
 		 */
-		async verify(): Promise<GetIntegrationsNovastorVerifyResponse> {
-			return ensureData(
-				await getIntegrationsNovastorVerify({ client }),
+		async verify(): Promise<OctojaResult<GetIntegrationsNovastorVerifyResponse>> {
+			return toResult(
+				getIntegrationsNovastorVerify({ client }),
 				'octoja.integrations.novastor.verify',
 			)
 		},
 		/**
 		 * Update the NovaStor customer matches.
 		 */
-		async updateMatches(body: NovastorUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsNovastorMatches({ body, client }),
+		async updateMatches(body: NovastorUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsNovastorMatches({ body, client }),
 				'octoja.integrations.novastor.updateMatches',
 			)
 		},
