@@ -1,10 +1,16 @@
 /**
  * /settings — the signed-in user's own account settings: read-only identity,
  * UI language, the "open items in a new tab" preference, a self-service
- * password change and "view as role". Available to every signed-in user, so
+ * password change, "view as role" and restarting the guided tour. Available to every signed-in user, so
  * the section needs no permission beyond the session.
  */
-import { IconAdjustments, IconEye, IconLock, IconShieldCheck } from '@tabler/icons-solidjs'
+import {
+	IconAdjustments,
+	IconEye,
+	IconLock,
+	IconRoute,
+	IconShieldCheck,
+} from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { createResource, createSignal, createUniqueId, For, type JSX, Show } from 'solid-js'
 import {
@@ -16,6 +22,7 @@ import {
 } from '../../api/auth'
 import { LanguageSwitcher } from '../../app/language_switcher'
 import { PasswordDialog } from '../../app/password_dialog'
+import { startTour } from '../../app/tour'
 import { InlineError, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
 import { t } from '../../i18n'
@@ -189,6 +196,15 @@ export function SettingsPage(): JSX.Element {
 										) => setOpenItemsInNewTab(e.currentTarget.checked)}
 									/>
 								</span>
+							</dd>
+							<dt>
+								{t('tour.settingsLabel')}
+								<span class="settings-hint">{t('tour.settingsHint')}</span>
+							</dt>
+							<dd>
+								<button type="button" onClick={startTour}>
+									<IconLabel icon={IconRoute}>{t('tour.start')}</IconLabel>
+								</button>
 							</dd>
 						</dl>
 					</section>

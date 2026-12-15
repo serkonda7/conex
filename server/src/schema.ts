@@ -121,6 +121,10 @@ export const users = pgTable('users', {
 	employee_id: integer('employee_id')
 		.unique()
 		.references(() => employees.id),
+	// Version of the guided tour the user finished or skipped; null = never
+	// seen. The client starts the tour on sign-in while it is below its
+	// current version.
+	tour_version: integer('tour_version'),
 })
 
 // Tenant scope of accounts without employee: none = global (all tenants),

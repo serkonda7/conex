@@ -35,4 +35,6 @@ export interface CurrentUser {
 	tenant_ids: readonly number[] | null
 	/** The employee behind the account, if linked. */
 	employee_id: number | null
+	/** Guided tour version finished or skipped; null = never seen. */
+	tour_version: number | null
 }

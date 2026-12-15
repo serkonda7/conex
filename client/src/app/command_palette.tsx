@@ -32,7 +32,8 @@ const SEARCH_DELAY_MS = 150
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** Label of the shortcut's modifier key. */
-function modifierKey(): string {
+/** Modifier of the palette shortcut as shown to the user (⌘ or Ctrl). */
+export function modifierKey(): string {
 	return IS_MAC ? '⌘' : t('palette.ctrl')
 }
 
@@ -188,6 +189,7 @@ export function CommandPaletteButton(props: { onOpen: () => void }): JSX.Element
 		<button
 			type="button"
 			class="app-search-trigger"
+			data-tour="search"
 			aria-haspopup="dialog"
 			aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
 			title={t('palette.title')}

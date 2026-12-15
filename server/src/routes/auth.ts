@@ -7,6 +7,7 @@ import {
 	PasswordChangeSchema,
 	type SessionUser,
 	SetupSchema,
+	TourSeenSchema,
 	ViewAsSchema,
 } from 'shared/src/schemas'
 import { requestUser } from '../authz'
@@ -18,6 +19,7 @@ import {
 	createLocalUser,
 	getUserByUsername,
 	hasAnyUser,
+	setTourVersion,
 } from '../db/users'
 import { authMiddleware } from '../middleware/auth'
 import { rate_limit } from '../middleware/rate_limit'
@@ -186,12 +188,27 @@ function sessionUser(user: CurrentUser): SessionUser {
 		tenant_ids: user.tenant_ids === null ? null : [...user.tenant_ids],
 		employee_id: user.employee_id,
 		view_as: user.view_as && { id: user.view_as.role_id, name: user.view_as.role_name },
+		tour_version: user.tour_version,
 	}
 }
 
 authApp.get('/me', authMiddleware, (c) => {
 	return c.json(sessionUser(requestUser(c)))
 })
+
+// Marks the guided tour as finished or skipped, so sign-in no longer starts it.
+authApp.put(
+	'/tour',
+	authMiddleware,
+	vValidator('json', TourSeenSchema, onValidationError),
+	async (c) => {
+		const res = await setTourVersion(requestUser(c).id, c.req.valid('json').version)
+		return sendResult(
+			c,
+			res.map(() => ({ success: true })),
+		)
+	},
+)
 
 /** The user's own role and permissions, which decide the roles offered for viewing as. */
 function viewAsOwner(user: CurrentUser): ViewAsOwner {

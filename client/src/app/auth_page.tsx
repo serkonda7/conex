@@ -83,6 +83,7 @@ export function LoginPage(props: { onLogin: (user: SessionUser) => void }): JSX.
 			tenant_ids: null,
 			employee_id: null,
 			view_as: null,
+			tour_version: null,
 		}
 		props.onLogin((await fetchMe()) ?? fallback)
 	}
@@ -158,6 +159,7 @@ export function SetupPage(props: {
 				tenant_ids: null,
 				employee_id: null,
 				view_as: null,
+				tour_version: null,
 			},
 		)
 	}

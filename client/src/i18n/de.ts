@@ -274,6 +274,41 @@ export const de: Messages = {
 	'account.openItemsInNewTab': 'Objekte in neuem Tab öffnen',
 	'account.openItemsInNewTabDescription': 'Links zu Objekten in einem neuen Browser-Tab öffnen.',
 	'account.loadFailed': 'Konto konnte nicht geladen werden.',
+	// guided tour
+	'tour.progress': 'Schritt {step} von {total}',
+	'tour.next': 'Weiter',
+	'tour.finish': 'Fertig',
+	'tour.skip': 'Tour überspringen',
+	'tour.start': 'Tour starten',
+	'tour.settingsLabel': 'Geführte Tour',
+	'tour.settingsHint': 'Zeigt, wo was zu finden ist.',
+	'tour.welcome.title': 'Willkommen bei {app}',
+	'tour.welcome.body':
+		'Eine kurze Tour, wo was zu finden ist.',
+	'tour.dashboard.body': ' Überblick über die gewählte Firma.',
+	'tour.dashboard.scoped':
+		'Startseite: Ihre Firma auf einen Blick, mit Standorten, Geräten und offenen Tickets.',
+	'tour.nav.organization':
+		'Personen und Orte: Mitarbeiter, Standorte und Bereiche mit Grundrissen.',
+	'tour.nav.devices': 'Racks, Geräte und Netzwerkdosen.',
+	'tour.nav.catalog':
+		'Gemeinsame Stammdaten: Hersteller, Gerätetypen, Geräterollen und Managed-Pakete.',
+	'tour.nav.reports': 'Dokumente und Abrechnung.',
+	'tour.nav.customization': 'Ihre gespeicherten Filter und Tabellenlayouts.',
+	'tour.nav.integrations': 'Angebundene Systeme, Abgleich ihrer Datensätze und Sync-Berichte.',
+	'tour.nav.administration': 'Benutzer und Rollen, Einstellungen, Protokolle und Systemzustand.',
+	'tour.quickAdd.title': 'Schnell anlegen',
+	'tour.quickAdd.body':
+		'Maus über einen Eintrag der Seitenleiste: + legt neu an, der Pfeil importiert.',
+	'tour.tenant.body': 'Firma wählen: Listen zeigen nur ihre Daten, Neues gehört zu ihr.',
+	'tour.tenant.fixedTitle': 'Ihre Firma',
+	'tour.tenant.fixed': 'Alles, was Sie sehen, gehört zu dieser Firma.',
+	'tour.ticket.body':
+		'Problem oder Anfrage melden. Auf einer Geräteseite ist das Gerät schon eingetragen.',
+	'tour.search.body': 'Findet jedes Objekt, jede Seite und Aktion. Tastenkürzel: {key}.',
+	'tour.help.body': 'Öffnet die Dokumentation der aktuellen Seite.',
+	'tour.account.body':
+		'Sprache, Passwort und weitere Einstellungen. Hier lässt sich die Tour neu starten.',
 	'viewAs.section': 'Als Rolle ansehen',
 	'viewAs.role': 'Rolle',
 	'viewAs.description':
@@ -2026,6 +2061,7 @@ export const de: Messages = {
 	'api.passwordChangeFailed': 'Das Passwort konnte nicht geändert werden.',
 	'api.viewAsRolesFailed': 'Die Rollen zum Ansehen konnten nicht geladen werden.',
 	'api.viewAsFailed': 'Die Rolle konnte nicht gewechselt werden.',
+	'api.tourSaveFailed': 'Der Stand der Tour konnte nicht gespeichert werden.',
 	'api.signInFailed': 'Anmeldung fehlgeschlagen.',
 	'api.networkError': 'Ein Netzwerkfehler ist aufgetreten. Bitte versuchen Sie es erneut.',
 	'api.notSignedIn': 'Nicht angemeldet',

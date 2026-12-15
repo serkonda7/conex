@@ -37,6 +37,8 @@ function setCollapsed(next: boolean): void {
 
 interface NavGroup {
 	label: MessageKey
+	/** What the group holds, shown by the guided tour. */
+	tour: MessageKey
 	paths: readonly string[]
 }
 
@@ -45,21 +47,37 @@ interface NavGroup {
 const NAV_GROUPS: readonly NavGroup[] = [
 	{
 		label: 'app.navGroup.organization',
+		tour: 'tour.nav.organization',
 		paths: ['employees', 'sites', 'locations'],
 	},
-	{ label: 'entity.device.other', paths: ['racks', 'devices', 'outlets'] },
+	{
+		label: 'entity.device.other',
+		tour: 'tour.nav.devices',
+		paths: ['racks', 'devices', 'outlets'],
+	},
 	{
 		label: 'app.navGroup.catalog',
+		tour: 'tour.nav.catalog',
 		paths: ['manufacturers', 'device-types', 'device-roles', 'rack-types', 'managed-bundles'],
 	},
-	{ label: 'app.navGroup.reports', paths: ['document-texts', 'billing'] },
-	{ label: 'app.navGroup.customization', paths: ['saved-filters', 'saved-layouts'] },
+	{
+		label: 'app.navGroup.reports',
+		tour: 'tour.nav.reports',
+		paths: ['document-texts', 'billing'],
+	},
+	{
+		label: 'app.navGroup.customization',
+		tour: 'tour.nav.customization',
+		paths: ['saved-filters', 'saved-layouts'],
+	},
 	{
 		label: 'app.navGroup.integrations',
+		tour: 'tour.nav.integrations',
 		paths: ['integrations', 'integrations/matching', 'integrations/report'],
 	},
 	{
 		label: 'app.navGroup.administration',
+		tour: 'tour.nav.administration',
 		paths: ['users', 'global-settings', 'audit-log', 'changelog', 'health'],
 	},
 ]
@@ -152,6 +170,46 @@ function navGroups(): NavSidebarGroup[] {
 			items: navSections(group.paths).map(navItem),
 		})),
 	]
+}
+
+/** A sidebar group as the guided tour presents it. */
+export interface TourNavGroup {
+	label: string
+	description: string
+	/** Names of the sections the user can open in it. */
+	sections: string[]
+	/** The group's element in the rendered sidebar; null when not shown (mobile drawer closed). */
+	element: () => Element | null
+}
+
+/**
+ * The labeled sidebar groups the signed-in user sees, for the guided tour.
+ * `NavSidebar` leaves out groups without items, so a group's element is
+ * found by its position among the non-empty ones.
+ */
+export function tourNavGroups(): TourNavGroup[] {
+	const rendered = navGroups().filter((group) => group.items.length > 0)
+	const out: TourNavGroup[] = []
+	for (const group of NAV_GROUPS) {
+		const sections = navSections(group.paths)
+		if (sections.length === 0) {
+			continue
+		}
+		const index = rendered.findIndex((g) => g.id === group.label)
+		out.push({
+			label: t(group.label),
+			description: t(group.tour),
+			sections: sections.map((section) => section.navLabel?.() ?? section.noun(2)),
+			element: () =>
+				document.querySelectorAll('.app-sidebar .nav-sidebar-group').item(index) ?? null,
+		})
+	}
+	return out
+}
+
+/** The dashboard's sidebar link; null when not shown. */
+export function tourDashboardElement(): Element | null {
+	return document.querySelector('.app-sidebar a.nav-sidebar-link[href="/dashboard"]')
 }
 
 /** Version (with commit when known) and build date of the client bundle. */

@@ -2521,9 +2521,16 @@ export const SessionUserSchema = v.object({
 	 * `role` stays the user's own.
 	 */
 	view_as: v.nullable(v.object({ id: v.number(), name: v.string() })),
+	/** Guided tour version the user finished or skipped; null = never seen. */
+	tour_version: v.nullable(v.number()),
 })
 
 export type SessionUser = v.InferOutput<typeof SessionUserSchema>
+
+/** `PUT /auth/tour`: the guided tour version the user finished or skipped. */
+export const TourSeenSchema = v.strictObject({
+	version: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1_000_000)),
+})
 
 /** `PUT /auth/view-as`: the role to view the app as, null to return to the own role. */
 export const ViewAsSchema = v.strictObject({

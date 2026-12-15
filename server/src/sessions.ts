@@ -127,6 +127,7 @@ export async function authenticate(sid: string, sub: string): Promise<CurrentUse
 			role_id: users.role_id,
 			role_name: roles.name,
 			employee_id: users.employee_id,
+			tour_version: users.tour_version,
 			view_as_role_id: session.view_as_role_id,
 			permissions: sql<string[]>`coalesce((${permissions}), '[]'::jsonb)`,
 			tenant_ids: sql<number[] | null>`case when ${users.employee_id} is not null
@@ -163,6 +164,7 @@ export async function authenticate(sid: string, sub: string): Promise<CurrentUse
 		view_as: viewed ? { role_id: viewed.id, role_name: viewed.name } : null,
 		tenant_ids: row.tenant_ids,
 		employee_id: row.employee_id,
+		tour_version: row.tour_version,
 	}
 }
 
