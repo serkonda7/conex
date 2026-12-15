@@ -86,11 +86,6 @@ export function ExternalPageLinks(props: { pages: ExternalPage[] }): JSX.Element
 		<For each={canSeeExternalLinks() ? props.pages : []}>
 			{(page: ExternalPage): JSX.Element => (
 				<span>
-					<ExternalSystemLink
-						href={page.url}
-						label={providerLabel(page.provider)}
-						iconUrl={providerIcon(page.provider)}
-					/>
 					<Show when={page.remote_url}>
 						{(href: () => string) => (
 							<a
@@ -107,6 +102,11 @@ export function ExternalPageLinks(props: { pages: ExternalPage[] }): JSX.Element
 							</a>
 						)}
 					</Show>
+					<ExternalSystemLink
+						href={page.url}
+						label={providerLabel(page.provider)}
+						iconUrl={providerIcon(page.provider)}
+					/>
 				</span>
 			)}
 		</For>

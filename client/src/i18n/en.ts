@@ -277,6 +277,7 @@ export const en = {
 	'account.settingsSubtitle': 'Manage your account and preferences.',
 	'account.sectionAuthentication': 'Authentication',
 	'account.sectionPreferences': 'Preferences',
+	'account.sectionTours': 'Tours',
 	'account.password': 'Password',
 	'account.openItemsInNewTab': 'Open items in new tab',
 	'account.openItemsInNewTabDescription': 'Open links to items in a new browser tab.',
@@ -284,10 +285,23 @@ export const en = {
 	// guided tour
 	'tour.progress': 'Step {step} of {total}',
 	'tour.next': 'Next',
+	'tour.list.title': 'Working with lists',
+	'tour.list.body': 'Most lists work like this one.',
+	'tour.list.sort.title': 'Sort',
+	'tour.list.sort.body':
+		'Click a column header to sort, again to reverse, a third time to reset.',
+	'tour.list.columns.body':
+		'Show, hide and drag columns into order. Drag a header edge to resize.',
+	'tour.list.layouts.body':
+		'Arrow beside "{columns}": save the current columns under a name or apply a saved layout.',
+	'tour.list.filters.body':
+		'Narrow the list by field. Active filters show above the list; click one to remove it.',
+	'tour.list.savedFilters.body':
+		'Set filters, then "{save}" beside them to keep them under a name, optionally with a column layout. Pick saved filters here.',
 	'tour.finish': 'Finish',
 	'tour.skip': 'Skip tour',
 	'tour.start': 'Start tour',
-	'tour.settingsLabel': 'Guided tour',
+	'tour.app.title': 'App overview',
 	'tour.welcome.title': 'Welcome to {app}',
 	'tour.welcome.body':
 		'A short tour of where to find what. Signed in with role "{role}": you only see what it allows.',

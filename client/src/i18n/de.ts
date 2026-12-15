@@ -279,6 +279,7 @@ export const de: Messages = {
 	'account.settingsSubtitle': 'Verwalten Sie Ihr Konto und Ihre Einstellungen.',
 	'account.sectionAuthentication': 'Authentifizierung',
 	'account.sectionPreferences': 'Voreinstellungen',
+	'account.sectionTours': 'Touren',
 	'account.password': 'Passwort',
 	'account.openItemsInNewTab': 'Objekte in neuem Tab öffnen',
 	'account.openItemsInNewTabDescription': 'Links zu Objekten in einem neuen Browser-Tab öffnen.',
@@ -286,10 +287,23 @@ export const de: Messages = {
 	// guided tour
 	'tour.progress': 'Schritt {step} von {total}',
 	'tour.next': 'Weiter',
+	'tour.list.title': 'Arbeiten mit Listen',
+	'tour.list.body': 'Die meisten Listen funktionieren wie diese.',
+	'tour.list.sort.title': 'Sortieren',
+	'tour.list.sort.body':
+		'Klick auf eine Spaltenüberschrift sortiert, erneut umgekehrt, ein drittes Mal unsortiert.',
+	'tour.list.columns.body':
+		'Spalten ein- und ausblenden und per Ziehen anordnen. Breite: Rand der Überschrift ziehen.',
+	'tour.list.layouts.body':
+		'Pfeil neben „{columns}“: aktuelle Spalten unter einem Namen speichern oder ein gespeichertes Layout anwenden.',
+	'tour.list.filters.body':
+		'Liste nach Feldern eingrenzen. Aktive Filter stehen über der Liste; Klick entfernt einen.',
+	'tour.list.savedFilters.body':
+		'Filter setzen, dann „{save}“ daneben: unter einem Namen sichern, optional mit Spaltenlayout. Gespeicherte Filter hier wählen.',
 	'tour.finish': 'Fertig',
 	'tour.skip': 'Tour überspringen',
 	'tour.start': 'Tour starten',
-	'tour.settingsLabel': 'Geführte Tour',
+	'tour.app.title': 'App-Überblick',
 	'tour.welcome.title': 'Willkommen bei {app}',
 	'tour.welcome.body': 'Eine kurze Tour, wo was zu finden ist.',
 	'tour.dashboard.body': ' Überblick über die gewählte Firma.',

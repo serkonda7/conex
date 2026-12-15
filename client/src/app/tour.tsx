@@ -11,7 +11,11 @@
  * steps, a tenant-scoped customer login sees its own tenant and the ticket
  * button. A step whose element is not on screen (e.g. the sidebar on narrow
  * screens) shows as a centered card.
+ *
+ * Tours of a page ({@link runTour}) are started from the account settings
+ * and not tracked per user.
  */
+
 import { Result } from 'better-result'
 import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from 'solid-js'
 import { markTourSeen, type SessionUser } from '../api/auth'
@@ -27,18 +31,22 @@ export const TOUR_VERSION = 1
 
 type Placement = 'right' | 'bottom'
 
-interface TourStep {
+export interface TourStep {
 	title: string
 	body: string
 	/** Element to highlight; a step without one shows centered. */
 	target?: () => Element | null
+	/** Further element highlighted with the target, e.g. a panel it opened. */
+	also?: () => Element | null
+	/** Runs before the step shows (e.g. opens a panel); the returned function undoes it on leaving. */
+	enter?: () => (() => void) | undefined
 	placement?: Placement
 	/** Shows the target as hovered (e.g. a sidebar entry with its hover actions). */
 	hover?: boolean
 }
 
 /** Element marked `data-tour="<id>"` in the shell. */
-function marked(id: string): () => Element | null {
+export function marked(id: string): () => Element | null {
 	return () => document.querySelector(`[data-tour="${id}"]`)
 }
 
@@ -57,7 +65,8 @@ function tourSteps(user: SessionUser): TourStep[] {
 			placement: 'right',
 		},
 	]
-	for (const group of tourNavGroups()) {
+	// Customization belongs to the list tour, beside the saved filters and layouts.
+	for (const group of tourNavGroups().filter((g) => g.key !== 'app.navGroup.customization')) {
 		steps.push({
 			title: group.label,
 			body: group.description,
@@ -115,11 +124,17 @@ function tourSteps(user: SessionUser): TourStep[] {
 	return steps
 }
 
-const [running, setRunning] = createSignal(false)
+/** The running tour: the app shell tour, or the steps of a page tour. */
+const [running, setRunning] = createSignal<'app' | (() => TourStep[]) | null>(null)
 
-/** Starts the tour (from the account settings). */
+/** Starts the app shell tour (from the account settings). */
 export function startTour(): void {
-	setRunning(true)
+	setRunning('app')
+}
+
+/** Starts a tour of the current page, e.g. after opening a page to show. */
+export function runTour(steps: () => TourStep[]): void {
+	setRunning(() => steps)
 }
 
 /** Usernames the tour was offered to on sign-in in this page load (the shell remounts on a language switch). */
@@ -135,6 +150,21 @@ function onForm(routePath: string): boolean {
 function visibleRect(el: Element | null | undefined): DOMRect | null {
 	const rect = el?.getBoundingClientRect()
 	return rect && rect.width > 0 && rect.height > 0 ? rect : null
+}
+
+/** The box around both, or whichever is there. */
+function unionRect(a: DOMRect | null, b: DOMRect | null): DOMRect | null {
+	if (!a || !b) {
+		return a ?? b
+	}
+	const left = Math.min(a.left, b.left)
+	const top = Math.min(a.top, b.top)
+	return new DOMRect(
+		left,
+		top,
+		Math.max(a.right, b.right) - left,
+		Math.max(a.bottom, b.bottom) - top,
+	)
 }
 
 const GAP = 12
@@ -181,15 +211,38 @@ export function GuidedTour(props: { user: SessionUser }): JSX.Element {
 		startTour()
 	})
 
+	function end(app: boolean): void {
+		setRunning(null)
+		if (!app) {
+			return
+		}
+		void markTourSeen(TOUR_VERSION).then((res) => {
+			if (Result.isError(res)) {
+				console.error('Saving the tour state failed', res.error)
+			}
+		})
+	}
+
 	return (
-		<Show when={running()}>
-			<TourDialog user={props.user} onEnd={() => setRunning(false)} />
+		<Show when={running()} keyed>
+			{(tour: 'app' | (() => TourStep[])) => (
+				<TourDialog
+					steps={tour === 'app' ? tourSteps(props.user) : tour()}
+					expandSidebar={tour === 'app'}
+					onEnd={() => end(tour === 'app')}
+				/>
+			)}
 		</Show>
 	)
 }
 
-function TourDialog(props: { user: SessionUser; onEnd: () => void }): JSX.Element {
-	const steps = tourSteps(props.user)
+function TourDialog(props: {
+	steps: TourStep[]
+	/** Unfolds the sidebar for steps on its entries. */
+	expandSidebar: boolean
+	onEnd: () => void
+}): JSX.Element {
+	const steps = props.steps
 	const [index, setIndex] = createSignal(0)
 	const [rect, setRect] = createSignal<DOMRect | null>(null)
 	const [position, setPosition] = createSignal<{ left: number; top: number } | null>(null)
@@ -201,7 +254,7 @@ function TourDialog(props: { user: SessionUser; onEnd: () => void }): JSX.Elemen
 	const last = (): boolean => index() === steps.length - 1
 
 	function layout(): void {
-		const current = visibleRect(step().target?.())
+		const current = unionRect(visibleRect(step().target?.()), visibleRect(step().also?.()))
 		setRect(current)
 		if (card) {
 			setPosition(
@@ -217,6 +270,10 @@ function TourDialog(props: { user: SessionUser; onEnd: () => void }): JSX.Elemen
 	// Per step: bring the target into view, then place the card once it rendered.
 	createEffect(
 		on(index, () => {
+			const leave = step().enter?.()
+			if (leave) {
+				onCleanup(leave)
+			}
 			const target = step().target?.()
 			target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 			if (step().hover && target) {
@@ -232,8 +289,10 @@ function TourDialog(props: { user: SessionUser; onEnd: () => void }): JSX.Elemen
 	)
 
 	// Unfold the sidebar before the first step measures its targets.
-	setTourExpanded(true)
-	onCleanup(() => setTourExpanded(false))
+	if (props.expandSidebar) {
+		setTourExpanded(true)
+		onCleanup(() => setTourExpanded(false))
+	}
 
 	onMount(() => {
 		dialog?.showModal()
@@ -248,11 +307,6 @@ function TourDialog(props: { user: SessionUser; onEnd: () => void }): JSX.Elemen
 	function end(): void {
 		dialog?.close()
 		props.onEnd()
-		void markTourSeen(TOUR_VERSION).then((res) => {
-			if (Result.isError(res)) {
-				console.error('Saving the tour state failed', res.error)
-			}
-		})
 	}
 
 	function onKeyDown(e: KeyboardEvent): void {
@@ -274,6 +328,8 @@ function TourDialog(props: { user: SessionUser; onEnd: () => void }): JSX.Elemen
 				end()
 			}}
 			onKeyDown={onKeyDown}
+			// Keeps panels a step opened from closing on outside presses.
+			on:pointerdown={(e: PointerEvent) => e.stopPropagation()}
 		>
 			<div
 				class="tour-backdrop"
