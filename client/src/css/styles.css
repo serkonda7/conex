@@ -3924,6 +3924,13 @@ del.diff-removed {
 	min-width: 0;
 }
 
+/* List name cell: floor plan button right after the name, centred vertically. */
+.name-with-plan {
+	display: inline-flex;
+	align-items: center;
+	gap: 1rem;
+}
+
 .plan-button {
 	display: inline-flex;
 	align-items: center;
@@ -3937,6 +3944,12 @@ del.diff-removed {
 .plan-button:hover {
 	background-color: var(--bg-hover);
 	text-decoration: none;
+}
+
+/* In a list row the row hover already uses --bg-hover. */
+tbody .plan-button:hover {
+	background-color: var(--primary-tint);
+	border-color: var(--primary);
 }
 
 /* Not drawn yet: quieter than a link to an existing plan. */
