@@ -20,6 +20,7 @@ export const de: Messages = {
 	'common.save': 'Speichern',
 	'common.saveAndNext': 'Speichern & Weiter',
 	'common.saving': 'Wird gespeichert…',
+	'common.saved': 'Gespeichert',
 	'common.close': 'Schließen',
 	'common.confirmDiscard': 'Die nicht gespeicherten Änderungen verwerfen?',
 	'common.copy': 'Kopieren',
@@ -274,6 +275,40 @@ export const de: Messages = {
 	'account.openItemsInNewTab': 'Objekte in neuem Tab öffnen',
 	'account.openItemsInNewTabDescription': 'Links zu Objekten in einem neuen Browser-Tab öffnen.',
 	'account.loadFailed': 'Konto konnte nicht geladen werden.',
+	// guided tour
+	'tour.progress': 'Schritt {step} von {total}',
+	'tour.next': 'Weiter',
+	'tour.finish': 'Fertig',
+	'tour.skip': 'Tour überspringen',
+	'tour.start': 'Tour starten',
+	'tour.settingsLabel': 'Geführte Tour',
+	'tour.welcome.title': 'Willkommen bei {app}',
+	'tour.welcome.body': 'Eine kurze Tour, wo was zu finden ist.',
+	'tour.dashboard.body': ' Überblick über die gewählte Firma.',
+	'tour.dashboard.scoped':
+		'Startseite: Ihre Firma auf einen Blick, mit Standorten, Geräten und offenen Tickets.',
+	'tour.nav.organization': 'Personen und Räumlichkeiten der Firma bis zum Grundriss.',
+	'tour.nav.devices': 'Die Hardware vor Ort: was wo steht und wie es verbunden ist.',
+	'tour.nav.catalog':
+		'Globale Stammdaten: Hersteller, Gerätetypen und -rollen, MSP Managed-Pakete, Service-Level und Prioritäten.',
+	'tour.nav.reports': 'Dokumententexte anpassen und Abrechnungsdaten der Pakete prüfen.',
+	'tour.nav.customization': 'Gespeicherte Filter und Tabellenlayouts.',
+	'tour.nav.integrations':
+		'Angebundene Systeme, Objektzuordnungen und Abweichungen im Datenbestand.',
+	'tour.nav.administration': 'Nutzerverwaltung, Logs und Systemstatus.',
+	'tour.quickAdd.title': 'Schnell anlegen',
+	'tour.quickAdd.body':
+		'Neue Objekte können fast überall schnell aus der Seitenleiste angelegt werden.',
+	'tour.tenant.body': 'Zeigt nur Daten der gewählten Firma oder Gruppe.',
+	'tour.tenant.title': 'Firmenauswahl',
+	'tour.tenant.fixedTitle': 'Ihre Firma',
+	'tour.tenant.fixed': 'Alles, was Sie sehen, gehört zu dieser Firma.',
+	'tour.ticket.body':
+		'Erstellt ein neues Ticket. Gerät und Mitarbeiter werden soweit möglich automatisch eingetragen.',
+	'tour.search.body': 'Finde Objekte, Seiten und Aktionen. Tastenkürzel: {key}.',
+	'tour.help.body': 'Öffnet die Dokumentation der aktuellen Seite.',
+	'tour.account.body':
+		'Sprache, Passwort und weitere Einstellungen. Hier lässt sich die Tour neu starten.',
 	'viewAs.section': 'Als Rolle ansehen',
 	'viewAs.role': 'Rolle',
 	'viewAs.description':
@@ -369,6 +404,7 @@ export const de: Messages = {
 	'app.navImport': '{label} importieren',
 	'app.navGroup.organization': 'Firma',
 	'app.navGroup.catalog': 'Katalog',
+	'app.navGroup.reports': 'Berichte',
 	'app.nav.managedService': 'MSP',
 	'app.nav.usersRoles': 'Nutzer und Rollen',
 	'app.navGroup.customization': 'Anpassung',
@@ -597,7 +633,7 @@ export const de: Messages = {
 	'outlet.empty':
 		'Noch keine Dosen vorhanden. Setzen Sie den Bereich einer Dose an ihrem Patchfeld oder platzieren Sie sie auf einem Grundriss.',
 	'outlet.cabled': 'Verkabelt',
-	'locationType.building': 'Gebäude',
+	'locationType.building': 'Gebäudeteil',
 	'locationType.floor': 'Etage',
 	'locationType.room': 'Raum',
 	'locationType.desk': 'Arbeitsplatz',
@@ -1417,6 +1453,8 @@ export const de: Messages = {
 		'Strg + Scrollen oder Zwei-Finger-Geste zum Zoomen; vergrößert zum Verschieben ziehen oder W A S D',
 	'floorplan.undo': 'Rückgängig',
 	'floorplan.redo': 'Wiederholen',
+	'floorplan.saveAndClose': 'Speichern & schließen',
+	'floorplan.saveHint': 'Speichern (Strg + S)',
 	'floorplan.undoHint': 'Rückgängig (Strg + Z)',
 	'floorplan.redoHint': 'Wiederholen (Strg + Umschalt + Z)',
 
@@ -1432,11 +1470,13 @@ export const de: Messages = {
 	'drawnPlan.drawHint': 'Werkzeug wählen, dann auf den Plan klicken',
 	'drawnPlan.openingPlaceHint':
 		'Auf eine Wand ziehen, oder anklicken und dann eine Wand anklicken',
+	'drawnPlan.slidingDoorPlaceHint':
+		'Auf eine Wand ziehen, oder anklicken und dann eine Wand anklicken oder von Wand zu Wand ziehen',
 	'drawnPlan.catalog': 'Katalog',
 	'drawnPlan.modeBuild': 'Bauen',
-	'drawnPlan.modeFurnish': 'Einrichten',
 	'drawnPlan.modeNetwork': 'Netzwerk',
 	'drawnPlan.modePlan': 'Plan',
+	'drawnPlan.modePlanLayers': 'Plan & Ebenen',
 	'drawnPlan.unplacedCount.one': '{count} Rack, Gerät oder Dose noch nicht im Plan',
 	'drawnPlan.unplacedCount.other': '{count} Racks, Geräte und Dosen noch nicht im Plan',
 	'drawnPlan.toolSelect': 'Auswählen',
@@ -1450,6 +1490,7 @@ export const de: Messages = {
 	'drawnPlan.shortcutsSelect': 'Auswählen',
 	'drawnPlan.shortcutsDraw': 'Beim Zeichnen',
 	'drawnPlan.shortcutsView': 'Ansicht',
+	'drawnPlan.shortcutSave': 'Speichern',
 	'drawnPlan.shortcutUndo': 'Rückgängig',
 	'drawnPlan.shortcutRedo': 'Wiederholen',
 	'drawnPlan.shortcutDuplicate': 'Duplizieren',
@@ -1499,6 +1540,8 @@ export const de: Messages = {
 	'drawnPlan.wallNextHint':
 		'Nächste Ecke klicken oder Länge + Enter. Doppelklick oder Enter beendet.',
 	'drawnPlan.openingHint': 'Wand anklicken, um es einzusetzen.',
+	'drawnPlan.slidingDoorHint':
+		'Wand anklicken, um sie einzusetzen. Von Wand zu Wand ziehen, um sie dazwischen zu spannen.',
 	'drawnPlan.stairsHint':
 		'Vom Fuß zum Austritt ziehen, oder Fuß und Podeste klicken, dann Austritt doppelklicken.',
 	'drawnPlan.stairsNextHint':
@@ -1548,6 +1591,7 @@ export const de: Messages = {
 	'drawnPlan.newPartitionThickness': 'Stärke neuer Raumteiler (cm)',
 	'drawnPlan.newPartitionHeight': 'Höhe neuer Raumteiler (cm)',
 	'drawnPlan.partitionEnd': 'Ende des Raumteilers, zum Verschieben ziehen',
+	'drawnPlan.spanDoorEnd': 'Türende, entlang oder auf eine Wand ziehen',
 	'drawnPlan.pillarShape': 'Form',
 	'drawnPlan.diameter': 'Durchmesser (cm)',
 	'drawnPlan.toolDesk': 'Tisch',
@@ -1561,9 +1605,6 @@ export const de: Messages = {
 		'Klicken stellt einen Tisch an die nächste Wand, oder entlang seiner Rückkante ziehen.',
 	'drawnPlan.deskNextHint': 'Am Ende der Rückkante loslassen. V bricht ab.',
 	'drawnPlan.roomHint': 'In geschlossene Wände klicken zum Füllen, oder die Ecken klicken.',
-	'drawnPlan.toolRoomWalls': 'Raum mit Wänden',
-	'drawnPlan.roomWallsHint': 'Rechteck ziehen oder zwei gegenüberliegende Ecken klicken.',
-	'drawnPlan.roomWallsNextHint': 'Gegenüberliegende Ecke klicken. V bricht ab.',
 	'drawnPlan.roomNextHint':
 		'Nächste Ecke klicken oder Länge + Enter. Doppelklick oder Enter schließt, V verwirft.',
 	'drawnPlan.newTrayWidth': 'Breite neuer Trassen (cm)',
@@ -1612,6 +1653,7 @@ export const de: Messages = {
 	'drawnPlan.openBuilding': '{name} öffnen',
 	'drawnPlan.shownBeneath': 'Unter diesem Plan gezeigt',
 	'drawnPlan.view': 'Ansicht',
+	'drawnPlan.layers': 'Ebenen',
 	'drawnPlan.layerRooms': 'Räume',
 	'drawnPlan.layerDesks': 'Tische',
 	'drawnPlan.layerNetwork': 'Netzwerk',
@@ -2025,6 +2067,7 @@ export const de: Messages = {
 	'api.passwordChangeFailed': 'Das Passwort konnte nicht geändert werden.',
 	'api.viewAsRolesFailed': 'Die Rollen zum Ansehen konnten nicht geladen werden.',
 	'api.viewAsFailed': 'Die Rolle konnte nicht gewechselt werden.',
+	'api.tourSaveFailed': 'Der Stand der Tour konnte nicht gespeichert werden.',
 	'api.signInFailed': 'Anmeldung fehlgeschlagen.',
 	'api.networkError': 'Ein Netzwerkfehler ist aufgetreten. Bitte versuchen Sie es erneut.',
 	'api.notSignedIn': 'Nicht angemeldet',
@@ -2265,7 +2308,8 @@ export const de: Messages = {
 	'restore.saveFailed': 'Wiederherstellungsplan konnte nicht gespeichert werden',
 	'restore.clearFailed': 'Wiederherstellungsplan konnte nicht geleert werden',
 	// Dokumenttexte (Kundenseite)
-	'docText.section': 'Dokumenttexte',
+	'docText.title': 'Textbausteine',
+	'docText.pickTenant': 'Firma wählen',
 	'docText.hint': 'Textkapitel der Kundendokumente. Leer speichern entfernt den Text.',
 	'docText.document': 'Dokument',
 	'docText.kind.backup_plan': 'Datensicherungs- und Wiederherstellungsplan',

@@ -1,0 +1,1 @@
+ALTER TABLE "floorplan_drawings" ADD COLUMN "span_doors" jsonb DEFAULT '[]'::jsonb NOT NULL;

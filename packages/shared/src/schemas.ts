@@ -2521,9 +2521,16 @@ export const SessionUserSchema = v.object({
 	 * `role` stays the user's own.
 	 */
 	view_as: v.nullable(v.object({ id: v.number(), name: v.string() })),
+	/** Guided tour version the user finished or skipped; null = never seen. */
+	tour_version: v.nullable(v.number()),
 })
 
 export type SessionUser = v.InferOutput<typeof SessionUserSchema>
+
+/** `PUT /auth/tour`: the guided tour version the user finished or skipped. */
+export const TourSeenSchema = v.strictObject({
+	version: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1_000_000)),
+})
 
 /** `PUT /auth/view-as`: the role to view the app as, null to return to the own role. */
 export const ViewAsSchema = v.strictObject({
@@ -3201,6 +3208,36 @@ export const FloorplanOpeningSchema = v.pipe(
 
 export type FloorplanOpening = v.InferOutput<typeof FloorplanOpeningSchema>
 
+/** A point on a wall (`wall` is its index in `walls`), `offset` cm along it from its start `a`. */
+export const FloorplanWallAnchorSchema = v.strictObject({
+	wall: v.pipe(v.number(), v.integer(), v.minValue(0)),
+	offset: v.pipe(v.number('Offset must be a number'), v.minValue(0)),
+})
+
+export type FloorplanWallAnchor = v.InferOutput<typeof FloorplanWallAnchorSchema>
+
+/**
+ * Sliding door between two walls, not set into one: it closes the gap from
+ * `a` on one wall to `b` on another and follows both. Seen from `a` to `b`
+ * it runs along its `side` and slides open toward `hinge`, like a sliding
+ * door in a wall. It is `height` cm high (missing, a door's default).
+ */
+export const FloorplanSpanDoorSchema = v.pipe(
+	v.strictObject({
+		a: FloorplanWallAnchorSchema,
+		b: FloorplanWallAnchorSchema,
+		hinge: v.picklist(['start', 'end']),
+		side: v.picklist(['left', 'right']),
+		height: v.optional(
+			heightSchema('Door height', MIN_OPENING_HEIGHT),
+			DEFAULT_OPENING_HEIGHT.sliding_door.height,
+		),
+	}),
+	v.check((door) => door.a.wall !== door.b.wall, 'A sliding door joins two different walls'),
+)
+
+export type FloorplanSpanDoor = v.InferOutput<typeof FloorplanSpanDoorSchema>
+
 /** Narrowest and widest stairs, cm. */
 export const MIN_STAIR_WIDTH = 30
 export const MAX_STAIR_WIDTH = 1000
@@ -3553,6 +3590,16 @@ export function wallLength(wall: Pick<FloorplanWall, 'a' | 'b'>): number {
 /** How far a door or window may reach past its wall's ends: rounding slack, cm. */
 const OPENING_SLACK = 0.5
 
+/** The point `anchor` names on `wall`. */
+export function wallAnchorPoint(
+	wall: Pick<FloorplanWall, 'a' | 'b'>,
+	anchor: Pick<FloorplanWallAnchor, 'offset'>,
+): [number, number] {
+	const length = wallLength(wall)
+	const t = length > 0 ? Math.min(anchor.offset, length) / length : 0
+	return [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t]
+}
+
 /**
  * `PUT /floorplan-drawings/:id`: the sheet, the reference image and the
  * full set of walls, openings, pillars, room dividers, stairs, cable trays,
@@ -3567,6 +3614,7 @@ export const FloorplanDrawingPutSchema = v.pipe(
 		offset: v.optional(FloorplanOffsetSchema, { x: 0, y: 0 }),
 		walls: v.pipe(v.array(FloorplanWallSchema), v.maxLength(2000)),
 		openings: v.pipe(v.array(FloorplanOpeningSchema), v.maxLength(2000)),
+		span_doors: v.optional(v.pipe(v.array(FloorplanSpanDoorSchema), v.maxLength(2000)), []),
 		pillars: v.optional(v.pipe(v.array(FloorplanPillarSchema), v.maxLength(2000)), []),
 		partitions: v.optional(v.pipe(v.array(FloorplanPartitionSchema), v.maxLength(2000)), []),
 		stairs: v.optional(v.pipe(v.array(FloorplanStairSchema), v.maxLength(500)), []),
@@ -3604,6 +3652,25 @@ export const FloorplanDrawingPutSchema = v.pipe(
 			)
 		})
 	}, 'Each door and window must fit into its wall'),
+	v.check((plan) => {
+		return plan.span_doors.every((door) => {
+			const [wallA, wallB] = [plan.walls[door.a.wall], plan.walls[door.b.wall]]
+			if (
+				!wallA ||
+				!wallB ||
+				door.a.offset > wallLength(wallA) + OPENING_SLACK ||
+				door.b.offset > wallLength(wallB) + OPENING_SLACK
+			) {
+				return false
+			}
+			const [a, b] = [wallAnchorPoint(wallA, door.a), wallAnchorPoint(wallB, door.b)]
+			const width = Math.hypot(b[0] - a[0], b[1] - a[1])
+			return (
+				width >= MIN_OPENING_WIDTH - OPENING_SLACK &&
+				width <= MAX_OPENING_WIDTH + OPENING_SLACK
+			)
+		})
+	}, 'Each sliding door between walls must reach from one wall to another'),
 )
 
 export type FloorplanDrawingPut = v.InferOutput<typeof FloorplanDrawingPutSchema>
@@ -3684,6 +3751,7 @@ export interface FloorplanDrawingJson {
 	building: { location_id: number | null; site_id: number; name: string } | null
 	walls: FloorplanWall[]
 	openings: FloorplanOpening[]
+	span_doors: FloorplanSpanDoor[]
 	pillars: FloorplanPillar[]
 	partitions: FloorplanPartition[]
 	stairs: FloorplanStair[]

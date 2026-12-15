@@ -54,6 +54,8 @@ import {
 	partitionOutline,
 	pillarOutline,
 	polygonCenter,
+	spanDoorEnds,
+	spanDoorShape,
 	stairBlocks,
 	wallPieces,
 } from './drawn_plan_geometry'
@@ -408,6 +410,17 @@ export function buildPlanScene(
 			}
 		}
 	})
+
+	// Sliding doors between walls: the half-open panel.
+	for (const item of drawing.span_doors) {
+		const ends = spanDoorEnds(drawing.walls, item)
+		const panel = ends
+			? spanDoorShape({ a: ends[0], b: ends[1], hinge: item.hinge, side: item.side }).panel
+			: null
+		if (panel) {
+			batch.add(door, prism(panel, 0, item.height - 1))
+		}
+	}
 
 	// Pillars from the floor up; room dividers like low walls.
 	for (const pillar of drawing.pillars) {

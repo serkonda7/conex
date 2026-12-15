@@ -13,6 +13,7 @@ export function UserMenu(props: { user: SessionUser | null }): JSX.Element {
 			<a
 				href="/settings"
 				class="app-user-button"
+				data-tour="account"
 				aria-label={t('app.accountNamed', { name: name() })}
 			>
 				<span aria-hidden="true" class="app-nav-icon app-user-icon">
@@ -40,6 +41,7 @@ export function HelpLink(props: { href: string | null }): JSX.Element {
 			{(href: () => string) => (
 				<a
 					class="app-help-link"
+					data-tour="help"
 					href={href()}
 					target="_blank"
 					rel="noopener"

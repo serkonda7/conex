@@ -119,3 +119,18 @@ export async function setViewAs(roleId: number | null): Promise<Result<SessionUs
 		return Result.err(new Error(t('api.networkError')))
 	}
 }
+
+/** Records that the signed-in user finished or skipped guided tour `version`. */
+export async function markTourSeen(version: number): Promise<Result<void, Error>> {
+	try {
+		const res = await api_fetch('/api/auth/tour', {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ version }),
+		})
+		const body = await to_result<unknown>(res, t('api.tourSaveFailed'))
+		return body.map(() => undefined)
+	} catch {
+		return Result.err(new Error(t('api.networkError')))
+	}
+}

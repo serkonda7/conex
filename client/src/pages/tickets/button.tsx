@@ -47,6 +47,7 @@ export function CreateTicketButton(props: { scopeTenantId: number | null }): JSX
 			<button
 				type="button"
 				class="app-topbar-ticket"
+				data-tour="ticket"
 				title={t('ticket.create')}
 				aria-label={t('ticket.create')}
 				onClick={() => navigate(target())}

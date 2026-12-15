@@ -2,9 +2,10 @@
  * Stage of a drawn floor plan, shared by the view and the editor: the sheet
  * in a `ZoomViewport` (design decision 0003) with the reference image,
  * another floor of the building faded beneath (the underlay), the grid,
- * the rooms, stairs, desks, desk groups, cable trays and room dividers, the
- * walls with their doors and windows, the pillars, and the owner's overlay pieces (`children`) on
- * top; a scale bar floats in the viewport's bottom-left corner.
+ * the rooms, stairs, desks, desk groups, cable trays, room dividers and
+ * sliding doors between walls, the walls with their doors and windows, the
+ * pillars, and the owner's overlay pieces (`children`) on top; a scale bar
+ * floats in the viewport's bottom-left corner.
  *
  * The SVG's user units are the sheet's centimeters (`viewBox` = sheet), so
  * walls are drawn at their real size. HTML overlay pieces (markers, labels,
@@ -39,7 +40,10 @@ import {
 	partitionOutline,
 	pillarOutline,
 	polygonCenter,
+	type SpanDoorPlan,
 	type StairShape,
+	spanDoorEnds,
+	spanDoorShape,
 	stairShape,
 	wallPieces,
 } from './drawn_plan_geometry'
@@ -209,11 +213,29 @@ function GridLines(props: { sheet: Sheet; step: number; zoom: StageZoom }): JSX.
 	)
 }
 
-/** One door or window: its gap, then the leaf and swing, the sliding panel or the glass. */
+/**
+ * One door or window: its gap (only the hit area under a track), then the
+ * leaf and swing, the sliding track, panel and arrow, or the glass.
+ */
 export function OpeningGlyph(props: { shape: OpeningShape }): JSX.Element {
 	return (
 		<>
-			<polygon class="drawn-plan-opening-gap" points={svgPoints(props.shape.gap)} />
+			<polygon
+				class="drawn-plan-opening-gap"
+				classList={{ 'drawn-plan-opening-hit': props.shape.track !== null }}
+				points={svgPoints(props.shape.gap)}
+			/>
+			<Show when={props.shape.track}>
+				{(track: () => [Point, Point]) => (
+					<line
+						class="drawn-plan-door-track"
+						x1={track()[0][0]}
+						y1={track()[0][1]}
+						x2={track()[1][0]}
+						y2={track()[1][1]}
+					/>
+				)}
+			</Show>
 			<Show when={props.shape.glass}>
 				{(glass: () => [Point, Point]) => (
 					<line
@@ -592,6 +614,48 @@ export function WallLayer(props: {
 			)}
 		</For>
 	)
+}
+
+/**
+ * Sliding doors between walls, under the walls, which cover their ends. The
+ * editor passes a press handler and the selection.
+ */
+export function SpanDoorLayer(props: {
+	doors: StageItem<SpanDoorPlan>[]
+	selected?: ReadonlySet<string>
+	on_press?: (e: PointerEvent, key: string) => void
+}): JSX.Element {
+	return (
+		<For each={props.doors}>
+			{(entry: StageItem<SpanDoorPlan>) => (
+				<g
+					class="drawn-plan-opening"
+					classList={{
+						selected: props.selected?.has(entry.key) === true,
+						editable: props.on_press !== undefined,
+					}}
+					onPointerDown={(e: PointerEvent) => props.on_press?.(e, entry.key)}
+				>
+					<OpeningGlyph shape={spanDoorShape(entry.item)} />
+				</g>
+			)}
+		</For>
+	)
+}
+
+/** The plan's sliding doors between walls, keyed by index. */
+export function drawingSpanDoors(drawing: FloorplanDrawingJson): StageItem<SpanDoorPlan>[] {
+	return drawing.span_doors.flatMap((door, i: number) => {
+		const ends = spanDoorEnds(drawing.walls, door)
+		return ends
+			? [
+					{
+						key: `spanDoor:${i}`,
+						item: { a: ends[0], b: ends[1], hinge: door.hinge, side: door.side },
+					},
+				]
+			: []
+	})
 }
 
 /** The plan's walls with their openings, keyed by index. */

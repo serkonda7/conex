@@ -68,7 +68,6 @@ import {
 import { M365TenantCard } from '../integrations/m365'
 import { TICKET_PROVIDER } from '../tickets/add'
 import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
-import { DocumentTextsCard } from './document_texts'
 
 /** Documents about a tenant, with their names in the menu and dialog. */
 const PRINT_NAMES = {
@@ -268,7 +267,6 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 						</Show>
 					</div>
 				</div>
-				<DocumentTextsCard tenantId={props.id} />
 			</DetailShell>
 
 			<InlineError message={error()} />

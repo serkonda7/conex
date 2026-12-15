@@ -17,12 +17,14 @@ import {
 	DeskGroupLayer,
 	DeskLayer,
 	deskSeats,
+	drawingSpanDoors,
 	drawingWalls,
 	locationNames,
 	PartitionLayer,
 	PillarLayer,
 	percentOf,
 	RoomLayer,
+	SpanDoorLayer,
 	type StageItem,
 	type StageReference,
 	StairLayer,
@@ -113,6 +115,7 @@ export function FloorplanBlockView(props: { block: FloorplanBlock }): JSX.Elemen
 				<DeskGroupLayer groups={groups()} />
 				<TrayLayer trays={stageItems('tray', drawing().trays)} />
 				<PartitionLayer partitions={stageItems('partition', drawing().partitions)} />
+				<SpanDoorLayer doors={drawingSpanDoors(drawing())} />
 				<WallLayer walls={drawingWalls(drawing())} />
 				<PillarLayer pillars={stageItems('pillar', drawing().pillars)} />
 			</svg>

@@ -31,10 +31,12 @@ import {
 } from './drawn_plan_geometry'
 import { ringEdges, type SnapTargets } from './drawn_plan_snap'
 import {
+	drawingSpanDoors,
 	drawingWalls,
 	PillarLayer,
 	RoomLayer,
 	type Sheet,
+	SpanDoorLayer,
 	StairGlyph,
 	StairLayer,
 	stageItems,
@@ -218,6 +220,7 @@ export function UnderlayLayer(props: {
 					stair,
 				}))}
 			/>
+			<SpanDoorLayer doors={drawingSpanDoors(props.drawing)} />
 			<WallLayer walls={drawingWalls(props.drawing)} />
 			<PillarLayer pillars={stageItems('underlay-pillar', props.drawing.pillars)} />
 		</g>

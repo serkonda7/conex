@@ -537,3 +537,14 @@ export async function changeOwnPassword(
 	})
 	return written.map(() => undefined)
 }
+
+/** Records the guided tour version `id` finished or skipped. */
+export async function setTourVersion(
+	id: number,
+	version: number,
+): Promise<Result<undefined, Error>> {
+	const written = await tryWrite(async () => {
+		await getDb().update(users).set({ tour_version: version }).where(eq(users.id, id))
+	})
+	return written.map(() => undefined)
+}

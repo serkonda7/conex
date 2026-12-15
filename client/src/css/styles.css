@@ -959,9 +959,19 @@ tbody tr:last-child td {
 	background-color: var(--primary-tint);
 }
 
-/* Version, commit and build date: on separate lines. */
+/* Version, commit and build date: on separate lines; the rail shows only
+   the version. */
 .app-build-info {
 	white-space: pre-line;
+}
+
+.app-build-version,
+.nav-sidebar-collapsed .app-build-info {
+	display: none;
+}
+
+.nav-sidebar-collapsed .app-build-version {
+	display: inline;
 }
 
 .app-nav-icon {
@@ -3914,6 +3924,13 @@ del.diff-removed {
 	min-width: 0;
 }
 
+/* List name cell: plan buttons lined up by `NameWithPlan`'s margin. */
+.name-with-plan {
+	display: inline-flex;
+	align-items: center;
+	white-space: nowrap;
+}
+
 .plan-button {
 	display: inline-flex;
 	align-items: center;
@@ -3927,6 +3944,12 @@ del.diff-removed {
 .plan-button:hover {
 	background-color: var(--bg-hover);
 	text-decoration: none;
+}
+
+/* In a list row the row hover already uses --bg-hover. */
+tbody .plan-button:hover {
+	background-color: var(--primary-tint);
+	border-color: var(--primary);
 }
 
 /* Not drawn yet: quieter than a link to an existing plan. */
@@ -4754,6 +4777,12 @@ del.diff-removed {
 .floorplan-history-button {
 	display: inline-grid;
 	place-items: center;
+}
+
+/* Save keeps the editor open: "✓ Saved" shows on the button for a moment. */
+.modal-actions button.floorplan-saved:disabled {
+	opacity: 1;
+	cursor: default;
 }
 
 /*
@@ -6808,6 +6837,12 @@ a.rack-shelf-plate:hover {
 	opacity: 0.5;
 }
 
+.drawn-plan-layer-count {
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+	font-variant-numeric: tabular-nums;
+}
+
 .drawn-plan-swatch {
 	flex: none;
 	width: 0.65rem;
@@ -6947,15 +6982,31 @@ a.rack-shelf-plate:hover {
 	stroke-dasharray: 4 3;
 }
 
+/* Lightly tinted, so a panel does not read as a piece of wall. */
 .drawn-plan-door-panel {
-	fill: var(--bg-surface);
+	fill: color-mix(in srgb, var(--text-secondary) 18%, var(--bg-surface));
 	stroke: var(--text-secondary);
-	stroke-width: calc(1.5px * var(--line-zoom, 1));
+	stroke-width: calc(1px * var(--line-zoom, 1));
 	vector-effect: non-scaling-stroke;
 }
 
+/* Coloured, so the way a sliding door opens stands out from the lines of the plan. */
 .drawn-plan-door-slide {
+	stroke: var(--warning);
+	stroke-width: calc(1.5px * var(--line-zoom, 1));
+}
+
+/* Between walls there is no wall to cut: a dashed track, its strip only the hit area. */
+.drawn-plan-opening-gap.drawn-plan-opening-hit {
+	fill: transparent;
+	stroke: none;
+}
+
+.drawn-plan-door-track {
+	stroke: var(--text-secondary);
 	stroke-width: calc(1px * var(--line-zoom, 1));
+	stroke-dasharray: 4 3;
+	vector-effect: non-scaling-stroke;
 }
 
 .drawn-plan-opening.editable {
@@ -6963,11 +7014,12 @@ a.rack-shelf-plate:hover {
 	touch-action: none;
 }
 
-.drawn-plan-opening.selected .drawn-plan-opening-gap,
+.drawn-plan-opening.selected .drawn-plan-opening-gap:not(.drawn-plan-opening-hit),
 .drawn-plan-opening.selected .drawn-plan-door-leaf,
 .drawn-plan-opening.selected .drawn-plan-door-swing,
 .drawn-plan-opening.selected .drawn-plan-door-panel,
-.drawn-plan-opening.selected .drawn-plan-door-slide {
+.drawn-plan-opening.selected .drawn-plan-door-slide,
+.drawn-plan-opening.selected .drawn-plan-door-track {
 	stroke: var(--primary-text);
 }
 
@@ -8702,4 +8754,102 @@ span.bundle-rule-op {
 
 [aria-expanded="true"] > .dropdown-caret {
 	transform: rotate(180deg);
+}
+
+/* Guided tour (`app/tour.tsx`): a full-viewport modal dialog holding the
+   dimmed backdrop, with a cut-out around the highlighted element, and the
+   step card next to it. */
+dialog.tour {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--text);
+	overflow: hidden;
+}
+
+dialog.tour::backdrop {
+	background: transparent;
+}
+
+.tour-backdrop {
+	position: fixed;
+	inset: 0;
+	background: rgba(0, 0, 0, 0.55);
+}
+
+.tour-backdrop.tour-spotlight {
+	inset: auto;
+	background: transparent;
+	border-radius: 6px;
+	outline: 2px solid var(--primary);
+	box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.55);
+	transition:
+		left 200ms ease,
+		top 200ms ease,
+		width 200ms ease,
+		height 200ms ease;
+}
+
+.tour-card {
+	position: fixed;
+	width: min(22rem, calc(100vw - 1rem));
+	padding: 1rem;
+	background: var(--bg-surface);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	box-shadow: var(--shadow);
+}
+
+.tour-card h3 {
+	margin: 0 0 0.4rem;
+	font-size: var(--font-size-lg);
+}
+
+.tour-card p {
+	margin: 0 0 0.6rem;
+}
+
+.tour-card .tour-progress {
+	margin-bottom: 0.25rem;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+}
+
+/* A sidebar entry the tour shows as hovered, hover actions included. */
+.app-sidebar .nav-sidebar-item.tour-hover {
+	background: var(--nav-sidebar-hover-bg);
+}
+
+.app-sidebar .nav-sidebar-item.tour-hover .nav-sidebar-action {
+	opacity: 1;
+}
+
+/* The pointer as if on its first action, the add button. */
+.app-sidebar .nav-sidebar-item.tour-hover .nav-sidebar-action:first-of-type:not(:disabled) {
+	border-color: var(--nav-sidebar-border);
+	background-color: var(--primary-tint);
+	color: inherit;
+}
+
+.tour-actions {
+	display: flex;
+	gap: 0.4rem;
+	margin-top: 0.8rem;
+}
+
+.tour-actions .tour-skip {
+	margin-left: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tour-backdrop.tour-spotlight {
+		transition: none;
+	}
 }

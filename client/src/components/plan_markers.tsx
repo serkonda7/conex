@@ -26,7 +26,7 @@ export function markerIcon(
 	return deviceRoleIcon(placement.role_icon) ?? IconServer
 }
 
-/** Connector glyph of an outlet: RJ-45 for copper, fiber for the rest (its first port's kind). */
+/** Connector glyph of an outlet (its first port's kind). */
 function outletIcon(port: FloorplanPortJson): IconComponent {
 	return panelKindIcon(port.ports[0]?.kind ?? '8p8c')
 }

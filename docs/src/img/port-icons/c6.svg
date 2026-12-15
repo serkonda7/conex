@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -3 30 30">
+  <!-- The app draws the symbol with <use href="...#icon">, so it inherits the text color.
+       Opened on its own (docs <img>), the file shows it on a white chip, readable in dark themes. -->
+  <symbol id="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="1.5" d="M7.1 10.5a5.5 5.5 0 1 1 9.8 0a5.5 5.5 0 1 1-4.9 7.8a5.5 5.5 0 1 1-4.9-7.8z"/><path stroke-width="4" d="M12 8h.01M7 16h.01M17 16h.01"/></symbol>
+  <rect x="-3" y="-3" width="30" height="30" rx="4" fill="#fff"/>
+  <use href="#icon" width="24" height="24"/>
+</svg>

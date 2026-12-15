@@ -38,7 +38,7 @@ import { can } from '../lib/session'
 import { readStored, writeStored } from '../lib/storage'
 import { useDetailDelete } from './detail_page'
 import { type Point, polygonCenter } from './drawn_plan_geometry'
-import { FloorsPanel, layerVisible, ViewPanel } from './drawn_plan_panels'
+import { FloorsPanel, type LayerCounts, layerVisible, ViewPanel } from './drawn_plan_panels'
 import { PLAN_SHORTCUTS, ShortcutsDialog, VIEW_3D_SHORTCUTS } from './drawn_plan_shortcuts'
 import { createFloorStack, type FloorStack, UnderlayLayer } from './drawn_plan_stack'
 import {
@@ -47,6 +47,7 @@ import {
 	type DeskSeat,
 	DrawnPlanStage,
 	deskSeats,
+	drawingSpanDoors,
 	drawingWalls,
 	locationNames,
 	PartitionLayer,
@@ -55,6 +56,7 @@ import {
 	RoomLayer,
 	referenceOpacity,
 	referenceVisible,
+	SpanDoorLayer,
 	StairLayer,
 	stageItems,
 	TrayLayer,
@@ -227,6 +229,7 @@ function DrawnPlanViewer(props: {
 	const trays = createMemo(() => stageItems('tray', props.drawing.trays))
 	const partitions = createMemo(() => stageItems('partition', props.drawing.partitions))
 	const walls = createMemo(() => drawingWalls(props.drawing))
+	const spanDoors = createMemo(() => drawingSpanDoors(props.drawing))
 	const pillars = createMemo(() => stageItems('pillar', props.drawing.pillars))
 	const labels = createMemo((): PlanLabel[] =>
 		planLabels(
@@ -243,6 +246,14 @@ function DrawnPlanViewer(props: {
 				: layerVisible('desks') && layerVisible('labels'),
 		),
 	)
+	const layerCounts = (): LayerCounts => ({
+		rooms: props.drawing.rooms.length,
+		desks: props.drawing.desks.length + props.drawing.desk_groups.length,
+		network: props.drawing.placements.length,
+		labels:
+			labels().filter((label: PlanLabel) => label.kind === 'desk').length +
+			props.drawing.placements.length,
+	})
 	/** The drawing without the hidden layers, for the 3D view. */
 	const shownDrawing = createMemo(
 		(): FloorplanDrawingJson => ({
@@ -307,6 +318,7 @@ function DrawnPlanViewer(props: {
 						stack={props.stack}
 						shown3d={shown3d()}
 						on_mode={switchMode}
+						counts={layerCounts()}
 						reference={props.drawing.reference !== null}
 					/>
 				</aside>
@@ -359,6 +371,7 @@ function DrawnPlanViewer(props: {
 									</Show>
 									<TrayLayer trays={trays()} />
 									<PartitionLayer partitions={partitions()} />
+									<SpanDoorLayer doors={spanDoors()} />
 									<WallLayer walls={walls()} />
 									<PillarLayer pillars={pillars()} />
 								</>
@@ -478,6 +491,7 @@ function isEmptyDrawing(d: FloorplanDrawingJson): boolean {
 		[
 			d.walls,
 			d.openings,
+			d.span_doors,
 			d.pillars,
 			d.partitions,
 			d.stairs,
@@ -632,10 +646,12 @@ export function DrawnPlanView(props: {
 						zoom={zoom}
 						stack={stack}
 						is_new={unsaved()}
-						on_saved={(saved: FloorplanDrawingJson) => {
+						on_saved={(saved: FloorplanDrawingJson, close: boolean) => {
 							setUnsaved(false)
 							props.on_saved(saved)
-							setEditing(false)
+							if (close) {
+								setEditing(false)
+							}
 						}}
 						on_cancel={onCancel}
 						actions_mount={actions()}

@@ -2,6 +2,10 @@
 
 [Einführung](index.md)
 
+# Seiten
+
+- [Mitarbeiter](employees.md)
+
 # Alte Seiten
 
 - [Racks](racks.md)

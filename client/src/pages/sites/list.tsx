@@ -9,7 +9,6 @@ import {
 	type SiteSort,
 } from '../../api/tenancy'
 import { type DataTableColumn, descriptionColumn, nameColumn } from '../../components/data_table'
-import { floorplanColumn } from '../../components/drawn_plan_link'
 import {
 	EntityListPage,
 	idOptions,
@@ -19,6 +18,7 @@ import {
 	useQueryFilter,
 	useQueryFilterList,
 } from '../../components/list_page'
+import { NameWithPlan, PlanButton } from '../../components/plan_tree'
 import { t, tp } from '../../i18n'
 import { yesNoOptions } from '../../i18n/labels'
 import { useNameOf } from '../../lib/lookup'
@@ -68,7 +68,19 @@ export function SitesPage(): JSX.Element {
 	const groupName = useNameOf(groups)
 
 	const columns: DataTableColumn<SiteListItem>[] = [
-		nameColumn(tp('entity.site', 1), '/sites', { sortable: true }),
+		{
+			...nameColumn<SiteListItem>(tp('entity.site', 1), '/sites', { sortable: true }),
+			getValue: (s: SiteListItem): JSX.Element => (
+				<NameWithPlan
+					name={<a href={`/sites/${s.id}`}>{s.name}</a>}
+					plan={
+						<PlanButton
+							plan={s.floorplan_id === null ? null : { id: s.floorplan_id }}
+						/>
+					}
+				/>
+			),
+		},
 		descriptionColumn({ sortable: true }),
 		{
 			key: 'tenant',
@@ -82,7 +94,6 @@ export function SitesPage(): JSX.Element {
 			sortable: true,
 			getValue: (s: SiteListItem): string => groupName(s.site_group_id),
 		},
-		floorplanColumn<SiteListItem>(),
 	]
 
 	return (
@@ -110,7 +121,7 @@ export function SitesPage(): JSX.Element {
 			filtered={filterTenant() !== '' || tenantContext().kind !== 'all'}
 			columns={columns}
 			columnsKey="sites"
-			defaultColumns={['name', 'description', 'group', 'floorplan']}
+			defaultColumns={['name', 'description', 'group']}
 			rowName={(s: SiteRow): string => s.name}
 			editHref={(s: SiteRow): string => `/sites/${s.id}/edit`}
 			emptyText={t('site.empty')}

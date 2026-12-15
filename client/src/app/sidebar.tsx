@@ -4,6 +4,7 @@
  * The whole sidebar collapses to an icon rail (persisted to localStorage);
  * its toggle sits in the top bar's corner cell above it. Each group folds
  * away under its label (also persisted); the rail always shows every group.
+ * Hovering the rail expands it over the page until the pointer leaves.
  * Version, commit and build date sit below the nav (hover on the rail).
  */
 import {
@@ -15,7 +16,7 @@ import {
 	NavSidebarToggle,
 } from '@serkonda7/solid-components'
 import { IconDownload, IconPlus } from '@tabler/icons-solidjs'
-import { createSignal, type JSX, Show } from 'solid-js'
+import { createSignal, type JSX } from 'solid-js'
 import { type MessageKey, t } from '../i18n'
 import { goTo, path } from '../lib/router'
 import { readStored, writeStored } from '../lib/storage'
@@ -34,8 +35,17 @@ function setCollapsed(next: boolean): void {
 	writeStored(COLLAPSED_KEY, next ? '1' : '0')
 }
 
+/** While the guided tour runs, the sidebar shows full width with every group unfolded (not persisted). */
+const [tourExpanded, setTourExpandedSignal] = createSignal(false)
+
+export function setTourExpanded(on: boolean): void {
+	setTourExpandedSignal(on)
+}
+
 interface NavGroup {
 	label: MessageKey
+	/** What the group holds, shown by the guided tour. */
+	tour: MessageKey
 	paths: readonly string[]
 }
 
@@ -44,21 +54,38 @@ interface NavGroup {
 const NAV_GROUPS: readonly NavGroup[] = [
 	{
 		label: 'app.navGroup.organization',
+		tour: 'tour.nav.organization',
 		paths: ['employees', 'sites', 'locations'],
 	},
-	{ label: 'entity.device.other', paths: ['racks', 'devices', 'outlets'] },
+	{
+		label: 'entity.device.other',
+		tour: 'tour.nav.devices',
+		paths: ['racks', 'devices', 'outlets'],
+	},
 	{
 		label: 'app.navGroup.catalog',
+		tour: 'tour.nav.catalog',
 		paths: ['manufacturers', 'device-types', 'device-roles', 'rack-types', 'managed-bundles'],
 	},
-	{ label: 'app.navGroup.customization', paths: ['saved-filters', 'saved-layouts'] },
+	{
+		label: 'app.navGroup.reports',
+		tour: 'tour.nav.reports',
+		paths: ['document-texts', 'billing'],
+	},
+	{
+		label: 'app.navGroup.customization',
+		tour: 'tour.nav.customization',
+		paths: ['saved-filters', 'saved-layouts'],
+	},
 	{
 		label: 'app.navGroup.integrations',
+		tour: 'tour.nav.integrations',
 		paths: ['integrations', 'integrations/matching', 'integrations/report'],
 	},
 	{
 		label: 'app.navGroup.administration',
-		paths: ['billing', 'users', 'global-settings', 'audit-log', 'changelog', 'health'],
+		tour: 'tour.nav.administration',
+		paths: ['users', 'global-settings', 'audit-log', 'changelog', 'health'],
 	},
 ]
 
@@ -152,6 +179,43 @@ function navGroups(): NavSidebarGroup[] {
 	]
 }
 
+/** A sidebar group as the guided tour presents it. */
+export interface TourNavGroup {
+	label: string
+	description: string
+	/** The group's element in the rendered sidebar; null when not shown (mobile drawer closed). */
+	element: () => Element | null
+}
+
+/**
+ * The labeled sidebar groups the signed-in user sees, for the guided tour.
+ * `NavSidebar` leaves out groups without items, so a group's element is
+ * found by its position among the non-empty ones.
+ */
+export function tourNavGroups(): TourNavGroup[] {
+	const rendered = navGroups().filter((group) => group.items.length > 0)
+	const out: TourNavGroup[] = []
+	for (const group of NAV_GROUPS) {
+		const sections = navSections(group.paths)
+		if (sections.length === 0) {
+			continue
+		}
+		const index = rendered.findIndex((g) => g.id === group.label)
+		out.push({
+			label: t(group.label),
+			description: t(group.tour),
+			element: () =>
+				document.querySelectorAll('.app-sidebar .nav-sidebar-group').item(index) ?? null,
+		})
+	}
+	return out
+}
+
+/** The dashboard's sidebar link; null when not shown. */
+export function tourDashboardElement(): Element | null {
+	return document.querySelector('.app-sidebar a.nav-sidebar-link[href="/dashboard"]')
+}
+
 /** Version (with commit when known) and build date of the client bundle. */
 function buildInfo(): string {
 	return t('app.buildInfo', {
@@ -166,25 +230,29 @@ interface SidebarProps {
 }
 
 export function Sidebar(props: SidebarProps): JSX.Element {
-	const isCollapsed = (): boolean => !props.mobile && collapsed()
+	const isCollapsed = (): boolean => !props.mobile && collapsed() && !tourExpanded()
 	return (
 		<NavSidebar
 			class="app-sidebar"
 			ariaLabel={t('app.mainNavigation')}
 			groups={navGroups()}
 			collapsed={isCollapsed()}
+			expandOnHover
 			storageKey={FOLDED_GROUPS_KEY}
+			foldedGroups={tourExpanded() ? [] : undefined}
 			onNavigate={(e: MouseEvent, href: string): void => {
 				goTo(e, href, { sameTab: true })
 				props.onClose?.()
 			}}
 			footer={
-				<Show
-					when={!isCollapsed()}
-					fallback={<span title={buildInfo()}>{__APP_VERSION__}</span>}
-				>
+				// Both render; CSS shows the short one on the rail, the full one
+				// when expanded, also while the rail is expanded on hover.
+				<>
+					<span class="app-build-version" title={buildInfo()}>
+						{__APP_VERSION__}
+					</span>
 					<span class="app-build-info">{buildInfo()}</span>
-				</Show>
+				</>
 			}
 		/>
 	)

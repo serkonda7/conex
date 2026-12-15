@@ -18,6 +18,7 @@ export const en = {
 	'common.save': 'Save',
 	'common.saveAndNext': 'Save & Next',
 	'common.saving': 'Saving…',
+	'common.saved': 'Saved',
 	'common.close': 'Close',
 	'common.confirmDiscard': 'Discard the unsaved changes?',
 	'common.copy': 'Copy',
@@ -272,6 +273,41 @@ export const en = {
 	'account.openItemsInNewTab': 'Open items in new tab',
 	'account.openItemsInNewTabDescription': 'Open links to items in a new browser tab.',
 	'account.loadFailed': 'Could not load your account.',
+	// guided tour
+	'tour.progress': 'Step {step} of {total}',
+	'tour.next': 'Next',
+	'tour.finish': 'Finish',
+	'tour.skip': 'Skip tour',
+	'tour.start': 'Start tour',
+	'tour.settingsLabel': 'Guided tour',
+	'tour.welcome.title': 'Welcome to {app}',
+	'tour.welcome.body':
+		'A short tour of where to find what. Signed in with role "{role}": you only see what it allows.',
+	'tour.dashboard.body': 'Start page: overview of the selected tenant.',
+	'tour.dashboard.scoped':
+		'Start page: your company at a glance, with sites, devices and open tickets.',
+	'tour.nav.organization':
+		"Who works where: the tenant's people and premises, down to floor plans.",
+	'tour.nav.devices': 'The hardware on site: what is installed where and how it is connected.',
+	'tour.nav.catalog':
+		'Shared master data: manufacturers, device types, device roles, rack types and, under MSP, managed bundles, service levels and priorities.',
+	'tour.nav.reports': 'Generate documents for tenants and bill services.',
+	'tour.nav.customization': 'Your saved filters and table layouts.',
+	'tour.nav.integrations': 'Connected systems, matching of their records and sync reports.',
+	'tour.nav.administration':
+		'Running the app: who may do what, what changed and whether everything works.',
+	'tour.quickAdd.title': 'Quick add',
+	'tour.quickAdd.body':
+		'Works on many sidebar entries: hover one, + adds a new item, the arrow imports.',
+	'tour.tenant.body': 'Shows only data of the selected tenant or group.',
+	'tour.tenant.title': 'Tenant selection',
+	'tour.tenant.fixedTitle': 'Your company',
+	'tour.tenant.fixed': 'Everything you see belongs to this company.',
+	'tour.ticket.body': 'Report a problem or request. On a device page, the device is filled in.',
+	'tour.search.body': 'Find any item, page or action. Shortcut: {key}.',
+	'tour.help.body': 'Opens the documentation of the current page.',
+	'tour.account.body':
+		'Language, password and other preferences. The tour can be restarted here.',
 	'viewAs.section': 'View as role',
 	'viewAs.role': 'Role',
 	'viewAs.description': 'Roles without permissions beyond your own. Ends on sign-out.',
@@ -365,6 +401,7 @@ export const en = {
 	'app.navImport': 'Import {label}',
 	'app.navGroup.organization': 'Organization',
 	'app.navGroup.catalog': 'Catalog',
+	'app.navGroup.reports': 'Reports',
 	'app.nav.managedService': 'MSP',
 	'app.nav.usersRoles': 'Users & roles',
 	'app.navGroup.customization': 'Customization',
@@ -593,7 +630,7 @@ export const en = {
 	'outlet.empty':
 		"No outlets yet. Set an outlet's location on its patch panel or place it on a floor plan.",
 	'outlet.cabled': 'Cabled',
-	'locationType.building': 'Building',
+	'locationType.building': 'Building section',
 	'locationType.floor': 'Floor',
 	'locationType.room': 'Room',
 	'locationType.desk': 'Desk',
@@ -1399,6 +1436,8 @@ export const en = {
 	'zoom.hintKeys': 'Ctrl + scroll or pinch to zoom; drag or W A S D to pan while zoomed in',
 	'floorplan.undo': 'Undo',
 	'floorplan.redo': 'Redo',
+	'floorplan.saveAndClose': 'Save & close',
+	'floorplan.saveHint': 'Save (Ctrl + S)',
 	'floorplan.undoHint': 'Undo (Ctrl + Z)',
 	'floorplan.redoHint': 'Redo (Ctrl + Shift + Z)',
 
@@ -1414,11 +1453,13 @@ export const en = {
 	'drawnPlan.walls': 'Walls',
 	'drawnPlan.drawHint': 'Pick a tool, then click the plan',
 	'drawnPlan.openingPlaceHint': 'Drag onto a wall, or click and then click a wall',
+	'drawnPlan.slidingDoorPlaceHint':
+		'Drag onto a wall, or click and then click a wall or drag from wall to wall',
 	'drawnPlan.catalog': 'Catalog',
 	'drawnPlan.modeBuild': 'Build',
-	'drawnPlan.modeFurnish': 'Furnish',
 	'drawnPlan.modeNetwork': 'Network',
 	'drawnPlan.modePlan': 'Plan',
+	'drawnPlan.modePlanLayers': 'Plan & Layers',
 	'drawnPlan.unplacedCount.one': '{count} rack, device or outlet not on the plan yet',
 	'drawnPlan.unplacedCount.other': '{count} racks, devices and outlets not on the plan yet',
 	'drawnPlan.toolSelect': 'Select',
@@ -1432,6 +1473,7 @@ export const en = {
 	'drawnPlan.shortcutsSelect': 'Select',
 	'drawnPlan.shortcutsDraw': 'While drawing',
 	'drawnPlan.shortcutsView': 'View',
+	'drawnPlan.shortcutSave': 'Save',
 	'drawnPlan.shortcutUndo': 'Undo',
 	'drawnPlan.shortcutRedo': 'Redo',
 	'drawnPlan.shortcutDuplicate': 'Duplicate',
@@ -1481,6 +1523,8 @@ export const en = {
 	'drawnPlan.wallNextHint':
 		'Click the next corner, or type a length + Enter. Double-click or Enter finishes.',
 	'drawnPlan.openingHint': 'Click a wall to place it.',
+	'drawnPlan.slidingDoorHint':
+		'Click a wall to place it. Drag from wall to wall to span it between them.',
 	'drawnPlan.stairsHint':
 		'Drag from foot to head, or click the foot and each landing, then double-click the head.',
 	'drawnPlan.stairsNextHint':
@@ -1528,6 +1572,7 @@ export const en = {
 	'drawnPlan.newPartitionThickness': 'New divider thickness (cm)',
 	'drawnPlan.newPartitionHeight': 'New divider height (cm)',
 	'drawnPlan.partitionEnd': 'Divider end, drag to move',
+	'drawnPlan.spanDoorEnd': 'Door end, drag along or onto a wall',
 	'drawnPlan.pillarShape': 'Shape',
 	'drawnPlan.diameter': 'Diameter (cm)',
 	'drawnPlan.toolDesk': 'Desk',
@@ -1539,9 +1584,6 @@ export const en = {
 	'drawnPlan.deskHint': 'Click to place a desk at the nearest wall, or drag along its back edge.',
 	'drawnPlan.deskNextHint': 'Release at the end of the back edge. V cancels.',
 	'drawnPlan.roomHint': 'Click inside closed walls to fill, or click the corners.',
-	'drawnPlan.toolRoomWalls': 'Room with walls',
-	'drawnPlan.roomWallsHint': 'Drag a rectangle, or click two opposite corners.',
-	'drawnPlan.roomWallsNextHint': 'Click the opposite corner. V cancels.',
 	'drawnPlan.roomNextHint':
 		'Click the next corner, or type a length + Enter. Double-click or Enter closes, V drops.',
 	'drawnPlan.newTrayWidth': 'New tray width (cm)',
@@ -1589,6 +1631,7 @@ export const en = {
 	'drawnPlan.openBuilding': 'Open {name}',
 	'drawnPlan.shownBeneath': 'Shown beneath this plan',
 	'drawnPlan.view': 'View',
+	'drawnPlan.layers': 'Layers',
 	'drawnPlan.layerRooms': 'Rooms',
 	'drawnPlan.layerDesks': 'Desks',
 	'drawnPlan.layerNetwork': 'Network',
@@ -1993,6 +2036,7 @@ export const en = {
 	'api.passwordChangeFailed': 'Changing the password failed.',
 	'api.viewAsRolesFailed': 'Could not load the roles to view as.',
 	'api.viewAsFailed': 'Could not switch the role.',
+	'api.tourSaveFailed': 'Could not save the tour state.',
 	'api.signInFailed': 'Sign-in failed.',
 	'api.networkError': 'A network error occurred. Please try again.',
 	'api.notSignedIn': 'Not signed in',
@@ -2221,7 +2265,8 @@ export const en = {
 	'restore.saveFailed': 'Restore plan could not be saved',
 	'restore.clearFailed': 'Restore plan could not be cleared',
 	// document texts (tenant page)
-	'docText.section': 'Document texts',
+	'docText.title': 'Text modules',
+	'docText.pickTenant': 'Pick a tenant',
 	'docText.hint': 'Text chapters of the customer documents. Empty and saved removes the text.',
 	'docText.document': 'Document',
 	'docText.kind.backup_plan': 'Backup and restore plan',

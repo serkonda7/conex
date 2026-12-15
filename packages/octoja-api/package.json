@@ -1,0 +1,51 @@
+{
+  "name": "octoja-api",
+  "description": "TypeScript client for the Octoja API",
+  "version": "0.2.0",
+  "license": "UNLICENSED",
+  "author": "Lukas Neubert (serkonda7)",
+  "homepage": "https://github.com/serkonda7/conex/tree/main/packages/octoja-api#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/serkonda7/conex.git",
+    "directory": "packages/octoja-api"
+  },
+  "bugs": {
+    "url": "https://github.com/serkonda7/conex/issues"
+  },
+  "keywords": [
+    "octoja",
+    "rmm",
+    "api",
+    "client"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "check": "bun check",
+    "generate": "openapi-ts -i ./openapi/1.1.1351.json -o ./src/generated",
+    "coverage": "bun run scripts/check-coverage.ts",
+    "docs": "bun run scripts/generate-docs.ts",
+    "build": "tsc -p tsconfig.build.json && bun run scripts/build.ts",
+    "prepack": "bun run generate && bun run build",
+    "pack": "bun ../../scripts/pack-api.ts octoja-api.tgz"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "catalog:"
+  }
+}

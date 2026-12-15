@@ -33,6 +33,7 @@ import { RouteContent } from './route_content'
 import { pageTitle, preloadRoute, routeDocs } from './routes'
 import { MobileSidebar, Sidebar, SidebarCorner } from './sidebar'
 import { TenantContextSelector } from './tenant_context_selector'
+import { GuidedTour } from './tour'
 import { UpdateBanner } from './update_banner'
 import { HelpLink, LogoutButton, UserMenu } from './user_menu'
 import { ViewAsBanner } from './view_as_banner'
@@ -190,6 +191,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 				</div>
 			</header>
 			<CommandPalette open={paletteOpen()} setOpen={setPaletteOpen} />
+			<GuidedTour user={props.user} />
 			<div class="app-body">
 				<Show when={mobile()} fallback={<Sidebar />}>
 					<MobileSidebar
