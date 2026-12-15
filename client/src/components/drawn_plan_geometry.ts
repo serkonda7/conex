@@ -93,6 +93,9 @@ export const TREAD_DEPTH = 29
 /** Thickness of a sliding door's panel drawn beside its wall, cm. */
 const PANEL_THICKNESS = 4
 
+/** How far a sliding door's arrow between walls runs beside its track, cm. */
+const SPAN_ARROW_OFFSET = 12
+
 /** Endpoints closer than this (cm) count as the same joint. */
 export const SAME_JOINT = 0.5
 
@@ -465,6 +468,8 @@ export interface OpeningShape {
 	/** Sliding door: the half-open panel beside the wall, and the arrow it slides along. */
 	panel: Point[] | null
 	slide: string | null
+	/** Sliding door between walls: the line it closes along; its gap is then only the hit area. */
+	track: [Point, Point] | null
 	/** Points around everything drawn (the swing arc, the panel), for the selection's box. */
 	extent: Point[]
 }
@@ -492,7 +497,15 @@ export function openingShape(wall: FloorplanWall, opening: OpeningPlan): Opening
 	const start = along(wall.a, u, from)
 	const end = along(wall.a, u, to)
 	const gap = strip(wall.a, wall.b, wall.thickness, from, to)
-	const none = { leaf: null, arc: null, glass: null, panel: null, slide: null, extent: gap }
+	const none = {
+		leaf: null,
+		arc: null,
+		glass: null,
+		panel: null,
+		slide: null,
+		track: null,
+		extent: gap,
+	}
 	if (opening.kind === 'window') {
 		return { start, end, gap, ...none, glass: [start, end] }
 	}
@@ -555,14 +568,27 @@ export function spanDoorEnds(
 /**
  * What the stage draws for a sliding door between walls: like one in a
  * wall, its closed place (the track, a panel thick) and the half-open panel
- * beside it.
+ * beside it, with the arrow outside the track.
  */
 export function spanDoorShape(door: SpanDoorPlan): OpeningShape {
 	const width = distance(door.a, door.b)
-	return openingShape(
+	const shape = openingShape(
 		{ a: door.a, b: door.b, thickness: PANEL_THICKNESS, height: 0 },
 		{ kind: 'sliding_door', offset: width / 2, width, hinge: door.hinge, side: door.side },
 	)
+	// The arrow beside the track, away from the panel: on the track a panel thick it would not show.
+	const u = direction(door.a, door.b)
+	const away = (door.side === 'left' ? -1 : 1) * SPAN_ARROW_OFFSET
+	const at = (by: number): Point => along(along(door.a, u, by), leftNormal(u), away)
+	const [tail, tip] =
+		door.hinge === 'start' ? [width * 0.8, width * 0.2] : [width * 0.2, width * 0.8]
+	const [from, to] = [at(tail), at(tip)]
+	return {
+		...shape,
+		slide: arrowPath(from, to, Math.min(15, width / 4)),
+		track: [door.a, door.b],
+		extent: [...shape.extent, from, to],
+	}
 }
 
 /** Stairs as far as their shape goes; without turns they are one straight flight. */

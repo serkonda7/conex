@@ -213,11 +213,29 @@ function GridLines(props: { sheet: Sheet; step: number; zoom: StageZoom }): JSX.
 	)
 }
 
-/** One door or window: its gap, then the leaf and swing, the sliding panel or the glass. */
+/**
+ * One door or window: its gap (only the hit area under a track), then the
+ * leaf and swing, the sliding track, panel and arrow, or the glass.
+ */
 export function OpeningGlyph(props: { shape: OpeningShape }): JSX.Element {
 	return (
 		<>
-			<polygon class="drawn-plan-opening-gap" points={svgPoints(props.shape.gap)} />
+			<polygon
+				class="drawn-plan-opening-gap"
+				classList={{ 'drawn-plan-opening-hit': props.shape.track !== null }}
+				points={svgPoints(props.shape.gap)}
+			/>
+			<Show when={props.shape.track}>
+				{(track: () => [Point, Point]) => (
+					<line
+						class="drawn-plan-door-track"
+						x1={track()[0][0]}
+						y1={track()[0][1]}
+						x2={track()[1][0]}
+						y2={track()[1][1]}
+					/>
+				)}
+			</Show>
 			<Show when={props.shape.glass}>
 				{(glass: () => [Point, Point]) => (
 					<line

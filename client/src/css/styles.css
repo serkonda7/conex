@@ -6970,15 +6970,31 @@ a.rack-shelf-plate:hover {
 	stroke-dasharray: 4 3;
 }
 
+/* Lightly tinted, so a panel does not read as a piece of wall. */
 .drawn-plan-door-panel {
-	fill: var(--bg-surface);
+	fill: color-mix(in srgb, var(--text-secondary) 18%, var(--bg-surface));
 	stroke: var(--text-secondary);
-	stroke-width: calc(1.5px * var(--line-zoom, 1));
+	stroke-width: calc(1px * var(--line-zoom, 1));
 	vector-effect: non-scaling-stroke;
 }
 
+/* Coloured, so the way a sliding door opens stands out from the lines of the plan. */
 .drawn-plan-door-slide {
+	stroke: var(--warning);
+	stroke-width: calc(1.5px * var(--line-zoom, 1));
+}
+
+/* Between walls there is no wall to cut: a dashed track, its strip only the hit area. */
+.drawn-plan-opening-gap.drawn-plan-opening-hit {
+	fill: transparent;
+	stroke: none;
+}
+
+.drawn-plan-door-track {
+	stroke: var(--text-secondary);
 	stroke-width: calc(1px * var(--line-zoom, 1));
+	stroke-dasharray: 4 3;
+	vector-effect: non-scaling-stroke;
 }
 
 .drawn-plan-opening.editable {
@@ -6986,11 +7002,12 @@ a.rack-shelf-plate:hover {
 	touch-action: none;
 }
 
-.drawn-plan-opening.selected .drawn-plan-opening-gap,
+.drawn-plan-opening.selected .drawn-plan-opening-gap:not(.drawn-plan-opening-hit),
 .drawn-plan-opening.selected .drawn-plan-door-leaf,
 .drawn-plan-opening.selected .drawn-plan-door-swing,
 .drawn-plan-opening.selected .drawn-plan-door-panel,
-.drawn-plan-opening.selected .drawn-plan-door-slide {
+.drawn-plan-opening.selected .drawn-plan-door-slide,
+.drawn-plan-opening.selected .drawn-plan-door-track {
 	stroke: var(--primary-text);
 }
 
