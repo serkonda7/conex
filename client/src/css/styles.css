@@ -4779,6 +4779,12 @@ tbody .plan-button:hover {
 	place-items: center;
 }
 
+/* Save keeps the editor open: "✓ Saved" shows on the button for a moment. */
+.modal-actions button.floorplan-saved:disabled {
+	opacity: 1;
+	cursor: default;
+}
+
 /*
  * Snapping: alignment guides of a dragged marker and the point an area snapped to.
  * Editing aids on the zoomed stage (guides, scale line, distances, selection

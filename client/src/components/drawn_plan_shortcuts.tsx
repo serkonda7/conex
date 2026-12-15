@@ -63,6 +63,7 @@ export const EDITOR_SHORTCUTS: ShortcutGroup[] = [
 	{
 		title: 'drawnPlan.shortcutsEdit',
 		shortcuts: [
+			{ keys: [['ctrl', 'S']], label: 'drawnPlan.shortcutSave' },
 			{ keys: [['ctrl', 'Z']], label: 'drawnPlan.shortcutUndo' },
 			{
 				keys: [

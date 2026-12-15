@@ -637,10 +637,12 @@ export function DrawnPlanView(props: {
 						zoom={zoom}
 						stack={stack}
 						is_new={unsaved()}
-						on_saved={(saved: FloorplanDrawingJson) => {
+						on_saved={(saved: FloorplanDrawingJson, close: boolean) => {
 							setUnsaved(false)
 							props.on_saved(saved)
-							setEditing(false)
+							if (close) {
+								setEditing(false)
+							}
 						}}
 						on_cancel={onCancel}
 						actions_mount={actions()}

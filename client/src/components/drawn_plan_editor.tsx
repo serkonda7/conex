@@ -104,6 +104,7 @@ import {
 	IconArrowsMaximize,
 	IconArrowsMove,
 	IconBorderOuter,
+	IconCheck,
 	IconColorPicker,
 	IconCopy,
 	IconDesk,
@@ -284,7 +285,14 @@ import {
 	widenedStair,
 	withFlightLength,
 } from './drawn_plan_geometry'
-import { followWalls, inRoom, rectangleRoom, roomAt, roomInWalls } from './drawn_plan_rooms'
+import {
+	followWalls,
+	inRoom,
+	type RoomWall,
+	rectangleRoom,
+	roomAt,
+	roomInWalls,
+} from './drawn_plan_rooms'
 import { EDITOR_SHORTCUTS, type ShortcutGroup, ShortcutsDialog } from './drawn_plan_shortcuts'
 import {
 	type Box,
@@ -1500,7 +1508,8 @@ export function DrawnPlanEditor(props: {
 	stack: FloorStack
 	/** A plan just created: Save keeps it even when nothing was drawn. */
 	is_new?: boolean
-	on_saved: (drawing: FloorplanDrawingJson) => void
+	/** After a save; `close` when the editor should close too (Save & close). */
+	on_saved: (drawing: FloorplanDrawingJson, close: boolean) => void
 	on_cancel: () => void
 	/** Page header slot the Cancel / Save buttons render into, in place of Edit. */
 	actions_mount: HTMLElement | undefined
@@ -1715,10 +1724,11 @@ export function DrawnPlanEditor(props: {
 		rooms: rooms(),
 		placements: placements(),
 	})
-	const initial = JSON.stringify(toPut(snapshot()))
+	/** The plan as last saved, or as loaded; Save moves it on. */
+	const [baseline, setBaseline] = createSignal(JSON.stringify(toPut(snapshot())))
 	// A drag counts as changed without serializing the plan on every pointer
 	// move; its release compares again.
-	const dirty = createMemo(() => dragging() || JSON.stringify(toPut(snapshot())) !== initial)
+	const dirty = createMemo(() => dragging() || JSON.stringify(toPut(snapshot())) !== baseline())
 
 	const placed = createMemo(
 		() => new Set(placements().map((p: FloorplanDrawingPlacementJson) => candidateKey(p))),
@@ -3403,7 +3413,29 @@ export function DrawnPlanEditor(props: {
 
 	/** The room the walls close around `at`, when no room lies there yet. */
 	function fillRoom(at: Point): Point[] | null {
-		return inRoom(at, rooms()) ? null : roomInWalls(walls(), at)
+		return inRoom(at, rooms()) ? null : roomInWalls(roomWalls(), at)
+	}
+
+	/** The walls with each sliding door between walls as a wall closing its gap. */
+	function roomWalls(): RoomWall[] {
+		const all = walls()
+		const doors = spanDoors().flatMap((door: EditSpanDoor, i: number): RoomWall[] => {
+			const ends = spanEnds(all, door)
+			const wallA = all.find((wall: EditWall) => wall.id === door.a.wall_id)
+			const wallB = all.find((wall: EditWall) => wall.id === door.b.wall_id)
+			return ends && wallA && wallB
+				? [
+						{
+							// Ids no wall has: walls get positive or negative fresh ids, never fractions.
+							id: -0.5 - i,
+							a: ends[0],
+							b: ends[1],
+							thickness: Math.min(wallA.thickness, wallB.thickness),
+						},
+					]
+				: []
+		})
+		return [...all, ...doors]
 	}
 
 	/** The walls to build and the room of a room with walls from corner `a` to `b`. */
@@ -4788,10 +4820,19 @@ export function DrawnPlanEditor(props: {
 	// --- keys, leave guard ----------------------------------------------------
 
 	const onKeyDown = (e: KeyboardEvent): void => {
+		const mod = e.ctrlKey || e.metaKey
+		if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+			e.preventDefault()
+			// A field commits its value on blur: commit it before saving.
+			if (typingIn(e.target) && e.target instanceof HTMLElement) {
+				e.target.blur()
+			}
+			void onSave(false)
+			return
+		}
 		if (typingIn(e.target) || props.shortcuts) {
 			return
 		}
-		const mod = e.ctrlKey || e.metaKey
 		if (e.key === '?' && !mod && !e.altKey) {
 			e.preventDefault()
 			props.on_shortcuts(true)
@@ -4954,17 +4995,39 @@ export function DrawnPlanEditor(props: {
 	onCleanup(() => window.removeEventListener('beforeunload', warnUnload))
 	useLeaveGuard(dirty, () => t('floorplan.confirmCancel'))
 
-	async function onSave(): Promise<void> {
+	/** Briefly true after a save that kept the editor open: the button says so. */
+	const [justSaved, setJustSaved] = createSignal(false)
+	let savedTimer: ReturnType<typeof setTimeout> | undefined
+	onCleanup(() => clearTimeout(savedTimer))
+	createEffect(() => {
+		if (dirty()) {
+			setJustSaved(false)
+		}
+	})
+	const canSave = (): boolean => !save.pending() && (dirty() || props.is_new === true)
+
+	async function onSave(close: boolean): Promise<void> {
+		if (!canSave() || dragging()) {
+			return
+		}
+		const body = toPut(snapshot())
 		let saved: FloorplanDrawingJson | undefined
 		const ok = await save.run(async () => {
-			const res = await put_drawing(props.drawing.id, toPut(snapshot()))
+			const res = await put_drawing(props.drawing.id, body)
 			if (Result.isOk(res)) {
 				saved = res.value
 			}
 			return res
 		})
 		if (ok && saved) {
-			props.on_saved(saved)
+			// Edits made while the request ran stay unsaved.
+			setBaseline(JSON.stringify(body))
+			if (!close) {
+				clearTimeout(savedTimer)
+				setJustSaved(true)
+				savedTimer = setTimeout(() => setJustSaved(false), 2000)
+			}
+			props.on_saved(saved, close)
 		}
 	}
 
@@ -6476,11 +6539,32 @@ export function DrawnPlanEditor(props: {
 							</div>
 							<button
 								type="submit"
-								onClick={() => void onSave()}
-								disabled={save.pending() || !(dirty() || props.is_new)}
+								class="floorplan-save"
+								classList={{ 'floorplan-saved': justSaved() }}
+								title={t('floorplan.saveHint')}
+								aria-keyshortcuts="Control+S"
+								onClick={() => void onSave(false)}
+								disabled={!canSave()}
 							>
-								{save.pending() ? t('common.saving') : t('common.save')}
+								<Show
+									when={justSaved()}
+									fallback={
+										save.pending() ? t('common.saving') : t('common.save')
+									}
+								>
+									<IconLabel icon={IconCheck}>{t('common.saved')}</IconLabel>
+								</Show>
 							</button>
+							<button
+								type="button"
+								onClick={() => void onSave(true)}
+								disabled={!canSave()}
+							>
+								{t('floorplan.saveAndClose')}
+							</button>
+							<span class="visually-hidden" role="status">
+								{justSaved() ? t('common.saved') : ''}
+							</span>
 							<button type="button" onClick={onCancel} disabled={save.pending()}>
 								{t('common.cancel')}
 							</button>
