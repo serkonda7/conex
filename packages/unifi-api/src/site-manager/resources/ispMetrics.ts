@@ -1,7 +1,7 @@
 import type { Client } from '../../generated/client/types.gen'
 import { getIspMetrics, queryIspMetrics } from '../../generated/sdk.gen'
 import type { GetIspMetricsResponse, QueryIspMetricsResponse } from '../../generated/types.gen'
-import { ensureEnvelopeData } from '../../shared/errors'
+import { toEnvelopeResult, type UnifiResult } from '../../shared/result'
 
 /** Interval granularity accepted by the ISP metrics endpoints. */
 export type IspMetricsInterval = '5m' | '1h'
@@ -67,9 +67,12 @@ export function createIspMetricsResource(client: Client) {
 		 * Get metrics for every site using `5m` or `1h` intervals. Use either
 		 * a relative `duration` or absolute `beginTimestamp`/`endTimestamp`.
 		 */
-		async get(type: IspMetricsInterval, options?: GetIspMetricsOptions): Promise<IspMetrics> {
-			return ensureEnvelopeData(
-				await getIspMetrics({
+		async get(
+			type: IspMetricsInterval,
+			options?: GetIspMetricsOptions,
+		): Promise<UnifiResult<IspMetrics>> {
+			return toEnvelopeResult(
+				getIspMetrics({
 					path: { type },
 					query: options === undefined ? undefined : toGetQuery(options),
 					client,
@@ -84,9 +87,9 @@ export function createIspMetricsResource(client: Client) {
 		async query(
 			type: IspMetricsInterval,
 			sites: QueryIspMetricsSite[],
-		): Promise<IspMetricsQueryResult> {
-			return ensureEnvelopeData(
-				await queryIspMetrics({
+		): Promise<UnifiResult<IspMetricsQueryResult>> {
+			return toEnvelopeResult(
+				queryIspMetrics({
 					path: { type },
 					body: {
 						sites: sites.map(({ hostId, siteId, beginTimestamp, endTimestamp }) => ({

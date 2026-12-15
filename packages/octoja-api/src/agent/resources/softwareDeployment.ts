@@ -10,7 +10,7 @@ import type {
 	PostAgentsPackageAvailabilityData,
 	PostAgentsPackageAvailabilityResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type AgentPackageAvailabilityBody = PostAgentsPackageAvailabilityData['body']
 
@@ -23,9 +23,9 @@ export function createAgentSoftwareDeploymentResource(client: Client) {
 		/**
 		 * List the software deployment assignments for this agent.
 		 */
-		async assignments(): Promise<GetAgentsSoftwareDeploymentAssignmentsResponse> {
-			return ensureData(
-				await getAgentsSoftwareDeploymentAssignments({ client }),
+		async assignments(): Promise<OctojaResult<GetAgentsSoftwareDeploymentAssignmentsResponse>> {
+			return toResult(
+				getAgentsSoftwareDeploymentAssignments({ client }),
 				'agent.softwareDeployment.assignments',
 			)
 		},
@@ -34,20 +34,17 @@ export function createAgentSoftwareDeploymentResource(client: Client) {
 		 */
 		async packageAvailability(
 			body: AgentPackageAvailabilityBody,
-		): Promise<PostAgentsPackageAvailabilityResponse> {
-			return ensureData(
-				await postAgentsPackageAvailability({ body, client }),
+		): Promise<OctojaResult<PostAgentsPackageAvailabilityResponse>> {
+			return toResult(
+				postAgentsPackageAvailability({ body, client }),
 				'agent.softwareDeployment.packageAvailability',
 			)
 		},
 		/**
 		 * List the entries available in the software kiosk.
 		 */
-		async kiosk(): Promise<GetAgentsSoftwareKioskResponse> {
-			return ensureData(
-				await getAgentsSoftwareKiosk({ client }),
-				'agent.softwareDeployment.kiosk',
-			)
+		async kiosk(): Promise<OctojaResult<GetAgentsSoftwareKioskResponse>> {
+			return toResult(getAgentsSoftwareKiosk({ client }), 'agent.softwareDeployment.kiosk')
 		},
 	}
 }

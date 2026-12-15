@@ -1,4 +1,17 @@
 # Changelog
+## 0.4.0
+_unreleased_
+
+- **breaking:** all `OctojaClient` / `OctojaAgentClient` methods now resolve to a [`better-result`](https://better-result.dev)
+  `Result` (exported type `OctojaResult<T>`) instead of throwing: `Ok` with the response body, `Err` with an
+  `OctojaApiError`. Replace `try/catch` with `result.isErr()` / `result.match(...)` / `Result.gen`. Network errors
+  (and calls made with `throwOnError` configured) also end up as `Err`; methods without a response body resolve to
+  `OctojaResult<void>`. `auth.login` & co. still store the access token on success; `auth.logout` clears it only
+  on success
+- **breaking:** `OctojaApiError` is now a `better-result` `TaggedError` (`_tag: 'OctojaApiError'`) with an optional
+  `cause`
+- new runtime dependency: `better-result`
+
 ## 0.3.0
 _2026-12-15_
 

@@ -3,7 +3,7 @@
   "info": {
     "title": "octoja",
     "description": "Documentation and test-page for octoja.",
-    "version": "1.1.1351+c064952e73"
+    "version": "1.1.1436+4d1b835cf4"
   },
   "servers": [
     {
@@ -21237,6 +21237,181 @@
         ]
       }
     },
+    "/api/inventory/services/installations/export": {
+      "get": {
+        "tags": [
+          "Inventory"
+        ],
+        "operationId": "GetInventoryServicesInstallationsExport",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deviceKind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/DeviceKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Unauthorized - Authentication required"
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions"
+          }
+        },
+        "security": [
+          { }
+        ]
+      }
+    },
+    "/api/inventory/software/installations/export": {
+      "get": {
+        "tags": [
+          "Inventory"
+        ],
+        "operationId": "GetInventorySoftwareInstallationsExport",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AssetSoftwareSource"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deviceKind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/DeviceKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Unauthorized - Authentication required"
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions"
+          }
+        },
+        "security": [
+          { }
+        ]
+      }
+    },
+    "/api/inventory/tags/devices/export": {
+      "get": {
+        "tags": [
+          "Inventory"
+        ],
+        "operationId": "GetInventoryTagsDevicesExport",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deviceKind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/DeviceKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Unauthorized - Authentication required"
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions"
+          }
+        },
+        "security": [
+          { }
+        ]
+      }
+    },
     "/api/inventory/devices": {
       "get": {
         "tags": [
@@ -32492,6 +32667,102 @@
         ]
       }
     },
+    "/api/wrapped/availability": {
+      "get": {
+        "tags": [
+          "Wrapped"
+        ],
+        "operationId": "GetWrappedAvailability",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetWrappedAvailabilityResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Unauthorized - Authentication required"
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions"
+          }
+        },
+        "security": [
+          { }
+        ]
+      }
+    },
+    "/api/wrapped/{year}": {
+      "get": {
+        "tags": [
+          "Wrapped"
+        ],
+        "operationId": "GetWrappedByYear",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetWrappedResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Authentication required"
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions"
+          }
+        },
+        "security": [
+          { }
+        ]
+      }
+    },
     "/api/settings/mcp/clients/{id}": {
       "delete": {
         "tags": [
@@ -39931,7 +40202,9 @@
           "RunScript",
           "InstallSoftware",
           "PowerAction",
-          "ManageService"
+          "ManageService",
+          "UninstallSoftware",
+          "PromptUser"
         ]
       },
       "AutomationConditionItem": {
@@ -40658,6 +40931,12 @@
           },
           "service": {
             "$ref": "#/components/schemas/ServiceActionRequest"
+          },
+          "uninstallSoftware": {
+            "$ref": "#/components/schemas/UninstallSoftwareRequest"
+          },
+          "userPrompt": {
+            "$ref": "#/components/schemas/UserPromptRequest"
           }
         }
       },
@@ -45855,6 +46134,10 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "addStandardChecks": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -47091,6 +47374,16 @@
               },
               {
                 "$ref": "#/components/schemas/PatchActionAfterPatching"
+              }
+            ]
+          },
+          "unansweredPromptAction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PatchUnansweredPromptAction"
               }
             ]
           }
@@ -51666,7 +51959,8 @@
           "NetworkDiscovery",
           "WindowsMaintenanceDesktop",
           "TanssTimeSync",
-          "MobileDeviceManagement"
+          "MobileDeviceManagement",
+          "WindowsPrivateSession"
         ]
       },
       "FeatureFlagSettings": {
@@ -52752,6 +53046,7 @@
           "tv",
           "email",
           "remoteSupport",
+          "supportPlatform",
           "platformFromAddress",
           "platformFromName",
           "customDomainTarget",
@@ -52791,6 +53086,9 @@
           },
           "remoteSupport": {
             "$ref": "#/components/schemas/RemoteSupportSettings"
+          },
+          "supportPlatform": {
+            "$ref": "#/components/schemas/SupportPlatformSettings"
           },
           "platformFromAddress": {
             "type": [
@@ -53644,6 +53942,254 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "GetWrappedAvailabilityResponse": {
+        "required": [
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GetWrappedResponse": {
+        "required": [
+          "year",
+          "firstName",
+          "personality",
+          "sessions",
+          "devicesVisited",
+          "customersHelped",
+          "sessionsByMonth",
+          "sessionsByHour",
+          "topDevices",
+          "firstSession",
+          "busiestDay",
+          "busiestDaySessions",
+          "longestStreakDays",
+          "powerDayOfWeek",
+          "powerHour",
+          "nightSessions",
+          "weekendSessions",
+          "directActions",
+          "realtimeActions",
+          "logins",
+          "changes",
+          "favoriteArea",
+          "favoriteAreaChanges",
+          "coverageFrom",
+          "remoteMinutes",
+          "remoteTopPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "year": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "personality": {
+            "$ref": "#/components/schemas/WrappedPersonality"
+          },
+          "sessions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "devicesVisited": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "customersHelped": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "sessionsByMonth": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "sessionsByHour": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "topDevices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WrappedTopDevice"
+            }
+          },
+          "firstSession": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "busiestDay": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "busiestDaySessions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "longestStreakDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "powerDayOfWeek": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "powerHour": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "nightSessions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "weekendSessions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "directActions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "realtimeActions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "logins": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "changes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "favoriteArea": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AuditSourceType"
+              }
+            ]
+          },
+          "favoriteAreaChanges": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "coverageFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "remoteMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "remoteTopPercent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -60645,6 +61191,10 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "addStandardChecks": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -61149,6 +61699,15 @@
           },
           "autoMonitorDiscoveredDevices": {
             "type": "boolean"
+          },
+          "addStandardChecks": {
+            "type": "boolean"
+          },
+          "standardChecksLocale": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "defaultMonitoringAssetId": {
             "type": [
@@ -63878,6 +64437,12 @@
               "null",
               "boolean"
             ]
+          },
+          "restartWhenUnanswered": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -63952,6 +64517,9 @@
           },
           "keepFinalRestartPrompt": {
             "type": "boolean"
+          },
+          "unansweredPromptAction": {
+            "$ref": "#/components/schemas/PatchUnansweredPromptAction"
           },
           "catchUpMissedDevices": {
             "type": "boolean"
@@ -64327,6 +64895,12 @@
             "type": "string"
           }
         }
+      },
+      "PatchUnansweredPromptAction": {
+        "enum": [
+          "Postpone",
+          "Restart"
+        ]
       },
       "PatchUpdateResultResponse": {
         "type": "object",
@@ -66851,6 +67425,28 @@
           "NumpadDecimal",
           "NumpadDivide"
         ]
+      },
+      "RemoteDesktopNewSessionLogon": {
+        "required": [
+          "username",
+          "password",
+          "domain"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "domain": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "RemoteDesktopPlatform": {
         "enum": [
@@ -72025,6 +72621,9 @@
               "null",
               "boolean"
             ]
+          },
+          "newSessionLogon": {
+            "$ref": "#/components/schemas/RemoteDesktopNewSessionLogon"
           }
         }
       },
@@ -72256,6 +72855,17 @@
           "truncated": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "SupportPlatformSettings": {
+        "type": "object",
+        "properties": {
+          "mainMailDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -78152,6 +78762,16 @@
                 "$ref": "#/components/schemas/UpdateRemoteSupportSettingsRequest"
               }
             ]
+          },
+          "supportPlatform": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UpdateSupportPlatformSettingsRequest"
+              }
+            ]
           }
         }
       },
@@ -78662,6 +79282,16 @@
               },
               {
                 "$ref": "#/components/schemas/UpdateValueOfListOfstring"
+              }
+            ]
+          },
+          "addStandardChecks": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UpdateValueOfboolean"
               }
             ]
           }
@@ -79314,6 +79944,21 @@
           "Unspecified"
         ]
       },
+      "UpdateSupportPlatformSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "mainMailDomains": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UpdateValueOfListOfstring"
+              }
+            ]
+          }
+        }
+      },
       "UpdateTagRuleRequest": {
         "type": "object",
         "properties": {
@@ -79837,6 +80482,26 @@
             ]
           },
           "welcomeSeen": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UpdateValueOfboolean"
+              }
+            ]
+          },
+          "wrappedSeenYear": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UpdateValueOfint"
+              }
+            ]
+          },
+          "hideWrapped": {
             "oneOf": [
               {
                 "type": "null"
@@ -81833,6 +82498,18 @@
             }
           },
           "welcomeSeen": {
+            "type": "boolean"
+          },
+          "wrappedSeenYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "hideWrapped": {
             "type": "boolean"
           },
           "locale": {
@@ -83986,6 +84663,42 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "WrappedPersonality": {
+        "enum": [
+          "Explorer",
+          "NightOwl",
+          "WeekendWarrior",
+          "EarlyBird",
+          "AlwaysOn",
+          "LoyalOne",
+          "Automator"
+        ]
+      },
+      "WrappedTopDevice": {
+        "required": [
+          "assetId",
+          "name",
+          "sessions"
+        ],
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sessions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

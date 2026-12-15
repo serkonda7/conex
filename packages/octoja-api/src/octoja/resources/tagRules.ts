@@ -15,7 +15,7 @@ import type {
 	PostTagRulesData,
 	PostTagRulesResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type CreateTagRuleBody = PostTagRulesData['body']
 export type TagRulesListQuery = GetTagRulesData['query']
@@ -29,39 +29,39 @@ export function createTagRulesResource(client: Client) {
 		/**
 		 * Create a new tag rule.
 		 */
-		async create(body: CreateTagRuleBody): Promise<PostTagRulesResponse> {
-			return ensureData(await postTagRules({ body, client }), 'octoja.tagRules.create')
+		async create(body: CreateTagRuleBody): Promise<OctojaResult<PostTagRulesResponse>> {
+			return toResult(postTagRules({ body, client }), 'octoja.tagRules.create')
 		},
 		/**
 		 * List tag rules, optionally filtered by a `search` term.
 		 */
-		async list(query?: TagRulesListQuery): Promise<GetTagRulesResponse> {
-			return ensureData(await getTagRules({ query, client }), 'octoja.tagRules.list')
+		async list(query?: TagRulesListQuery): Promise<OctojaResult<GetTagRulesResponse>> {
+			return toResult(getTagRules({ query, client }), 'octoja.tagRules.list')
 		},
 		/**
 		 * Delete the tag rule identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteTagRulesById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteTagRulesById({ path: { id }, client }),
 				'octoja.tagRules.remove',
 			)
 		},
 		/**
 		 * Read the tag rule identified by `id`.
 		 */
-		async get(id: string): Promise<GetTagRulesByIdResponse> {
-			return ensureData(
-				await getTagRulesById({ path: { id }, client }),
-				'octoja.tagRules.get',
-			)
+		async get(id: string): Promise<OctojaResult<GetTagRulesByIdResponse>> {
+			return toResult(getTagRulesById({ path: { id }, client }), 'octoja.tagRules.get')
 		},
 		/**
 		 * Update the tag rule identified by `id`.
 		 */
-		async update(id: string, body: UpdateTagRuleBody): Promise<PostTagRulesByIdResponse> {
-			return ensureData(
-				await postTagRulesById({ path: { id }, body, client }),
+		async update(
+			id: string,
+			body: UpdateTagRuleBody,
+		): Promise<OctojaResult<PostTagRulesByIdResponse>> {
+			return toResult(
+				postTagRulesById({ path: { id }, body, client }),
 				'octoja.tagRules.update',
 			)
 		},

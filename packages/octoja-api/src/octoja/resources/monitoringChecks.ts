@@ -18,7 +18,7 @@ import type {
 	PostMonitoringCheckRepositoriesData,
 	PostMonitoringCheckRepositoriesResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type CheckRepositoryConnectionBody =
 	PostMonitoringCheckRepositoriesCheckConnectionData['body']
@@ -36,9 +36,9 @@ export function createMonitoringChecksResource(client: Client) {
 		 */
 		async checkConnection(
 			body: CheckRepositoryConnectionBody,
-		): Promise<PostMonitoringCheckRepositoriesCheckConnectionResponse> {
-			return ensureData(
-				await postMonitoringCheckRepositoriesCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostMonitoringCheckRepositoriesCheckConnectionResponse>> {
+			return toResult(
+				postMonitoringCheckRepositoriesCheckConnection({ body, client }),
 				'octoja.monitoringChecks.checkConnection',
 			)
 		},
@@ -47,27 +47,27 @@ export function createMonitoringChecksResource(client: Client) {
 		 */
 		async create(
 			body: CreateMonitoringCheckRepositoryBody,
-		): Promise<PostMonitoringCheckRepositoriesResponse> {
-			return ensureData(
-				await postMonitoringCheckRepositories({ body, client }),
+		): Promise<OctojaResult<PostMonitoringCheckRepositoriesResponse>> {
+			return toResult(
+				postMonitoringCheckRepositories({ body, client }),
 				'octoja.monitoringChecks.create',
 			)
 		},
 		/**
 		 * List monitoring check repositories.
 		 */
-		async list(): Promise<GetMonitoringCheckRepositoriesResponse> {
-			return ensureData(
-				await getMonitoringCheckRepositories({ client }),
+		async list(): Promise<OctojaResult<GetMonitoringCheckRepositoriesResponse>> {
+			return toResult(
+				getMonitoringCheckRepositories({ client }),
 				'octoja.monitoringChecks.list',
 			)
 		},
 		/**
 		 * Delete the monitoring check repository identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteMonitoringCheckRepositoriesById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteMonitoringCheckRepositoriesById({ path: { id }, client }),
 				'octoja.monitoringChecks.remove',
 			)
 		},
@@ -77,9 +77,9 @@ export function createMonitoringChecksResource(client: Client) {
 		async update(
 			id: string,
 			body: UpdateMonitoringCheckRepositoryBody,
-		): Promise<PostMonitoringCheckRepositoriesByIdResponse> {
-			return ensureData(
-				await postMonitoringCheckRepositoriesById({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostMonitoringCheckRepositoriesByIdResponse>> {
+			return toResult(
+				postMonitoringCheckRepositoriesById({ path: { id }, body, client }),
 				'octoja.monitoringChecks.update',
 			)
 		},
@@ -89,9 +89,9 @@ export function createMonitoringChecksResource(client: Client) {
 		async check(
 			id: string,
 			checkId: string,
-		): Promise<GetMonitoringCheckRepositoriesByIdChecksByCheckidResponse> {
-			return ensureData(
-				await getMonitoringCheckRepositoriesByIdChecksByCheckid({
+		): Promise<OctojaResult<GetMonitoringCheckRepositoriesByIdChecksByCheckidResponse>> {
+			return toResult(
+				getMonitoringCheckRepositoriesByIdChecksByCheckid({
 					path: { id, checkId },
 					client,
 				}),
@@ -101,9 +101,9 @@ export function createMonitoringChecksResource(client: Client) {
 		/**
 		 * Synchronize the checks of repository `id`.
 		 */
-		async syncNow(id: string): Promise<void> {
-			ensureSuccess(
-				await postMonitoringCheckRepositoriesByIdSync({ path: { id }, client }),
+		async syncNow(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postMonitoringCheckRepositoriesByIdSync({ path: { id }, client }),
 				'octoja.monitoringChecks.syncNow',
 			)
 		},

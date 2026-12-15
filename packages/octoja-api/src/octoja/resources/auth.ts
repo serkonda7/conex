@@ -40,7 +40,7 @@ import type {
 	PostUsersMeOidcByProviderConnectResponse,
 } from '../../generated/types.gen'
 import { getClientToken, setClientToken } from '../../shared/client'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type LoginBody = PostAuthLoginData['body']
 export type OidcAuthorizeQuery = GetAuthOidcByProviderAuthorizeData['query']
@@ -74,27 +74,30 @@ export function createAuthResource(client: Client) {
 		 * Log in with mail address + password (and `totp` when 2FA is enabled).
 		 * Stores the returned access token on the client.
 		 */
-		async login(body: LoginBody): Promise<AccessTokenResponse> {
-			return adopt(ensureData(await postAuthLogin({ body, client }), 'octoja.auth.login'))
+		async login(body: LoginBody): Promise<OctojaResult<AccessTokenResponse>> {
+			return (await toResult(postAuthLogin({ body, client }), 'octoja.auth.login')).map(adopt)
 		},
 		/**
 		 * Exchange a refresh token for a new token pair. Stores the returned
 		 * access token on the client.
 		 */
-		async refresh(refreshToken: string): Promise<AccessTokenResponse> {
-			return adopt(
-				ensureData(
-					await postAuthRefresh({ body: { refreshToken }, client }),
+		async refresh(refreshToken: string): Promise<OctojaResult<AccessTokenResponse>> {
+			return (
+				await toResult(
+					postAuthRefresh({ body: { refreshToken }, client }),
 					'octoja.auth.refresh',
-				),
-			)
+				)
+			).map(adopt)
 		},
 		/**
 		 * Invalidate the current session and clear the token on the client.
 		 */
-		async logout(): Promise<void> {
-			ensureSuccess(await postAuthLogout({ client }), 'octoja.auth.logout')
-			setClientToken(client, undefined)
+		async logout(): Promise<OctojaResult<void>> {
+			const result = await toVoidResult(postAuthLogout({ client }), 'octoja.auth.logout')
+			if (result.isOk()) {
+				setClientToken(client, undefined)
+			}
+			return result
 		},
 		/**
 		 * The access token currently stored on this client, if any.
@@ -105,48 +108,44 @@ export function createAuthResource(client: Client) {
 		/**
 		 * Request a password-reset mail.
 		 */
-		async requestPasswordReset(body: PasswordResetBody): Promise<void> {
-			ensureSuccess(
-				await postAuthPasswordReset({ body, client }),
+		async requestPasswordReset(body: PasswordResetBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postAuthPasswordReset({ body, client }),
 				'octoja.auth.requestPasswordReset',
 			)
 		},
 		/**
 		 * Create a one-time code to hand the current session over to the web UI.
 		 */
-		async createWebHandoff(): Promise<PostAuthWebHandoffResponse> {
-			return ensureData(await postAuthWebHandoff({ client }), 'octoja.auth.createWebHandoff')
+		async createWebHandoff(): Promise<OctojaResult<PostAuthWebHandoffResponse>> {
+			return toResult(postAuthWebHandoff({ client }), 'octoja.auth.createWebHandoff')
 		},
 		/**
 		 * Redeem a web handoff code for a token pair. Stores the returned access
 		 * token on the client.
 		 */
-		async redeemWebHandoff(query?: WebHandoffRedeemQuery): Promise<AccessTokenResponse> {
-			return adopt(
-				ensureData(
-					await getAuthWebHandoffRedeem({ query, client }),
+		async redeemWebHandoff(
+			query?: WebHandoffRedeemQuery,
+		): Promise<OctojaResult<AccessTokenResponse>> {
+			return (
+				await toResult(
+					getAuthWebHandoffRedeem({ query, client }),
 					'octoja.auth.redeemWebHandoff',
-				),
-			)
+				)
+			).map(adopt)
 		},
 		/**
 		 * Token for the Featurebase feedback widget.
 		 */
-		async featurebaseToken(): Promise<GetAuthFeaturebaseTokenResponse> {
-			return ensureData(
-				await getAuthFeaturebaseToken({ client }),
-				'octoja.auth.featurebaseToken',
-			)
+		async featurebaseToken(): Promise<OctojaResult<GetAuthFeaturebaseTokenResponse>> {
+			return toResult(getAuthFeaturebaseToken({ client }), 'octoja.auth.featurebaseToken')
 		},
 		oidc: {
 			/**
 			 * List the configured OIDC identity providers.
 			 */
-			async providers(): Promise<GetAuthOidcProvidersResponse> {
-				return ensureData(
-					await getAuthOidcProviders({ client }),
-					'octoja.auth.oidc.providers',
-				)
+			async providers(): Promise<OctojaResult<GetAuthOidcProvidersResponse>> {
+				return toResult(getAuthOidcProviders({ client }), 'octoja.auth.oidc.providers')
 			},
 			/**
 			 * Build the authorize URL to start an OIDC login with `provider`.
@@ -154,9 +153,9 @@ export function createAuthResource(client: Client) {
 			async authorize(
 				provider: string,
 				query?: OidcAuthorizeQuery,
-			): Promise<GetAuthOidcByProviderAuthorizeResponse> {
-				return ensureData(
-					await getAuthOidcByProviderAuthorize({ path: { provider }, query, client }),
+			): Promise<OctojaResult<GetAuthOidcByProviderAuthorizeResponse>> {
+				return toResult(
+					getAuthOidcByProviderAuthorize({ path: { provider }, query, client }),
 					'octoja.auth.oidc.authorize',
 				)
 			},
@@ -166,9 +165,9 @@ export function createAuthResource(client: Client) {
 			async inviteAuthorize(
 				provider: string,
 				query?: OidcInviteAuthorizeQuery,
-			): Promise<GetAuthOidcByProviderInviteAuthorizeResponse> {
-				return ensureData(
-					await getAuthOidcByProviderInviteAuthorize({
+			): Promise<OctojaResult<GetAuthOidcByProviderInviteAuthorizeResponse>> {
+				return toResult(
+					getAuthOidcByProviderInviteAuthorize({
 						path: { provider },
 						query,
 						client,
@@ -182,9 +181,9 @@ export function createAuthResource(client: Client) {
 			async passwordResetAuthorize(
 				provider: string,
 				query?: OidcPasswordResetAuthorizeQuery,
-			): Promise<GetAuthOidcByProviderPasswordResetAuthorizeResponse> {
-				return ensureData(
-					await getAuthOidcByProviderPasswordResetAuthorize({
+			): Promise<OctojaResult<GetAuthOidcByProviderPasswordResetAuthorizeResponse>> {
+				return toResult(
+					getAuthOidcByProviderPasswordResetAuthorize({
 						path: { provider },
 						query,
 						client,
@@ -196,34 +195,34 @@ export function createAuthResource(client: Client) {
 			 * Complete the OIDC redirect (`code` + `state`). Stores the returned
 			 * access token on the client.
 			 */
-			async callback(query?: OidcCallbackQuery): Promise<AccessTokenResponse> {
-				return adopt(
-					ensureData(
-						await getAuthOidcCallback({ query, client }),
+			async callback(query?: OidcCallbackQuery): Promise<OctojaResult<AccessTokenResponse>> {
+				return (
+					await toResult(
+						getAuthOidcCallback({ query, client }),
 						'octoja.auth.oidc.callback',
-					),
-				)
+					)
+				).map(adopt)
 			},
 			/**
 			 * Exchange an OIDC handoff code for a token pair. Stores the returned
 			 * access token on the client.
 			 */
-			async handoff(body: OidcHandoffBody): Promise<AccessTokenResponse> {
-				return adopt(
-					ensureData(
-						await postAuthOidcHandoff({ body, client }),
+			async handoff(body: OidcHandoffBody): Promise<OctojaResult<AccessTokenResponse>> {
+				return (
+					await toResult(
+						postAuthOidcHandoff({ body, client }),
 						'octoja.auth.oidc.handoff',
-					),
-				)
+					)
+				).map(adopt)
 			},
 			/**
 			 * Complete an OIDC login that requires a TOTP second factor. Stores the
 			 * returned access token on the client.
 			 */
-			async totp(body: OidcTotpBody): Promise<AccessTokenResponse> {
-				return adopt(
-					ensureData(await postAuthOidcTotp({ body, client }), 'octoja.auth.oidc.totp'),
-				)
+			async totp(body: OidcTotpBody): Promise<OctojaResult<AccessTokenResponse>> {
+				return (
+					await toResult(postAuthOidcTotp({ body, client }), 'octoja.auth.oidc.totp')
+				).map(adopt)
 			},
 			/**
 			 * Link the current user to an identity at `provider`.
@@ -231,9 +230,9 @@ export function createAuthResource(client: Client) {
 			async connectMe(
 				provider: string,
 				body: OidcConnectBody,
-			): Promise<PostUsersMeOidcByProviderConnectResponse> {
-				return ensureData(
-					await postUsersMeOidcByProviderConnect({ path: { provider }, body, client }),
+			): Promise<OctojaResult<PostUsersMeOidcByProviderConnectResponse>> {
+				return toResult(
+					postUsersMeOidcByProviderConnect({ path: { provider }, body, client }),
 					'octoja.auth.oidc.connectMe',
 				)
 			},
@@ -244,9 +243,9 @@ export function createAuthResource(client: Client) {
 				userId: string,
 				provider: string,
 				body: UserOidcConnectBody,
-			): Promise<PostUsersByUseridOidcByProviderConnectResponse> {
-				return ensureData(
-					await postUsersByUseridOidcByProviderConnect({
+			): Promise<OctojaResult<PostUsersByUseridOidcByProviderConnectResponse>> {
+				return toResult(
+					postUsersByUseridOidcByProviderConnect({
 						path: { userId, provider },
 						body,
 						client,

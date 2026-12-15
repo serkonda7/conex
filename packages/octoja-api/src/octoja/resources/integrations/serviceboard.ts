@@ -31,7 +31,7 @@ import type {
 	PutIntegrationsServiceboardMatchesData,
 	PutIntegrationsServiceboardSettingsData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type ServiceboardCheckConnectionBody =
 	PostIntegrationsServiceboardCheckConnectionData['body']
@@ -53,81 +53,85 @@ export function createServiceboardIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: ServiceboardCheckConnectionBody,
-		): Promise<PostIntegrationsServiceboardCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsServiceboardCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsServiceboardCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsServiceboardCheckConnection({ body, client }),
 				'octoja.integrations.serviceboard.testConnection',
 			)
 		},
 		/**
 		 * Connect the Service Board integration with the supplied credentials.
 		 */
-		async connect(body: ServiceboardConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsServiceboard({ body, client }),
+		async connect(body: ServiceboardConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsServiceboard({ body, client }),
 				'octoja.integrations.serviceboard.connect',
 			)
 		},
 		/**
 		 * Disconnect and remove the Service Board integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsServiceboard({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsServiceboard({ client }),
 				'octoja.integrations.serviceboard.remove',
 			)
 		},
 		/**
 		 * Read the current Service Board integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsServiceboardResponse> {
-			return ensureData(
-				await getIntegrationsServiceboard({ client }),
+		async settings(): Promise<OctojaResult<GetIntegrationsServiceboardResponse>> {
+			return toResult(
+				getIntegrationsServiceboard({ client }),
 				'octoja.integrations.serviceboard.settings',
 			)
 		},
 		/**
 		 * List Service Board helpdesk categories.
 		 */
-		async categories(): Promise<GetIntegrationsServiceboardCategoriesResponse> {
-			return ensureData(
-				await getIntegrationsServiceboardCategories({ client }),
+		async categories(): Promise<OctojaResult<GetIntegrationsServiceboardCategoriesResponse>> {
+			return toResult(
+				getIntegrationsServiceboardCategories({ client }),
 				'octoja.integrations.serviceboard.categories',
 			)
 		},
 		/**
 		 * List customers from Service Board.
 		 */
-		async customers(): Promise<GetIntegrationsServiceboardCustomersResponse> {
-			return ensureData(
-				await getIntegrationsServiceboardCustomers({ client }),
+		async customers(): Promise<OctojaResult<GetIntegrationsServiceboardCustomersResponse>> {
+			return toResult(
+				getIntegrationsServiceboardCustomers({ client }),
 				'octoja.integrations.serviceboard.customers',
 			)
 		},
 		/**
 		 * Read Service Board editor options.
 		 */
-		async editorOptions(): Promise<GetIntegrationsServiceboardEditorOptionsResponse> {
-			return ensureData(
-				await getIntegrationsServiceboardEditorOptions({ client }),
+		async editorOptions(): Promise<
+			OctojaResult<GetIntegrationsServiceboardEditorOptionsResponse>
+		> {
+			return toResult(
+				getIntegrationsServiceboardEditorOptions({ client }),
 				'octoja.integrations.serviceboard.editorOptions',
 			)
 		},
 		/**
 		 * List Service Board helpdesk types.
 		 */
-		async helpdeskTypes(): Promise<GetIntegrationsServiceboardHelpdeskTypesResponse> {
-			return ensureData(
-				await getIntegrationsServiceboardHelpdeskTypes({ client }),
+		async helpdeskTypes(): Promise<
+			OctojaResult<GetIntegrationsServiceboardHelpdeskTypesResponse>
+		> {
+			return toResult(
+				getIntegrationsServiceboardHelpdeskTypes({ client }),
 				'octoja.integrations.serviceboard.helpdeskTypes',
 			)
 		},
 		/**
 		 * List Service Board helpdesk priorities.
 		 */
-		async priorities(): Promise<GetIntegrationsServiceboardPrioritiesResponse> {
-			return ensureData(
-				await getIntegrationsServiceboardPriorities({ client }),
+		async priorities(): Promise<OctojaResult<GetIntegrationsServiceboardPrioritiesResponse>> {
+			return toResult(
+				getIntegrationsServiceboardPriorities({ client }),
 				'octoja.integrations.serviceboard.priorities',
 			)
 		},
@@ -136,9 +140,9 @@ export function createServiceboardIntegrationResource(client: Client) {
 		 */
 		async importCustomers(
 			body: ServiceboardImportCustomersBody,
-		): Promise<PostIntegrationsServiceboardImportCustomersResponse> {
-			return ensureData(
-				await postIntegrationsServiceboardImportCustomers({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsServiceboardImportCustomersResponse>> {
+			return toResult(
+				postIntegrationsServiceboardImportCustomers({ body, client }),
 				'octoja.integrations.serviceboard.importCustomers',
 			)
 		},
@@ -147,27 +151,27 @@ export function createServiceboardIntegrationResource(client: Client) {
 		 */
 		async deliveries(
 			query?: ServiceboardDeliveriesQuery,
-		): Promise<GetIntegrationsServiceboardDeliveriesResponse> {
-			return ensureData(
-				await getIntegrationsServiceboardDeliveries({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsServiceboardDeliveriesResponse>> {
+			return toResult(
+				getIntegrationsServiceboardDeliveries({ query, client }),
 				'octoja.integrations.serviceboard.deliveries',
 			)
 		},
 		/**
 		 * Update the customer matches for Service Board.
 		 */
-		async updateMatches(body: ServiceboardUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsServiceboardMatches({ body, client }),
+		async updateMatches(body: ServiceboardUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsServiceboardMatches({ body, client }),
 				'octoja.integrations.serviceboard.updateMatches',
 			)
 		},
 		/**
 		 * Update the Service Board integration settings.
 		 */
-		async updateSettings(body: ServiceboardUpdateSettingsBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsServiceboardSettings({ body, client }),
+		async updateSettings(body: ServiceboardUpdateSettingsBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsServiceboardSettings({ body, client }),
 				'octoja.integrations.serviceboard.updateSettings',
 			)
 		},

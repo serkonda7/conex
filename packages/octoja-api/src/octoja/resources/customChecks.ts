@@ -33,7 +33,7 @@ import type {
 	PutCustomCheckRepositoryCredentialsByIdData,
 	PutCustomChecksByIdData,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type ConvertSnmpToScriptBody = PostCustomChecksSnmpConvertToScriptData['body']
 export type CreateCustomCheckBody = PostCustomChecksData['body']
@@ -56,87 +56,87 @@ export function createCustomChecksResource(client: Client) {
 		 */
 		async snmpConvertToScript(
 			body: ConvertSnmpToScriptBody,
-		): Promise<PostCustomChecksSnmpConvertToScriptResponse> {
-			return ensureData(
-				await postCustomChecksSnmpConvertToScript({ body, client }),
+		): Promise<OctojaResult<PostCustomChecksSnmpConvertToScriptResponse>> {
+			return toResult(
+				postCustomChecksSnmpConvertToScript({ body, client }),
 				'octoja.customChecks.snmpConvertToScript',
 			)
 		},
 		/**
 		 * Create a new custom check.
 		 */
-		async create(body: CreateCustomCheckBody): Promise<PostCustomChecksResponse> {
-			return ensureData(
-				await postCustomChecks({ body, client }),
-				'octoja.customChecks.create',
-			)
+		async create(body: CreateCustomCheckBody): Promise<OctojaResult<PostCustomChecksResponse>> {
+			return toResult(postCustomChecks({ body, client }), 'octoja.customChecks.create')
 		},
 		/**
 		 * List custom checks, optionally filtered by `checkId`.
 		 */
-		async list(query?: CustomChecksListQuery): Promise<GetCustomChecksResponse> {
-			return ensureData(await getCustomChecks({ query, client }), 'octoja.customChecks.list')
+		async list(query?: CustomChecksListQuery): Promise<OctojaResult<GetCustomChecksResponse>> {
+			return toResult(getCustomChecks({ query, client }), 'octoja.customChecks.list')
 		},
 		/**
 		 * Store credentials for a custom check repository.
 		 */
-		async createCredential(body: CreateCustomCheckCredentialBody): Promise<void> {
-			ensureSuccess(
-				await postCustomCheckRepositoryCredentials({ body, client }),
+		async createCredential(body: CreateCustomCheckCredentialBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postCustomCheckRepositoryCredentials({ body, client }),
 				'octoja.customChecks.createCredential',
 			)
 		},
 		/**
 		 * List configured custom check repository credentials.
 		 */
-		async credentials(): Promise<GetCustomCheckRepositoryCredentialsResponse> {
-			return ensureData(
-				await getCustomCheckRepositoryCredentials({ client }),
+		async credentials(): Promise<OctojaResult<GetCustomCheckRepositoryCredentialsResponse>> {
+			return toResult(
+				getCustomCheckRepositoryCredentials({ client }),
 				'octoja.customChecks.credentials',
 			)
 		},
 		/**
 		 * Delete the custom check identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteCustomChecksById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteCustomChecksById({ path: { id }, client }),
 				'octoja.customChecks.remove',
 			)
 		},
 		/**
 		 * Read the custom check identified by `id`.
 		 */
-		async get(id: string): Promise<GetCustomChecksByIdResponse> {
-			return ensureData(
-				await getCustomChecksById({ path: { id }, client }),
+		async get(id: string): Promise<OctojaResult<GetCustomChecksByIdResponse>> {
+			return toResult(
+				getCustomChecksById({ path: { id }, client }),
 				'octoja.customChecks.get',
 			)
 		},
 		/**
 		 * Replace the custom check identified by `id`.
 		 */
-		async update(id: string, body: UpdateCustomCheckBody): Promise<void> {
-			ensureSuccess(
-				await putCustomChecksById({ path: { id }, body, client }),
+		async update(id: string, body: UpdateCustomCheckBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putCustomChecksById({ path: { id }, body, client }),
 				'octoja.customChecks.update',
 			)
 		},
 		/**
 		 * Delete repository credential `id`.
 		 */
-		async removeCredential(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteCustomCheckRepositoryCredentialsById({ path: { id }, client }),
+		async removeCredential(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteCustomCheckRepositoryCredentialsById({ path: { id }, client }),
 				'octoja.customChecks.removeCredential',
 			)
 		},
 		/**
 		 * Replace repository credential `id`.
 		 */
-		async updateCredential(id: string, body: UpdateCustomCheckCredentialBody): Promise<void> {
-			ensureSuccess(
-				await putCustomCheckRepositoryCredentialsById({ path: { id }, body, client }),
+		async updateCredential(
+			id: string,
+			body: UpdateCustomCheckCredentialBody,
+		): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putCustomCheckRepositoryCredentialsById({ path: { id }, body, client }),
 				'octoja.customChecks.updateCredential',
 			)
 		},
@@ -145,9 +145,9 @@ export function createCustomChecksResource(client: Client) {
 		 */
 		async layoutPreview(
 			body: PreviewCustomCheckLayoutBody,
-		): Promise<PostCustomChecksLayoutPreviewResponse> {
-			return ensureData(
-				await postCustomChecksLayoutPreview({ body, client }),
+		): Promise<OctojaResult<PostCustomChecksLayoutPreviewResponse>> {
+			return toResult(
+				postCustomChecksLayoutPreview({ body, client }),
 				'octoja.customChecks.layoutPreview',
 			)
 		},
@@ -156,9 +156,9 @@ export function createCustomChecksResource(client: Client) {
 		 */
 		async textPreview(
 			body: PreviewCustomCheckTextBody,
-		): Promise<PostCustomChecksTextPreviewResponse> {
-			return ensureData(
-				await postCustomChecksTextPreview({ body, client }),
+		): Promise<OctojaResult<PostCustomChecksTextPreviewResponse>> {
+			return toResult(
+				postCustomChecksTextPreview({ body, client }),
 				'octoja.customChecks.textPreview',
 			)
 		},
@@ -167,9 +167,9 @@ export function createCustomChecksResource(client: Client) {
 		 */
 		async snmpPreviewSchema(
 			body: PreviewSnmpSchemaBody,
-		): Promise<PostCustomChecksSnmpPreviewSchemaResponse> {
-			return ensureData(
-				await postCustomChecksSnmpPreviewSchema({ body, client }),
+		): Promise<OctojaResult<PostCustomChecksSnmpPreviewSchemaResponse>> {
+			return toResult(
+				postCustomChecksSnmpPreviewSchema({ body, client }),
 				'octoja.customChecks.snmpPreviewSchema',
 			)
 		},

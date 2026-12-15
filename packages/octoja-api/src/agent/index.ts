@@ -41,8 +41,8 @@ export { createAgentClientInstance, getAgentClientToken, setAgentClientToken } f
  *
  * Obtain an instance via `createAgentClient({ baseUrl, token? })`.
  *
- * All methods return the success body directly and throw an `OctojaApiError`
- * on non-2xx responses.
+ * All methods resolve to an `OctojaResult<T>` (a `better-result` `Result`)
+ * holding the success body or an `OctojaApiError`; they never throw.
  *
  * ```ts
  * import { createAgentClient } from 'octoja-api'

@@ -33,7 +33,7 @@ import type {
 	PutIntegrationsTanssMatchesData,
 	PutIntegrationsTanssSettingsData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type TanssCheckConnectionBody = PostIntegrationsTanssCheckConnectionData['body']
 export type TanssConnectBody = PostIntegrationsTanssData['body']
@@ -54,83 +54,80 @@ export function createTanssIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: TanssCheckConnectionBody,
-		): Promise<PostIntegrationsTanssCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsTanssCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsTanssCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsTanssCheckConnection({ body, client }),
 				'octoja.integrations.tanss.testConnection',
 			)
 		},
 		/**
 		 * Connect the TANSS integration with the supplied credentials.
 		 */
-		async connect(body: TanssConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsTanss({ body, client }),
+		async connect(body: TanssConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsTanss({ body, client }),
 				'octoja.integrations.tanss.connect',
 			)
 		},
 		/**
 		 * Disconnect and remove the TANSS integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsTanss({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsTanss({ client }),
 				'octoja.integrations.tanss.remove',
 			)
 		},
 		/**
 		 * Read the current TANSS integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsTanssResponse> {
-			return ensureData(
-				await getIntegrationsTanss({ client }),
-				'octoja.integrations.tanss.settings',
-			)
+		async settings(): Promise<OctojaResult<GetIntegrationsTanssResponse>> {
+			return toResult(getIntegrationsTanss({ client }), 'octoja.integrations.tanss.settings')
 		},
 		/**
 		 * List TANSS companies, optionally filtered by a `search` term.
 		 */
 		async companies(
 			query?: TanssCompaniesQuery,
-		): Promise<GetIntegrationsTanssCompaniesResponse> {
-			return ensureData(
-				await getIntegrationsTanssCompanies({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsTanssCompaniesResponse>> {
+			return toResult(
+				getIntegrationsTanssCompanies({ query, client }),
 				'octoja.integrations.tanss.companies',
 			)
 		},
 		/**
 		 * List TANSS departments.
 		 */
-		async departments(): Promise<GetIntegrationsTanssDepartmentsResponse> {
-			return ensureData(
-				await getIntegrationsTanssDepartments({ client }),
+		async departments(): Promise<OctojaResult<GetIntegrationsTanssDepartmentsResponse>> {
+			return toResult(
+				getIntegrationsTanssDepartments({ client }),
 				'octoja.integrations.tanss.departments',
 			)
 		},
 		/**
 		 * List TANSS employees.
 		 */
-		async employees(): Promise<GetIntegrationsTanssEmployeesResponse> {
-			return ensureData(
-				await getIntegrationsTanssEmployees({ client }),
+		async employees(): Promise<OctojaResult<GetIntegrationsTanssEmployeesResponse>> {
+			return toResult(
+				getIntegrationsTanssEmployees({ client }),
 				'octoja.integrations.tanss.employees',
 			)
 		},
 		/**
 		 * List TANSS ticket states.
 		 */
-		async ticketStates(): Promise<GetIntegrationsTanssTicketStatesResponse> {
-			return ensureData(
-				await getIntegrationsTanssTicketStates({ client }),
+		async ticketStates(): Promise<OctojaResult<GetIntegrationsTanssTicketStatesResponse>> {
+			return toResult(
+				getIntegrationsTanssTicketStates({ client }),
 				'octoja.integrations.tanss.ticketStates',
 			)
 		},
 		/**
 		 * List TANSS ticket types.
 		 */
-		async ticketTypes(): Promise<GetIntegrationsTanssTicketTypesResponse> {
-			return ensureData(
-				await getIntegrationsTanssTicketTypes({ client }),
+		async ticketTypes(): Promise<OctojaResult<GetIntegrationsTanssTicketTypesResponse>> {
+			return toResult(
+				getIntegrationsTanssTicketTypes({ client }),
 				'octoja.integrations.tanss.ticketTypes',
 			)
 		},
@@ -139,9 +136,9 @@ export function createTanssIntegrationResource(client: Client) {
 		 */
 		async importCustomers(
 			body: TanssImportCustomersBody,
-		): Promise<PostIntegrationsTanssImportCustomersResponse> {
-			return ensureData(
-				await postIntegrationsTanssImportCustomers({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsTanssImportCustomersResponse>> {
+			return toResult(
+				postIntegrationsTanssImportCustomers({ body, client }),
 				'octoja.integrations.tanss.importCustomers',
 			)
 		},
@@ -150,36 +147,36 @@ export function createTanssIntegrationResource(client: Client) {
 		 */
 		async deliveries(
 			query?: TanssDeliveriesQuery,
-		): Promise<GetIntegrationsTanssDeliveriesResponse> {
-			return ensureData(
-				await getIntegrationsTanssDeliveries({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsTanssDeliveriesResponse>> {
+			return toResult(
+				getIntegrationsTanssDeliveries({ query, client }),
 				'octoja.integrations.tanss.deliveries',
 			)
 		},
 		/**
 		 * Synchronize devices from TANSS.
 		 */
-		async sync(): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsTanssSyncDevices({ client }),
+		async sync(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsTanssSyncDevices({ client }),
 				'octoja.integrations.tanss.sync',
 			)
 		},
 		/**
 		 * Update the customer matches for TANSS.
 		 */
-		async updateMatches(body: TanssUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsTanssMatches({ body, client }),
+		async updateMatches(body: TanssUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsTanssMatches({ body, client }),
 				'octoja.integrations.tanss.updateMatches',
 			)
 		},
 		/**
 		 * Update the TANSS integration settings.
 		 */
-		async updateSettings(body: TanssUpdateSettingsBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsTanssSettings({ body, client }),
+		async updateSettings(body: TanssUpdateSettingsBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsTanssSettings({ body, client }),
 				'octoja.integrations.tanss.updateSettings',
 			)
 		},

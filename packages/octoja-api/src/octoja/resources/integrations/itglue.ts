@@ -32,7 +32,7 @@ import type {
 	PutIntegrationsItglueMatchesData,
 	PutIntegrationsItglueSettingsData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type ItglueTestConnectionBody = PostIntegrationsItglueCheckConnectionData['body']
 export type ItglueConnectBody = PostIntegrationsItglueData['body']
@@ -53,54 +53,58 @@ export function createItglueIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: ItglueTestConnectionBody,
-		): Promise<PostIntegrationsItglueCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsItglueCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsItglueCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsItglueCheckConnection({ body, client }),
 				'octoja.integrations.itglue.testConnection',
 			)
 		},
 		/**
 		 * Create and enable the IT Glue integration with the supplied credentials.
 		 */
-		async connect(body: ItglueConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsItglue({ body, client }),
+		async connect(body: ItglueConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsItglue({ body, client }),
 				'octoja.integrations.itglue.connect',
 			)
 		},
 		/**
 		 * Remove the IT Glue integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsItglue({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsItglue({ client }),
 				'octoja.integrations.itglue.remove',
 			)
 		},
 		/**
 		 * Get the current IT Glue integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsItglueResponse> {
-			return ensureData(
-				await getIntegrationsItglue({ client }),
+		async settings(): Promise<OctojaResult<GetIntegrationsItglueResponse>> {
+			return toResult(
+				getIntegrationsItglue({ client }),
 				'octoja.integrations.itglue.settings',
 			)
 		},
 		/**
 		 * List IT Glue configuration statuses.
 		 */
-		async configurationStatuses(): Promise<GetIntegrationsItglueConfigurationStatusesResponse> {
-			return ensureData(
-				await getIntegrationsItglueConfigurationStatuses({ client }),
+		async configurationStatuses(): Promise<
+			OctojaResult<GetIntegrationsItglueConfigurationStatusesResponse>
+		> {
+			return toResult(
+				getIntegrationsItglueConfigurationStatuses({ client }),
 				'octoja.integrations.itglue.configurationStatuses',
 			)
 		},
 		/**
 		 * List IT Glue configuration types.
 		 */
-		async configurationTypes(): Promise<GetIntegrationsItglueConfigurationTypesResponse> {
-			return ensureData(
-				await getIntegrationsItglueConfigurationTypes({ client }),
+		async configurationTypes(): Promise<
+			OctojaResult<GetIntegrationsItglueConfigurationTypesResponse>
+		> {
+			return toResult(
+				getIntegrationsItglueConfigurationTypes({ client }),
 				'octoja.integrations.itglue.configurationTypes',
 			)
 		},
@@ -109,18 +113,18 @@ export function createItglueIntegrationResource(client: Client) {
 		 */
 		async locations(
 			query?: ItglueLocationsQuery,
-		): Promise<GetIntegrationsItglueLocationsResponse> {
-			return ensureData(
-				await getIntegrationsItglueLocations({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsItglueLocationsResponse>> {
+			return toResult(
+				getIntegrationsItglueLocations({ query, client }),
 				'octoja.integrations.itglue.locations',
 			)
 		},
 		/**
 		 * List IT Glue organizations.
 		 */
-		async organizations(): Promise<GetIntegrationsItglueOrganizationsResponse> {
-			return ensureData(
-				await getIntegrationsItglueOrganizations({ client }),
+		async organizations(): Promise<OctojaResult<GetIntegrationsItglueOrganizationsResponse>> {
+			return toResult(
+				getIntegrationsItglueOrganizations({ client }),
 				'octoja.integrations.itglue.organizations',
 			)
 		},
@@ -129,9 +133,9 @@ export function createItglueIntegrationResource(client: Client) {
 		 */
 		async importCustomers(
 			body: ItglueImportCustomersBody,
-		): Promise<PostIntegrationsItglueImportCustomersResponse> {
-			return ensureData(
-				await postIntegrationsItglueImportCustomers({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsItglueImportCustomersResponse>> {
+			return toResult(
+				postIntegrationsItglueImportCustomers({ body, client }),
 				'octoja.integrations.itglue.importCustomers',
 			)
 		},
@@ -140,36 +144,38 @@ export function createItglueIntegrationResource(client: Client) {
 		 */
 		async deliveries(
 			query?: ItglueDeliveriesQuery,
-		): Promise<GetIntegrationsItglueDeliveriesResponse> {
-			return ensureData(
-				await getIntegrationsItglueDeliveries({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsItglueDeliveriesResponse>> {
+			return toResult(
+				getIntegrationsItglueDeliveries({ query, client }),
 				'octoja.integrations.itglue.deliveries',
 			)
 		},
 		/**
 		 * Update the IT Glue customer matches.
 		 */
-		async updateMatches(body: ItglueUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsItglueMatches({ body, client }),
+		async updateMatches(body: ItglueUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsItglueMatches({ body, client }),
 				'octoja.integrations.itglue.updateMatches',
 			)
 		},
 		/**
 		 * Update the IT Glue integration settings.
 		 */
-		async updateSettings(body: ItglueUpdateSettingsBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsItglueSettings({ body, client }),
+		async updateSettings(body: ItglueUpdateSettingsBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsItglueSettings({ body, client }),
 				'octoja.integrations.itglue.updateSettings',
 			)
 		},
 		/**
 		 * List IT Glue locations matched to Octoja customers.
 		 */
-		async matchedLocations(): Promise<GetIntegrationsItglueMatchedLocationsResponse> {
-			return ensureData(
-				await getIntegrationsItglueMatchedLocations({ client }),
+		async matchedLocations(): Promise<
+			OctojaResult<GetIntegrationsItglueMatchedLocationsResponse>
+		> {
+			return toResult(
+				getIntegrationsItglueMatchedLocations({ client }),
 				'octoja.integrations.itglue.matchedLocations',
 			)
 		},

@@ -17,7 +17,7 @@ import type {
 	PostIntegrationsLywandData,
 	PutIntegrationsLywandMatchesData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type LywandTestConnectionBody = PostIntegrationsLywandCheckConnectionData['body']
 export type LywandConnectBody = PostIntegrationsLywandData['body']
@@ -34,63 +34,63 @@ export function createLywandIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: LywandTestConnectionBody,
-		): Promise<PostIntegrationsLywandCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsLywandCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsLywandCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsLywandCheckConnection({ body, client }),
 				'octoja.integrations.lywand.testConnection',
 			)
 		},
 		/**
 		 * Create and enable the Lywand integration with the supplied credentials.
 		 */
-		async connect(body: LywandConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsLywand({ body, client }),
+		async connect(body: LywandConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsLywand({ body, client }),
 				'octoja.integrations.lywand.connect',
 			)
 		},
 		/**
 		 * Remove the Lywand integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsLywand({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsLywand({ client }),
 				'octoja.integrations.lywand.remove',
 			)
 		},
 		/**
 		 * Get the current Lywand integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsLywandResponse> {
-			return ensureData(
-				await getIntegrationsLywand({ client }),
+		async settings(): Promise<OctojaResult<GetIntegrationsLywandResponse>> {
+			return toResult(
+				getIntegrationsLywand({ client }),
 				'octoja.integrations.lywand.settings',
 			)
 		},
 		/**
 		 * List Lywand partners.
 		 */
-		async partners(): Promise<GetIntegrationsLywandPartnersResponse> {
-			return ensureData(
-				await getIntegrationsLywandPartners({ client }),
+		async partners(): Promise<OctojaResult<GetIntegrationsLywandPartnersResponse>> {
+			return toResult(
+				getIntegrationsLywandPartners({ client }),
 				'octoja.integrations.lywand.partners',
 			)
 		},
 		/**
 		 * Update the Lywand customer matches.
 		 */
-		async updateMatches(body: LywandUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsLywandMatches({ body, client }),
+		async updateMatches(body: LywandUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsLywandMatches({ body, client }),
 				'octoja.integrations.lywand.updateMatches',
 			)
 		},
 		/**
 		 * Verify the Lywand connection.
 		 */
-		async verify(): Promise<GetIntegrationsLywandVerifyResponse> {
-			return ensureData(
-				await getIntegrationsLywandVerify({ client }),
+		async verify(): Promise<OctojaResult<GetIntegrationsLywandVerifyResponse>> {
+			return toResult(
+				getIntegrationsLywandVerify({ client }),
 				'octoja.integrations.lywand.verify',
 			)
 		},

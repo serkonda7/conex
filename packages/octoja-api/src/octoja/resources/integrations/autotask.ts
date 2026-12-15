@@ -36,7 +36,7 @@ import type {
 	PutIntegrationsAutotaskMatchesData,
 	PutIntegrationsAutotaskSettingsData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type AutotaskCheckConnectionBody = PostIntegrationsAutotaskCheckConnectionData['body']
 export type AutotaskConnectBody = PostIntegrationsAutotaskData['body']
@@ -57,45 +57,45 @@ export function createAutotaskIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: AutotaskCheckConnectionBody,
-		): Promise<PostIntegrationsAutotaskCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsAutotaskCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsAutotaskCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsAutotaskCheckConnection({ body, client }),
 				'octoja.integrations.autotask.testConnection',
 			)
 		},
 		/**
 		 * Connect the Autotask integration with the supplied credentials.
 		 */
-		async connect(body: AutotaskConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsAutotask({ body, client }),
+		async connect(body: AutotaskConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsAutotask({ body, client }),
 				'octoja.integrations.autotask.connect',
 			)
 		},
 		/**
 		 * Remove the Autotask integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsAutotask({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsAutotask({ client }),
 				'octoja.integrations.autotask.remove',
 			)
 		},
 		/**
 		 * Read the current Autotask integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsAutotaskResponse> {
-			return ensureData(
-				await getIntegrationsAutotask({ client }),
+		async settings(): Promise<OctojaResult<GetIntegrationsAutotaskResponse>> {
+			return toResult(
+				getIntegrationsAutotask({ client }),
 				'octoja.integrations.autotask.settings',
 			)
 		},
 		/**
 		 * List companies from the Autotask account.
 		 */
-		async companies(): Promise<GetIntegrationsAutotaskCompaniesResponse> {
-			return ensureData(
-				await getIntegrationsAutotaskCompanies({ client }),
+		async companies(): Promise<OctojaResult<GetIntegrationsAutotaskCompaniesResponse>> {
+			return toResult(
+				getIntegrationsAutotaskCompanies({ client }),
 				'octoja.integrations.autotask.companies',
 			)
 		},
@@ -104,45 +104,47 @@ export function createAutotaskIntegrationResource(client: Client) {
 		 */
 		async companyLocations(
 			query?: AutotaskCompanyLocationsQuery,
-		): Promise<GetIntegrationsAutotaskCompanyLocationsResponse> {
-			return ensureData(
-				await getIntegrationsAutotaskCompanyLocations({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsAutotaskCompanyLocationsResponse>> {
+			return toResult(
+				getIntegrationsAutotaskCompanyLocations({ query, client }),
 				'octoja.integrations.autotask.companyLocations',
 			)
 		},
 		/**
 		 * List priority values from the Autotask account.
 		 */
-		async priorities(): Promise<GetIntegrationsAutotaskPrioritiesResponse> {
-			return ensureData(
-				await getIntegrationsAutotaskPriorities({ client }),
+		async priorities(): Promise<OctojaResult<GetIntegrationsAutotaskPrioritiesResponse>> {
+			return toResult(
+				getIntegrationsAutotaskPriorities({ client }),
 				'octoja.integrations.autotask.priorities',
 			)
 		},
 		/**
 		 * List Autotask products.
 		 */
-		async products(): Promise<GetIntegrationsAutotaskProductsResponse> {
-			return ensureData(
-				await getIntegrationsAutotaskProducts({ client }),
+		async products(): Promise<OctojaResult<GetIntegrationsAutotaskProductsResponse>> {
+			return toResult(
+				getIntegrationsAutotaskProducts({ client }),
 				'octoja.integrations.autotask.products',
 			)
 		},
 		/**
 		 * List Autotask queues.
 		 */
-		async queues(): Promise<GetIntegrationsAutotaskQueuesResponse> {
-			return ensureData(
-				await getIntegrationsAutotaskQueues({ client }),
+		async queues(): Promise<OctojaResult<GetIntegrationsAutotaskQueuesResponse>> {
+			return toResult(
+				getIntegrationsAutotaskQueues({ client }),
 				'octoja.integrations.autotask.queues',
 			)
 		},
 		/**
 		 * List ticket statuses from the Autotask account.
 		 */
-		async ticketStatuses(): Promise<GetIntegrationsAutotaskTicketStatusesResponse> {
-			return ensureData(
-				await getIntegrationsAutotaskTicketStatuses({ client }),
+		async ticketStatuses(): Promise<
+			OctojaResult<GetIntegrationsAutotaskTicketStatusesResponse>
+		> {
+			return toResult(
+				getIntegrationsAutotaskTicketStatuses({ client }),
 				'octoja.integrations.autotask.ticketStatuses',
 			)
 		},
@@ -151,9 +153,9 @@ export function createAutotaskIntegrationResource(client: Client) {
 		 */
 		async importCustomers(
 			body: AutotaskImportCustomersBody,
-		): Promise<PostIntegrationsAutotaskImportCustomersResponse> {
-			return ensureData(
-				await postIntegrationsAutotaskImportCustomers({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsAutotaskImportCustomersResponse>> {
+			return toResult(
+				postIntegrationsAutotaskImportCustomers({ body, client }),
 				'octoja.integrations.autotask.importCustomers',
 			)
 		},
@@ -162,36 +164,38 @@ export function createAutotaskIntegrationResource(client: Client) {
 		 */
 		async deliveries(
 			query?: AutotaskDeliveriesQuery,
-		): Promise<GetIntegrationsAutotaskDeliveriesResponse> {
-			return ensureData(
-				await getIntegrationsAutotaskDeliveries({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsAutotaskDeliveriesResponse>> {
+			return toResult(
+				getIntegrationsAutotaskDeliveries({ query, client }),
 				'octoja.integrations.autotask.deliveries',
 			)
 		},
 		/**
 		 * Update the customer matches for the Autotask integration.
 		 */
-		async updateMatches(body: AutotaskUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsAutotaskMatches({ body, client }),
+		async updateMatches(body: AutotaskUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsAutotaskMatches({ body, client }),
 				'octoja.integrations.autotask.updateMatches',
 			)
 		},
 		/**
 		 * Update the Autotask integration settings.
 		 */
-		async updateSettings(body: AutotaskUpdateSettingsBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsAutotaskSettings({ body, client }),
+		async updateSettings(body: AutotaskUpdateSettingsBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsAutotaskSettings({ body, client }),
 				'octoja.integrations.autotask.updateSettings',
 			)
 		},
 		/**
 		 * List Autotask locations matched to Octoja customers.
 		 */
-		async matchedLocations(): Promise<GetIntegrationsAutotaskMatchedLocationsResponse> {
-			return ensureData(
-				await getIntegrationsAutotaskMatchedLocations({ client }),
+		async matchedLocations(): Promise<
+			OctojaResult<GetIntegrationsAutotaskMatchedLocationsResponse>
+		> {
+			return toResult(
+				getIntegrationsAutotaskMatchedLocations({ client }),
 				'octoja.integrations.autotask.matchedLocations',
 			)
 		},

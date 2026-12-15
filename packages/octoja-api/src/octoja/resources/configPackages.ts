@@ -35,7 +35,7 @@ import type {
 	PostConfigPackagesPreviewAssignmentSummaryResponse,
 	PostConfigPackagesResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type ConfigPackagesListQuery = GetConfigPackagesData['query']
 export type CreateConfigPackageBody = PostConfigPackagesData['body']
@@ -54,36 +54,34 @@ export function createConfigPackagesResource(client: Client) {
 		/**
 		 * Create a new configuration package.
 		 */
-		async create(body: CreateConfigPackageBody): Promise<PostConfigPackagesResponse> {
-			return ensureData(
-				await postConfigPackages({ body, client }),
-				'octoja.configPackages.create',
-			)
+		async create(
+			body: CreateConfigPackageBody,
+		): Promise<OctojaResult<PostConfigPackagesResponse>> {
+			return toResult(postConfigPackages({ body, client }), 'octoja.configPackages.create')
 		},
 		/**
 		 * List configuration packages, optionally filtered by type and search term.
 		 */
-		async list(query?: ConfigPackagesListQuery): Promise<GetConfigPackagesResponse> {
-			return ensureData(
-				await getConfigPackages({ query, client }),
-				'octoja.configPackages.list',
-			)
+		async list(
+			query?: ConfigPackagesListQuery,
+		): Promise<OctojaResult<GetConfigPackagesResponse>> {
+			return toResult(getConfigPackages({ query, client }), 'octoja.configPackages.list')
 		},
 		/**
 		 * Delete the configuration package identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteConfigPackagesById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteConfigPackagesById({ path: { id }, client }),
 				'octoja.configPackages.remove',
 			)
 		},
 		/**
 		 * Read the configuration package identified by `id`.
 		 */
-		async get(id: string): Promise<GetConfigPackagesByIdResponse> {
-			return ensureData(
-				await getConfigPackagesById({ path: { id }, client }),
+		async get(id: string): Promise<OctojaResult<GetConfigPackagesByIdResponse>> {
+			return toResult(
+				getConfigPackagesById({ path: { id }, client }),
 				'octoja.configPackages.get',
 			)
 		},
@@ -93,9 +91,9 @@ export function createConfigPackagesResource(client: Client) {
 		async update(
 			id: string,
 			body: UpdateConfigPackageBody,
-		): Promise<PostConfigPackagesByIdResponse> {
-			return ensureData(
-				await postConfigPackagesById({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostConfigPackagesByIdResponse>> {
+			return toResult(
+				postConfigPackagesById({ path: { id }, body, client }),
 				'octoja.configPackages.update',
 			)
 		},
@@ -104,9 +102,9 @@ export function createConfigPackagesResource(client: Client) {
 		 */
 		async activeAlarmCounts(
 			id: string,
-		): Promise<GetConfigPackagesByIdActiveAlarmCountsResponse> {
-			return ensureData(
-				await getConfigPackagesByIdActiveAlarmCounts({ path: { id }, client }),
+		): Promise<OctojaResult<GetConfigPackagesByIdActiveAlarmCountsResponse>> {
+			return toResult(
+				getConfigPackagesByIdActiveAlarmCounts({ path: { id }, client }),
 				'octoja.configPackages.activeAlarmCounts',
 			)
 		},
@@ -115,36 +113,40 @@ export function createConfigPackagesResource(client: Client) {
 		 */
 		async automationOptions(
 			id: string,
-		): Promise<GetConfigPackagesByIdAutomationOptionsResponse> {
-			return ensureData(
-				await getConfigPackagesByIdAutomationOptions({ path: { id }, client }),
+		): Promise<OctojaResult<GetConfigPackagesByIdAutomationOptionsResponse>> {
+			return toResult(
+				getConfigPackagesByIdAutomationOptions({ path: { id }, client }),
 				'octoja.configPackages.automationOptions',
 			)
 		},
 		/**
 		 * Automations attached to configuration package `id`.
 		 */
-		async automations(id: string): Promise<GetConfigPackagesByIdAutomationsResponse> {
-			return ensureData(
-				await getConfigPackagesByIdAutomations({ path: { id }, client }),
+		async automations(
+			id: string,
+		): Promise<OctojaResult<GetConfigPackagesByIdAutomationsResponse>> {
+			return toResult(
+				getConfigPackagesByIdAutomations({ path: { id }, client }),
 				'octoja.configPackages.automations',
 			)
 		},
 		/**
 		 * Check overrides configured for configuration package `id`.
 		 */
-		async checkOverrides(id: string): Promise<GetConfigPackagesByIdCheckOverridesResponse> {
-			return ensureData(
-				await getConfigPackagesByIdCheckOverrides({ path: { id }, client }),
+		async checkOverrides(
+			id: string,
+		): Promise<OctojaResult<GetConfigPackagesByIdCheckOverridesResponse>> {
+			return toResult(
+				getConfigPackagesByIdCheckOverrides({ path: { id }, client }),
 				'octoja.configPackages.checkOverrides',
 			)
 		},
 		/**
 		 * Available configuration package templates.
 		 */
-		async templates(): Promise<GetConfigPackagesTemplatesResponse> {
-			return ensureData(
-				await getConfigPackagesTemplates({ client }),
+		async templates(): Promise<OctojaResult<GetConfigPackagesTemplatesResponse>> {
+			return toResult(
+				getConfigPackagesTemplates({ client }),
 				'octoja.configPackages.templates',
 			)
 		},
@@ -153,9 +155,9 @@ export function createConfigPackagesResource(client: Client) {
 		 */
 		async previewAssignmentSummary(
 			body: PreviewAssignmentSummaryBody,
-		): Promise<PostConfigPackagesPreviewAssignmentSummaryResponse> {
-			return ensureData(
-				await postConfigPackagesPreviewAssignmentSummary({ body, client }),
+		): Promise<OctojaResult<PostConfigPackagesPreviewAssignmentSummaryResponse>> {
+			return toResult(
+				postConfigPackagesPreviewAssignmentSummary({ body, client }),
 				'octoja.configPackages.previewAssignmentSummary',
 			)
 		},
@@ -165,9 +167,11 @@ export function createConfigPackagesResource(client: Client) {
 		async revertOverrides(
 			id: string,
 			checkConfigId: string,
-		): Promise<PostConfigPackagesByIdChecksByCheckconfigidRevertOverridesResponse> {
-			return ensureData(
-				await postConfigPackagesByIdChecksByCheckconfigidRevertOverrides({
+		): Promise<
+			OctojaResult<PostConfigPackagesByIdChecksByCheckconfigidRevertOverridesResponse>
+		> {
+			return toResult(
+				postConfigPackagesByIdChecksByCheckconfigidRevertOverrides({
 					path: { id, checkConfigId },
 					client,
 				}),
@@ -180,9 +184,9 @@ export function createConfigPackagesResource(client: Client) {
 		async previewAppRemoval(
 			id: string,
 			body: PreviewConfigPackageAppRemovalBody,
-		): Promise<PostConfigPackagesByIdPreviewAppRemovalResponse> {
-			return ensureData(
-				await postConfigPackagesByIdPreviewAppRemoval({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostConfigPackagesByIdPreviewAppRemovalResponse>> {
+			return toResult(
+				postConfigPackagesByIdPreviewAppRemoval({ path: { id }, body, client }),
 				'octoja.configPackages.previewAppRemoval',
 			)
 		},
@@ -192,9 +196,9 @@ export function createConfigPackagesResource(client: Client) {
 		async removeWithAppRemoval(
 			id: string,
 			body: RemoveConfigPackageWithAppRemovalBody,
-		): Promise<void> {
-			ensureSuccess(
-				await postConfigPackagesByIdDeleteWithAppRemoval({ path: { id }, body, client }),
+		): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postConfigPackagesByIdDeleteWithAppRemoval({ path: { id }, body, client }),
 				'octoja.configPackages.removeWithAppRemoval',
 			)
 		},

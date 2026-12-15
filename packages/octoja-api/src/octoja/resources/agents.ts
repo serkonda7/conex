@@ -17,7 +17,7 @@ import type {
 	PostAgentsEnrollmentTokensData,
 	PostAgentsEnrollmentTokensResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type CreateEnrollmentTokenBody = PostAgentsEnrollmentTokensData['body']
 export type InstallerDownloadQuery = GetAgentsInstallerInfoDownloadData['query']
@@ -32,9 +32,9 @@ export function createAgentsResource(client: Client) {
 			/**
 			 * List all agent enrollment tokens.
 			 */
-			async list(): Promise<GetAgentsEnrollmentTokensResponse> {
-				return ensureData(
-					await getAgentsEnrollmentTokens({ client }),
+			async list(): Promise<OctojaResult<GetAgentsEnrollmentTokensResponse>> {
+				return toResult(
+					getAgentsEnrollmentTokens({ client }),
 					'octoja.agents.enrollmentTokens.list',
 				)
 			},
@@ -43,18 +43,18 @@ export function createAgentsResource(client: Client) {
 			 */
 			async create(
 				body: CreateEnrollmentTokenBody,
-			): Promise<PostAgentsEnrollmentTokensResponse> {
-				return ensureData(
-					await postAgentsEnrollmentTokens({ body, client }),
+			): Promise<OctojaResult<PostAgentsEnrollmentTokensResponse>> {
+				return toResult(
+					postAgentsEnrollmentTokens({ body, client }),
 					'octoja.agents.enrollmentTokens.create',
 				)
 			},
 			/**
 			 * Delete the enrollment token identified by `id`.
 			 */
-			async remove(id: string): Promise<void> {
-				ensureSuccess(
-					await deleteAgentsEnrollmentTokensById({ path: { id }, client }),
+			async remove(id: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteAgentsEnrollmentTokensById({ path: { id }, client }),
 					'octoja.agents.enrollmentTokens.remove',
 				)
 			},
@@ -62,20 +62,17 @@ export function createAgentsResource(client: Client) {
 		/**
 		 * Read the available agent installer information.
 		 */
-		async installerInfo(): Promise<GetAgentsInstallerInfoResponse> {
-			return ensureData(
-				await getAgentsInstallerInfo({ client }),
-				'octoja.agents.installerInfo',
-			)
+		async installerInfo(): Promise<OctojaResult<GetAgentsInstallerInfoResponse>> {
+			return toResult(getAgentsInstallerInfo({ client }), 'octoja.agents.installerInfo')
 		},
 		/**
 		 * Download the agent installer.
 		 */
 		async installerDownload(
 			query?: InstallerDownloadQuery,
-		): Promise<GetAgentsInstallerInfoDownloadResponse> {
-			return ensureData(
-				await getAgentsInstallerInfoDownload({ query, client }),
+		): Promise<OctojaResult<GetAgentsInstallerInfoDownloadResponse>> {
+			return toResult(
+				getAgentsInstallerInfoDownload({ query, client }),
 				'octoja.agents.installerDownload',
 			)
 		},
@@ -84,9 +81,9 @@ export function createAgentsResource(client: Client) {
 		 */
 		async quickSupportDownload(
 			query?: QuickSupportDownloadQuery,
-		): Promise<GetAgentsQuickSupportDownloadResponse> {
-			return ensureData(
-				await getAgentsQuickSupportDownload({ query, client }),
+		): Promise<OctojaResult<GetAgentsQuickSupportDownloadResponse>> {
+			return toResult(
+				getAgentsQuickSupportDownload({ query, client }),
 				'octoja.agents.quickSupportDownload',
 			)
 		},

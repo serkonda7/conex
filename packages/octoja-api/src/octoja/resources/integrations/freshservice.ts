@@ -25,7 +25,7 @@ import type {
 	PutIntegrationsFreshserviceMatchesData,
 	PutIntegrationsFreshserviceSettingsData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type FreshserviceCheckConnectionBody =
 	PostIntegrationsFreshserviceCheckConnectionData['body']
@@ -48,36 +48,36 @@ export function createFreshserviceIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: FreshserviceCheckConnectionBody,
-		): Promise<PostIntegrationsFreshserviceCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsFreshserviceCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsFreshserviceCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsFreshserviceCheckConnection({ body, client }),
 				'octoja.integrations.freshservice.testConnection',
 			)
 		},
 		/**
 		 * Connect the Freshservice integration with the supplied credentials.
 		 */
-		async connect(body: FreshserviceConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsFreshservice({ body, client }),
+		async connect(body: FreshserviceConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsFreshservice({ body, client }),
 				'octoja.integrations.freshservice.connect',
 			)
 		},
 		/**
 		 * Remove the Freshservice integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsFreshservice({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsFreshservice({ client }),
 				'octoja.integrations.freshservice.remove',
 			)
 		},
 		/**
 		 * Read the current Freshservice integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsFreshserviceResponse> {
-			return ensureData(
-				await getIntegrationsFreshservice({ client }),
+		async settings(): Promise<OctojaResult<GetIntegrationsFreshserviceResponse>> {
+			return toResult(
+				getIntegrationsFreshservice({ client }),
 				'octoja.integrations.freshservice.settings',
 			)
 		},
@@ -86,9 +86,9 @@ export function createFreshserviceIntegrationResource(client: Client) {
 		 */
 		async departments(
 			query?: FreshserviceDepartmentsQuery,
-		): Promise<GetIntegrationsFreshserviceDepartmentsResponse> {
-			return ensureData(
-				await getIntegrationsFreshserviceDepartments({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsFreshserviceDepartmentsResponse>> {
+			return toResult(
+				getIntegrationsFreshserviceDepartments({ query, client }),
 				'octoja.integrations.freshservice.departments',
 			)
 		},
@@ -97,9 +97,9 @@ export function createFreshserviceIntegrationResource(client: Client) {
 		 */
 		async importCustomers(
 			body: FreshserviceImportCustomersBody,
-		): Promise<PostIntegrationsFreshserviceImportCustomersResponse> {
-			return ensureData(
-				await postIntegrationsFreshserviceImportCustomers({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsFreshserviceImportCustomersResponse>> {
+			return toResult(
+				postIntegrationsFreshserviceImportCustomers({ body, client }),
 				'octoja.integrations.freshservice.importCustomers',
 			)
 		},
@@ -108,36 +108,36 @@ export function createFreshserviceIntegrationResource(client: Client) {
 		 */
 		async deliveries(
 			query?: FreshserviceDeliveriesQuery,
-		): Promise<GetIntegrationsFreshserviceDeliveriesResponse> {
-			return ensureData(
-				await getIntegrationsFreshserviceDeliveries({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsFreshserviceDeliveriesResponse>> {
+			return toResult(
+				getIntegrationsFreshserviceDeliveries({ query, client }),
 				'octoja.integrations.freshservice.deliveries',
 			)
 		},
 		/**
 		 * Synchronize devices with Freshservice.
 		 */
-		async syncDevices(): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsFreshserviceSyncDevices({ client }),
+		async syncDevices(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsFreshserviceSyncDevices({ client }),
 				'octoja.integrations.freshservice.syncDevices',
 			)
 		},
 		/**
 		 * Update the customer matches for the Freshservice integration.
 		 */
-		async updateMatches(body: FreshserviceUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsFreshserviceMatches({ body, client }),
+		async updateMatches(body: FreshserviceUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsFreshserviceMatches({ body, client }),
 				'octoja.integrations.freshservice.updateMatches',
 			)
 		},
 		/**
 		 * Update the Freshservice integration settings.
 		 */
-		async updateSettings(body: FreshserviceUpdateSettingsBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsFreshserviceSettings({ body, client }),
+		async updateSettings(body: FreshserviceUpdateSettingsBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsFreshserviceSettings({ body, client }),
 				'octoja.integrations.freshservice.updateSettings',
 			)
 		},

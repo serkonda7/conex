@@ -6,7 +6,7 @@ import type {
 	PostRulesPreviewDevicesData,
 	PostRulesPreviewDevicesResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type PreviewClauseMatchesBody = PostRulesPreviewClauseMatchesData['body']
 export type PreviewMatchingDevicesBody = PostRulesPreviewDevicesData['body']
@@ -21,9 +21,9 @@ export function createRulesResource(client: Client) {
 		 */
 		async previewClauseMatches(
 			body: PreviewClauseMatchesBody,
-		): Promise<PostRulesPreviewClauseMatchesResponse> {
-			return ensureData(
-				await postRulesPreviewClauseMatches({ body, client }),
+		): Promise<OctojaResult<PostRulesPreviewClauseMatchesResponse>> {
+			return toResult(
+				postRulesPreviewClauseMatches({ body, client }),
 				'octoja.rules.previewClauseMatches',
 			)
 		},
@@ -32,9 +32,9 @@ export function createRulesResource(client: Client) {
 		 */
 		async previewDevices(
 			body: PreviewMatchingDevicesBody,
-		): Promise<PostRulesPreviewDevicesResponse> {
-			return ensureData(
-				await postRulesPreviewDevices({ body, client }),
+		): Promise<OctojaResult<PostRulesPreviewDevicesResponse>> {
+			return toResult(
+				postRulesPreviewDevices({ body, client }),
 				'octoja.rules.previewDevices',
 			)
 		},

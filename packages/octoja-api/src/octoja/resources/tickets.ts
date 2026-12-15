@@ -23,7 +23,7 @@ import type {
 	PostTicketsData,
 	PostTicketsResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type TicketsListQuery = GetTicketsData['query']
 export type CreateTicketBody = PostTicketsData['body']
@@ -39,36 +39,39 @@ export function createTicketsResource(client: Client) {
 		/**
 		 * List tickets with optional filters and pagination.
 		 */
-		async list(query?: TicketsListQuery): Promise<GetTicketsResponse> {
-			return ensureData(await getTickets({ query, client }), 'octoja.tickets.list')
+		async list(query?: TicketsListQuery): Promise<OctojaResult<GetTicketsResponse>> {
+			return toResult(getTickets({ query, client }), 'octoja.tickets.list')
 		},
 		/**
 		 * Read the ticket identified by `id`.
 		 */
-		async get(id: string): Promise<GetTicketsByIdResponse> {
-			return ensureData(await getTicketsById({ path: { id }, client }), 'octoja.tickets.get')
+		async get(id: string): Promise<OctojaResult<GetTicketsByIdResponse>> {
+			return toResult(getTicketsById({ path: { id }, client }), 'octoja.tickets.get')
 		},
 		/**
 		 * Create a new ticket.
 		 */
-		async create(body: CreateTicketBody): Promise<PostTicketsResponse> {
-			return ensureData(await postTickets({ body, client }), 'octoja.tickets.create')
+		async create(body: CreateTicketBody): Promise<OctojaResult<PostTicketsResponse>> {
+			return toResult(postTickets({ body, client }), 'octoja.tickets.create')
 		},
 		/**
 		 * Update the ticket identified by `id`.
 		 */
-		async update(id: string, body: UpdateTicketBody): Promise<PostTicketsByIdResponse> {
-			return ensureData(
-				await postTicketsById({ path: { id }, body, client }),
+		async update(
+			id: string,
+			body: UpdateTicketBody,
+		): Promise<OctojaResult<PostTicketsByIdResponse>> {
+			return toResult(
+				postTicketsById({ path: { id }, body, client }),
 				'octoja.tickets.update',
 			)
 		},
 		/**
 		 * Delete the ticket identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteTicketsById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteTicketsById({ path: { id }, client }),
 				'octoja.tickets.remove',
 			)
 		},
@@ -78,20 +81,19 @@ export function createTicketsResource(client: Client) {
 		async addComment(
 			id: string,
 			body: AddTicketCommentBody,
-		): Promise<PostTicketsByIdCommentsResponse> {
-			return ensureData(
-				await postTicketsByIdComments({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostTicketsByIdCommentsResponse>> {
+			return toResult(
+				postTicketsByIdComments({ path: { id }, body, client }),
 				'octoja.tickets.addComment',
 			)
 		},
 		/**
 		 * Close multiple tickets in bulk.
 		 */
-		async bulkClose(body: BulkCloseTicketsBody): Promise<PostTicketsBulkCloseResponse> {
-			return ensureData(
-				await postTicketsBulkClose({ body, client }),
-				'octoja.tickets.bulkClose',
-			)
+		async bulkClose(
+			body: BulkCloseTicketsBody,
+		): Promise<OctojaResult<PostTicketsBulkCloseResponse>> {
+			return toResult(postTicketsBulkClose({ body, client }), 'octoja.tickets.bulkClose')
 		},
 		/**
 		 * Download the attachment identified by `attachmentId` of the ticket `id`.
@@ -99,9 +101,9 @@ export function createTicketsResource(client: Client) {
 		async attachment(
 			id: string,
 			attachmentId: string,
-		): Promise<GetTicketsByIdAttachmentsByAttachmentidResponse> {
-			return ensureData(
-				await getTicketsByIdAttachmentsByAttachmentid({
+		): Promise<OctojaResult<GetTicketsByIdAttachmentsByAttachmentidResponse>> {
+			return toResult(
+				getTicketsByIdAttachmentsByAttachmentid({
 					path: { id, attachmentId },
 					client,
 				}),

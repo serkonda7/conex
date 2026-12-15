@@ -2,17 +2,18 @@
  * Octoja RMM: tenant ↔ customer, device ↔ asset. Octoja knows neither
  * employees nor tickets, so only the three read methods are implemented.
  *
- * The `octoja-api` facades throw on non-2xx (and `fetch` can throw on network
- * errors); every call goes through {@link OctojaProvider.call} so nothing
- * escapes as an exception. One client per provider instance keeps the login
- * token isolated from other integrations.
+ * The `octoja-api` facades return a `Result`; every call goes through
+ * {@link OctojaProvider.call} for the offline guard and a readable error. One
+ * client per provider instance keeps the login token isolated from other
+ * integrations.
  */
 import { Result } from 'better-result'
 import {
 	type AssetHeaderResponse,
 	type Customer,
 	createOctojaClient,
-	OctojaApiError,
+	type OctojaApiError,
+	type OctojaResult,
 } from 'octoja-api'
 import { externalCall, trimmedText } from '../external_call'
 import type {
@@ -54,14 +55,14 @@ function reason(body: unknown): string | null {
 	return null
 }
 
-/** Turns a thrown facade error into a readable message, never rethrowing. */
-function failure(what: string, error: unknown): Error {
-	if (error instanceof OctojaApiError) {
-		const status = error.status === undefined ? '' : ` (HTTP ${error.status})`
-		return new Error(`Octoja ${what} failed${status}: ${reason(error.body) ?? error.message}`)
+/** Turns a facade error into a readable message; network errors carry no status. */
+function failure(what: string, error: OctojaApiError): Error {
+	if (error.status === undefined) {
+		const cause = error.cause instanceof Error ? error.cause.message : error.message
+		return new Error(`Octoja ${what} failed: ${cause}`)
 	}
 	return new Error(
-		`Octoja ${what} failed: ${error instanceof Error ? error.message : String(error)}`,
+		`Octoja ${what} failed (HTTP ${error.status}): ${reason(error.body) ?? error.message}`,
 	)
 }
 
@@ -111,8 +112,9 @@ export class OctojaProvider implements IntegrationProvider {
 	/** Single network choke point: offline guard and no throws. */
 	private async call<T>(
 		what: string,
-		run: () => Promise<T>,
-		mapError: (error: unknown) => Error = (error: unknown): Error => failure(what, error),
+		run: () => Promise<OctojaResult<T>>,
+		mapError: (error: OctojaApiError) => Error = (error: OctojaApiError): Error =>
+			failure(what, error),
 	): Promise<Result<T, Error>> {
 		return externalCall('Octoja', run, mapError)
 	}
@@ -127,8 +129,8 @@ export class OctojaProvider implements IntegrationProvider {
 						mailAddress: this.creds.mail_address,
 						password: this.creds.password,
 					}),
-				(error: unknown) =>
-					error instanceof OctojaApiError && error.status === 401
+				(error: OctojaApiError): Error =>
+					error.status === 401
 						? new Error('Octoja login failed: invalid mail address or password')
 						: failure('login', error),
 			).then((res) => res.map(() => undefined))

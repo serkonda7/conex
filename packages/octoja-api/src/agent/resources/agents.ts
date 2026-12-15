@@ -19,7 +19,7 @@ import type {
 	PostAgentsManifestData,
 	PostAgentsManifestResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type AgentEnrollBody = PostAgentsEnrollData['body']
 export type AgentAutomationStepResultBody = PostAgentsAutomationStepResultsData['body']
@@ -36,39 +36,43 @@ export function createAgentAgentsResource(client: Client) {
 		/**
 		 * Enroll an agent and receive its credentials.
 		 */
-		async enroll(body: AgentEnrollBody): Promise<PostAgentsEnrollResponse> {
-			return ensureData(await postAgentsEnroll({ body, client }), 'agent.agents.enroll')
+		async enroll(body: AgentEnrollBody): Promise<OctojaResult<PostAgentsEnrollResponse>> {
+			return toResult(postAgentsEnroll({ body, client }), 'agent.agents.enroll')
 		},
 		/**
 		 * Fetch the agent-facing UI settings.
 		 */
-		async uiSettings(): Promise<GetAgentsUiSettingsResponse> {
-			return ensureData(await getAgentsUiSettings({ client }), 'agent.agents.uiSettings')
+		async uiSettings(): Promise<OctojaResult<GetAgentsUiSettingsResponse>> {
+			return toResult(getAgentsUiSettings({ client }), 'agent.agents.uiSettings')
 		},
 		/**
 		 * Report the result of an executed automation step.
 		 */
-		async reportAutomationStepResult(body: AgentAutomationStepResultBody): Promise<void> {
-			ensureSuccess(
-				await postAgentsAutomationStepResults({ body, client }),
+		async reportAutomationStepResult(
+			body: AgentAutomationStepResultBody,
+		): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postAgentsAutomationStepResults({ body, client }),
 				'agent.agents.reportAutomationStepResult',
 			)
 		},
 		/**
 		 * Retire the current quick-support session.
 		 */
-		async quickSupportRetire(): Promise<void> {
-			ensureSuccess(
-				await postAgentsQuickSupportRetire({ client }),
+		async quickSupportRetire(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postAgentsQuickSupportRetire({ client }),
 				'agent.agents.quickSupportRetire',
 			)
 		},
 		/**
 		 * Validate an enrollment token before enrolling.
 		 */
-		async validateEnrollmentToken(body: AgentEnrollmentTokenValidateBody): Promise<void> {
-			ensureSuccess(
-				await postAgentsEnrollmentTokensValidate({ body, client }),
+		async validateEnrollmentToken(
+			body: AgentEnrollmentTokenValidateBody,
+		): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postAgentsEnrollmentTokensValidate({ body, client }),
 				'agent.agents.validateEnrollmentToken',
 			)
 		},
@@ -77,17 +81,17 @@ export function createAgentAgentsResource(client: Client) {
 		 */
 		async launcherManifest(
 			body: AgentLauncherManifestBody,
-		): Promise<PostAgentsLauncherManifestResponse> {
-			return ensureData(
-				await postAgentsLauncherManifest({ body, client }),
+		): Promise<OctojaResult<PostAgentsLauncherManifestResponse>> {
+			return toResult(
+				postAgentsLauncherManifest({ body, client }),
 				'agent.agents.launcherManifest',
 			)
 		},
 		/**
 		 * Fetch the agent manifest for the requesting platform.
 		 */
-		async manifest(body: AgentManifestBody): Promise<PostAgentsManifestResponse> {
-			return ensureData(await postAgentsManifest({ body, client }), 'agent.agents.manifest')
+		async manifest(body: AgentManifestBody): Promise<OctojaResult<PostAgentsManifestResponse>> {
+			return toResult(postAgentsManifest({ body, client }), 'agent.agents.manifest')
 		},
 	}
 }

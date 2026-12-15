@@ -35,7 +35,7 @@ import type {
 	PutIntegrationsTopdeskMatchesData,
 	PutIntegrationsTopdeskSettingsData,
 } from '../../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../../shared/result'
 
 export type TopdeskCheckConnectionBody = PostIntegrationsTopdeskCheckConnectionData['body']
 export type TopdeskConnectBody = PostIntegrationsTopdeskData['body']
@@ -55,99 +55,105 @@ export function createTopdeskIntegrationResource(client: Client) {
 		 */
 		async testConnection(
 			body: TopdeskCheckConnectionBody,
-		): Promise<PostIntegrationsTopdeskCheckConnectionResponse> {
-			return ensureData(
-				await postIntegrationsTopdeskCheckConnection({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsTopdeskCheckConnectionResponse>> {
+			return toResult(
+				postIntegrationsTopdeskCheckConnection({ body, client }),
 				'octoja.integrations.topdesk.testConnection',
 			)
 		},
 		/**
 		 * Connect the TOPdesk integration with the supplied credentials.
 		 */
-		async connect(body: TopdeskConnectBody): Promise<void> {
-			ensureSuccess(
-				await postIntegrationsTopdesk({ body, client }),
+		async connect(body: TopdeskConnectBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postIntegrationsTopdesk({ body, client }),
 				'octoja.integrations.topdesk.connect',
 			)
 		},
 		/**
 		 * Disconnect and remove the TOPdesk integration.
 		 */
-		async remove(): Promise<void> {
-			ensureSuccess(
-				await deleteIntegrationsTopdesk({ client }),
+		async remove(): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteIntegrationsTopdesk({ client }),
 				'octoja.integrations.topdesk.remove',
 			)
 		},
 		/**
 		 * Read the current TOPdesk integration settings.
 		 */
-		async settings(): Promise<GetIntegrationsTopdeskResponse> {
-			return ensureData(
-				await getIntegrationsTopdesk({ client }),
+		async settings(): Promise<OctojaResult<GetIntegrationsTopdeskResponse>> {
+			return toResult(
+				getIntegrationsTopdesk({ client }),
 				'octoja.integrations.topdesk.settings',
 			)
 		},
 		/**
 		 * List TOPdesk asset templates.
 		 */
-		async assetTemplates(): Promise<GetIntegrationsTopdeskAssetTemplatesResponse> {
-			return ensureData(
-				await getIntegrationsTopdeskAssetTemplates({ client }),
+		async assetTemplates(): Promise<
+			OctojaResult<GetIntegrationsTopdeskAssetTemplatesResponse>
+		> {
+			return toResult(
+				getIntegrationsTopdeskAssetTemplates({ client }),
 				'octoja.integrations.topdesk.assetTemplates',
 			)
 		},
 		/**
 		 * List TOPdesk branches.
 		 */
-		async branches(): Promise<GetIntegrationsTopdeskBranchesResponse> {
-			return ensureData(
-				await getIntegrationsTopdeskBranches({ client }),
+		async branches(): Promise<OctojaResult<GetIntegrationsTopdeskBranchesResponse>> {
+			return toResult(
+				getIntegrationsTopdeskBranches({ client }),
 				'octoja.integrations.topdesk.branches',
 			)
 		},
 		/**
 		 * List TOPdesk incident categories.
 		 */
-		async incidentCategories(): Promise<GetIntegrationsTopdeskIncidentCategoriesResponse> {
-			return ensureData(
-				await getIntegrationsTopdeskIncidentCategories({ client }),
+		async incidentCategories(): Promise<
+			OctojaResult<GetIntegrationsTopdeskIncidentCategoriesResponse>
+		> {
+			return toResult(
+				getIntegrationsTopdeskIncidentCategories({ client }),
 				'octoja.integrations.topdesk.incidentCategories',
 			)
 		},
 		/**
 		 * List TOPdesk incident impacts.
 		 */
-		async impacts(): Promise<GetIntegrationsTopdeskImpactsResponse> {
-			return ensureData(
-				await getIntegrationsTopdeskImpacts({ client }),
+		async impacts(): Promise<OctojaResult<GetIntegrationsTopdeskImpactsResponse>> {
+			return toResult(
+				getIntegrationsTopdeskImpacts({ client }),
 				'octoja.integrations.topdesk.impacts',
 			)
 		},
 		/**
 		 * List TOPdesk incident priorities.
 		 */
-		async priorities(): Promise<GetIntegrationsTopdeskPrioritiesResponse> {
-			return ensureData(
-				await getIntegrationsTopdeskPriorities({ client }),
+		async priorities(): Promise<OctojaResult<GetIntegrationsTopdeskPrioritiesResponse>> {
+			return toResult(
+				getIntegrationsTopdeskPriorities({ client }),
 				'octoja.integrations.topdesk.priorities',
 			)
 		},
 		/**
 		 * List TOPdesk ticket processing statuses.
 		 */
-		async ticketStatuses(): Promise<GetIntegrationsTopdeskTicketStatusesResponse> {
-			return ensureData(
-				await getIntegrationsTopdeskTicketStatuses({ client }),
+		async ticketStatuses(): Promise<
+			OctojaResult<GetIntegrationsTopdeskTicketStatusesResponse>
+		> {
+			return toResult(
+				getIntegrationsTopdeskTicketStatuses({ client }),
 				'octoja.integrations.topdesk.ticketStatuses',
 			)
 		},
 		/**
 		 * List TOPdesk incident urgencies.
 		 */
-		async urgencies(): Promise<GetIntegrationsTopdeskUrgenciesResponse> {
-			return ensureData(
-				await getIntegrationsTopdeskUrgencies({ client }),
+		async urgencies(): Promise<OctojaResult<GetIntegrationsTopdeskUrgenciesResponse>> {
+			return toResult(
+				getIntegrationsTopdeskUrgencies({ client }),
 				'octoja.integrations.topdesk.urgencies',
 			)
 		},
@@ -156,9 +162,9 @@ export function createTopdeskIntegrationResource(client: Client) {
 		 */
 		async importCustomers(
 			body: TopdeskImportCustomersBody,
-		): Promise<PostIntegrationsTopdeskImportCustomersResponse> {
-			return ensureData(
-				await postIntegrationsTopdeskImportCustomers({ body, client }),
+		): Promise<OctojaResult<PostIntegrationsTopdeskImportCustomersResponse>> {
+			return toResult(
+				postIntegrationsTopdeskImportCustomers({ body, client }),
 				'octoja.integrations.topdesk.importCustomers',
 			)
 		},
@@ -167,27 +173,27 @@ export function createTopdeskIntegrationResource(client: Client) {
 		 */
 		async deliveries(
 			query?: TopdeskDeliveriesQuery,
-		): Promise<GetIntegrationsTopdeskDeliveriesResponse> {
-			return ensureData(
-				await getIntegrationsTopdeskDeliveries({ query, client }),
+		): Promise<OctojaResult<GetIntegrationsTopdeskDeliveriesResponse>> {
+			return toResult(
+				getIntegrationsTopdeskDeliveries({ query, client }),
 				'octoja.integrations.topdesk.deliveries',
 			)
 		},
 		/**
 		 * Update the customer matches for TOPdesk.
 		 */
-		async updateMatches(body: TopdeskUpdateMatchesBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsTopdeskMatches({ body, client }),
+		async updateMatches(body: TopdeskUpdateMatchesBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsTopdeskMatches({ body, client }),
 				'octoja.integrations.topdesk.updateMatches',
 			)
 		},
 		/**
 		 * Update the TOPdesk integration settings.
 		 */
-		async updateSettings(body: TopdeskUpdateSettingsBody): Promise<void> {
-			ensureSuccess(
-				await putIntegrationsTopdeskSettings({ body, client }),
+		async updateSettings(body: TopdeskUpdateSettingsBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				putIntegrationsTopdeskSettings({ body, client }),
 				'octoja.integrations.topdesk.updateSettings',
 			)
 		},

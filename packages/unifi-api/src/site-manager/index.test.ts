@@ -24,7 +24,7 @@ test('hosts.get sends the API key and returns the envelope data', async () => {
 		}),
 	})
 
-	const host = await unifi.hosts.get('abc:1')
+	const host = (await unifi.hosts.get('abc:1')).unwrap()
 	expect(host.id).toBe('abc:1')
 	expect(requests).toHaveLength(1)
 	const request = requests[0]
@@ -48,7 +48,7 @@ test('hosts.listAll follows nextToken across two pages', async () => {
 		}),
 	})
 
-	const hosts = await unifi.hosts.listAll()
+	const hosts = (await unifi.hosts.listAll()).unwrap()
 	expect(hosts.map((host) => host.id)).toEqual(['1', '2'])
 	expect(requests).toHaveLength(2)
 	expect(new URL(requests[1].url).searchParams.get('nextToken')).toBe('token')
@@ -81,7 +81,7 @@ test('connector.network sends the proxied URL, query and API key', async () => {
 	})
 
 	const result = await unifi.connector.network('host:1').get('/v1/sites', { query: { limit: 5 } })
-	expect(result).toEqual([{ _id: 'site-1' }])
+	expect(result.unwrap()).toEqual([{ _id: 'site-1' }])
 	const request = requests[0]
 	expect(request.method).toBe('GET')
 	expect(request.url).toBe(
@@ -108,7 +108,7 @@ test('connector.post sends a JSON body and sets Content-Type', async () => {
 	expect(await request.text()).toBe('{"a":1}')
 })
 
-test('a 429 response rejects with a detailed UnifiApiError', async () => {
+test('a 429 response returns a detailed UnifiApiError', async () => {
 	const unifi = createUnifiClient({
 		apiKey: 'test-key',
 		fetch: mockFetch(async () =>
@@ -125,14 +125,13 @@ test('a 429 response rejects with a detailed UnifiApiError', async () => {
 		),
 	})
 
-	let caught: unknown
-	try {
-		await unifi.sites.list()
-	} catch (err) {
-		caught = err
+	const result = await unifi.sites.list()
+	if (result.isOk()) {
+		throw new Error('expected an Err')
 	}
-	expect(caught).toBeInstanceOf(UnifiApiError)
-	const error = caught as UnifiApiError
+	const error = result.error
+	expect(error).toBeInstanceOf(UnifiApiError)
+	expect(error._tag).toBe('UnifiApiError')
 	expect(error.status).toBe(429)
 	expect(error.code).toBe('rate_limit')
 	expect(error.traceId).toBe('t1')

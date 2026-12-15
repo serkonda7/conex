@@ -4,7 +4,7 @@ import type {
 	GetAgentsCheckAssignmentsResponse,
 	PostAgentsCheckResultsData,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type AgentCheckResultBody = PostAgentsCheckResultsData['body']
 
@@ -16,18 +16,15 @@ export function createAgentCheckAssignmentsResource(client: Client) {
 		/**
 		 * List the checks currently assigned to this agent.
 		 */
-		async list(): Promise<GetAgentsCheckAssignmentsResponse> {
-			return ensureData(
-				await getAgentsCheckAssignments({ client }),
-				'agent.checkAssignments.list',
-			)
+		async list(): Promise<OctojaResult<GetAgentsCheckAssignmentsResponse>> {
+			return toResult(getAgentsCheckAssignments({ client }), 'agent.checkAssignments.list')
 		},
 		/**
 		 * Submit the result of an assigned check.
 		 */
-		async submitResult(body: AgentCheckResultBody): Promise<void> {
-			ensureSuccess(
-				await postAgentsCheckResults({ body, client }),
+		async submitResult(body: AgentCheckResultBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postAgentsCheckResults({ body, client }),
 				'agent.checkAssignments.submitResult',
 			)
 		},

@@ -4,7 +4,7 @@ import type {
 	GetAssetsByAssetidChecksByAssignmentidHistoryData,
 	GetAssetsByAssetidChecksByAssignmentidHistoryResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type CheckAssignmentHistoryQuery = GetAssetsByAssetidChecksByAssignmentidHistoryData['query']
 
@@ -20,9 +20,9 @@ export function createCheckAssignmentsResource(client: Client) {
 			assetId: string,
 			assignmentId: string,
 			query?: CheckAssignmentHistoryQuery,
-		): Promise<GetAssetsByAssetidChecksByAssignmentidHistoryResponse> {
-			return ensureData(
-				await getAssetsByAssetidChecksByAssignmentidHistory({
+		): Promise<OctojaResult<GetAssetsByAssetidChecksByAssignmentidHistoryResponse>> {
+			return toResult(
+				getAssetsByAssetidChecksByAssignmentidHistory({
 					path: { assetId, assignmentId },
 					query,
 					client,

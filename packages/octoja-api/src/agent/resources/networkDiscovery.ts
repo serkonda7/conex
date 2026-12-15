@@ -4,7 +4,7 @@ import type {
 	GetAgentsDiscoveryConfigResponse,
 	PostAgentsDiscoveryReportData,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type AgentDiscoveryReportBody = PostAgentsDiscoveryReportData['body']
 
@@ -16,18 +16,15 @@ export function createAgentNetworkDiscoveryResource(client: Client) {
 		/**
 		 * Fetch the network discovery configuration for this agent.
 		 */
-		async config(): Promise<GetAgentsDiscoveryConfigResponse> {
-			return ensureData(
-				await getAgentsDiscoveryConfig({ client }),
-				'agent.networkDiscovery.config',
-			)
+		async config(): Promise<OctojaResult<GetAgentsDiscoveryConfigResponse>> {
+			return toResult(getAgentsDiscoveryConfig({ client }), 'agent.networkDiscovery.config')
 		},
 		/**
 		 * Submit the results of a network discovery scan.
 		 */
-		async report(body: AgentDiscoveryReportBody): Promise<void> {
-			ensureSuccess(
-				await postAgentsDiscoveryReport({ body, client }),
+		async report(body: AgentDiscoveryReportBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postAgentsDiscoveryReport({ body, client }),
 				'agent.networkDiscovery.report',
 			)
 		},

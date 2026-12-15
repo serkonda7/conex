@@ -37,40 +37,37 @@ Each client owns an isolated instance, so auth can't leak between clients. Rotat
 
 ### Make requests
 ```ts
-import { createUnifiClient, UnifiApiError } from '@serkonda7/unifi-api'
+import { createUnifiClient } from '@serkonda7/unifi-api'
 
 const unifi = createUnifiClient({ apiKey: process.env.UNIFI_API_KEY! })
 
-try {
-  // GET /v1/hosts — follows `nextToken` pagination automatically
-  const hosts = await unifi.hosts.listAll()
-
-  // GET /v1/hosts/{id}
-  const hostId = hosts[0]?.id
+// GET /v1/hosts — follows `nextToken` pagination automatically
+const hosts = await unifi.hosts.listAll()
+if (hosts.isErr()) {
+  const { status, code, message, traceId, retryAfter } = hosts.error
+  console.error(status, code, message, traceId, retryAfter)
+} else {
+  const hostId = hosts.value[0]?.id
   if (hostId) {
+    // GET /v1/hosts/{id}
     const host = await unifi.hosts.get(hostId)
 
     // GET /v1/devices, filtered by host
     const devices = await unifi.devices.listAll({ hostIds: [hostId] })
   }
-
-  // GET /v1/sites
-  for await (const site of unifi.sites.iterate()) {
-    console.log(site.siteId, site.hostId, site.isOwner)
-  }
-
-  // GET /v1/isp-metrics/{type}
-  const metrics = await unifi.ispMetrics.get('5m', { duration: '24h' })
-} catch (error) {
-  if (error instanceof UnifiApiError) {
-    console.error(error.status, error.code, error.message, error.traceId, error.retryAfter)
-  } else {
-    throw error
-  }
 }
+
+// GET /v1/sites
+for await (const site of unifi.sites.iterate()) {
+  if (site.isErr()) break // the failed page ends the iteration anyway
+  console.log(site.value.siteId, site.value.hostId, site.value.isOwner)
+}
+
+// GET /v1/isp-metrics/{type}
+const metrics = await unifi.ispMetrics.get('5m', { duration: '24h' })
 ```
 
-Methods return the response's `data` directly. List methods return `{ data, nextToken }` pages, `iterate()` is an async generator that follows pagination, and `listAll()` collects all pages. Non-2xx responses throw a `UnifiApiError` with the fields `status`, `code`, `message`, `traceId`, `retryAfter`, and `body`.
+Methods never throw: they resolve to a [`better-result`](https://better-result.dev) `Result` (exported type `UnifiResult<T>`), `Ok` with the response's `data` or `Err` with a `UnifiApiError` (fields `status`, `code`, `message`, `traceId`, `retryAfter`, `body`, `cause`; `status` is unset for network errors). List methods resolve to `{ data, nextToken }` pages, `iterate()` is an async generator that follows pagination and yields one `UnifiResult` per item (a failed page yields one `Err` and ends it), and `listAll()` collects all pages or the first `Err`.
 
 Available resources:
 
@@ -94,7 +91,7 @@ const hostId = '900A6F00301100000000074A6BA90000000007A3387E0000000063EC9853:123
 
 // GET /v1/connector/consoles/{hostId}/network/integration/v1/sites
 const network = unifi.connector.network(hostId)
-const sites = await network.get<{ data: { id: string; name: string }[] }>('/v1/sites')
+const sites = await network.get<{ data: { id: string; name: string }[] }>('/v1/sites') // UnifiResult
 
 // GET /v1/connector/consoles/{hostId}/protect/integration/v1/meta/info
 const info = await unifi.connector.protect(hostId).get('/v1/meta/info')

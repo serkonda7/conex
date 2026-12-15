@@ -80,7 +80,7 @@ import type {
 	PutAssetsByIdData,
 	PutAssetsByIdResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type AssetsListQuery = GetAssetsData['query']
 export type AssetSearchQuery = GetAssetsSearchData['query']
@@ -111,29 +111,29 @@ export function createAssetsResource(client: Client) {
 		/**
 		 * List assets, optionally filtered and paginated.
 		 */
-		async list(query?: AssetsListQuery): Promise<GetAssetsResponse> {
-			return ensureData(await getAssets({ query, client }), 'octoja.assets.list')
+		async list(query?: AssetsListQuery): Promise<OctojaResult<GetAssetsResponse>> {
+			return toResult(getAssets({ query, client }), 'octoja.assets.list')
 		},
 		/**
 		 * Read the asset identified by `id`.
 		 */
-		async get(id: string): Promise<GetAssetsByIdResponse> {
-			return ensureData(await getAssetsById({ path: { id }, client }), 'octoja.assets.get')
+		async get(id: string): Promise<OctojaResult<GetAssetsByIdResponse>> {
+			return toResult(getAssetsById({ path: { id }, client }), 'octoja.assets.get')
 		},
 		/**
 		 * Create a new agentless asset.
 		 */
-		async create(body: CreateAssetBody): Promise<PostAssetsResponse> {
-			return ensureData(await postAssets({ body, client }), 'octoja.assets.create')
+		async create(body: CreateAssetBody): Promise<OctojaResult<PostAssetsResponse>> {
+			return toResult(postAssets({ body, client }), 'octoja.assets.create')
 		},
 		/**
 		 * Update the asset identified by `id`.
 		 */
-		async update(id: string, body: UpdateAssetBody): Promise<PostAssetsByIdResponse> {
-			return ensureData(
-				await postAssetsById({ path: { id }, body, client }),
-				'octoja.assets.update',
-			)
+		async update(
+			id: string,
+			body: UpdateAssetBody,
+		): Promise<OctojaResult<PostAssetsByIdResponse>> {
+			return toResult(postAssetsById({ path: { id }, body, client }), 'octoja.assets.update')
 		},
 		/**
 		 * Replace the agentless asset identified by `id`.
@@ -141,76 +141,76 @@ export function createAssetsResource(client: Client) {
 		async updateAgentless(
 			id: string,
 			body: UpdateAgentlessAssetBody,
-		): Promise<PutAssetsByIdResponse> {
-			return ensureData(
-				await putAssetsById({ path: { id }, body, client }),
+		): Promise<OctojaResult<PutAssetsByIdResponse>> {
+			return toResult(
+				putAssetsById({ path: { id }, body, client }),
 				'octoja.assets.updateAgentless',
 			)
 		},
 		/**
 		 * Delete the asset identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(await deleteAssetsById({ path: { id }, client }), 'octoja.assets.remove')
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(deleteAssetsById({ path: { id }, client }), 'octoja.assets.remove')
 		},
 		/**
 		 * Search assets with the given criteria.
 		 */
-		async search(query?: AssetSearchQuery): Promise<GetAssetsSearchResponse> {
-			return ensureData(await getAssetsSearch({ query, client }), 'octoja.assets.search')
+		async search(query?: AssetSearchQuery): Promise<OctojaResult<GetAssetsSearchResponse>> {
+			return toResult(getAssetsSearch({ query, client }), 'octoja.assets.search')
 		},
 		/**
 		 * List assets that are available for quick support.
 		 */
-		async quickSupport(): Promise<GetAssetsQuickSupportResponse> {
-			return ensureData(await getAssetsQuickSupport({ client }), 'octoja.assets.quickSupport')
+		async quickSupport(): Promise<OctojaResult<GetAssetsQuickSupportResponse>> {
+			return toResult(getAssetsQuickSupport({ client }), 'octoja.assets.quickSupport')
 		},
 		/**
 		 * List the config packages assigned to the asset identified by `assetId`.
 		 */
-		async configPackages(assetId: string): Promise<GetAssetsByAssetidConfigPackagesResponse> {
-			return ensureData(
-				await getAssetsByAssetidConfigPackages({ path: { assetId }, client }),
+		async configPackages(
+			assetId: string,
+		): Promise<OctojaResult<GetAssetsByAssetidConfigPackagesResponse>> {
+			return toResult(
+				getAssetsByAssetidConfigPackages({ path: { assetId }, client }),
 				'octoja.assets.configPackages',
 			)
 		},
 		/**
 		 * Add tags to multiple assets.
 		 */
-		async bulkAddTags(body: BulkAddTagsBody): Promise<PostAssetsBulkAddTagsResponse> {
-			return ensureData(
-				await postAssetsBulkAddTags({ body, client }),
-				'octoja.assets.bulkAddTags',
-			)
+		async bulkAddTags(
+			body: BulkAddTagsBody,
+		): Promise<OctojaResult<PostAssetsBulkAddTagsResponse>> {
+			return toResult(postAssetsBulkAddTags({ body, client }), 'octoja.assets.bulkAddTags')
 		},
 		/**
 		 * Assign a customer to multiple assets.
 		 */
 		async bulkAssignCustomer(
 			body: BulkAssignCustomerBody,
-		): Promise<PostAssetsBulkAssignCustomerResponse> {
-			return ensureData(
-				await postAssetsBulkAssignCustomer({ body, client }),
+		): Promise<OctojaResult<PostAssetsBulkAssignCustomerResponse>> {
+			return toResult(
+				postAssetsBulkAssignCustomer({ body, client }),
 				'octoja.assets.bulkAssignCustomer',
 			)
 		},
 		/**
 		 * Delete multiple assets.
 		 */
-		async bulkRemove(body: BulkDeleteAssetsBody): Promise<PostAssetsBulkDeleteResponse> {
-			return ensureData(
-				await postAssetsBulkDelete({ body, client }),
-				'octoja.assets.bulkRemove',
-			)
+		async bulkRemove(
+			body: BulkDeleteAssetsBody,
+		): Promise<OctojaResult<PostAssetsBulkDeleteResponse>> {
+			return toResult(postAssetsBulkDelete({ body, client }), 'octoja.assets.bulkRemove')
 		},
 		/**
 		 * Set a custom field on multiple assets.
 		 */
 		async bulkSetCustomField(
 			body: BulkSetCustomFieldBody,
-		): Promise<PostAssetsBulkSetCustomFieldResponse> {
-			return ensureData(
-				await postAssetsBulkSetCustomField({ body, client }),
+		): Promise<OctojaResult<PostAssetsBulkSetCustomFieldResponse>> {
+			return toResult(
+				postAssetsBulkSetCustomField({ body, client }),
 				'octoja.assets.bulkSetCustomField',
 			)
 		},
@@ -219,9 +219,9 @@ export function createAssetsResource(client: Client) {
 		 */
 		async bulkMaintenance(
 			body: BulkSetMaintenanceBody,
-		): Promise<PostAssetsBulkMaintenanceResponse> {
-			return ensureData(
-				await postAssetsBulkMaintenance({ body, client }),
+		): Promise<OctojaResult<PostAssetsBulkMaintenanceResponse>> {
+			return toResult(
+				postAssetsBulkMaintenance({ body, client }),
 				'octoja.assets.bulkMaintenance',
 			)
 		},
@@ -231,9 +231,9 @@ export function createAssetsResource(client: Client) {
 		async setMaintenance(
 			id: string,
 			body: UpdateMaintenanceBody,
-		): Promise<PostAssetsByIdMaintenanceResponse> {
-			return ensureData(
-				await postAssetsByIdMaintenance({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostAssetsByIdMaintenanceResponse>> {
+			return toResult(
+				postAssetsByIdMaintenance({ path: { id }, body, client }),
 				'octoja.assets.setMaintenance',
 			)
 		},
@@ -243,9 +243,9 @@ export function createAssetsResource(client: Client) {
 		async uploadSupportLogs(
 			id: string,
 			body: UploadSupportLogsBody,
-		): Promise<PostAssetsByIdSupportLogsResponse> {
-			return ensureData(
-				await postAssetsByIdSupportLogs({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostAssetsByIdSupportLogsResponse>> {
+			return toResult(
+				postAssetsByIdSupportLogs({ path: { id }, body, client }),
 				'octoja.assets.uploadSupportLogs',
 			)
 		},
@@ -256,27 +256,29 @@ export function createAssetsResource(client: Client) {
 			async add(
 				assetId: string,
 				body: AddAssetCheckBody,
-			): Promise<PostAssetsByAssetidChecksResponse> {
-				return ensureData(
-					await postAssetsByAssetidChecks({ path: { assetId }, body, client }),
+			): Promise<OctojaResult<PostAssetsByAssetidChecksResponse>> {
+				return toResult(
+					postAssetsByAssetidChecks({ path: { assetId }, body, client }),
 					'octoja.assets.checks.add',
 				)
 			},
 			/**
 			 * List the checks assigned to the asset identified by `assetId`.
 			 */
-			async list(assetId: string): Promise<GetAssetsByAssetidChecksResponse> {
-				return ensureData(
-					await getAssetsByAssetidChecks({ path: { assetId }, client }),
+			async list(assetId: string): Promise<OctojaResult<GetAssetsByAssetidChecksResponse>> {
+				return toResult(
+					getAssetsByAssetidChecks({ path: { assetId }, client }),
 					'octoja.assets.checks.list',
 				)
 			},
 			/**
 			 * List the check manifests available for the asset identified by `assetId`.
 			 */
-			async manifests(assetId: string): Promise<GetAssetsByAssetidChecksManifestsResponse> {
-				return ensureData(
-					await getAssetsByAssetidChecksManifests({ path: { assetId }, client }),
+			async manifests(
+				assetId: string,
+			): Promise<OctojaResult<GetAssetsByAssetidChecksManifestsResponse>> {
+				return toResult(
+					getAssetsByAssetidChecksManifests({ path: { assetId }, client }),
 					'octoja.assets.checks.manifests',
 				)
 			},
@@ -287,9 +289,9 @@ export function createAssetsResource(client: Client) {
 				assetId: string,
 				assignmentId: string,
 				body: UpdateAssetCheckBody,
-			): Promise<PatchAssetsByAssetidChecksByAssignmentidResponse> {
-				return ensureData(
-					await patchAssetsByAssetidChecksByAssignmentid({
+			): Promise<OctojaResult<PatchAssetsByAssetidChecksByAssignmentidResponse>> {
+				return toResult(
+					patchAssetsByAssetidChecksByAssignmentid({
 						path: { assetId, assignmentId },
 						body,
 						client,
@@ -300,9 +302,9 @@ export function createAssetsResource(client: Client) {
 			/**
 			 * Remove the assigned check identified by `assignmentId` from asset `assetId`.
 			 */
-			async remove(assetId: string, assignmentId: string): Promise<void> {
-				ensureSuccess(
-					await deleteAssetsByAssetidChecksByAssignmentid({
+			async remove(assetId: string, assignmentId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteAssetsByAssetidChecksByAssignmentid({
 						path: { assetId, assignmentId },
 						client,
 					}),
@@ -314,9 +316,11 @@ export function createAssetsResource(client: Client) {
 			/**
 			 * List the Lywand vulnerabilities of the asset identified by `assetId`.
 			 */
-			async list(assetId: string): Promise<GetAssetsByAssetidLywandVulnerabilitiesResponse> {
-				return ensureData(
-					await getAssetsByAssetidLywandVulnerabilities({ path: { assetId }, client }),
+			async list(
+				assetId: string,
+			): Promise<OctojaResult<GetAssetsByAssetidLywandVulnerabilitiesResponse>> {
+				return toResult(
+					getAssetsByAssetidLywandVulnerabilities({ path: { assetId }, client }),
 					'octoja.assets.lywand.list',
 				)
 			},
@@ -326,9 +330,11 @@ export function createAssetsResource(client: Client) {
 			async resolutionPlan(
 				assetId: string,
 				vulnerabilityId: string,
-			): Promise<GetAssetsByAssetidLywandVulnerabilitiesByVulnerabilityidResolutionPlanResponse> {
-				return ensureData(
-					await getAssetsByAssetidLywandVulnerabilitiesByVulnerabilityidResolutionPlan({
+			): Promise<
+				OctojaResult<GetAssetsByAssetidLywandVulnerabilitiesByVulnerabilityidResolutionPlanResponse>
+			> {
+				return toResult(
+					getAssetsByAssetidLywandVulnerabilitiesByVulnerabilityidResolutionPlan({
 						path: { assetId, vulnerabilityId },
 						client,
 					}),
@@ -338,9 +344,9 @@ export function createAssetsResource(client: Client) {
 			/**
 			 * Rescan the Lywand vulnerabilities of the asset identified by `assetId`.
 			 */
-			async rescan(assetId: string): Promise<void> {
-				ensureSuccess(
-					await postAssetsByAssetidLywandVulnerabilitiesRescan({
+			async rescan(assetId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postAssetsByAssetidLywandVulnerabilitiesRescan({
 						path: { assetId },
 						client,
 					}),
@@ -354,9 +360,9 @@ export function createAssetsResource(client: Client) {
 				assetId: string,
 				vulnerabilityId: string,
 				body: IgnoreVulnerabilityBody,
-			): Promise<void> {
-				ensureSuccess(
-					await postAssetsByAssetidLywandVulnerabilitiesByVulnerabilityidIgnore({
+			): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postAssetsByAssetidLywandVulnerabilitiesByVulnerabilityidIgnore({
 						path: { assetId, vulnerabilityId },
 						body,
 						client,
@@ -371,27 +377,27 @@ export function createAssetsResource(client: Client) {
 			 */
 			async history(
 				body: InventoryHistoryBody,
-			): Promise<PostAssetsInventoryHistoryFilterResponse> {
-				return ensureData(
-					await postAssetsInventoryHistoryFilter({ body, client }),
+			): Promise<OctojaResult<PostAssetsInventoryHistoryFilterResponse>> {
+				return toResult(
+					postAssetsInventoryHistoryFilter({ body, client }),
 					'octoja.assets.inventory.history',
 				)
 			},
 			/**
 			 * Read the current inventory state.
 			 */
-			async state(): Promise<GetAssetsInventoryStateResponse> {
-				return ensureData(
-					await getAssetsInventoryState({ client }),
+			async state(): Promise<OctojaResult<GetAssetsInventoryStateResponse>> {
+				return toResult(
+					getAssetsInventoryState({ client }),
 					'octoja.assets.inventory.state',
 				)
 			},
 			/**
 			 * Save the inventory of an asset.
 			 */
-			async save(body: SaveInventoryBody): Promise<void> {
-				ensureSuccess(
-					await postAssetsInventory({ body, client }),
+			async save(body: SaveInventoryBody): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postAssetsInventory({ body, client }),
 					'octoja.assets.inventory.save',
 				)
 			},
@@ -403,9 +409,9 @@ export function createAssetsResource(client: Client) {
 			async start(
 				assetId: string,
 				body: StartWebConsoleSessionBody,
-			): Promise<PostAssetsByAssetidWebConsoleResponse> {
-				return ensureData(
-					await postAssetsByAssetidWebConsole({ path: { assetId }, body, client }),
+			): Promise<OctojaResult<PostAssetsByAssetidWebConsoleResponse>> {
+				return toResult(
+					postAssetsByAssetidWebConsole({ path: { assetId }, body, client }),
 					'octoja.assets.webConsole.start',
 				)
 			},
@@ -415,9 +421,9 @@ export function createAssetsResource(client: Client) {
 			async open(
 				assetId: string,
 				sessionKey: string,
-			): Promise<GetAssetsByAssetidWebConsoleBySessionkeyOpenResponse> {
-				return ensureData(
-					await getAssetsByAssetidWebConsoleBySessionkeyOpen({
+			): Promise<OctojaResult<GetAssetsByAssetidWebConsoleBySessionkeyOpenResponse>> {
+				return toResult(
+					getAssetsByAssetidWebConsoleBySessionkeyOpen({
 						path: { assetId, sessionKey },
 						client,
 					}),
@@ -430,20 +436,17 @@ export function createAssetsResource(client: Client) {
 		 */
 		async deletionWarnings(
 			body: BulkDeleteAssetsBody,
-		): Promise<PostAssetsDeletionWarningsResponse> {
-			return ensureData(
-				await postAssetsDeletionWarnings({ body, client }),
+		): Promise<OctojaResult<PostAssetsDeletionWarningsResponse>> {
+			return toResult(
+				postAssetsDeletionWarnings({ body, client }),
 				'octoja.assets.deletionWarnings',
 			)
 		},
 		/**
 		 * List assets whose agent is running an outdated version.
 		 */
-		async outdatedAgents(): Promise<GetAssetsOutdatedAgentsResponse> {
-			return ensureData(
-				await getAssetsOutdatedAgents({ client }),
-				'octoja.assets.outdatedAgents',
-			)
+		async outdatedAgents(): Promise<OctojaResult<GetAssetsOutdatedAgentsResponse>> {
+			return toResult(getAssetsOutdatedAgents({ client }), 'octoja.assets.outdatedAgents')
 		},
 	}
 }

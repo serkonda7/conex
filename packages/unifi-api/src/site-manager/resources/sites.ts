@@ -1,8 +1,8 @@
 import type { Client } from '../../generated/client/types.gen'
 import { listSites } from '../../generated/sdk.gen'
 import type { ListSitesResponse } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
 import { collect, type Page, paginate } from '../../shared/pagination'
+import { toResult, type UnifiResult } from '../../shared/result'
 
 /** A UniFi site managed by a host. */
 export type Site = NonNullable<NonNullable<ListSitesResponse['data']>[number]>
@@ -19,9 +19,9 @@ export interface ListSitesOptions {
  * Sites managed by the hosts visible to the API key.
  */
 export function createSitesResource(client: Client) {
-	async function list(options: ListSitesOptions = {}): Promise<Page<Site>> {
-		const body = ensureData(
-			await listSites({
+	async function list(options: ListSitesOptions = {}): Promise<UnifiResult<Page<Site>>> {
+		const result = await toResult(
+			listSites({
 				query: {
 					...(options.pageSize !== undefined
 						? { pageSize: String(options.pageSize) }
@@ -32,13 +32,13 @@ export function createSitesResource(client: Client) {
 			}),
 			'sites.list',
 		)
-		return {
+		return result.map((body) => ({
 			data: (body.data ?? []).filter((site): site is Site => site !== null),
 			nextToken: body.nextToken || undefined,
-		}
+		}))
 	}
 
-	function iterate(options: { pageSize?: number } = {}): AsyncGenerator<Site> {
+	function iterate(options: { pageSize?: number } = {}): AsyncGenerator<UnifiResult<Site>> {
 		return paginate(async (nextToken) => list({ ...options, nextToken }))
 	}
 
@@ -54,7 +54,7 @@ export function createSitesResource(client: Client) {
 		/**
 		 * Fetch every site by following all pagination tokens.
 		 */
-		async listAll(options: { pageSize?: number } = {}): Promise<Site[]> {
+		async listAll(options: { pageSize?: number } = {}): Promise<UnifiResult<Site[]>> {
 			return collect(iterate(options))
 		},
 	}

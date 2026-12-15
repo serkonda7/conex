@@ -30,7 +30,7 @@ import type {
 	PostEmailSenderSettingsTestResponse,
 	PostMobilePushTokensData,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type CreateEmailRecipientBody = PostEmailRecipientsData['body']
 export type UpdateEmailRecipientBody = PostEmailRecipientsByIdData['body']
@@ -49,27 +49,29 @@ export function createNotificationsResource(client: Client) {
 			/**
 			 * List all email recipients.
 			 */
-			async list(): Promise<GetEmailRecipientsResponse> {
-				return ensureData(
-					await getEmailRecipients({ client }),
+			async list(): Promise<OctojaResult<GetEmailRecipientsResponse>> {
+				return toResult(
+					getEmailRecipients({ client }),
 					'octoja.notifications.emailRecipients.list',
 				)
 			},
 			/**
 			 * Read the email recipient identified by `id`.
 			 */
-			async get(id: string): Promise<GetEmailRecipientsByIdResponse> {
-				return ensureData(
-					await getEmailRecipientsById({ path: { id }, client }),
+			async get(id: string): Promise<OctojaResult<GetEmailRecipientsByIdResponse>> {
+				return toResult(
+					getEmailRecipientsById({ path: { id }, client }),
 					'octoja.notifications.emailRecipients.get',
 				)
 			},
 			/**
 			 * Create a new email recipient.
 			 */
-			async create(body: CreateEmailRecipientBody): Promise<PostEmailRecipientsResponse> {
-				return ensureData(
-					await postEmailRecipients({ body, client }),
+			async create(
+				body: CreateEmailRecipientBody,
+			): Promise<OctojaResult<PostEmailRecipientsResponse>> {
+				return toResult(
+					postEmailRecipients({ body, client }),
 					'octoja.notifications.emailRecipients.create',
 				)
 			},
@@ -79,18 +81,18 @@ export function createNotificationsResource(client: Client) {
 			async update(
 				id: string,
 				body: UpdateEmailRecipientBody,
-			): Promise<PostEmailRecipientsByIdResponse> {
-				return ensureData(
-					await postEmailRecipientsById({ path: { id }, body, client }),
+			): Promise<OctojaResult<PostEmailRecipientsByIdResponse>> {
+				return toResult(
+					postEmailRecipientsById({ path: { id }, body, client }),
 					'octoja.notifications.emailRecipients.update',
 				)
 			},
 			/**
 			 * Delete the email recipient identified by `id`.
 			 */
-			async remove(id: string): Promise<void> {
-				ensureSuccess(
-					await deleteEmailRecipientsById({ path: { id }, client }),
+			async remove(id: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteEmailRecipientsById({ path: { id }, client }),
 					'octoja.notifications.emailRecipients.remove',
 				)
 			},
@@ -100,9 +102,9 @@ export function createNotificationsResource(client: Client) {
 			async deliveries(
 				id: string,
 				query?: EmailDeliveriesQuery,
-			): Promise<GetEmailRecipientsByIdDeliveriesResponse> {
-				return ensureData(
-					await getEmailRecipientsByIdDeliveries({ path: { id }, query, client }),
+			): Promise<OctojaResult<GetEmailRecipientsByIdDeliveriesResponse>> {
+				return toResult(
+					getEmailRecipientsByIdDeliveries({ path: { id }, query, client }),
 					'octoja.notifications.emailRecipients.deliveries',
 				)
 			},
@@ -112,18 +114,18 @@ export function createNotificationsResource(client: Client) {
 			async replayDelivery(
 				id: string,
 				body: ReplayEmailDeliveryBody,
-			): Promise<PostEmailRecipientsDeliveriesByIdReplayResponse> {
-				return ensureData(
-					await postEmailRecipientsDeliveriesByIdReplay({ path: { id }, body, client }),
+			): Promise<OctojaResult<PostEmailRecipientsDeliveriesByIdReplayResponse>> {
+				return toResult(
+					postEmailRecipientsDeliveriesByIdReplay({ path: { id }, body, client }),
 					'octoja.notifications.emailRecipients.replayDelivery',
 				)
 			},
 			/**
 			 * Send a test email to the recipient identified by `id`.
 			 */
-			async test(id: string): Promise<PostEmailRecipientsByIdTestResponse> {
-				return ensureData(
-					await postEmailRecipientsByIdTest({ path: { id }, client }),
+			async test(id: string): Promise<OctojaResult<PostEmailRecipientsByIdTestResponse>> {
+				return toResult(
+					postEmailRecipientsByIdTest({ path: { id }, client }),
 					'octoja.notifications.emailRecipients.test',
 				)
 			},
@@ -132,9 +134,11 @@ export function createNotificationsResource(client: Client) {
 			/**
 			 * Send a test mail using the email sender settings.
 			 */
-			async test(body: TestEmailSenderBody): Promise<PostEmailSenderSettingsTestResponse> {
-				return ensureData(
-					await postEmailSenderSettingsTest({ body, client }),
+			async test(
+				body: TestEmailSenderBody,
+			): Promise<OctojaResult<PostEmailSenderSettingsTestResponse>> {
+				return toResult(
+					postEmailSenderSettingsTest({ body, client }),
 					'octoja.notifications.sender.test',
 				)
 			},
@@ -143,27 +147,27 @@ export function createNotificationsResource(client: Client) {
 			/**
 			 * List registered mobile push tokens.
 			 */
-			async list(): Promise<GetMobilePushTokensResponse> {
-				return ensureData(
-					await getMobilePushTokens({ client }),
+			async list(): Promise<OctojaResult<GetMobilePushTokensResponse>> {
+				return toResult(
+					getMobilePushTokens({ client }),
 					'octoja.notifications.pushTokens.list',
 				)
 			},
 			/**
 			 * Register a mobile push token.
 			 */
-			async register(body: RegisterPushTokenBody): Promise<void> {
-				ensureSuccess(
-					await postMobilePushTokens({ body, client }),
+			async register(body: RegisterPushTokenBody): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postMobilePushTokens({ body, client }),
 					'octoja.notifications.pushTokens.register',
 				)
 			},
 			/**
 			 * Remove the push token for the given installation.
 			 */
-			async remove(installationId: string): Promise<void> {
-				ensureSuccess(
-					await deleteMobilePushTokensByInstallationid({
+			async remove(installationId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteMobilePushTokensByInstallationid({
 						path: { installationId },
 						client,
 					}),

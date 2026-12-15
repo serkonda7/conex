@@ -15,7 +15,7 @@ import type {
 	PostInstanceSettingsTechnicianNamePreviewData,
 	PostInstanceSettingsTechnicianNamePreviewResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type UpdateInstanceSettingsBody = PostInstanceSettingsData['body']
 export type TechnicianNamePreviewBody = PostInstanceSettingsTechnicianNamePreviewData['body']
@@ -29,30 +29,32 @@ export function createInstanceSettingsResource(client: Client) {
 		/**
 		 * Read the instance settings.
 		 */
-		async get(): Promise<GetInstanceSettingsResponse> {
-			return ensureData(await getInstanceSettings({ client }), 'octoja.instanceSettings.get')
+		async get(): Promise<OctojaResult<GetInstanceSettingsResponse>> {
+			return toResult(getInstanceSettings({ client }), 'octoja.instanceSettings.get')
 		},
 		/**
 		 * Update the instance settings.
 		 */
-		async update(body: UpdateInstanceSettingsBody): Promise<PostInstanceSettingsResponse> {
-			return ensureData(
-				await postInstanceSettings({ body, client }),
+		async update(
+			body: UpdateInstanceSettingsBody,
+		): Promise<OctojaResult<PostInstanceSettingsResponse>> {
+			return toResult(
+				postInstanceSettings({ body, client }),
 				'octoja.instanceSettings.update',
 			)
 		},
 		/**
 		 * Read the outbound IP address of the instance.
 		 */
-		async ip(): Promise<GetIpResponse> {
-			return ensureData(await getIp({ client }), 'octoja.instanceSettings.ip')
+		async ip(): Promise<OctojaResult<GetIpResponse>> {
+			return toResult(getIp({ client }), 'octoja.instanceSettings.ip')
 		},
 		/**
 		 * Read the instance's referral link.
 		 */
-		async referralLink(): Promise<GetInstanceReferralLinkResponse> {
-			return ensureData(
-				await getInstanceReferralLink({ client }),
+		async referralLink(): Promise<OctojaResult<GetInstanceReferralLinkResponse>> {
+			return toResult(
+				getInstanceReferralLink({ client }),
 				'octoja.instanceSettings.referralLink',
 			)
 		},
@@ -61,9 +63,9 @@ export function createInstanceSettingsResource(client: Client) {
 		 */
 		async technicianNamePreview(
 			body: TechnicianNamePreviewBody,
-		): Promise<PostInstanceSettingsTechnicianNamePreviewResponse> {
-			return ensureData(
-				await postInstanceSettingsTechnicianNamePreview({ body, client }),
+		): Promise<OctojaResult<PostInstanceSettingsTechnicianNamePreviewResponse>> {
+			return toResult(
+				postInstanceSettingsTechnicianNamePreview({ body, client }),
 				'octoja.instanceSettings.technicianNamePreview',
 			)
 		},

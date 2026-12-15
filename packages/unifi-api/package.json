@@ -1,7 +1,7 @@
 {
   "name": "@serkonda7/unifi-api",
   "description": "TypeScript client for the UniFi Site Manager API",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "keywords": [
     "unifi",
     "ubiquiti",
@@ -36,8 +36,9 @@
     "check": "bun check",
     "generate": "openapi-ts -i ./openapi/site-manager-1.0.0.json -o ./src/generated",
     "test": "bun test",
+    "coverage": "bun ../../scripts/api-coverage.ts site-manager --ignore connectorDelete,connectorGet,connectorPatch,connectorPost,connectorPut",
     "docs": "bun run scripts/generate-docs.ts",
-    "build": "tsc -p tsconfig.build.json && bun run scripts/build.ts",
+    "build": "tsc -p tsconfig.build.json && bun ../../scripts/build-api.ts",
     "prepack": "bun run generate && bun run build",
     "pack": "bun ../../scripts/pack-api.ts unifi-api.tgz"
   },
@@ -46,5 +47,8 @@
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "catalog:"
+  },
+  "dependencies": {
+    "better-result": "catalog:"
   }
 }

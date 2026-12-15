@@ -5,7 +5,7 @@ import type {
 	GetSdWanConfigStatusResponse,
 	ListSdWanConfigsResponse,
 } from '../../generated/types.gen'
-import { ensureEnvelopeData } from '../../shared/errors'
+import { toEnvelopeResult, type UnifiResult } from '../../shared/result'
 
 /** Compact SD-WAN configuration entry from the list endpoint. */
 export type SdWanConfigSummary = NonNullable<NonNullable<ListSdWanConfigsResponse['data']>[number]>
@@ -25,26 +25,20 @@ export function createSdWanResource(client: Client) {
 		/**
 		 * List all SD-WAN configurations visible to the API key.
 		 */
-		async list(): Promise<SdWanConfigSummary[]> {
-			return ensureEnvelopeData(await listSdWanConfigs({ client }), 'sdWan.list')
+		async list(): Promise<UnifiResult<SdWanConfigSummary[]>> {
+			return toEnvelopeResult(listSdWanConfigs({ client }), 'sdWan.list')
 		},
 		/**
 		 * Fetch the full SD-WAN configuration identified by `id`.
 		 */
-		async get(id: string): Promise<SdWanConfig> {
-			return ensureEnvelopeData(
-				await getSdWanConfigById({ path: { id }, client }),
-				'sdWan.get',
-			)
+		async get(id: string): Promise<UnifiResult<SdWanConfig>> {
+			return toEnvelopeResult(getSdWanConfigById({ path: { id }, client }), 'sdWan.get')
 		},
 		/**
 		 * Fetch the deployment status (hubs, spokes, errors) of config `id`.
 		 */
-		async status(id: string): Promise<SdWanConfigStatus> {
-			return ensureEnvelopeData(
-				await getSdWanConfigStatus({ path: { id }, client }),
-				'sdWan.status',
-			)
+		async status(id: string): Promise<UnifiResult<SdWanConfigStatus>> {
+			return toEnvelopeResult(getSdWanConfigStatus({ path: { id }, client }), 'sdWan.status')
 		},
 	}
 }

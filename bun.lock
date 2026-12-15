@@ -40,7 +40,10 @@
     },
     "packages/octoja-api": {
       "name": "octoja-api",
-      "version": "0.2.0",
+      "version": "0.3.0",
+      "dependencies": {
+        "better-result": "catalog:",
+      },
       "devDependencies": {
         "@hey-api/openapi-ts": "catalog:",
       },
@@ -63,7 +66,7 @@
     },
     "packages/tanss-api": {
       "name": "tanss-api",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "dependencies": {
         "better-result": "catalog:",
       },
@@ -73,7 +76,10 @@
     },
     "packages/unifi-api": {
       "name": "@serkonda7/unifi-api",
-      "version": "0.1.1",
+      "version": "0.2.0",
+      "dependencies": {
+        "better-result": "catalog:",
+      },
       "devDependencies": {
         "@hey-api/openapi-ts": "catalog:",
       },

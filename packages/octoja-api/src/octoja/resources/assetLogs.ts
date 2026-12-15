@@ -5,7 +5,7 @@ import type {
 	PostAssetLogsFilterData,
 	PostAssetLogsFilterResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type AssetLogsFilterBody = PostAssetLogsFilterData['body']
 export type SaveAssetLogBody = PostAssetLogsData['body']
@@ -18,17 +18,16 @@ export function createAssetLogsResource(client: Client) {
 		/**
 		 * Filter asset logs with the given criteria.
 		 */
-		async filter(body: AssetLogsFilterBody): Promise<PostAssetLogsFilterResponse> {
-			return ensureData(
-				await postAssetLogsFilter({ body, client }),
-				'octoja.assetLogs.filter',
-			)
+		async filter(
+			body: AssetLogsFilterBody,
+		): Promise<OctojaResult<PostAssetLogsFilterResponse>> {
+			return toResult(postAssetLogsFilter({ body, client }), 'octoja.assetLogs.filter')
 		},
 		/**
 		 * Store a new log entry for an asset.
 		 */
-		async create(body: SaveAssetLogBody): Promise<void> {
-			ensureSuccess(await postAssetLogs({ body, client }), 'octoja.assetLogs.create')
+		async create(body: SaveAssetLogBody): Promise<OctojaResult<void>> {
+			return toVoidResult(postAssetLogs({ body, client }), 'octoja.assetLogs.create')
 		},
 	}
 }

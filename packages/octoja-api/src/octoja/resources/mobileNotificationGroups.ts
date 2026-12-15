@@ -15,7 +15,7 @@ import type {
 	PostMobileNotificationGroupsData,
 	PostMobileNotificationGroupsResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type CreateMobileNotificationGroupBody = PostMobileNotificationGroupsData['body']
 export type UpdateMobileNotificationGroupBody = PostMobileNotificationGroupsByIdData['body']
@@ -29,9 +29,9 @@ export function createMobileNotificationGroupsResource(client: Client) {
 		/**
 		 * List all mobile notification groups.
 		 */
-		async list(): Promise<GetMobileNotificationGroupsResponse> {
-			return ensureData(
-				await getMobileNotificationGroups({ client }),
+		async list(): Promise<OctojaResult<GetMobileNotificationGroupsResponse>> {
+			return toResult(
+				getMobileNotificationGroups({ client }),
 				'octoja.mobileNotificationGroups.list',
 			)
 		},
@@ -40,18 +40,18 @@ export function createMobileNotificationGroupsResource(client: Client) {
 		 */
 		async create(
 			body: CreateMobileNotificationGroupBody,
-		): Promise<PostMobileNotificationGroupsResponse> {
-			return ensureData(
-				await postMobileNotificationGroups({ body, client }),
+		): Promise<OctojaResult<PostMobileNotificationGroupsResponse>> {
+			return toResult(
+				postMobileNotificationGroups({ body, client }),
 				'octoja.mobileNotificationGroups.create',
 			)
 		},
 		/**
 		 * Delete the mobile notification group identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(
-				await deleteMobileNotificationGroupsById({ path: { id }, client }),
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				deleteMobileNotificationGroupsById({ path: { id }, client }),
 				'octoja.mobileNotificationGroups.remove',
 			)
 		},
@@ -61,9 +61,9 @@ export function createMobileNotificationGroupsResource(client: Client) {
 		async update(
 			id: string,
 			body: UpdateMobileNotificationGroupBody,
-		): Promise<PostMobileNotificationGroupsByIdResponse> {
-			return ensureData(
-				await postMobileNotificationGroupsById({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostMobileNotificationGroupsByIdResponse>> {
+			return toResult(
+				postMobileNotificationGroupsById({ path: { id }, body, client }),
 				'octoja.mobileNotificationGroups.update',
 			)
 		},
@@ -73,9 +73,9 @@ export function createMobileNotificationGroupsResource(client: Client) {
 		async deliveries(
 			id: string,
 			query?: MobileGroupDeliveriesQuery,
-		): Promise<GetMobileNotificationGroupsByIdDeliveriesResponse> {
-			return ensureData(
-				await getMobileNotificationGroupsByIdDeliveries({ path: { id }, query, client }),
+		): Promise<OctojaResult<GetMobileNotificationGroupsByIdDeliveriesResponse>> {
+			return toResult(
+				getMobileNotificationGroupsByIdDeliveries({ path: { id }, query, client }),
 				'octoja.mobileNotificationGroups.deliveries',
 			)
 		},

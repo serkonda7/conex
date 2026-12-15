@@ -20,7 +20,7 @@ import type {
 	PostAgentsTicketsData,
 	PostAgentsTicketsResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type AgentTicketAttachmentInitBody = PostAgentsTicketsByIdAttachmentsUploadInitData['body']
 export type AgentTicketCommentBody = PostAgentsTicketsByIdCommentsData['body']
@@ -35,23 +35,22 @@ export function createAgentTicketsResource(client: Client) {
 		/**
 		 * List the tickets visible to this agent, paged.
 		 */
-		async list(query?: AgentTicketsListQuery): Promise<GetAgentsTicketsResponse> {
-			return ensureData(await getAgentsTickets({ query, client }), 'agent.tickets.list')
+		async list(query?: AgentTicketsListQuery): Promise<OctojaResult<GetAgentsTicketsResponse>> {
+			return toResult(getAgentsTickets({ query, client }), 'agent.tickets.list')
 		},
 		/**
 		 * Read the ticket identified by `id`.
 		 */
-		async get(id: string): Promise<GetAgentsTicketsByIdResponse> {
-			return ensureData(
-				await getAgentsTicketsById({ path: { id }, client }),
-				'agent.tickets.get',
-			)
+		async get(id: string): Promise<OctojaResult<GetAgentsTicketsByIdResponse>> {
+			return toResult(getAgentsTicketsById({ path: { id }, client }), 'agent.tickets.get')
 		},
 		/**
 		 * Create a new ticket on behalf of the agent.
 		 */
-		async create(body: AgentTicketCreateBody): Promise<PostAgentsTicketsResponse> {
-			return ensureData(await postAgentsTickets({ body, client }), 'agent.tickets.create')
+		async create(
+			body: AgentTicketCreateBody,
+		): Promise<OctojaResult<PostAgentsTicketsResponse>> {
+			return toResult(postAgentsTickets({ body, client }), 'agent.tickets.create')
 		},
 		/**
 		 * Add a comment to the ticket identified by `id`.
@@ -59,9 +58,9 @@ export function createAgentTicketsResource(client: Client) {
 		async addComment(
 			id: string,
 			body: AgentTicketCommentBody,
-		): Promise<PostAgentsTicketsByIdCommentsResponse> {
-			return ensureData(
-				await postAgentsTicketsByIdComments({ path: { id }, body, client }),
+		): Promise<OctojaResult<PostAgentsTicketsByIdCommentsResponse>> {
+			return toResult(
+				postAgentsTicketsByIdComments({ path: { id }, body, client }),
 				'agent.tickets.addComment',
 			)
 		},
@@ -72,9 +71,9 @@ export function createAgentTicketsResource(client: Client) {
 			async uploadInit(
 				id: string,
 				body: AgentTicketAttachmentInitBody,
-			): Promise<PostAgentsTicketsByIdAttachmentsUploadInitResponse> {
-				return ensureData(
-					await postAgentsTicketsByIdAttachmentsUploadInit({
+			): Promise<OctojaResult<PostAgentsTicketsByIdAttachmentsUploadInitResponse>> {
+				return toResult(
+					postAgentsTicketsByIdAttachmentsUploadInit({
 						path: { id },
 						body,
 						client,
@@ -85,9 +84,9 @@ export function createAgentTicketsResource(client: Client) {
 			/**
 			 * Mark the upload of attachment `attachmentId` on ticket `id` as complete.
 			 */
-			async uploadComplete(id: string, attachmentId: string): Promise<void> {
-				ensureSuccess(
-					await postAgentsTicketsByIdAttachmentsByAttachmentidUploadComplete({
+			async uploadComplete(id: string, attachmentId: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postAgentsTicketsByIdAttachmentsByAttachmentidUploadComplete({
 						path: { id, attachmentId },
 						client,
 					}),
@@ -100,9 +99,11 @@ export function createAgentTicketsResource(client: Client) {
 			async downloadUrl(
 				id: string,
 				attachmentId: string,
-			): Promise<GetAgentsTicketsByIdAttachmentsByAttachmentidDownloadUrlResponse> {
-				return ensureData(
-					await getAgentsTicketsByIdAttachmentsByAttachmentidDownloadUrl({
+			): Promise<
+				OctojaResult<GetAgentsTicketsByIdAttachmentsByAttachmentidDownloadUrlResponse>
+			> {
+				return toResult(
+					getAgentsTicketsByIdAttachmentsByAttachmentidDownloadUrl({
 						path: { id, attachmentId },
 						client,
 					}),

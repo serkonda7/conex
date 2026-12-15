@@ -1,7 +1,7 @@
 {
   "name": "octoja-api",
   "description": "TypeScript client for the Octoja API",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "UNLICENSED",
   "author": "Lukas Neubert (serkonda7)",
   "homepage": "https://github.com/serkonda7/conex/tree/main/packages/octoja-api#readme",
@@ -36,9 +36,9 @@
   "scripts": {
     "check": "bun check",
     "generate": "openapi-ts -i ./openapi/1.1.1351.json -o ./src/generated",
-    "coverage": "bun run scripts/check-coverage.ts",
+    "coverage": "bun ../../scripts/api-coverage.ts octoja agent --shared postAuthLogin,postAuthLogout,postAuthRefresh",
     "docs": "bun run scripts/generate-docs.ts",
-    "build": "tsc -p tsconfig.build.json && bun run scripts/build.ts",
+    "build": "tsc -p tsconfig.build.json && bun ../../scripts/build-api.ts",
     "prepack": "bun run generate && bun run build",
     "pack": "bun ../../scripts/pack-api.ts octoja-api.tgz"
   },
@@ -47,5 +47,8 @@
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "catalog:"
+  },
+  "dependencies": {
+    "better-result": "catalog:"
   }
 }

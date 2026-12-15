@@ -14,7 +14,7 @@ import type {
 	PostDashboardSearchData,
 	PostDashboardSearchResponse,
 } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
+import { type OctojaResult, toResult } from '../../shared/result'
 
 export type DashboardCustomersBody = PostDashboardCustomersData['body']
 export type DashboardSearchBody = PostDashboardSearchData['body']
@@ -28,28 +28,26 @@ export function createDashboardResource(client: Client) {
 		/**
 		 * Build the customer dashboard for the given request.
 		 */
-		async customers(body: DashboardCustomersBody): Promise<PostDashboardCustomersResponse> {
-			return ensureData(
-				await postDashboardCustomers({ body, client }),
-				'octoja.dashboard.customers',
-			)
+		async customers(
+			body: DashboardCustomersBody,
+		): Promise<OctojaResult<PostDashboardCustomersResponse>> {
+			return toResult(postDashboardCustomers({ body, client }), 'octoja.dashboard.customers')
 		},
 		/**
 		 * Run a dashboard search with the given criteria.
 		 */
-		async search(body: DashboardSearchBody): Promise<PostDashboardSearchResponse> {
-			return ensureData(
-				await postDashboardSearch({ body, client }),
-				'octoja.dashboard.search',
-			)
+		async search(
+			body: DashboardSearchBody,
+		): Promise<OctojaResult<PostDashboardSearchResponse>> {
+			return toResult(postDashboardSearch({ body, client }), 'octoja.dashboard.search')
 		},
 		tvView: {
 			/**
 			 * Build the TV view, optionally filtered by the supplied criteria.
 			 */
-			async get(query?: TvViewQuery): Promise<GetDashboardTvViewResponse> {
-				return ensureData(
-					await getDashboardTvView({ query, client }),
+			async get(query?: TvViewQuery): Promise<OctojaResult<GetDashboardTvViewResponse>> {
+				return toResult(
+					getDashboardTvView({ query, client }),
 					'octoja.dashboard.tvView.get',
 				)
 			},
@@ -58,9 +56,9 @@ export function createDashboardResource(client: Client) {
 			 */
 			async alertSound(
 				soundType: string,
-			): Promise<GetDashboardTvViewAlertSoundBySoundtypeResponse> {
-				return ensureData(
-					await getDashboardTvViewAlertSoundBySoundtype({ path: { soundType }, client }),
+			): Promise<OctojaResult<GetDashboardTvViewAlertSoundBySoundtypeResponse>> {
+				return toResult(
+					getDashboardTvViewAlertSoundBySoundtype({ path: { soundType }, client }),
 					'octoja.dashboard.tvView.alertSound',
 				)
 			},

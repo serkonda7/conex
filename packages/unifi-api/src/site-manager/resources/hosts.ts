@@ -1,8 +1,8 @@
 import type { Client } from '../../generated/client/types.gen'
 import { getHostById, listHosts } from '../../generated/sdk.gen'
 import type { GetHostByIdResponse, ListHostsResponse } from '../../generated/types.gen'
-import { ensureData, ensureEnvelopeData } from '../../shared/errors'
 import { collect, type Page, paginate } from '../../shared/pagination'
+import { toEnvelopeResult, toResult, type UnifiResult } from '../../shared/result'
 
 /** A host (console or network server) as returned by the Site Manager. */
 export type Host = NonNullable<NonNullable<ListHostsResponse['data']>[number]>
@@ -23,9 +23,9 @@ export interface ListHostsOptions {
  * the API key can see.
  */
 export function createHostsResource(client: Client) {
-	async function list(options: ListHostsOptions = {}): Promise<Page<Host>> {
-		const body = ensureData(
-			await listHosts({
+	async function list(options: ListHostsOptions = {}): Promise<UnifiResult<Page<Host>>> {
+		const result = await toResult(
+			listHosts({
 				query: {
 					...(options.pageSize !== undefined
 						? { pageSize: String(options.pageSize) }
@@ -36,13 +36,13 @@ export function createHostsResource(client: Client) {
 			}),
 			'hosts.list',
 		)
-		return {
+		return result.map((body) => ({
 			data: (body.data ?? []).filter((host): host is Host => host !== null),
 			nextToken: body.nextToken || undefined,
-		}
+		}))
 	}
 
-	function iterate(options: { pageSize?: number } = {}): AsyncGenerator<Host> {
+	function iterate(options: { pageSize?: number } = {}): AsyncGenerator<UnifiResult<Host>> {
 		return paginate(async (nextToken) => list({ ...options, nextToken }))
 	}
 
@@ -58,14 +58,14 @@ export function createHostsResource(client: Client) {
 		/**
 		 * Fetch every host by following all pagination tokens.
 		 */
-		async listAll(options: { pageSize?: number } = {}): Promise<Host[]> {
+		async listAll(options: { pageSize?: number } = {}): Promise<UnifiResult<Host[]>> {
 			return collect(iterate(options))
 		},
 		/**
 		 * Fetch detailed information for the host identified by `id`.
 		 */
-		async get(id: string): Promise<HostDetails> {
-			return ensureEnvelopeData(await getHostById({ path: { id }, client }), 'hosts.get')
+		async get(id: string): Promise<UnifiResult<HostDetails>> {
+			return toEnvelopeResult(getHostById({ path: { id }, client }), 'hosts.get')
 		},
 	}
 }

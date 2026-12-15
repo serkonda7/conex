@@ -41,7 +41,7 @@ import type {
 	PostUsersMeResponse,
 	PostUsersResponse,
 } from '../../generated/types.gen'
-import { ensureData, ensureSuccess } from '../../shared/errors'
+import { type OctojaResult, toResult, toVoidResult } from '../../shared/result'
 
 export type UsersListQuery = GetUsersData['query']
 export type CreateUserBody = PostUsersData['body']
@@ -62,71 +62,71 @@ export function createUsersResource(client: Client) {
 		/**
 		 * List users, optionally filtered by a `search` term.
 		 */
-		async list(query?: UsersListQuery): Promise<GetUsersResponse> {
-			return ensureData(await getUsers({ query, client }), 'octoja.users.list')
+		async list(query?: UsersListQuery): Promise<OctojaResult<GetUsersResponse>> {
+			return toResult(getUsers({ query, client }), 'octoja.users.list')
 		},
 		/**
 		 * Read the user identified by `id`.
 		 */
-		async get(id: string): Promise<GetUsersByIdResponse> {
-			return ensureData(await getUsersById({ path: { id }, client }), 'octoja.users.get')
+		async get(id: string): Promise<OctojaResult<GetUsersByIdResponse>> {
+			return toResult(getUsersById({ path: { id }, client }), 'octoja.users.get')
 		},
 		/**
 		 * Create a new user.
 		 */
-		async create(body: CreateUserBody): Promise<PostUsersResponse> {
-			return ensureData(await postUsers({ body, client }), 'octoja.users.create')
+		async create(body: CreateUserBody): Promise<OctojaResult<PostUsersResponse>> {
+			return toResult(postUsers({ body, client }), 'octoja.users.create')
 		},
 		/**
 		 * Update the user identified by `id`.
 		 */
-		async update(id: string, body: UpdateUserBody): Promise<PostUsersByIdResponse> {
-			return ensureData(
-				await postUsersById({ path: { id }, body, client }),
-				'octoja.users.update',
-			)
+		async update(
+			id: string,
+			body: UpdateUserBody,
+		): Promise<OctojaResult<PostUsersByIdResponse>> {
+			return toResult(postUsersById({ path: { id }, body, client }), 'octoja.users.update')
 		},
 		/**
 		 * Delete the user identified by `id`.
 		 */
-		async remove(id: string): Promise<void> {
-			ensureSuccess(await deleteUsersById({ path: { id }, client }), 'octoja.users.remove')
+		async remove(id: string): Promise<OctojaResult<void>> {
+			return toVoidResult(deleteUsersById({ path: { id }, client }), 'octoja.users.remove')
 		},
 		/**
 		 * Read the profile of the currently authenticated user.
 		 */
-		async me(): Promise<GetUsersMeResponse> {
-			return ensureData(await getUsersMe({ client }), 'octoja.users.me')
+		async me(): Promise<OctojaResult<GetUsersMeResponse>> {
+			return toResult(getUsersMe({ client }), 'octoja.users.me')
 		},
 		/**
 		 * Update the profile of the currently authenticated user.
 		 */
-		async updateMe(body: UpdateMyProfileBody): Promise<PostUsersMeResponse> {
-			return ensureData(await postUsersMe({ body, client }), 'octoja.users.updateMe')
+		async updateMe(body: UpdateMyProfileBody): Promise<OctojaResult<PostUsersMeResponse>> {
+			return toResult(postUsersMe({ body, client }), 'octoja.users.updateMe')
 		},
 		/**
 		 * Change the password of the currently authenticated user.
 		 */
-		async changePassword(body: ChangePasswordBody): Promise<void> {
-			ensureSuccess(
-				await postUsersMeChangePassword({ body, client }),
+		async changePassword(body: ChangePasswordBody): Promise<OctojaResult<void>> {
+			return toVoidResult(
+				postUsersMeChangePassword({ body, client }),
 				'octoja.users.changePassword',
 			)
 		},
 		/**
 		 * Remove the password of the currently authenticated user.
 		 */
-		async removePassword(): Promise<void> {
-			ensureSuccess(await deleteUsersMePassword({ client }), 'octoja.users.removePassword')
+		async removePassword(): Promise<OctojaResult<void>> {
+			return toVoidResult(deleteUsersMePassword({ client }), 'octoja.users.removePassword')
 		},
 		/**
 		 * Update the preferences of the currently authenticated user.
 		 */
 		async updatePreferences(
 			body: UpdateUserPreferenceBody,
-		): Promise<PostUsersMePreferencesResponse> {
-			return ensureData(
-				await postUsersMePreferences({ body, client }),
+		): Promise<OctojaResult<PostUsersMePreferencesResponse>> {
+			return toResult(
+				postUsersMePreferences({ body, client }),
 				'octoja.users.updatePreferences',
 			)
 		},
@@ -134,72 +134,73 @@ export function createUsersResource(client: Client) {
 			/**
 			 * Accept a user invitation.
 			 */
-			async accept(body: AcceptUserInvitationBody): Promise<void> {
-				ensureSuccess(
-					await postUserInvitationsAccept({ body, client }),
+			async accept(body: AcceptUserInvitationBody): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postUserInvitationsAccept({ body, client }),
 					'octoja.users.invitations.accept',
 				)
 			},
 			/**
 			 * Create and send a new user invitation.
 			 */
-			async create(body: CreateUserInvitationBody): Promise<PostUserInvitationsResponse> {
-				return ensureData(
-					await postUserInvitations({ body, client }),
+			async create(
+				body: CreateUserInvitationBody,
+			): Promise<OctojaResult<PostUserInvitationsResponse>> {
+				return toResult(
+					postUserInvitations({ body, client }),
 					'octoja.users.invitations.create',
 				)
 			},
 			/**
 			 * List all user invitations.
 			 */
-			async list(): Promise<GetUserInvitationsResponse> {
-				return ensureData(
-					await getUserInvitations({ client }),
-					'octoja.users.invitations.list',
-				)
+			async list(): Promise<OctojaResult<GetUserInvitationsResponse>> {
+				return toResult(getUserInvitations({ client }), 'octoja.users.invitations.list')
 			},
 			/**
 			 * Preview the invitation identified by its `token`.
 			 */
-			async previewByToken(token: string): Promise<GetUserInvitationsByTokenByTokenResponse> {
-				return ensureData(
-					await getUserInvitationsByTokenByToken({ path: { token }, client }),
+			async previewByToken(
+				token: string,
+			): Promise<OctojaResult<GetUserInvitationsByTokenByTokenResponse>> {
+				return toResult(
+					getUserInvitationsByTokenByToken({ path: { token }, client }),
 					'octoja.users.invitations.previewByToken',
 				)
 			},
 			/**
 			 * Get the invitation link for the invitation identified by `id`.
 			 */
-			async link(id: string): Promise<GetUserInvitationsByIdLinkResponse> {
-				return ensureData(
-					await getUserInvitationsByIdLink({ path: { id }, client }),
+			async link(id: string): Promise<OctojaResult<GetUserInvitationsByIdLinkResponse>> {
+				return toResult(
+					getUserInvitationsByIdLink({ path: { id }, client }),
 					'octoja.users.invitations.link',
 				)
 			},
 			/**
 			 * Resend the invitation identified by `id`.
 			 */
-			async resend(id: string): Promise<void> {
-				ensureSuccess(
-					await postUserInvitationsByIdResend({ path: { id }, client }),
+			async resend(id: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postUserInvitationsByIdResend({ path: { id }, client }),
 					'octoja.users.invitations.resend',
 				)
 			},
 			/**
 			 * Delete the invitation identified by `id`.
 			 */
-			async remove(id: string): Promise<void> {
-				ensureSuccess(
-					await deleteUserInvitationsById({ path: { id }, client }),
+			async remove(id: string): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					deleteUserInvitationsById({ path: { id }, client }),
 					'octoja.users.invitations.remove',
 				)
 			},
 			/**
 			 * Perform the first-user setup with the given details.
 			 */
-			async firstUserSetup(body: FirstUserSetupBody): Promise<void> {
-				ensureSuccess(
-					await postUserInvitationsFirstUserSetup({ body, client }),
+			async firstUserSetup(body: FirstUserSetupBody): Promise<OctojaResult<void>> {
+				return toVoidResult(
+					postUserInvitationsFirstUserSetup({ body, client }),
 					'octoja.users.invitations.firstUserSetup',
 				)
 			},

@@ -1,8 +1,8 @@
 import type { Client } from '../../generated/client/types.gen'
 import { listDevices } from '../../generated/sdk.gen'
 import type { ListDevicesResponse } from '../../generated/types.gen'
-import { ensureData } from '../../shared/errors'
 import { collect, type Page, paginate } from '../../shared/pagination'
+import { toResult, type UnifiResult } from '../../shared/result'
 
 /** Devices grouped per host in a `GET /v1/devices` response. */
 export type HostDevices = NonNullable<NonNullable<ListDevicesResponse['data']>[number]>
@@ -26,9 +26,9 @@ export interface ListDevicesOptions {
  * Devices managed by the hosts visible to the API key, grouped per host.
  */
 export function createDevicesResource(client: Client) {
-	async function list(options: ListDevicesOptions = {}): Promise<Page<HostDevices>> {
-		const body = ensureData(
-			await listDevices({
+	async function list(options: ListDevicesOptions = {}): Promise<UnifiResult<Page<HostDevices>>> {
+		const result = await toResult(
+			listDevices({
 				query: {
 					...(options.hostIds !== undefined ? { 'hostIds[]': options.hostIds } : {}),
 					...(options.time !== undefined
@@ -48,15 +48,15 @@ export function createDevicesResource(client: Client) {
 			}),
 			'devices.list',
 		)
-		return {
+		return result.map((body) => ({
 			data: (body.data ?? []).filter((host): host is HostDevices => host !== null),
 			nextToken: body.nextToken || undefined,
-		}
+		}))
 	}
 
 	function iterate(
 		options: Omit<ListDevicesOptions, 'nextToken'> = {},
-	): AsyncGenerator<HostDevices> {
+	): AsyncGenerator<UnifiResult<HostDevices>> {
 		return paginate(async (nextToken) => list({ ...options, nextToken }))
 	}
 
@@ -72,7 +72,9 @@ export function createDevicesResource(client: Client) {
 		/**
 		 * Fetch every per-host device group by following all pagination tokens.
 		 */
-		async listAll(options: Omit<ListDevicesOptions, 'nextToken'> = {}): Promise<HostDevices[]> {
+		async listAll(
+			options: Omit<ListDevicesOptions, 'nextToken'> = {},
+		): Promise<UnifiResult<HostDevices[]>> {
 			return collect(iterate(options))
 		},
 	}
