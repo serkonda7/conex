@@ -40,6 +40,10 @@
  *   While drawing a wall, tray, stairs or room, typing a number sets the
  *   next line's length in cm toward the pointer; Enter puts it down.
  * - Door / sliding door / window: a click on a wall puts one there.
+ * - Sliding door: a drag from one wall to another
+ *   spans one between them (snapped to wall ends, square across
+ *   the second wall, else 10 cm steps). Its ends stay on their walls: they
+ *   follow them, slide along them when dragged and go with either wall.
  * - Pillar: a click puts one there, at the shape, size and rotation set
  *   in the dock.
  * - Stairs: shape (straight, L, U), turn and width are set beside the
@@ -170,6 +174,7 @@ import {
 	MIN_WALL_THICKNESS,
 	type OpeningKind,
 	type PillarShape,
+	wallAnchorPoint,
 } from 'shared/src/schemas'
 import {
 	type Accessor,
@@ -206,6 +211,7 @@ import {
 	type FloorplanPartition,
 	type FloorplanPillar,
 	type FloorplanRoom,
+	type FloorplanSpanDoor,
 	type FloorplanStair,
 	type FloorplanTray,
 	type FloorplanWall,
@@ -264,6 +270,7 @@ import {
 	roundTo,
 	SAME_JOINT,
 	samePoint,
+	spanDoorShape,
 	stairBlocks,
 	stairLength,
 	stairMetrics,
@@ -320,6 +327,7 @@ import {
 	RoomLayer,
 	referenceOpacity,
 	type Sheet,
+	SpanDoorLayer,
 	type StageReference,
 	type StageWall,
 	StairGlyph,
@@ -385,6 +393,61 @@ interface EditWall extends FloorplanWall {
 interface EditOpening extends Omit<FloorplanOpening, 'wall'> {
 	id: number
 	wall_id: number
+}
+
+/** A point on a wall of the draft, by the wall's id. */
+interface EditAnchor {
+	wall_id: number
+	offset: number
+}
+
+interface EditSpanDoor extends Omit<FloorplanSpanDoor, 'a' | 'b'> {
+	id: number
+	a: EditAnchor
+	b: EditAnchor
+}
+
+/** Whether a sliding door between walls from `a` to `b` is neither too narrow nor too wide. */
+function spanFits([a, b]: [Point, Point]): boolean {
+	const width = distance(a, b)
+	return width >= MIN_OPENING_WIDTH && width <= MAX_OPENING_WIDTH
+}
+
+/** `anchor` moved along `wall` by the part of `delta` along it, kept on the wall. */
+function slidAnchor(wall: FloorplanWall, anchor: EditAnchor, delta: Point): EditAnchor {
+	const u = direction(wall.a, wall.b)
+	const offset = anchor.offset + delta[0] * u[0] + delta[1] * u[1]
+	return { ...anchor, offset: Math.min(wallLength(wall), Math.max(0, offset)) }
+}
+
+/** Where the ends of `door` lie on `walls`; `null` while either wall is missing. */
+function spanEnds(walls: EditWall[], door: Pick<EditSpanDoor, 'a' | 'b'>): [Point, Point] | null {
+	const wallA = walls.find((wall: EditWall) => wall.id === door.a.wall_id)
+	const wallB = walls.find((wall: EditWall) => wall.id === door.b.wall_id)
+	return wallA && wallB ? [wallAnchorPoint(wallA, door.a), wallAnchorPoint(wallB, door.b)] : null
+}
+
+/**
+ * `door` with both ends slid along their walls by `delta` (each by the part
+ * along its wall); unchanged when that would make it too narrow or too wide.
+ */
+function slidSpanDoor<T extends Pick<EditSpanDoor, 'a' | 'b'>>(
+	walls: EditWall[],
+	door: T,
+	delta: Point,
+): T {
+	const wallA = walls.find((wall: EditWall) => wall.id === door.a.wall_id)
+	const wallB = walls.find((wall: EditWall) => wall.id === door.b.wall_id)
+	if (!wallA || !wallB) {
+		return door
+	}
+	const next = {
+		...door,
+		a: slidAnchor(wallA, door.a, delta),
+		b: slidAnchor(wallB, door.b, delta),
+	}
+	const ends = spanEnds(walls, next)
+	return ends && spanFits(ends) ? next : door
 }
 
 interface EditPillar extends FloorplanPillar {
@@ -578,7 +641,7 @@ const DRAW_TOOLS: Record<DrawTool, { icon: typeof IconDoor; label: MessageKey; h
 		sliding_door: {
 			icon: OPENING_UI.sliding_door.icon,
 			label: OPENING_UI.sliding_door.tool,
-			hint: 'drawnPlan.openingPlaceHint',
+			hint: 'drawnPlan.slidingDoorPlaceHint',
 		},
 		stairs: { icon: IconStairsUp, label: 'drawnPlan.toolStairs', hint: 'drawnPlan.stairsHint' },
 		pillar: {
@@ -663,11 +726,13 @@ const KIND_TOOLS: Record<Exclude<SelectedKind, 'opening' | 'marker'>, DrawTool> 
 	desk: 'desk',
 	deskGroup: 'deskGroup',
 	room: 'room',
+	spanDoor: 'sliding_door',
 }
 
 const SELECTED_KINDS = new Set<string>([
 	'wall',
 	'opening',
+	'spanDoor',
 	'pillar',
 	'partition',
 	'stair',
@@ -785,6 +850,7 @@ const CARD_MIN_HEIGHT = 160
 type SelectedKind =
 	| 'wall'
 	| 'opening'
+	| 'spanDoor'
 	| 'pillar'
 	| 'partition'
 	| 'stair'
@@ -806,6 +872,7 @@ interface Snapshot {
 	offset: FloorplanOffset
 	walls: EditWall[]
 	openings: EditOpening[]
+	spanDoors: EditSpanDoor[]
 	pillars: EditPillar[]
 	partitions: EditPartition[]
 	stairs: EditStair[]
@@ -854,6 +921,7 @@ function itemLists(state: Snapshot): Record<SelectedKind, { id: number }[]> {
 	return {
 		wall: state.walls,
 		opening: state.openings,
+		spanDoor: state.spanDoors,
 		pillar: state.pillars,
 		partition: state.partitions,
 		stair: state.stairs,
@@ -884,7 +952,8 @@ function idsOf(items: Selected[], kind: SelectedKind): Set<number> {
  * `state` with `items` moved point by point through `f`, pillars and desk
  * groups also turned by `turn` degrees. The ends of other walls, dividers
  * and trays joined to a moved one follow it; doors and windows go with
- * their wall, and slide along it when selected without it (`slide`).
+ * their wall, and slide along it when selected without it (`slide`), and
+ * so do the ends of sliding doors between walls.
  */
 function transformed(
 	state: Snapshot,
@@ -919,6 +988,20 @@ function transformed(
 		const offset = opening.offset + (to[0] - at[0]) * u[0] + (to[1] - at[1]) * u[1]
 		return { ...opening, offset: Math.min(length - half, Math.max(half, offset)) }
 	})
+	const spanIds = ids('spanDoor')
+	const spanDoors = state.spanDoors.map((door: EditSpanDoor) => {
+		const kept = (id: number): boolean =>
+			state.walls.find((w: EditWall) => w.id === id) ===
+			walls.find((w: EditWall) => w.id === id)
+		const ends = spanIds.has(door.id) && slide ? spanEnds(state.walls, door) : null
+		// Moved with its walls, it already follows them.
+		if (!ends || !kept(door.a.wall_id) || !kept(door.b.wall_id)) {
+			return door
+		}
+		// Alone, a sliding door between walls slides its ends along them by the move.
+		const to = f(ends[0])
+		return slidSpanDoor(walls, door, [to[0] - ends[0][0], to[1] - ends[0][1]])
+	})
 	const turned = (degrees: number): number => normalDegrees(degrees + turn)
 	const pillarIds = ids('pillar')
 	const stairIds = ids('stair')
@@ -930,6 +1013,7 @@ function transformed(
 		...state,
 		walls,
 		openings,
+		spanDoors,
 		pillars: state.pillars.map((pillar: EditPillar) =>
 			pillarIds.has(pillar.id)
 				? { ...pillar, center: f(pillar.center), rotation: turned(pillar.rotation) }
@@ -1044,6 +1128,29 @@ function toPut(state: Snapshot): FloorplanDrawingPut {
 					side: opening.side,
 					sill: round2(opening.sill),
 					height: round2(opening.height),
+				},
+			]
+		}),
+		span_doors: state.spanDoors.flatMap((door: EditSpanDoor) => {
+			const [wallA, wallB] = [index.get(door.a.wall_id), index.get(door.b.wall_id)]
+			if (wallA === undefined || wallB === undefined || wallA === wallB) {
+				return []
+			}
+			const anchor = (wall: number, at: EditAnchor): FloorplanSpanDoor['a'] => ({
+				wall,
+				offset: round2(Math.min(at.offset, wallLength(walls[wall] as EditWall))),
+			})
+			const ends = spanEnds(walls, door)
+			if (!ends || !spanFits(ends)) {
+				return []
+			}
+			return [
+				{
+					a: anchor(wallA, door.a),
+					b: anchor(wallB, door.b),
+					hinge: door.hinge,
+					side: door.side,
+					height: round2(door.height),
 				},
 			]
 		}),
@@ -1427,6 +1534,14 @@ export function DrawnPlanEditor(props: {
 			wall_id: wall + 1,
 		})),
 	)
+	const [spanDoors, setSpanDoors] = createSignal<EditSpanDoor[]>(
+		props.drawing.span_doors.map((door: FloorplanSpanDoor, i: number) => ({
+			...door,
+			id: i + 1,
+			a: { wall_id: door.a.wall + 1, offset: door.a.offset },
+			b: { wall_id: door.b.wall + 1, offset: door.b.offset },
+		})),
+	)
 	const [pillars, setPillars] = createSignal<EditPillar[]>(
 		props.drawing.pillars.map((pillar: FloorplanPillar, i: number) => ({
 			...pillar,
@@ -1514,6 +1629,9 @@ export function DrawnPlanEditor(props: {
 		rotation: 0,
 		...DEFAULT_DESK_GROUP,
 	})
+	/** First end of the sliding door between walls being drawn, and the second one under the pointer. */
+	const [spanStart, setSpanStart] = createSignal<EditAnchor | null>(null)
+	const [spanHover, setSpanHover] = createSignal<EditAnchor | null>(null)
 	/** Corner the next wall, divider or tray of a chain starts at, and the chain's first corner. */
 	const [chain, setChain] = createSignal<{ first: Point; last: Point } | null>(null)
 	/** First end of the desk being drawn. */
@@ -1587,6 +1705,7 @@ export function DrawnPlanEditor(props: {
 		offset: sheetOffset(),
 		walls: walls(),
 		openings: openings(),
+		spanDoors: spanDoors(),
 		pillars: pillars(),
 		partitions: partitions(),
 		stairs: stairs(),
@@ -1655,6 +1774,25 @@ export function DrawnPlanEditor(props: {
 	const selectedDoor = createMemo(() => {
 		const opening = selectedOpening()
 		return opening && opening.kind !== 'window' ? opening : undefined
+	})
+	const stageSpanDoors = createMemo(() =>
+		spanDoors().flatMap((door: EditSpanDoor) => {
+			const ends = spanEnds(walls(), door)
+			return ends
+				? [
+						{
+							key: `spanDoor:${door.id}`,
+							item: { a: ends[0], b: ends[1], hinge: door.hinge, side: door.side },
+						},
+					]
+				: []
+		}),
+	)
+	const selectedSpanDoor = createMemo(() => {
+		const current = selected()
+		return current?.kind === 'spanDoor'
+			? spanDoors().find((door: EditSpanDoor) => door.id === current.id)
+			: undefined
 	})
 	const stagePillars = createWrapped(pillars, (pillar: EditPillar) => ({
 		key: `pillar:${pillar.id}`,
@@ -1752,6 +1890,7 @@ export function DrawnPlanEditor(props: {
 		setSheetOffset(state.offset)
 		setWallsOnly(state.walls)
 		setOpenings(state.openings)
+		setSpanDoors(state.spanDoors)
 		setPillars(state.pillars)
 		setPartitions(state.partitions)
 		setStairs(state.stairs)
@@ -2135,6 +2274,7 @@ export function DrawnPlanEditor(props: {
 		batch(() => {
 			setWallsOnly(state.walls)
 			setOpenings(state.openings)
+			setSpanDoors(state.spanDoors)
 			setPillars(state.pillars)
 			setPartitions(state.partitions)
 			setStairs(state.stairs)
@@ -2238,6 +2378,12 @@ export function DrawnPlanEditor(props: {
 		setItems(transformed(snapshot(), items, (p: Point) => [p[0] + dx, p[1] + dy], 0, true))
 	}
 
+	/** Whether both walls of the sliding door `id` are among `wallIds`. */
+	function spanWithWalls(id: number, wallIds: Set<number>): boolean {
+		const door = spanDoors().find((x: EditSpanDoor) => x.id === id)
+		return door !== undefined && wallIds.has(door.a.wall_id) && wallIds.has(door.b.wall_id)
+	}
+
 	/**
 	 * The items inside the box from `a` to `b`: desks and markers, with `all`
 	 * also the building (walls, rooms, …); doors and windows only with their wall.
@@ -2256,10 +2402,12 @@ export function DrawnPlanEditor(props: {
 		const wallIds = idsOf(found, 'wall')
 		return found.filter(
 			(item: Selected) =>
-				item.kind !== 'opening' ||
-				wallIds.has(
-					openings().find((o: EditOpening) => o.id === item.id)?.wall_id ?? Number.NaN,
-				),
+				(item.kind !== 'opening' ||
+					wallIds.has(
+						openings().find((o: EditOpening) => o.id === item.id)?.wall_id ??
+							Number.NaN,
+					)) &&
+				(item.kind !== 'spanDoor' || spanWithWalls(item.id, wallIds)),
 		)
 	}
 
@@ -2388,6 +2536,96 @@ export function DrawnPlanEditor(props: {
 			const hit = projectOnSegment(at, wall.a, wall.b)
 			const offset = snapping(ev) ? roundTo(hit.offset, SNAP_STEP) : hit.offset
 			patchOpening(id, { offset: clampOffset(wall, opening.width, offset) })
+		})
+	}
+
+	/**
+	 * The point on the nearest wall under `raw` (not the wall `exclude`) an
+	 * end of a sliding door between walls goes to. While snapping it takes a
+	 * wall end, or the foot of the line square from `from` (the door's other
+	 * end) to the wall, within the snap range, else 10 cm steps along the
+	 * wall. `null` off the walls.
+	 */
+	function spanAnchorAt(
+		e: { altKey: boolean },
+		raw: Point,
+		exclude: number | null,
+		from: Point | null,
+	): EditAnchor | null {
+		setSnapMark(null)
+		let best: { wall: EditWall; offset: number; distance: number } | null = null
+		for (const wall of walls()) {
+			const hit = projectOnSegment(raw, wall.a, wall.b)
+			if (
+				wall.id !== exclude &&
+				hit.distance <= Math.max(snapRange(), wall.thickness / 2) &&
+				(!best || hit.distance < best.distance)
+			) {
+				best = { wall, offset: hit.offset, distance: hit.distance }
+			}
+		}
+		if (!best) {
+			return null
+		}
+		const { wall } = best
+		const length = wallLength(wall)
+		let offset = best.offset
+		if (snapping(e)) {
+			const square = from ? projectOnSegment(from, wall.a, wall.b).offset : null
+			const marks = [
+				0,
+				length,
+				...(square !== null && square > 0 && square < length ? [square] : []),
+			]
+			const near = marks
+				.map((at: number) => ({ at, by: Math.abs(at - offset) }))
+				.filter((mark) => mark.by <= snapRange())
+				.sort((x, y) => x.by - y.by)[0]
+			if (near) {
+				offset = near.at
+				setSnapMark(wallAnchorPoint(wall, { offset }))
+			} else {
+				offset = Math.min(length, Math.max(0, roundTo(offset, SNAP_STEP)))
+			}
+		}
+		return { wall_id: wall.id, offset }
+	}
+
+	/** A press on a sliding door between walls: selects it, a drag slides its ends along their walls. */
+	function pressSpanDoor(e: PointerEvent, key: string): void {
+		const id = Number(key.split(':')[1])
+		const door = spanDoors().find((x: EditSpanDoor) => x.id === id)
+		if (!door || tool() !== 'select' || pressSelection(e, { kind: 'spanDoor', id })) {
+			return
+		}
+		setSelected({ kind: 'spanDoor', id })
+		const from = stagePoint(e)
+		startEdit(e, (at: Point, ev: PointerEvent) => {
+			let delta: Point = [at[0] - from[0], at[1] - from[1]]
+			if (snapping(ev)) {
+				delta = [roundTo(delta[0], SNAP_STEP), roundTo(delta[1], SNAP_STEP)]
+			}
+			const next = slidSpanDoor(walls(), door, delta)
+			patchSpanDoor(id, { a: next.a, b: next.b })
+		})
+	}
+
+	/** Drags one end of a sliding door between walls onto any wall but the other end's. */
+	function dragSpanEnd(e: PointerEvent, door: EditSpanDoor, end: 'a' | 'b'): void {
+		const other = end === 'a' ? door.b : door.a
+		startEdit(e, (at: Point, ev: PointerEvent) => {
+			const current = spanDoors().find((x: EditSpanDoor) => x.id === door.id)
+			const ends = current ? spanEnds(walls(), current) : null
+			const fixed = ends ? ends[end === 'a' ? 1 : 0] : null
+			const anchor = spanAnchorAt(ev, at, other.wall_id, fixed)
+			if (!current || !anchor) {
+				return
+			}
+			const next = { ...current, [end]: anchor }
+			const moved = spanEnds(walls(), next)
+			if (moved && spanFits(moved)) {
+				patchSpanDoor(door.id, { [end]: anchor })
+			}
 		})
 	}
 
@@ -2836,6 +3074,12 @@ export function DrawnPlanEditor(props: {
 		)
 	}
 
+	function patchSpanDoor(id: number, patch: Partial<EditSpanDoor>): void {
+		setSpanDoors((all: EditSpanDoor[]) =>
+			all.map((door: EditSpanDoor) => (door.id === id ? { ...door, ...patch } : door)),
+		)
+	}
+
 	function patchPillar(id: number, patch: Partial<EditPillar>): void {
 		setPillars((all: EditPillar[]) =>
 			all.map((pillar: EditPillar) => (pillar.id === id ? { ...pillar, ...patch } : pillar)),
@@ -2951,6 +3195,29 @@ export function DrawnPlanEditor(props: {
 			},
 		])
 		setSelected({ kind: 'opening', id })
+	}
+
+	/** Puts a sliding door between walls from `a` to `b` and selects it; false when it does not fit. */
+	function addSpanDoor(a: EditAnchor, b: EditAnchor): boolean {
+		const ends = a.wall_id === b.wall_id ? null : spanEnds(walls(), { a, b })
+		if (!ends || !spanFits(ends)) {
+			return false
+		}
+		checkpoint()
+		const id = freshId()
+		setSpanDoors((all: EditSpanDoor[]) => [
+			...all,
+			{
+				id,
+				a,
+				b,
+				hinge: 'start',
+				side: 'left',
+				height: DEFAULT_OPENING_HEIGHT.sliding_door.height,
+			},
+		])
+		setSelected({ kind: 'spanDoor', id })
+		return true
 	}
 
 	function addPillar(center: Point): void {
@@ -3237,7 +3504,7 @@ export function DrawnPlanEditor(props: {
 		moveEnds(jointAt(wall.b), to)
 	}
 
-	/** Deletes the selected items; a wall takes its doors and windows along. */
+	/** Deletes the selected items; a wall takes its doors and windows along, and the sliding doors between it and another. */
 	function deleteSelected(): void {
 		const items = selection()
 		if (items.length === 0) {
@@ -3252,6 +3519,12 @@ export function DrawnPlanEditor(props: {
 		setWalls((all: EditWall[]) => kept(all, 'wall'))
 		setOpenings((all: EditOpening[]) =>
 			kept(all, 'opening').filter((opening: EditOpening) => !wallIds.has(opening.wall_id)),
+		)
+		setSpanDoors((all: EditSpanDoor[]) =>
+			kept(all, 'spanDoor').filter(
+				(door: EditSpanDoor) =>
+					!wallIds.has(door.a.wall_id) && !wallIds.has(door.b.wall_id),
+			),
 		)
 		setPillars((all: EditPillar[]) => kept(all, 'pillar'))
 		setPartitions((all: EditPartition[]) => kept(all, 'partition'))
@@ -3301,6 +3574,10 @@ export function DrawnPlanEditor(props: {
 			const wall = walls().find((w: EditWall) => w.id === opening?.wall_id)
 			return opening && wall ? [along(wall.a, direction(wall.a, wall.b), opening.offset)] : []
 		}
+		if (kind === 'spanDoor') {
+			const door = find(spanDoors())
+			return (door && spanEnds(walls(), door)) ?? []
+		}
 		if (kind === 'deskGroup') {
 			const group = find(deskGroups())
 			return group ? [group.center, ...deskGroupCorners(group)] : []
@@ -3319,7 +3596,10 @@ export function DrawnPlanEditor(props: {
 			return
 		}
 		const { id } = current
-		const [dx, dy] = current.kind === 'opening' ? delta : keepOnSheet(points, delta)
+		const [dx, dy] =
+			current.kind === 'opening' || current.kind === 'spanDoor'
+				? delta
+				: keepOnSheet(points, delta)
 		const shift = (p: Point): Point => [p[0] + dx, p[1] + dy]
 		if (current.kind === 'wall' || current.kind === 'tray' || current.kind === 'partition') {
 			const [a, b] = points as [Point, Point]
@@ -3345,6 +3625,12 @@ export function DrawnPlanEditor(props: {
 				const u = direction(wall.a, wall.b)
 				const offset = opening.offset + dx * u[0] + dy * u[1]
 				patchOpening(id, { offset: clampOffset(wall, opening.width, offset) })
+			}
+		} else if (current.kind === 'spanDoor') {
+			const door = spanDoors().find((x: EditSpanDoor) => x.id === id)
+			if (door) {
+				const next = slidSpanDoor(walls(), door, [dx, dy])
+				patchSpanDoor(id, { a: next.a, b: next.b })
 			}
 		} else if (current.kind === 'stair') {
 			patchStair(id, pathStair(points.map(shift)))
@@ -3455,6 +3741,7 @@ export function DrawnPlanEditor(props: {
 			!current ||
 			current.kind === 'marker' ||
 			current.kind === 'room' ||
+			current.kind === 'spanDoor' ||
 			selectionPoints(current).length === 0
 		) {
 			return
@@ -3542,7 +3829,8 @@ export function DrawnPlanEditor(props: {
 					idsOf(selection(), 'wall').has(
 						openings().find((o: EditOpening) => o.id === item.id)?.wall_id ??
 							Number.NaN,
-					)),
+					)) &&
+				(item.kind !== 'spanDoor' || spanWithWalls(item.id, idsOf(selection(), 'wall'))),
 		)
 		if (items.length === 0) {
 			return
@@ -3580,6 +3868,19 @@ export function DrawnPlanEditor(props: {
 			const wall_id = wallCopies.get(opening.wall_id)
 			return wall_id === undefined ? [] : [{ ...opening, id: freshId(), wall_id }]
 		})
+		const newSpanDoors = spanDoors().flatMap((door: EditSpanDoor) => {
+			const [a, b] = [wallCopies.get(door.a.wall_id), wallCopies.get(door.b.wall_id)]
+			return a === undefined || b === undefined
+				? []
+				: [
+						{
+							...door,
+							id: freshId(),
+							a: { ...door.a, wall_id: a },
+							b: { ...door.b, wall_id: b },
+						},
+					]
+		})
 		const line = <T extends { id: number; a: Point; b: Point }>(
 			kind: SelectedKind,
 			all: T[],
@@ -3610,6 +3911,7 @@ export function DrawnPlanEditor(props: {
 		}))
 		setWalls((all: EditWall[]) => [...all, ...newWalls])
 		setOpenings((all: EditOpening[]) => [...all, ...newOpenings])
+		setSpanDoors((all: EditSpanDoor[]) => [...all, ...newSpanDoors])
 		setPartitions((all: EditPartition[]) => [...all, ...newPartitions])
 		setStairs((all: EditStair[]) => [...all, ...newStairs])
 		setTrays((all: EditTray[]) => [...all, ...newTrays])
@@ -3670,6 +3972,14 @@ export function DrawnPlanEditor(props: {
 			const wall = walls().find((w: EditWall) => w.id === opening?.wall_id)
 			return opening && wall ? openingShape(wall, opening).extent : []
 		}
+		if (kind === 'spanDoor') {
+			const door = spanDoors().find((x: EditSpanDoor) => x.id === id)
+			const ends = door ? spanEnds(walls(), door) : null
+			return door && ends
+				? spanDoorShape({ a: ends[0], b: ends[1], hinge: door.hinge, side: door.side })
+						.extent
+				: []
+		}
 		return selectionPoints(current)
 	}
 
@@ -3682,6 +3992,7 @@ export function DrawnPlanEditor(props: {
 	const canFlip = (current: Selected): boolean =>
 		current.kind === 'desk' ||
 		current.kind === 'stair' ||
+		current.kind === 'spanDoor' ||
 		(current.kind === 'opening' && selectedOpening()?.kind !== 'window')
 
 	/** Turns the selection 90° clockwise around its center, kept on the sheet. */
@@ -3735,6 +4046,9 @@ export function DrawnPlanEditor(props: {
 		} else if (current.kind === 'stair') {
 			const stair = stairs().find((x: EditStair) => x.id === id) as EditStair
 			patchStair(id, reversedStair(stair))
+		} else if (current.kind === 'spanDoor') {
+			const door = spanDoors().find((x: EditSpanDoor) => x.id === id) as EditSpanDoor
+			patchSpanDoor(id, { side: door.side === 'left' ? 'right' : 'left' })
 		} else {
 			const opening = openings().find((o: EditOpening) => o.id === id) as EditOpening
 			patchOpening(id, { side: opening.side === 'left' ? 'right' : 'left' })
@@ -3745,6 +4059,12 @@ export function DrawnPlanEditor(props: {
 	function flipHinge(opening: EditOpening): void {
 		checkpoint()
 		patchOpening(opening.id, { hinge: opening.hinge === 'start' ? 'end' : 'start' })
+	}
+
+	/** Turns the way a sliding door between walls slides open. */
+	function flipSlide(door: EditSpanDoor): void {
+		checkpoint()
+		patchSpanDoor(door.id, { hinge: door.hinge === 'start' ? 'end' : 'start' })
 	}
 
 	/** Label of `flipHinge` for `opening`. */
@@ -3760,7 +4080,7 @@ export function DrawnPlanEditor(props: {
 			return t('drawnPlan.flipStairs')
 		}
 		return t(
-			selectedOpening()?.kind === 'sliding_door'
+			current.kind === 'spanDoor' || selectedOpening()?.kind === 'sliding_door'
 				? 'drawnPlan.flipSlideSide'
 				: 'drawnPlan.flipSwing',
 		)
@@ -4071,6 +4391,8 @@ export function DrawnPlanEditor(props: {
 		setToolSignal(next)
 		setChain(null)
 		setLineStart(null)
+		setSpanStart(null)
+		setSpanHover(null)
 		setStairDraft(null)
 		setRoomDraft(null)
 		setRectStart(null)
@@ -4260,6 +4582,38 @@ export function DrawnPlanEditor(props: {
 		window.addEventListener('pointercancel', onUp)
 	}
 
+	/**
+	 * Sliding door tool: a click puts one into the wall under it; a drag from
+	 * one wall to another spans one between them.
+	 */
+	function pressSlidingDoorTool(e: PointerEvent, raw: Point): void {
+		const start = spanAnchorAt(e, raw, null, null)
+		if (!start) {
+			return
+		}
+		const [x0, y0] = [e.clientX, e.clientY]
+		setSpanStart(start)
+		setSpanHover(null)
+		const onUp = (ev: PointerEvent): void => {
+			window.removeEventListener('pointerup', onUp)
+			window.removeEventListener('pointercancel', onUp)
+			const end = spanHover()
+			setSpanStart(null)
+			setSpanHover(null)
+			setSnapMark(null)
+			if (ev.type !== 'pointerup') {
+				return
+			}
+			if (Math.hypot(ev.clientX - x0, ev.clientY - y0) <= DRAG_PX) {
+				addOpening('sliding_door', raw)
+			} else if (end) {
+				addSpanDoor(start, end)
+			}
+		}
+		window.addEventListener('pointerup', onUp)
+		window.addEventListener('pointercancel', onUp)
+	}
+
 	/** Pointer down on the draw layer of the active tool. */
 	function toolPress(e: PointerEvent): void {
 		if (e.pointerType === 'mouse' && e.button !== 0) {
@@ -4273,9 +4627,11 @@ export function DrawnPlanEditor(props: {
 				placePoint(snapCorner(e, raw, chain()?.last ?? null))
 				return
 			case 'door':
-			case 'sliding_door':
 			case 'window':
 				addOpening(tool() as OpeningKind, raw)
+				return
+			case 'sliding_door':
+				pressSlidingDoorTool(e, raw)
 				return
 			case 'partition':
 				placePoint(snapTo(e, raw, chain()?.last ?? null, allPartitionTargets()))
@@ -4356,6 +4712,11 @@ export function DrawnPlanEditor(props: {
 			setHover(snapCorner(e, raw, chain()?.last ?? null))
 		} else if (tool() === 'partition') {
 			setHover(snapTo(e, raw, chain()?.last ?? null, allPartitionTargets()))
+		} else if (tool() === 'sliding_door' && spanStart()) {
+			const start = spanStart() as EditAnchor
+			const startAt = spanEnds(walls(), { a: start, b: start })?.[0] ?? null
+			setSpanHover(spanAnchorAt(e, raw, start.wall_id, startAt))
+			setHover(raw)
 		} else if (tool() === 'pillar') {
 			setHover(pillarCenter(e, newPillar(), raw, allObjectTargets()))
 		} else if (tool() === 'stairs') {
@@ -4385,7 +4746,7 @@ export function DrawnPlanEditor(props: {
 	const ghostOpening = createMemo(() => {
 		const kind = draggedOpening() ?? tool()
 		const at = hover()
-		if (!isOpeningKind(kind) || !at) {
+		if (!isOpeningKind(kind) || !at || spanStart()) {
 			return null
 		}
 		const hit = wallAt(at)
@@ -4399,6 +4760,28 @@ export function DrawnPlanEditor(props: {
 			width,
 			hinge: 'start',
 			side: 'left',
+		})
+	})
+
+	/** The sliding door between walls being drawn, from its first end to the wall under the pointer. */
+	const draftSpan = createMemo((): { a: Point; b: Point; fits: boolean } | null => {
+		const start = spanStart()
+		const end = spanHover()
+		if (tool() !== 'sliding_door' || !start || !end) {
+			return null
+		}
+		const ends = spanEnds(walls(), { a: start, b: end })
+		return ends ? { a: ends[0], b: ends[1], fits: spanFits(ends) } : null
+	})
+
+	/** Ends of the sliding door between walls being drawn: the first one, and the one under the pointer. */
+	const spanMarks = createMemo((): Point[] => {
+		if (tool() !== 'sliding_door') {
+			return []
+		}
+		return [spanStart(), spanHover()].flatMap((anchor: EditAnchor | null) => {
+			const at = anchor ? spanEnds(walls(), { a: anchor, b: anchor })?.[0] : null
+			return at ? [at] : []
 		})
 	})
 
@@ -4469,6 +4852,7 @@ export function DrawnPlanEditor(props: {
 			if (
 				chain() ||
 				lineStart() ||
+				spanStart() ||
 				stairDraft() ||
 				stairPress() ||
 				roomDraft() ||
@@ -4480,6 +4864,7 @@ export function DrawnPlanEditor(props: {
 				setTyped('')
 				setChain(null)
 				setLineStart(null)
+				setSpanStart(null)
 				setStairDraft(null)
 				setStairPress(null)
 				setRoomDraft(null)
@@ -4790,6 +5175,8 @@ export function DrawnPlanEditor(props: {
 			}
 		} else if (item.kind === 'opening') {
 			next = find(openings())?.kind ?? null
+		} else if (item.kind === 'spanDoor') {
+			next = 'sliding_door'
 		} else if (item.kind === 'pillar') {
 			const pillar = find(pillars())
 			if (pillar) {
@@ -5139,7 +5526,26 @@ export function DrawnPlanEditor(props: {
 										</button>
 									)}
 								</Show>
-								<Show when={multiple() || selected()?.kind !== 'room'}>
+								<Show when={selectedSpanDoor()}>
+									{(door: () => EditSpanDoor) => (
+										<button
+											type="button"
+											class="drawn-plan-action"
+											aria-label={t('drawnPlan.flipSlide')}
+											title={t('drawnPlan.flipSlide')}
+											onClick={() => flipSlide(door())}
+										>
+											<IconFlipHorizontal size={16} />
+										</button>
+									)}
+								</Show>
+								<Show
+									when={
+										multiple() ||
+										(selected()?.kind !== 'room' &&
+											selected()?.kind !== 'spanDoor')
+									}
+								>
 									<button
 										type="button"
 										class="drawn-plan-action"
@@ -5400,6 +5806,7 @@ export function DrawnPlanEditor(props: {
 					{t(chain() ? 'drawnPlan.wallNextHint' : 'drawnPlan.partitionHint')}
 				</Match>
 				<Match when={tool() === 'pillar'}>{t('drawnPlan.pillarHint')}</Match>
+				<Match when={tool() === 'sliding_door'}>{t('drawnPlan.slidingDoorHint')}</Match>
 				<Match when={isOpeningKind(tool())}>{t('drawnPlan.openingHint')}</Match>
 				<Match when={tool() === 'stairs'}>
 					{t(stairDraft() ? 'drawnPlan.stairsNextHint' : 'drawnPlan.stairsHint')}
@@ -5681,6 +6088,36 @@ export function DrawnPlanEditor(props: {
 									)}
 								</button>
 							</Show>
+						</div>
+					)}
+				</Match>
+				<Match when={selectedSpanDoor()}>
+					{(door: () => EditSpanDoor) => (
+						<div class="floorplan-inspector">
+							<NumberField
+								label={t('drawnPlan.height')}
+								value={door().height}
+								min={MIN_OPENING_HEIGHT}
+								max={MAX_DRAWING_HEIGHT}
+								on_commit={(value: number) => {
+									checkpoint()
+									patchSpanDoor(door().id, { height: value })
+								}}
+							/>
+							<button type="button" onClick={() => flipSlide(door())}>
+								{t('drawnPlan.flipSlide')}
+							</button>
+							<button
+								type="button"
+								onClick={() => {
+									checkpoint()
+									patchSpanDoor(door().id, {
+										side: door().side === 'left' ? 'right' : 'left',
+									})
+								}}
+							>
+								{t('drawnPlan.flipSlideSide')}
+							</button>
 						</div>
 					)}
 				</Match>
@@ -6167,6 +6604,11 @@ export function DrawnPlanEditor(props: {
 								selected={selectedKeys()}
 								on_press={withRailTool(pressPartition)}
 							/>
+							<SpanDoorLayer
+								doors={stageSpanDoors()}
+								selected={selectedKeys()}
+								on_press={withRailTool(pressSpanDoor)}
+							/>
 							<WallLayer
 								walls={stageWalls()}
 								selected={selectedKeys()}
@@ -6187,6 +6629,34 @@ export function DrawnPlanEditor(props: {
 									<g class="drawn-plan-opening drawn-plan-ghost">
 										<OpeningGlyph shape={shape()} />
 									</g>
+								)}
+							</Show>
+							<Show when={draftSpan()}>
+								{(draft: () => { a: Point; b: Point; fits: boolean }) => (
+									<Show
+										when={draft().fits}
+										fallback={
+											<line
+												class="drawn-plan-draft"
+												x1={draft().a[0]}
+												y1={draft().a[1]}
+												x2={draft().b[0]}
+												y2={draft().b[1]}
+												stroke-width={2}
+											/>
+										}
+									>
+										<g class="drawn-plan-opening drawn-plan-ghost">
+											<OpeningGlyph
+												shape={spanDoorShape({
+													a: draft().a,
+													b: draft().b,
+													hinge: 'start',
+													side: 'left',
+												})}
+											/>
+										</g>
+									</Show>
 								)}
 							</Show>
 							<Show when={draftStair()}>
@@ -6531,6 +7001,34 @@ export function DrawnPlanEditor(props: {
 							</>
 						)}
 					</Show>
+					<Show when={selectedSpanDoor()}>
+						{(door: () => EditSpanDoor) => (
+							<Show when={spanEnds(walls(), door())}>
+								{(ends: () => [Point, Point]) => (
+									<>
+										<For each={['a', 'b'] as const}>
+											{(end: 'a' | 'b') => (
+												<div
+													class="floorplan-handle floorplan-handle-vertex"
+													style={toPercent(ends()[end === 'a' ? 0 : 1])}
+													title={t('drawnPlan.spanDoorEnd')}
+													onPointerDown={(e: PointerEvent) =>
+														dragSpanEnd(e, door(), end)
+													}
+												/>
+											)}
+										</For>
+										<span
+											class="drawn-plan-label"
+											style={toPercent(midpoint(...ends()))}
+										>
+											{formatLength(distance(...ends()))}
+										</span>
+									</>
+								)}
+							</Show>
+						)}
+					</Show>
 					<Show when={selectedPartition()}>
 						{(partition: () => EditPartition) => (
 							<>
@@ -6644,7 +7142,8 @@ export function DrawnPlanEditor(props: {
 							draftTray() ??
 							draftPartition() ??
 							draftWall() ??
-							draftRoomEdge()
+							draftRoomEdge() ??
+							draftSpan()
 						}
 					>
 						{(line: () => { a: Point; b: Point }) => (
@@ -6667,6 +7166,15 @@ export function DrawnPlanEditor(props: {
 							>
 								{formatLength(distance(line.a, line.b))}
 							</span>
+						)}
+					</For>
+					<For each={spanMarks()}>
+						{(point: Point) => (
+							<span
+								class="floorplan-snap-mark"
+								style={toPercent(point)}
+								aria-hidden="true"
+							/>
 						)}
 					</For>
 					<Show when={snapMark()}>
@@ -6693,6 +7201,7 @@ export function DrawnPlanEditor(props: {
 							onPointerMove={toolHover}
 							onPointerLeave={() => {
 								setHover(null)
+								setSpanHover(null)
 								setQuickGhost(null)
 								setSnapMark(null)
 								setGuides([])

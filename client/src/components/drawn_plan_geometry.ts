@@ -26,6 +26,7 @@ import {
 	type FloorplanOpening,
 	type FloorplanPartition,
 	type FloorplanPillar,
+	type FloorplanSpanDoor,
 	type FloorplanStair,
 	type FloorplanWall,
 	MAX_STAIR_STEPS,
@@ -33,6 +34,7 @@ import {
 	MIN_STAIR_STEPS,
 	MIN_STAIR_WIDTH,
 	type OpeningKind,
+	wallAnchorPoint,
 } from 'shared/src/schemas'
 
 export type Point = [number, number]
@@ -533,6 +535,34 @@ export function openingShape(wall: FloorplanWall, opening: OpeningPlan): Opening
 		return along(along(hinge, shut, width * Math.cos(angle)), n, side * width * Math.sin(angle))
 	})
 	return { start, end, gap, ...none, leaf: [hinge, open], arc, extent: [...gap, ...swing] }
+}
+
+/** A sliding door between two walls: where it closes, from `a` to `b`, and how it opens. */
+export type SpanDoorPlan = { a: Point; b: Point } & Pick<FloorplanSpanDoor, 'hinge' | 'side'>
+
+/**
+ * Where `door` closes, from its point on one wall to its point on the other;
+ * `null` while either wall is missing.
+ */
+export function spanDoorEnds(
+	walls: readonly Pick<FloorplanWall, 'a' | 'b'>[],
+	door: Pick<FloorplanSpanDoor, 'a' | 'b'>,
+): [Point, Point] | null {
+	const [wallA, wallB] = [walls[door.a.wall], walls[door.b.wall]]
+	return wallA && wallB ? [wallAnchorPoint(wallA, door.a), wallAnchorPoint(wallB, door.b)] : null
+}
+
+/**
+ * What the stage draws for a sliding door between walls: like one in a
+ * wall, its closed place (the track, a panel thick) and the half-open panel
+ * beside it.
+ */
+export function spanDoorShape(door: SpanDoorPlan): OpeningShape {
+	const width = distance(door.a, door.b)
+	return openingShape(
+		{ a: door.a, b: door.b, thickness: PANEL_THICKNESS, height: 0 },
+		{ kind: 'sliding_door', offset: width / 2, width, hinge: door.hinge, side: door.side },
+	)
 }
 
 /** Stairs as far as their shape goes; without turns they are one straight flight. */

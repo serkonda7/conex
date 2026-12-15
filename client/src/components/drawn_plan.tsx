@@ -47,6 +47,7 @@ import {
 	type DeskSeat,
 	DrawnPlanStage,
 	deskSeats,
+	drawingSpanDoors,
 	drawingWalls,
 	locationNames,
 	PartitionLayer,
@@ -55,6 +56,7 @@ import {
 	RoomLayer,
 	referenceOpacity,
 	referenceVisible,
+	SpanDoorLayer,
 	StairLayer,
 	stageItems,
 	TrayLayer,
@@ -227,6 +229,7 @@ function DrawnPlanViewer(props: {
 	const trays = createMemo(() => stageItems('tray', props.drawing.trays))
 	const partitions = createMemo(() => stageItems('partition', props.drawing.partitions))
 	const walls = createMemo(() => drawingWalls(props.drawing))
+	const spanDoors = createMemo(() => drawingSpanDoors(props.drawing))
 	const pillars = createMemo(() => stageItems('pillar', props.drawing.pillars))
 	const labels = createMemo((): PlanLabel[] =>
 		planLabels(
@@ -359,6 +362,7 @@ function DrawnPlanViewer(props: {
 									</Show>
 									<TrayLayer trays={trays()} />
 									<PartitionLayer partitions={partitions()} />
+									<SpanDoorLayer doors={spanDoors()} />
 									<WallLayer walls={walls()} />
 									<PillarLayer pillars={pillars()} />
 								</>
@@ -478,6 +482,7 @@ function isEmptyDrawing(d: FloorplanDrawingJson): boolean {
 		[
 			d.walls,
 			d.openings,
+			d.span_doors,
 			d.pillars,
 			d.partitions,
 			d.stairs,

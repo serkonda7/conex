@@ -1450,6 +1450,8 @@ export const en = {
 	'drawnPlan.walls': 'Walls',
 	'drawnPlan.drawHint': 'Pick a tool, then click the plan',
 	'drawnPlan.openingPlaceHint': 'Drag onto a wall, or click and then click a wall',
+	'drawnPlan.slidingDoorPlaceHint':
+		'Drag onto a wall, or click and then click a wall or drag from wall to wall',
 	'drawnPlan.catalog': 'Catalog',
 	'drawnPlan.modeBuild': 'Build',
 	'drawnPlan.modeFurnish': 'Furnish',
@@ -1517,6 +1519,8 @@ export const en = {
 	'drawnPlan.wallNextHint':
 		'Click the next corner, or type a length + Enter. Double-click or Enter finishes.',
 	'drawnPlan.openingHint': 'Click a wall to place it.',
+	'drawnPlan.slidingDoorHint':
+		'Click a wall to place it. Drag from wall to wall to span it between them.',
 	'drawnPlan.stairsHint':
 		'Drag from foot to head, or click the foot and each landing, then double-click the head.',
 	'drawnPlan.stairsNextHint':
@@ -1564,6 +1568,7 @@ export const en = {
 	'drawnPlan.newPartitionThickness': 'New divider thickness (cm)',
 	'drawnPlan.newPartitionHeight': 'New divider height (cm)',
 	'drawnPlan.partitionEnd': 'Divider end, drag to move',
+	'drawnPlan.spanDoorEnd': 'Door end, drag along or onto a wall',
 	'drawnPlan.pillarShape': 'Shape',
 	'drawnPlan.diameter': 'Diameter (cm)',
 	'drawnPlan.toolDesk': 'Desk',

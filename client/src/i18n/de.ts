@@ -286,16 +286,15 @@ export const de: Messages = {
 	'tour.dashboard.body': ' Überblick über die gewählte Firma.',
 	'tour.dashboard.scoped':
 		'Startseite: Ihre Firma auf einen Blick, mit Standorten, Geräten und offenen Tickets.',
-	'tour.nav.organization':
-		'Personen und Räumlichkeiten der Firma bis zum Grundriss.',
+	'tour.nav.organization': 'Personen und Räumlichkeiten der Firma bis zum Grundriss.',
 	'tour.nav.devices': 'Die Hardware vor Ort: was wo steht und wie es verbunden ist.',
 	'tour.nav.catalog':
 		'Globale Stammdaten: Hersteller, Gerätetypen und -rollen, MSP Managed-Pakete, Service-Level und Prioritäten.',
 	'tour.nav.reports': 'Dokumententexte anpassen und Abrechnungsdaten der Pakete prüfen.',
 	'tour.nav.customization': 'Gespeicherte Filter und Tabellenlayouts.',
-	'tour.nav.integrations': 'Angebundene Systeme, Objektzuordnungen und Abweichungen im Datenbestand.',
-	'tour.nav.administration':
-		'Nutzerverwaltung, Logs und Systemstatus.',
+	'tour.nav.integrations':
+		'Angebundene Systeme, Objektzuordnungen und Abweichungen im Datenbestand.',
+	'tour.nav.administration': 'Nutzerverwaltung, Logs und Systemstatus.',
 	'tour.quickAdd.title': 'Schnell anlegen',
 	'tour.quickAdd.body':
 		'Neue Objekte können fast überall schnell aus der Seitenleiste angelegt werden.',
@@ -1468,6 +1467,8 @@ export const de: Messages = {
 	'drawnPlan.drawHint': 'Werkzeug wählen, dann auf den Plan klicken',
 	'drawnPlan.openingPlaceHint':
 		'Auf eine Wand ziehen, oder anklicken und dann eine Wand anklicken',
+	'drawnPlan.slidingDoorPlaceHint':
+		'Auf eine Wand ziehen, oder anklicken und dann eine Wand anklicken oder von Wand zu Wand ziehen',
 	'drawnPlan.catalog': 'Katalog',
 	'drawnPlan.modeBuild': 'Bauen',
 	'drawnPlan.modeFurnish': 'Einrichten',
@@ -1535,6 +1536,8 @@ export const de: Messages = {
 	'drawnPlan.wallNextHint':
 		'Nächste Ecke klicken oder Länge + Enter. Doppelklick oder Enter beendet.',
 	'drawnPlan.openingHint': 'Wand anklicken, um es einzusetzen.',
+	'drawnPlan.slidingDoorHint':
+		'Wand anklicken, um sie einzusetzen. Von Wand zu Wand ziehen, um sie dazwischen zu spannen.',
 	'drawnPlan.stairsHint':
 		'Vom Fuß zum Austritt ziehen, oder Fuß und Podeste klicken, dann Austritt doppelklicken.',
 	'drawnPlan.stairsNextHint':
@@ -1584,6 +1587,7 @@ export const de: Messages = {
 	'drawnPlan.newPartitionThickness': 'Stärke neuer Raumteiler (cm)',
 	'drawnPlan.newPartitionHeight': 'Höhe neuer Raumteiler (cm)',
 	'drawnPlan.partitionEnd': 'Ende des Raumteilers, zum Verschieben ziehen',
+	'drawnPlan.spanDoorEnd': 'Türende, entlang oder auf eine Wand ziehen',
 	'drawnPlan.pillarShape': 'Form',
 	'drawnPlan.diameter': 'Durchmesser (cm)',
 	'drawnPlan.toolDesk': 'Tisch',

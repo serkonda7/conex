@@ -1226,11 +1226,11 @@ export const attachments = pgTable(
 
 // Drawn floor plan of a site or location, at most one per owner: a
 // sheet of `width` × `height` cm with walls, openings (doors, sliding doors,
-// windows), pillars, room dividers (partitions), stairs, cable trays, desks,
+// windows), sliding doors between two walls, pillars, room dividers (partitions), stairs, cable trays, desks,
 // desk groups and rooms drawn on it,
 // optionally over a reference image (an attachment of the same owner, placed
 // by `reference_frame` in cm). Each kind is one JSON document; an opening
-// points at its wall by index. Desks and rooms may name a location by id without a
+// points at its wall by index, a sliding door between walls at both. Desks and rooms may name a location by id without a
 // foreign key: the service checks new links on save and resolves them on
 // read, so a link to a deleted location just stops showing.
 export const floorplan_drawings = pgTable(
@@ -1268,6 +1268,18 @@ export const floorplan_drawings = pgTable(
 					hinge: 'start' | 'end'
 					side: 'left' | 'right'
 					sill: number
+					height: number
+				}[]
+			>()
+			.notNull()
+			.default([]),
+		span_doors: jsonb('span_doors')
+			.$type<
+				{
+					a: { wall: number; offset: number }
+					b: { wall: number; offset: number }
+					hinge: 'start' | 'end'
+					side: 'left' | 'right'
 					height: number
 				}[]
 			>()

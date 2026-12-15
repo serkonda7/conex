@@ -393,6 +393,13 @@
       "when": 1797337691764,
       "tag": "0055_users_tour_version",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797343964170,
+      "tag": "0056_floorplan_span_doors",
+      "breakpoints": true
     }
   ]
 }
