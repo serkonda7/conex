@@ -2,7 +2,8 @@
  * Three.js scene of a drawn floor plan for the 3D view: the plan's walls,
  * doors, windows, pillars, room dividers, stairs, cable trays, desks, desk groups and rooms at their
  * stored heights, and stand-ins for the racks, devices and outlets at their
- * mounting heights (a rack as tall as its rack type's units).
+ * mounting heights (a rack as tall as its rack type's units, an outlet on a
+ * wall face as a wall plate with its jacks).
  *
  * World units are the sheet's centimeters. Sheet x is world x, sheet y
  * (down on screen) is world z, and world y points up, so the plan seen from
@@ -57,6 +58,8 @@ import {
 	spanDoorEnds,
 	spanDoorShape,
 	stairBlocks,
+	type WallMount,
+	wallMountAt,
 	wallPieces,
 } from './drawn_plan_geometry'
 
@@ -74,6 +77,29 @@ const SIZES = {
 	rackFrame: 13,
 	/** How far a rack's marker floats above its top. */
 	rackMarker: 15,
+} as const
+
+/** How much larger than life an outlet's plate is drawn, so it reads at room scale. */
+const OUTLET_SCALE = 1.5
+
+/** An outlet's wall plate and jacks, cm: a flush-mounted 80 mm frame, drawn at `OUTLET_SCALE`. */
+const OUTLET = {
+	/** Side of the plate with up to two jacks. */
+	plate: 8 * OUTLET_SCALE,
+	/** How far the plate stands off the wall. */
+	depth: 1.2 * OUTLET_SCALE,
+	/** Width and height of a jack's opening, and how far it stands off the plate. */
+	jackWidth: 1.6 * OUTLET_SCALE,
+	jackHeight: 1.4 * OUTLET_SCALE,
+	jackDepth: 0.2 * OUTLET_SCALE,
+	/** Distance between the jacks' centers. */
+	jackPitch: 2.6 * OUTLET_SCALE,
+	/** Jacks drawn at most, side by side. */
+	maxJacks: 4,
+	/** Distance from a wall face (cm) within which an outlet counts as on it. */
+	onWall: 1,
+	/** How far an outlet's marker floats above its plate. */
+	marker: 12,
 } as const
 
 /** Height of one rack unit, cm. */
@@ -98,11 +124,49 @@ function rackHeight(placement: Pick<FloorplanDrawingPlacementJson, 'rack_units'>
 		: placement.rack_units * RACK_UNIT + SIZES.rackFrame
 }
 
-/** Marker height above the floor: a rack's above its top, a device's and outlet's where mounted. */
-export function markerHeight(placement: FloorplanDrawingPlacementJson): number {
-	return placement.rack_id === null
-		? placement.elevation
-		: placement.elevation + rackHeight(placement) + SIZES.rackMarker
+/** The wall face an outlet `placement` sits on, if it is one and lies on a wall of `walls`. */
+export function outletMount(
+	placement: FloorplanDrawingPlacementJson,
+	walls: FloorplanDrawingJson['walls'],
+): WallMount | null {
+	return placement.port === null
+		? null
+		: wallMountAt([placement.x, placement.y], walls, OUTLET.onWall)
+}
+
+/** Jacks drawn on an outlet's plate. */
+function jackCount(placement: FloorplanDrawingPlacementJson): number {
+	return Math.min(OUTLET.maxJacks, Math.max(1, placement.port?.ports.length ?? 1))
+}
+
+/** Width of an outlet's plate, cm: wider for more than two jacks. */
+function plateWidth(jacks: number): number {
+	return Math.max(OUTLET.plate, jacks * OUTLET.jackPitch + OUTLET.plate - 2 * OUTLET.jackPitch)
+}
+
+/**
+ * Where an object's marker is pinned: a rack's above its top, an outlet's
+ * on a wall above its plate, a device's and any other outlet's where mounted.
+ */
+export function markerAnchor(
+	placement: FloorplanDrawingPlacementJson,
+	walls: FloorplanDrawingJson['walls'],
+): { at: Point; height: number } {
+	const at: Point = [placement.x, placement.y]
+	if (placement.rack_id !== null) {
+		return {
+			at,
+			height: placement.elevation + rackHeight(placement) + SIZES.rackMarker,
+		}
+	}
+	const mount = outletMount(placement, walls)
+	if (mount) {
+		return {
+			at: along(mount.at, mount.normal, OUTLET.depth),
+			height: placement.elevation + OUTLET.plate / 2 + OUTLET.marker,
+		}
+	}
+	return { at, height: placement.elevation }
 }
 
 /** The highest wall of `drawing`, cm; a usual storey without walls. */
@@ -128,6 +192,9 @@ export interface SceneColors {
 	deskLinked: string
 	rack: string
 	pole: string
+	/** An outlet's wall plate and its jacks. */
+	plate: string
+	jack: string
 	edge: string
 }
 
@@ -332,12 +399,15 @@ export function buildPlanScene(
 	const screen = solid(colors.door)
 	const rack = solid(colors.rack)
 	const pole = solid(colors.pole)
+	const plate = solid(colors.plate)
+	const jack = solid(colors.jack)
 	const edges = new Map<Material, LineBasicMaterial>([
 		[partition, line(colors.edge, 0.6)],
 		[stair, line(colors.edge, 0.6)],
 		[desk, line(colors.edge, 0.6)],
 		[deskLinked, line(colors.edge, 0.6)],
 		[rack, line(colors.edge, 0.8)],
+		[plate, line(colors.edge, 0.8)],
 	])
 	const batch = new Batch()
 
@@ -501,12 +571,60 @@ export function buildPlanScene(
 		}
 	}
 
-	// Stand-ins of the markers: a rack's cabinet, a pole under a device's or outlet's marker.
+	/** A box standing `from`–`to` cm off the wall at `mount`, `width` wide around `center` cm along it. */
+	const offWall = (
+		mount: WallMount,
+		center: number,
+		width: number,
+		from: number,
+		to: number,
+	): Point[] => {
+		const mid = along(mount.at, mount.along, center)
+		const a = along(mid, mount.along, -width / 2)
+		const b = along(mid, mount.along, width / 2)
+		return [
+			along(a, mount.normal, from),
+			along(b, mount.normal, from),
+			along(b, mount.normal, to),
+			along(a, mount.normal, to),
+		]
+	}
+
+	// Stand-ins of the markers: a rack's cabinet, an outlet's wall plate, a
+	// pole under a device's or free outlet's marker.
 	for (const placement of drawing.placements) {
 		const at: Point = [placement.x, placement.y]
 		const base = placement.elevation
+		const mount = outletMount(placement, drawing.walls)
 		if (placement.rack_id !== null) {
 			batch.add(rack, prism(square(at, RACK_SIDE), base, base + rackHeight(placement)))
+		} else if (mount) {
+			const jacks = jackCount(placement)
+			const half = OUTLET.plate / 2
+			batch.add(
+				plate,
+				prism(
+					offWall(mount, 0, plateWidth(jacks), 0, OUTLET.depth),
+					base - half,
+					base + half,
+				),
+			)
+			for (let i = 0; i < jacks; i++) {
+				batch.add(
+					jack,
+					prism(
+						offWall(
+							mount,
+							(i - (jacks - 1) / 2) * OUTLET.jackPitch,
+							OUTLET.jackWidth,
+							OUTLET.depth,
+							OUTLET.depth + OUTLET.jackDepth,
+						),
+						base - OUTLET.jackHeight / 2,
+						base + OUTLET.jackHeight / 2,
+					),
+				)
+			}
 		} else {
 			batch.add(pole, prism(square(at, 2), 0, base - 10))
 		}

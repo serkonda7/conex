@@ -4841,6 +4841,15 @@ tbody .plan-button:hover {
 	pointer-events: none;
 }
 
+/* The wall face a selected outlet is snapped onto. */
+.drawn-plan-mounted-face {
+	stroke: var(--primary);
+	stroke-width: calc(4px * var(--inv-zoom, 1));
+	stroke-linecap: round;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+
 .floorplan-snap-mark {
 	position: absolute;
 	transform-origin: 0 0;
