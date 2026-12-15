@@ -281,7 +281,6 @@ export const de: Messages = {
 	'tour.skip': 'Tour überspringen',
 	'tour.start': 'Tour starten',
 	'tour.settingsLabel': 'Geführte Tour',
-	'tour.settingsHint': 'Zeigt, wo was zu finden ist.',
 	'tour.welcome.title': 'Willkommen bei {app}',
 	'tour.welcome.body': 'Eine kurze Tour, wo was zu finden ist.',
 	'tour.dashboard.body': ' Überblick über die gewählte Firma.',
@@ -634,7 +633,7 @@ export const de: Messages = {
 	'outlet.empty':
 		'Noch keine Dosen vorhanden. Setzen Sie den Bereich einer Dose an ihrem Patchfeld oder platzieren Sie sie auf einem Grundriss.',
 	'outlet.cabled': 'Verkabelt',
-	'locationType.building': 'Gebäude',
+	'locationType.building': 'Gebäudeteil',
 	'locationType.floor': 'Etage',
 	'locationType.room': 'Raum',
 	'locationType.desk': 'Arbeitsplatz',

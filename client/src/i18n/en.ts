@@ -279,7 +279,6 @@ export const en = {
 	'tour.skip': 'Skip tour',
 	'tour.start': 'Start tour',
 	'tour.settingsLabel': 'Guided tour',
-	'tour.settingsHint': 'Shows where to find what.',
 	'tour.welcome.title': 'Welcome to {app}',
 	'tour.welcome.body':
 		'A short tour of where to find what. Signed in with role "{role}": you only see what it allows.',
@@ -630,7 +629,7 @@ export const en = {
 	'outlet.empty':
 		"No outlets yet. Set an outlet's location on its patch panel or place it on a floor plan.",
 	'outlet.cabled': 'Cabled',
-	'locationType.building': 'Building',
+	'locationType.building': 'Building section',
 	'locationType.floor': 'Floor',
 	'locationType.room': 'Room',
 	'locationType.desk': 'Desk',

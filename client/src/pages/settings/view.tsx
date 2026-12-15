@@ -199,7 +199,6 @@ export function SettingsPage(): JSX.Element {
 							</dd>
 							<dt>
 								{t('tour.settingsLabel')}
-								<span class="settings-hint">{t('tour.settingsHint')}</span>
 							</dt>
 							<dd>
 								<button type="button" onClick={startTour}>

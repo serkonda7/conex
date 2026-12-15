@@ -1302,7 +1302,7 @@ function LocationField(props: {
 }
 
 /**
- * The room location a drawn room links to: the owner's rooms no other room of
+ * The room location a drawn room links to: the owner's rooms and building sections no other room of
  * the plan links to, searchable, each with its parent (the floor) beside it.
  */
 function RoomLocationField(props: {
@@ -1322,7 +1322,7 @@ function RoomLocationField(props: {
 			]),
 		)
 		const rooms = props.locations.flatMap((location: FloorplanLinkLocationJson) =>
-			location.type === 'room' &&
+			(location.type === 'room' || location.type === 'building') &&
 			(location.id === props.value || !props.taken.has(location.id))
 				? [
 						{
