@@ -606,6 +606,7 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconKey,
 		// A tab of the users page.
 		hideInNav: true,
+		docs: 'api-tokens.html',
 		list: ApiTokensPage,
 		add: ApiTokenAddPage,
 	},

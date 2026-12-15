@@ -5,6 +5,7 @@
 # Seiten
 
 - [Mitarbeiter](employees.md)
+- [API-Tokens](api-tokens.md)
 
 # Alte Seiten
 
