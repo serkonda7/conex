@@ -336,6 +336,7 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.employee', n),
 		permission: 'view',
 		icon: IconUsers,
+		docs: 'employees.html',
 		list: EmployeesPage,
 		add: EmployeeAddPage,
 		detail: EmployeeDetailPage,
