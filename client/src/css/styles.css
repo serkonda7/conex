@@ -633,6 +633,37 @@ tbody tr:last-child td {
 	color: var(--primary-hover);
 }
 
+/* Bell to the notification queue, with the open count on its corner. */
+.app-notification-bell {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0.3rem;
+	border-radius: 0.3rem;
+	color: var(--primary);
+}
+
+.app-notification-bell:hover {
+	background-color: var(--bg-hover);
+	color: var(--primary-hover);
+}
+
+.app-notification-count {
+	position: absolute;
+	top: -0.1rem;
+	right: -0.2rem;
+	min-width: 1.1rem;
+	padding: 0 0.25rem;
+	border-radius: 0.55rem;
+	background-color: var(--primary);
+	color: var(--primary-contrast);
+	font-size: 0.7rem;
+	font-weight: 600;
+	line-height: 1.1rem;
+	text-align: center;
+}
+
 /* Search button and account menu at the right end of the top bar. */
 .app-topbar-user {
 	display: flex;

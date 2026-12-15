@@ -3898,6 +3898,94 @@ export interface ObjectChangeJson {
 }
 
 // ---------------------------------------------------------------------------
+// Notifications: results of background actions (integration syncs, …) that
+// someone should verify. Shared by everyone who may act on them, not per user.
+// ---------------------------------------------------------------------------
+
+/**
+ * What a background action reports:
+ * - `auto_linked`: a sync linked conex objects to external ones on its own.
+ */
+export const NOTIFICATION_KINDS = ['auto_linked'] as const
+
+export const NotificationKindSchema = v.picklist(NOTIFICATION_KINDS)
+
+export type NotificationKind = v.InferOutput<typeof NotificationKindSchema>
+
+/** `open` until someone verified it (`done`); done ones can be reopened. */
+export const NOTIFICATION_STATES = ['open', 'done'] as const
+
+export const NotificationStateSchema = v.picklist(NOTIFICATION_STATES)
+
+export type NotificationState = v.InferOutput<typeof NotificationStateSchema>
+
+/** Object types a notification can be about. */
+export const NOTIFICATION_SUBJECT_TYPES = ['device', 'employee'] as const
+
+export type NotificationSubjectType = (typeof NOTIFICATION_SUBJECT_TYPES)[number]
+
+/** An object a notification is about, named as it was then. */
+export interface NotificationSubjectJson {
+	type: NotificationSubjectType
+	id: number
+	name: string
+	/** What the action matched or changed it with, e.g. the external name. */
+	detail: string | null
+}
+
+/** `search` matches the subjects' names. Defaults to newest first. */
+export const NotificationListQuerySchema = v.object({
+	...ListQueryEntries,
+	state: v.optional(NotificationStateSchema, undefined),
+	kind: v.optional(
+		v.pipe(CsvListSchema, v.array(NotificationKindSchema), v.transform(emptyAsUndefined)),
+		undefined,
+	),
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(v.picklist(['created_at', 'kind', 'state']), 'created_at'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'desc'),
+})
+
+export type NotificationListQuery = v.InferOutput<typeof NotificationListQuerySchema>
+
+/** `POST /notifications/state`: marks notifications done or reopens them. */
+export const NotificationStateUpdateSchema = v.object({
+	ids: v.pipe(v.array(IdSchema), v.minLength(1), v.maxLength(200)),
+	state: NotificationStateSchema,
+})
+
+export type NotificationStateUpdate = v.InferOutput<typeof NotificationStateUpdateSchema>
+
+export interface NotificationJson {
+	id: number
+	kind: NotificationKind
+	/** Unix seconds. */
+	created_at: number
+	/** Integration that acted; null for conex's own background tasks. */
+	provider: IntegrationProvider | null
+	/** Tenant the result belongs to; null for shared data (global users only). */
+	tenant_id: number | null
+	/** Values for the kind's message, e.g. counts. */
+	params: Record<string, string | number>
+	subjects: NotificationSubjectJson[]
+	state: NotificationState
+	/** When and by whom it was marked done; null while open. */
+	resolved_at: number | null
+	resolved_by: string | null
+}
+
+/** `GET /notifications/count`: open notifications the requester may see. */
+export interface NotificationCountJson {
+	open: number
+}
+
+/** `POST /notifications/state`: how many notifications changed. */
+export interface NotificationStateResultJson {
+	updated: number
+}
+
+// ---------------------------------------------------------------------------
 // P6: global search / CSV import
 // ---------------------------------------------------------------------------
 

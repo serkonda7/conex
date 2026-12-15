@@ -30,6 +30,7 @@ import { interfacesApp } from './routes/interfaces'
 import { locationsApp } from './routes/locations'
 import { m365ConsentApp } from './routes/m365_consent'
 import { manufacturersApp } from './routes/manufacturers'
+import { notificationsApp } from './routes/notifications'
 import { outletsApp } from './routes/outlets'
 import { rackTypesApp } from './routes/rack_types'
 import { racksApp } from './routes/racks'
@@ -120,6 +121,7 @@ export function createApp() {
 			.route('/global-settings', globalSettingsApp)
 			.route('/billing', billingApp)
 			.route('/documents', documentsApp)
+			.route('/notifications', notificationsApp)
 	)
 }
 

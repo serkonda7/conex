@@ -29,6 +29,7 @@ import { CreateTicketButton } from '../pages/tickets/button'
 import { APP_TITLE, LoginPage, SetupPage } from './auth_page'
 import { CommandPalette, CommandPaletteButton } from './command_palette'
 import { IntegrationErrorBanner } from './integration_error_banner'
+import { NotificationBell } from './notification_bell'
 import { RouteContent } from './route_content'
 import { pageTitle, preloadRoute, routeDocs } from './routes'
 import { MobileSidebar, Sidebar, SidebarCorner } from './sidebar'
@@ -186,6 +187,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 				</Show>
 				<div class="app-topbar-user">
 					<HelpLink href={routeDocs(path())} />
+					<NotificationBell />
 					<UserMenu user={props.user} />
 					<LogoutButton onLogout={props.onLogout} />
 				</div>

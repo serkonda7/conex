@@ -39,6 +39,8 @@ import {
 	MODULE_KEYS,
 	type ModuleKey,
 	NETBOX_INTERFACE_TYPES,
+	type NotificationKind,
+	type NotificationState,
 	PASS_THROUGH_PORT_TYPES,
 	type Permission,
 	PHONE_TYPES,
@@ -449,6 +451,25 @@ export function auditEventLabel(value: string): string {
 /** `<select>` options for every audit log event. */
 export function auditEventOptions(): { value: AuditEvent; label: string }[] {
 	return AUDIT_EVENTS.map((value) => ({ value, label: auditEventLabel(value) }))
+}
+
+const NOTIFICATION_KIND_KEYS: Record<NotificationKind, MessageKey> = {
+	auto_linked: 'notificationKind.autoLinked',
+}
+
+/** Notification kind (`auto_linked`, …). */
+export function notificationKindLabel(value: string): string {
+	return lookup(NOTIFICATION_KIND_KEYS, value)
+}
+
+const NOTIFICATION_STATE_KEYS: Record<NotificationState, MessageKey> = {
+	open: 'notificationState.open',
+	done: 'notificationState.done',
+}
+
+/** Notification state (`open` / `done`). */
+export function notificationStateLabel(value: string): string {
+	return lookup(NOTIFICATION_STATE_KEYS, value)
 }
 
 const CHANGE_ACTION_KEYS: Record<ChangeAction, MessageKey> = {

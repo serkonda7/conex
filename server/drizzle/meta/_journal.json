@@ -400,6 +400,13 @@
       "when": 1797343964170,
       "tag": "0056_floorplan_span_doors",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797348467188,
+      "tag": "0057_notifications",
+      "breakpoints": true
     }
   ]
 }

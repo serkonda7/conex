@@ -182,6 +182,8 @@ const READS: Record<string, Reach> = {
 	'saved-layouts': [],
 	// Technician mappings use the TANSS connection.
 	'calendar-sync': ['integrations', 'employees'],
+	// Written by background tasks; the bell polls, and syncs reach everything anyway.
+	notifications: [],
 	// Contacts matched with local employees and logins.
 	directory: [...TENANCY, 'employees', 'users', 'integrations'],
 	// Nearly every write appends to the logs; search, links and sync reports span everything.
@@ -234,6 +236,7 @@ const WRITES: Record<string, Reach> = {
 	'saved-filters': [],
 	'saved-layouts': [],
 	'calendar-sync': [],
+	notifications: [],
 	// Sign-in, users and roles change the session's permissions and tenant scope.
 	auth: ALL,
 	users: ALL,

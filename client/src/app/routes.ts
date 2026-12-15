@@ -10,6 +10,7 @@
  */
 import {
 	IconArrowsJoin2,
+	IconBell,
 	IconBuildingFactory2,
 	IconBuildingSkyscraper,
 	IconCpu,
@@ -63,6 +64,12 @@ const AuditLogPage = lazyPage(() => import('../pages/audit_log/list').then((m) =
 const BillingPage = lazyPage(() => import('../pages/billing/view').then((m) => m.BillingPage))
 const ChangeDetailPage = lazyPage(() =>
 	import('../pages/changelog/detail').then((m) => m.ChangeDetailPage),
+)
+const NotificationsPage = lazyPage(() =>
+	import('../pages/notifications/list').then((m) => m.NotificationsPage),
+)
+const NotificationDetailPage = lazyPage(() =>
+	import('../pages/notifications/detail').then((m) => m.NotificationDetailPage),
 )
 const ChangelogPage = lazyPage(() => import('../pages/changelog/list').then((m) => m.ChangelogPage))
 const DocumentTextsPage = lazyPage(() =>
@@ -625,6 +632,17 @@ export const SECTIONS: readonly Section[] = [
 		hideAddInNav: true,
 		list: ChangelogPage,
 		detail: ChangeDetailPage,
+	},
+	{
+		// Each notification names its own permission; reached by the top-bar bell.
+		path: 'notifications',
+		noun: (n: number): string => tp('entity.notification', n),
+		icon: IconBell,
+		permission: null,
+		hideInNav: true,
+		hideAddInNav: true,
+		list: NotificationsPage,
+		detail: NotificationDetailPage,
 	},
 	{
 		// Server status and basic profiling.

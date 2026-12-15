@@ -38,6 +38,7 @@ import {
 	LOCATION_TYPES,
 	MODULE_KEYS,
 	type ModuleData,
+	type NotificationSubjectJson,
 	POE_MODES,
 	POE_TYPES,
 	PORT_SIDES,
@@ -1786,5 +1787,43 @@ export const billing_items = pgTable(
 				table.item_id,
 			],
 		}),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// Notifications: results of background actions for someone to verify
+// (`db/notifications.ts`). Shared, not per user: whoever holds `permission`
+// and has `tenant_id` in scope sees one (NULL tenant: global users only, as
+// everywhere). `kind` is service-enforced (`NotificationKindSchema`);
+// `subjects` name the objects as they were, so the row outlives them.
+// ---------------------------------------------------------------------------
+
+export const notifications = pgTable(
+	'notifications',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		created_at: bigint('created_at', { mode: 'number' }).notNull(),
+		kind: text('kind').notNull(),
+		// Integration that acted; NULL for conex's own tasks.
+		provider: text('provider'),
+		tenant_id: integer('tenant_id').references(() => tenants.id, { onDelete: 'cascade' }),
+		permission: text('permission').notNull(),
+		params: jsonb('params').$type<Record<string, string | number>>().notNull(),
+		subjects: jsonb('subjects').$type<NotificationSubjectJson[]>().notNull(),
+		// `open` | `done`.
+		state: text('state').notNull().default('open'),
+		resolved_at: bigint('resolved_at', { mode: 'number' }),
+		resolved_by_id: integer('resolved_by_id').references(() => users.id, {
+			onDelete: 'set null',
+		}),
+		// Kept so the row stays readable after the user is deleted.
+		resolved_by: text('resolved_by'),
+	},
+	(table) => [
+		index('notifications_state_created_at_idx').on(table.state, table.created_at, table.id),
+		index('notifications_tenant_idx').on(table.tenant_id),
+		index('notifications_resolved_by_id_idx')
+			.on(table.resolved_by_id)
+			.where(sql`${table.resolved_by_id} IS NOT NULL`),
 	],
 )
