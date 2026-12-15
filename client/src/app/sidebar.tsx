@@ -35,6 +35,13 @@ function setCollapsed(next: boolean): void {
 	writeStored(COLLAPSED_KEY, next ? '1' : '0')
 }
 
+/** While the guided tour runs, the sidebar shows full width with every group unfolded (not persisted). */
+const [tourExpanded, setTourExpandedSignal] = createSignal(false)
+
+export function setTourExpanded(on: boolean): void {
+	setTourExpandedSignal(on)
+}
+
 interface NavGroup {
 	label: MessageKey
 	/** What the group holds, shown by the guided tour. */
@@ -176,8 +183,6 @@ function navGroups(): NavSidebarGroup[] {
 export interface TourNavGroup {
 	label: string
 	description: string
-	/** Names of the sections the user can open in it. */
-	sections: string[]
 	/** The group's element in the rendered sidebar; null when not shown (mobile drawer closed). */
 	element: () => Element | null
 }
@@ -199,7 +204,6 @@ export function tourNavGroups(): TourNavGroup[] {
 		out.push({
 			label: t(group.label),
 			description: t(group.tour),
-			sections: sections.map((section) => section.navLabel?.() ?? section.noun(2)),
 			element: () =>
 				document.querySelectorAll('.app-sidebar .nav-sidebar-group').item(index) ?? null,
 		})
@@ -226,7 +230,7 @@ interface SidebarProps {
 }
 
 export function Sidebar(props: SidebarProps): JSX.Element {
-	const isCollapsed = (): boolean => !props.mobile && collapsed()
+	const isCollapsed = (): boolean => !props.mobile && collapsed() && !tourExpanded()
 	return (
 		<NavSidebar
 			class="app-sidebar"
@@ -235,6 +239,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
 			collapsed={isCollapsed()}
 			expandOnHover
 			storageKey={FOLDED_GROUPS_KEY}
+			foldedGroups={tourExpanded() ? [] : undefined}
 			onNavigate={(e: MouseEvent, href: string): void => {
 				goTo(e, href, { sameTab: true })
 				props.onClose?.()

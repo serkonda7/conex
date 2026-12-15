@@ -286,17 +286,21 @@ export const en = {
 	'tour.dashboard.body': 'Start page: overview of the selected tenant.',
 	'tour.dashboard.scoped':
 		'Start page: your company at a glance, with sites, devices and open tickets.',
-	'tour.nav.organization': 'People and places: employees, sites and locations with floor plans.',
-	'tour.nav.devices': 'Racks, devices and network outlets.',
+	'tour.nav.organization':
+		"Who works where: the tenant's people and premises, down to floor plans.",
+	'tour.nav.devices': 'The hardware on site: what is installed where and how it is connected.',
 	'tour.nav.catalog':
-		'Shared master data: manufacturers, device types, device roles and managed bundles.',
-	'tour.nav.reports': 'Documents and billing.',
+		'Shared master data: manufacturers, device types, device roles, rack types and, under MSP, managed bundles, service levels and priorities.',
+	'tour.nav.reports': 'Generate documents for tenants and bill services.',
 	'tour.nav.customization': 'Your saved filters and table layouts.',
 	'tour.nav.integrations': 'Connected systems, matching of their records and sync reports.',
-	'tour.nav.administration': 'Users and roles, settings, logs and system health.',
+	'tour.nav.administration':
+		'Running the app: who may do what, what changed and whether everything works.',
 	'tour.quickAdd.title': 'Quick add',
-	'tour.quickAdd.body': 'Hover a sidebar entry: + adds a new item, the arrow imports.',
-	'tour.tenant.body': 'Pick a tenant: lists show only its data and new items belong to it.',
+	'tour.quickAdd.body':
+		'Works on many sidebar entries: hover one, + adds a new item, the arrow imports.',
+	'tour.tenant.body': 'Shows only data of the selected tenant or group.',
+	'tour.tenant.title': 'Tenant selection',
 	'tour.tenant.fixedTitle': 'Your company',
 	'tour.tenant.fixed': 'Everything you see belongs to this company.',
 	'tour.ticket.body': 'Report a problem or request. On a device page, the device is filled in.',

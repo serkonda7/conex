@@ -8780,10 +8780,20 @@ dialog.tour::backdrop {
 	font-size: var(--font-size-sm);
 }
 
-.tour-items {
-	margin: 0 0 0.6rem;
-	padding-left: 1.1rem;
-	color: var(--text-secondary);
+/* A sidebar entry the tour shows as hovered, hover actions included. */
+.app-sidebar .nav-sidebar-item.tour-hover {
+	background: var(--nav-sidebar-hover-bg);
+}
+
+.app-sidebar .nav-sidebar-item.tour-hover .nav-sidebar-action {
+	opacity: 1;
+}
+
+/* The pointer as if on its first action, the add button. */
+.app-sidebar .nav-sidebar-item.tour-hover .nav-sidebar-action:first-of-type:not(:disabled) {
+	border-color: var(--nav-sidebar-border);
+	background-color: var(--primary-tint);
+	color: inherit;
 }
 
 .tour-actions {

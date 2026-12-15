@@ -283,29 +283,30 @@ export const de: Messages = {
 	'tour.settingsLabel': 'Geführte Tour',
 	'tour.settingsHint': 'Zeigt, wo was zu finden ist.',
 	'tour.welcome.title': 'Willkommen bei {app}',
-	'tour.welcome.body':
-		'Eine kurze Tour, wo was zu finden ist.',
+	'tour.welcome.body': 'Eine kurze Tour, wo was zu finden ist.',
 	'tour.dashboard.body': ' Überblick über die gewählte Firma.',
 	'tour.dashboard.scoped':
 		'Startseite: Ihre Firma auf einen Blick, mit Standorten, Geräten und offenen Tickets.',
 	'tour.nav.organization':
-		'Personen und Orte: Mitarbeiter, Standorte und Bereiche mit Grundrissen.',
-	'tour.nav.devices': 'Racks, Geräte und Netzwerkdosen.',
+		'Personen und Räumlichkeiten der Firma bis zum Grundriss.',
+	'tour.nav.devices': 'Die Hardware vor Ort: was wo steht und wie es verbunden ist.',
 	'tour.nav.catalog':
-		'Gemeinsame Stammdaten: Hersteller, Gerätetypen, Geräterollen und Managed-Pakete.',
-	'tour.nav.reports': 'Dokumente und Abrechnung.',
-	'tour.nav.customization': 'Ihre gespeicherten Filter und Tabellenlayouts.',
-	'tour.nav.integrations': 'Angebundene Systeme, Abgleich ihrer Datensätze und Sync-Berichte.',
-	'tour.nav.administration': 'Benutzer und Rollen, Einstellungen, Protokolle und Systemzustand.',
+		'Globale Stammdaten: Hersteller, Gerätetypen und -rollen, MSP Managed-Pakete, Service-Level und Prioritäten.',
+	'tour.nav.reports': 'Dokumententexte anpassen und Abrechnungsdaten der Pakete prüfen.',
+	'tour.nav.customization': 'Gespeicherte Filter und Tabellenlayouts.',
+	'tour.nav.integrations': 'Angebundene Systeme, Objektzuordnungen und Abweichungen im Datenbestand.',
+	'tour.nav.administration':
+		'Nutzerverwaltung, Logs und Systemstatus.',
 	'tour.quickAdd.title': 'Schnell anlegen',
 	'tour.quickAdd.body':
-		'Maus über einen Eintrag der Seitenleiste: + legt neu an, der Pfeil importiert.',
-	'tour.tenant.body': 'Firma wählen: Listen zeigen nur ihre Daten, Neues gehört zu ihr.',
+		'Neue Objekte können fast überall schnell aus der Seitenleiste angelegt werden.',
+	'tour.tenant.body': 'Zeigt nur Daten der gewählten Firma oder Gruppe.',
+	'tour.tenant.title': 'Firmenauswahl',
 	'tour.tenant.fixedTitle': 'Ihre Firma',
 	'tour.tenant.fixed': 'Alles, was Sie sehen, gehört zu dieser Firma.',
 	'tour.ticket.body':
-		'Problem oder Anfrage melden. Auf einer Geräteseite ist das Gerät schon eingetragen.',
-	'tour.search.body': 'Findet jedes Objekt, jede Seite und Aktion. Tastenkürzel: {key}.',
+		'Erstellt ein neues Ticket. Gerät und Mitarbeiter werden soweit möglich automatisch eingetragen.',
+	'tour.search.body': 'Finde Objekte, Seiten und Aktionen. Tastenkürzel: {key}.',
 	'tour.help.body': 'Öffnet die Dokumentation der aktuellen Seite.',
 	'tour.account.body':
 		'Sprache, Passwort und weitere Einstellungen. Hier lässt sich die Tour neu starten.',

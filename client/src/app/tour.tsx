@@ -5,21 +5,22 @@
  * request from the account settings.
  *
  * Steps follow the session, not role names: each one is left out when its
- * permission is missing, and the sidebar steps list only the groups and
- * sections the user can open. So a technician sees the catalog and quick-add
+ * permission is missing, and the sidebar steps cover only the groups the
+ * user can open. While it runs, the sidebar shows full width with every
+ * group unfolded. So a technician sees the catalog and quick-add
  * steps, a tenant-scoped customer login sees its own tenant and the ticket
  * button. A step whose element is not on screen (e.g. the sidebar on narrow
  * screens) shows as a centered card.
  */
 import { Result } from 'better-result'
-import { createEffect, createSignal, For, type JSX, on, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from 'solid-js'
 import { markTourSeen, type SessionUser } from '../api/auth'
 import { t } from '../i18n'
 import { path, routeSegments } from '../lib/router'
 import { can, isScoped, sessionTenantIds } from '../lib/session'
 import { APP_TITLE } from './auth_page'
 import { modifierKey } from './command_palette'
-import { tourDashboardElement, tourNavGroups } from './sidebar'
+import { setTourExpanded, tourDashboardElement, tourNavGroups } from './sidebar'
 
 /** Raise to offer the tour again to everyone, e.g. after the navigation changed. */
 export const TOUR_VERSION = 1
@@ -29,11 +30,11 @@ type Placement = 'right' | 'bottom'
 interface TourStep {
 	title: string
 	body: string
-	/** Names listed under the body (a sidebar group's sections). */
-	items?: string[]
 	/** Element to highlight; a step without one shows centered. */
 	target?: () => Element | null
 	placement?: Placement
+	/** Shows the target as hovered (e.g. a sidebar entry with its hover actions). */
+	hover?: boolean
 }
 
 /** Element marked `data-tour="<id>"` in the shell. */
@@ -60,7 +61,6 @@ function tourSteps(user: SessionUser): TourStep[] {
 		steps.push({
 			title: group.label,
 			body: group.description,
-			items: group.sections,
 			target: group.element,
 			placement: 'right',
 		})
@@ -71,14 +71,15 @@ function tourSteps(user: SessionUser): TourStep[] {
 			body: t('tour.quickAdd.body'),
 			target: () =>
 				document
-					.querySelector('.app-sidebar .nav-sidebar-action')
+					.querySelector('.app-sidebar .nav-sidebar-action:first-of-type:not(:disabled)')
 					?.closest('.nav-sidebar-item') ?? null,
 			placement: 'right',
+			hover: true,
 		})
 	}
 	const fixedTenant = scoped && (sessionTenantIds()?.length ?? 0) <= 1
 	steps.push({
-		title: t(fixedTenant ? 'tour.tenant.fixedTitle' : 'app.tenantContext'),
+		title: t(fixedTenant ? 'tour.tenant.fixedTitle' : 'tour.tenant.title'),
 		body: t(fixedTenant ? 'tour.tenant.fixed' : 'tour.tenant.body'),
 		target: marked('tenant'),
 		placement: 'bottom',
@@ -216,7 +217,12 @@ function TourDialog(props: { user: SessionUser; onEnd: () => void }): JSX.Elemen
 	// Per step: bring the target into view, then place the card once it rendered.
 	createEffect(
 		on(index, () => {
-			step().target?.()?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+			const target = step().target?.()
+			target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+			if (step().hover && target) {
+				target.classList.add('tour-hover')
+				onCleanup(() => target.classList.remove('tour-hover'))
+			}
 			setPosition(null)
 			requestAnimationFrame(() => {
 				layout()
@@ -224,6 +230,10 @@ function TourDialog(props: { user: SessionUser; onEnd: () => void }): JSX.Elemen
 			})
 		}),
 	)
+
+	// Unfold the sidebar before the first step measures its targets.
+	setTourExpanded(true)
+	onCleanup(() => setTourExpanded(false))
 
 	onMount(() => {
 		dialog?.showModal()
@@ -294,13 +304,6 @@ function TourDialog(props: { user: SessionUser; onEnd: () => void }): JSX.Elemen
 				</p>
 				<h3 id="tour-title">{step().title}</h3>
 				<p id="tour-body">{step().body}</p>
-				<Show when={step().items}>
-					{(items: () => string[]) => (
-						<ul class="tour-items">
-							<For each={items()}>{(item: string) => <li>{item}</li>}</For>
-						</ul>
-					)}
-				</Show>
 				<div class="tour-actions">
 					<button
 						ref={primary}
