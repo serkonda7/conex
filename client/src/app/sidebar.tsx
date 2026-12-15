@@ -4,6 +4,7 @@
  * The whole sidebar collapses to an icon rail (persisted to localStorage);
  * its toggle sits in the top bar's corner cell above it. Each group folds
  * away under its label (also persisted); the rail always shows every group.
+ * Hovering the rail expands it over the page until the pointer leaves.
  * Version, commit and build date sit below the nav (hover on the rail).
  */
 import {
@@ -15,7 +16,7 @@ import {
 	NavSidebarToggle,
 } from '@serkonda7/solid-components'
 import { IconDownload, IconPlus } from '@tabler/icons-solidjs'
-import { createSignal, type JSX, Show } from 'solid-js'
+import { createSignal, type JSX } from 'solid-js'
 import { type MessageKey, t } from '../i18n'
 import { goTo, path } from '../lib/router'
 import { readStored, writeStored } from '../lib/storage'
@@ -173,18 +174,21 @@ export function Sidebar(props: SidebarProps): JSX.Element {
 			ariaLabel={t('app.mainNavigation')}
 			groups={navGroups()}
 			collapsed={isCollapsed()}
+			expandOnHover
 			storageKey={FOLDED_GROUPS_KEY}
 			onNavigate={(e: MouseEvent, href: string): void => {
 				goTo(e, href, { sameTab: true })
 				props.onClose?.()
 			}}
 			footer={
-				<Show
-					when={!isCollapsed()}
-					fallback={<span title={buildInfo()}>{__APP_VERSION__}</span>}
-				>
+				// Both render; CSS shows the short one on the rail, the full one
+				// when expanded, also while the rail is expanded on hover.
+				<>
+					<span class="app-build-version" title={buildInfo()}>
+						{__APP_VERSION__}
+					</span>
 					<span class="app-build-info">{buildInfo()}</span>
-				</Show>
+				</>
 			}
 		/>
 	)

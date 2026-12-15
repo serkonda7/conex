@@ -959,9 +959,19 @@ tbody tr:last-child td {
 	background-color: var(--primary-tint);
 }
 
-/* Version, commit and build date: on separate lines. */
+/* Version, commit and build date: on separate lines; the rail shows only
+   the version. */
 .app-build-info {
 	white-space: pre-line;
+}
+
+.app-build-version,
+.nav-sidebar-collapsed .app-build-info {
+	display: none;
+}
+
+.nav-sidebar-collapsed .app-build-version {
+	display: inline;
 }
 
 .app-nav-icon {
