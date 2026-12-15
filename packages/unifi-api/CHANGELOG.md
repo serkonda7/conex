@@ -1,6 +1,6 @@
 # Changelog
 ## 0.3.0
-_unreleased_
+_2026-12-15_
 
 - **breaking:** all `UnifiClient` methods now resolve to a [`better-result`](https://better-result.dev) `Result`
   (exported type `UnifiResult<T>`) instead of throwing: `Ok` with the payload, `Err` with a `UnifiApiError`.

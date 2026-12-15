@@ -1,6 +1,6 @@
 # Changelog
 ## 0.4.0
-_unreleased_
+_2026-12-15_
 
 - **breaking:** all `OctojaClient` / `OctojaAgentClient` methods now resolve to a [`better-result`](https://better-result.dev)
   `Result` (exported type `OctojaResult<T>`) instead of throwing: `Ok` with the response body, `Err` with an
