@@ -732,38 +732,6 @@ export const ObjectModuleParamsSchema = v.object({ id: IdSchema, module: ModuleK
  * module's own schema (`moduleDataSchema`) checks them in the service.
  */
 export const ObjectModuleDataSchema = v.record(v.string(), v.unknown())
-/** Restore fields of a device or VM (backup and restore plan), the whole record on each save. */
-const RESTORE_MAX_MINUTES = 525_600 // one year
-const restoreMinutes = v.nullish(
-	v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(RESTORE_MAX_MINUTES)),
-	null,
-)
-const restoreText = (max: number): v.GenericSchema<unknown, string | null> =>
-	v.nullish(
-		v.pipe(
-			v.string(),
-			v.trim(),
-			v.maxLength(max),
-			v.transform((text: string) => (text === '' ? null : text)),
-		),
-		null,
-	)
-export const RestorePlanSchema = v.object({
-	/** Position in the restore sequence (1 = first); nullable. */
-	restore_order: v.nullish(
-		v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(9999)),
-		null,
-	),
-	/** Recovery time objective, minutes. */
-	rto_minutes: restoreMinutes,
-	/** Recovery point objective (maximum data loss), minutes. */
-	rpo_minutes: restoreMinutes,
-	/** Who to call for the restore. */
-	contact: restoreText(200),
-	notes: restoreText(2000),
-})
-export type RestorePlanInput = v.InferOutput<typeof RestorePlanSchema>
-
 /** `GET` / `PUT` of one tenant text section: `/tenants/:id/document-texts/:kind/:section`. */
 export const DocumentTextParamsSchema = v.object({
 	id: IdSchema,

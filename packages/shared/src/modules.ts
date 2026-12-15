@@ -13,7 +13,7 @@
 import * as v from 'valibot'
 import { CalendarDateSchema } from './device_type/schema'
 
-export const MODULE_KEYS = ['backup', 'rental'] as const
+export const MODULE_KEYS = ['backup', 'rental', 'restore'] as const
 
 export type ModuleKey = (typeof MODULE_KEYS)[number]
 
@@ -122,6 +122,18 @@ export const MODULES: Record<ModuleKey, ModuleDefinition> = {
 					? addMonths(data.start_date, data.term_months)
 					: null,
 		}),
+	},
+	// Backup and restore plan: the system's restore order, RTO and RPO
+	// (minutes), who to call. The tenant's backup plan and BCM concept list it.
+	restore: {
+		targets: ['device', 'vm'],
+		fields: [
+			{ key: 'restore_order', kind: 'integer' },
+			{ key: 'rto_minutes', kind: 'integer' },
+			{ key: 'rpo_minutes', kind: 'integer' },
+			{ key: 'contact', kind: 'text' },
+			{ key: 'notes', kind: 'multiline' },
+		],
 	},
 }
 

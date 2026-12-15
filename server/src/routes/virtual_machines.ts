@@ -5,7 +5,6 @@ import {
 	EntityParamsSchema,
 	ObjectModuleDataSchema,
 	ObjectModuleParamsSchema,
-	RestorePlanSchema,
 	VirtualMachineCreateSchema,
 	VirtualMachineUpdateSchema,
 	VmInterfaceCreateSchema,
@@ -14,7 +13,6 @@ import {
 } from 'shared/src/schemas'
 import { checkTenant, checkUpdateTenant, resolveCreateTenant, sendTenantRow } from '../authz'
 import { deviceTenant, vmTenant } from '../db/owners'
-import { clearRestorePlan, getRestorePlan, setRestorePlan } from '../db/restore_plans'
 import {
 	addVmInterface,
 	createVirtualMachine,
@@ -130,42 +128,6 @@ export const virtualMachinesApp = new Hono()
 			return (
 				checkTenant(c, current.value.tenant_id) ??
 				sendResult(c, await removeVirtualMachineModule(id, module))
-			)
-		},
-	)
-	// Restore fields for the backup and restore plan; one record per VM.
-	.get(
-		'/:id/restore-plan',
-		vValidator('param', EntityParamsSchema, onValidationError),
-		async (c) => {
-			const id = c.req.valid('param').id
-			return (
-				checkTenant(c, await vmTenant(id)) ?? sendResult(c, await getRestorePlan('vm', id))
-			)
-		},
-	)
-	.put(
-		'/:id/restore-plan',
-		requirePermissionMiddleware('edit'),
-		vValidator('param', EntityParamsSchema, onValidationError),
-		vValidator('json', RestorePlanSchema, onValidationError),
-		async (c) => {
-			const id = c.req.valid('param').id
-			return (
-				checkTenant(c, await vmTenant(id)) ??
-				sendResult(c, await setRestorePlan('vm', id, c.req.valid('json')))
-			)
-		},
-	)
-	.delete(
-		'/:id/restore-plan',
-		requirePermissionMiddleware('edit'),
-		vValidator('param', EntityParamsSchema, onValidationError),
-		async (c) => {
-			const id = c.req.valid('param').id
-			return (
-				checkTenant(c, await vmTenant(id)) ??
-				sendResult(c, await clearRestorePlan('vm', id))
 			)
 		},
 	)

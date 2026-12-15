@@ -19,7 +19,6 @@ import {
 	ObjectModuleParamsSchema,
 	PanelJackCreateSchema,
 	PanelJackUpdateSchema,
-	RestorePlanSchema,
 	TemplateSyncApplySchema,
 	TemplateSyncQuerySchema,
 	TraceQuerySchema,
@@ -53,7 +52,6 @@ import {
 } from '../db/devices'
 import { createJack, deleteJack, listJacks, updateJack } from '../db/jacks'
 import { deviceTenant, interfaceTenant } from '../db/owners'
-import { clearRestorePlan, getRestorePlan, setRestorePlan } from '../db/restore_plans'
 import { applyTemplateSync, getTemplateSync } from '../db/template_sync'
 import { getDeviceTrace, getInterfaceTrace } from '../db/trace'
 import { deviceLabelUrl } from '../integrations/store'
@@ -171,43 +169,6 @@ export const devicesApp = new Hono()
 			return (
 				checkTenant(c, await deviceTenant(id)) ??
 				sendResult(c, await removeDeviceModule(id, module))
-			)
-		},
-	)
-	// Restore fields for the backup and restore plan; one record per device.
-	.get(
-		'/:id/restore-plan',
-		vValidator('param', EntityParamsSchema, onValidationError),
-		async (c) => {
-			const id = c.req.valid('param').id
-			return (
-				checkTenant(c, await deviceTenant(id)) ??
-				sendResult(c, await getRestorePlan('device', id))
-			)
-		},
-	)
-	.put(
-		'/:id/restore-plan',
-		requirePermissionMiddleware('edit'),
-		vValidator('param', EntityParamsSchema, onValidationError),
-		vValidator('json', RestorePlanSchema, onValidationError),
-		async (c) => {
-			const id = c.req.valid('param').id
-			return (
-				checkTenant(c, await deviceTenant(id)) ??
-				sendResult(c, await setRestorePlan('device', id, c.req.valid('json')))
-			)
-		},
-	)
-	.delete(
-		'/:id/restore-plan',
-		requirePermissionMiddleware('edit'),
-		vValidator('param', EntityParamsSchema, onValidationError),
-		async (c) => {
-			const id = c.req.valid('param').id
-			return (
-				checkTenant(c, await deviceTenant(id)) ??
-				sendResult(c, await clearRestorePlan('device', id))
 			)
 		},
 	)

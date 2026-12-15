@@ -955,37 +955,6 @@ export const object_modules = pgTable(
 )
 
 // ---------------------------------------------------------------------------
-// Backup and restore plan: restore fields of one device or VM (at most one
-// row per object, removed with it). Exactly one of the two object columns is
-// set, as in `object_modules`.
-// ---------------------------------------------------------------------------
-
-export const restore_plans = pgTable(
-	'restore_plans',
-	{
-		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
-		device_id: integer('device_id').references(() => devices.id, { onDelete: 'cascade' }),
-		virtual_machine_id: integer('virtual_machine_id').references(() => virtual_machines.id, {
-			onDelete: 'cascade',
-		}),
-		restore_order: integer('restore_order'),
-		rto_minutes: integer('rto_minutes'),
-		rpo_minutes: integer('rpo_minutes'),
-		contact: text('contact'),
-		notes: text('notes'),
-	},
-	(table) => [
-		// NULL object columns never collide, so each index covers one kind.
-		uniqueIndex('restore_plans_device_idx').on(table.device_id),
-		uniqueIndex('restore_plans_vm_idx').on(table.virtual_machine_id),
-		check(
-			'restore_plans_one_object',
-			sql`num_nonnulls(${table.device_id}, ${table.virtual_machine_id}) = 1`,
-		),
-	],
-)
-
-// ---------------------------------------------------------------------------
 // Text chapters of a tenant's printed documents (backup and restore plan,
 // BCM concept), one Markdown body per kind and section. An empty body means
 // no row. Removed with the tenant.
