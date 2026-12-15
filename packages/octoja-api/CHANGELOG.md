@@ -1,4 +1,9 @@
 # Changelog
+## 0.3.0
+_2026-12-15_
+
+- Source moved into the conex workspace; no API changes
+
 ## 0.2.0
 - Update to Octoja API 1.1.1351
 - New `octoja.mdm` resource (Apple MDM: devices, commands, managed apps, assisted enrollment,

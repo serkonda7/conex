@@ -1,7 +1,7 @@
 {
   "name": "octoja-api",
   "description": "TypeScript client for the Octoja API",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "UNLICENSED",
   "author": "Lukas Neubert (serkonda7)",
   "homepage": "https://github.com/serkonda7/conex/tree/main/packages/octoja-api#readme",

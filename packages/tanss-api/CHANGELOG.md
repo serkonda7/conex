@@ -1,4 +1,9 @@
 # Changelog
+## 0.7.0
+_2026-12-15_
+
+- Source moved into the conex workspace; no API changes
+
 ## 0.6.0
 _2026-12-09_
 

@@ -1,7 +1,7 @@
 {
   "name": "@serkonda7/unifi-api",
   "description": "TypeScript client for the UniFi Site Manager API",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "keywords": [
     "unifi",
     "ubiquiti",

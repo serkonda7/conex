@@ -1,7 +1,7 @@
 {
   "name": "tanss-api",
   "description": "TypeScript client for the TANSS API",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "UNLICENSED",
   "author": "Lukas Neubert (serkonda7)",
   "homepage": "https://github.com/serkonda7/conex/tree/main/packages/tanss-api#readme",
