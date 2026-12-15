@@ -28,7 +28,6 @@ import {
 } from '@tabler/icons-solidjs'
 import { CELLULAR_KINDS, TRANSCEIVER_KINDS, WIFI_KINDS } from 'shared/src/ports'
 import {
-	COPPER_PASS_THROUGH_TYPES,
 	type DeviceRoleIcon,
 	type IntegrationProvider,
 	type LocationType,
@@ -53,12 +52,16 @@ import {
 	IconDvi,
 	IconFiber,
 	IconHdmi,
+	IconLc,
+	IconMpo,
 	IconMiniDin8,
 	IconPowerInlet,
 	IconRj11,
 	IconRj12,
 	IconRj45,
+	IconSc,
 	IconSchuko,
+	IconSt,
 	IconUsbA,
 	IconUsbB,
 	IconUsbC,
@@ -122,9 +125,24 @@ export function deviceRoleIcon(value: string | null | undefined): IconComponent 
 	return value == null ? undefined : DEVICE_ROLE_ICONS[value as DeviceRoleIcon]
 }
 
-/** Patch panel port glyph: RJ-45 for copper connectors, fiber for the rest. */
+/** Connector shape of each patch panel port type; a splice has none and gets the generic fiber. */
+const PANEL_ICONS: Record<PassThroughPortType, IconComponent> = {
+	'8p8c': IconRj45,
+	'110-punch': IconRj45,
+	lc: IconLc,
+	'lc-apc': IconLc,
+	sc: IconSc,
+	'sc-apc': IconSc,
+	st: IconSt,
+	fc: IconFiber,
+	mpo: IconMpo,
+	mtrj: IconFiber,
+	splice: IconFiber,
+}
+
+/** Patch panel port glyph; unknown types get the generic fiber. */
 export function panelKindIcon(kind: string): IconComponent {
-	return COPPER_PASS_THROUGH_TYPES.includes(kind as PassThroughPortType) ? IconRj45 : IconFiber
+	return Object.hasOwn(PANEL_ICONS, kind) ? PANEL_ICONS[kind as PassThroughPortType] : IconFiber
 }
 
 /** Connector shape of each port kind with a known connector. */
