@@ -18,8 +18,7 @@
  *   hinge, duplicate and delete it.
  * - Layout: the tool rail over the stage (select, pick up, demolish, snap),
  *   a hint bar for the active tool, and the catalog dock right of the stage:
- *   Build (walls & rooms, doors & windows, stairs & pillars), Furnish
- *   (desks), Network (cable trays and the unplaced racks, devices and
+ *   Build (walls & rooms, doors & windows, stairs & pillars, desks), Network (cable trays and the unplaced racks, devices and
  *   outlets) and Plan (sheet, reference image, building), next to the
  *   active tool's fields.
  * - Pick up: a click on an element makes its tool active with its
@@ -69,10 +68,6 @@
  *   fills the room up to their faces; otherwise each click adds a corner;
  *   clicking the first corner, a double click or Enter closes it, Escape
  *   drops it.
- * - Room with walls: a drag (or a click on each of two opposite corners)
- *   draws a rectangle on the walls' center lines; walls are built where
- *   none lie yet, at the thickness and height set in the dock, and the
- *   room fills them.
  * - Snap (toggle; Alt skips it, `drawn_plan_snap`): wall corners snap to
  *   wall ends, then onto walls; pillars, stairs, desks, desk groups and
  *   rooms to the walls' faces and to each other's corners and edges (and
@@ -97,13 +92,11 @@
 
 import { Combobox, type ComboboxOption } from '@serkonda7/solid-components'
 import {
-	IconArmchair,
 	IconArrowBackUp,
 	IconArrowForwardUp,
 	IconArrowsHorizontal,
 	IconArrowsMaximize,
 	IconArrowsMove,
-	IconBorderOuter,
 	IconCheck,
 	IconColorPicker,
 	IconCopy,
@@ -285,14 +278,7 @@ import {
 	widenedStair,
 	withFlightLength,
 } from './drawn_plan_geometry'
-import {
-	followWalls,
-	inRoom,
-	type RoomWall,
-	rectangleRoom,
-	roomAt,
-	roomInWalls,
-} from './drawn_plan_rooms'
+import { followWalls, inRoom, type RoomWall, roomAt, roomInWalls } from './drawn_plan_rooms'
 import { EDITOR_SHORTCUTS, type ShortcutGroup, ShortcutsDialog } from './drawn_plan_shortcuts'
 import {
 	type Box,
@@ -584,7 +570,6 @@ type Tool =
 	| 'desk'
 	| 'deskGroup'
 	| 'room'
-	| 'roomWalls'
 	| 'image'
 	| 'calibrate'
 	| 'align'
@@ -625,11 +610,6 @@ type DrawTool = Exclude<
 const DRAW_TOOLS: Record<DrawTool, { icon: typeof IconDoor; label: MessageKey; hint: MessageKey }> =
 	{
 		wall: { icon: IconWall, label: 'drawnPlan.toolWall', hint: 'drawnPlan.wallHint' },
-		roomWalls: {
-			icon: IconBorderOuter,
-			label: 'drawnPlan.toolRoomWalls',
-			hint: 'drawnPlan.roomWallsHint',
-		},
 		room: { icon: IconPolygon, label: 'drawnPlan.toolRoom', hint: 'drawnPlan.roomHint' },
 		partition: {
 			icon: IconSeparatorVertical,
@@ -678,7 +658,7 @@ const RAIL_TOOLS: { tool: RailTool; key: string; icon: typeof IconDoor }[] = [
 ]
 
 /** Modes of the catalog dock right of the stage. */
-type DockMode = 'build' | 'furnish' | 'network' | 'plan'
+type DockMode = 'build' | 'network' | 'plan'
 
 /** A tile of the catalog: a drawing tool. */
 interface CatalogTile {
@@ -687,14 +667,12 @@ interface CatalogTile {
 
 const DOCK_MODES: { value: DockMode; icon: typeof IconDoor; label: MessageKey }[] = [
 	{ value: 'build', icon: IconWall, label: 'drawnPlan.modeBuild' },
-	{ value: 'furnish', icon: IconArmchair, label: 'drawnPlan.modeFurnish' },
 	{ value: 'network', icon: IconTopologyRing, label: 'drawnPlan.modeNetwork' },
 	{ value: 'plan', icon: IconMap, label: 'drawnPlan.modePlan' },
 ]
 
 const BUILD_TILES: CatalogTile[] = [
 	{ tool: 'wall' },
-	{ tool: 'roomWalls' },
 	{ tool: 'room' },
 	{ tool: 'partition' },
 	{ tool: 'stairs' },
@@ -702,9 +680,9 @@ const BUILD_TILES: CatalogTile[] = [
 	{ tool: 'door' },
 	{ tool: 'window' },
 	{ tool: 'sliding_door' },
+	{ tool: 'desk' },
+	{ tool: 'deskGroup' },
 ]
-
-const FURNISH_TILES: CatalogTile[] = [{ tool: 'desk' }, { tool: 'deskGroup' }]
 
 const NETWORK_TILES: CatalogTile[] = [{ tool: 'tray' }]
 
@@ -714,9 +692,6 @@ function catalogMode(tool: Tool): DockMode | null {
 		tiles.some((tile: CatalogTile) => tile.tool === tool)
 	if (holds(BUILD_TILES)) {
 		return 'build'
-	}
-	if (holds(FURNISH_TILES)) {
-		return 'furnish'
 	}
 	if (holds(NETWORK_TILES)) {
 		return 'network'
@@ -774,10 +749,6 @@ function TileThumb(props: { tile: CatalogTile }): JSX.Element {
 				<Match when={props.tile.tool === 'wall'}>
 					<path class="drawn-plan-thumb-wall" d="M12 46V12h56" />
 					<circle class="drawn-plan-thumb-dot" cx="68" cy="12" r="4" />
-				</Match>
-				<Match when={props.tile.tool === 'roomWalls'}>
-					<rect class="drawn-plan-thumb-room" x="14" y="12" width="52" height="32" />
-					<rect class="drawn-plan-thumb-wall" x="14" y="12" width="52" height="32" />
 				</Match>
 				<Match when={props.tile.tool === 'room'}>
 					<rect class="drawn-plan-thumb-line" x="10" y="8" width="60" height="40" />
@@ -1663,8 +1634,6 @@ export function DrawnPlanEditor(props: {
 	const [dragging, setDragging] = createSignal(false)
 	/** Corners of the room being drawn. */
 	const [roomDraft, setRoomDraft] = createSignal<Point[] | null>(null)
-	/** First corner of the room with walls being drawn. */
-	const [rectStart, setRectStart] = createSignal<Point | null>(null)
 	/** Pointer inside closed walls, where a click of the room tool fills the room. */
 	const [fillAt, setFillAt] = createSignal<Point | null>(null)
 	/** Pointer on the sheet (cm), snapped while a tool draws. */
@@ -3438,65 +3407,6 @@ export function DrawnPlanEditor(props: {
 		return [...all, ...doors]
 	}
 
-	/** The walls to build and the room of a room with walls from corner `a` to `b`. */
-	function wallRoom(a: Point, b: Point): ReturnType<typeof rectangleRoom> {
-		return rectangleRoom(a, b, walls(), thickness())
-	}
-
-	/** Builds a room with walls from corner `a` to `b`, reusing the walls lying on its sides. */
-	function addWallRoom(a: Point, b: Point): void {
-		const plan = wallRoom(a, b)
-		if (!plan) {
-			return
-		}
-		checkpoint()
-		batch(() => {
-			setWallsOnly((all: EditWall[]) => [
-				...all,
-				...plan.walls.map(
-					([from, to]): EditWall => ({
-						id: freshId(),
-						a: from,
-						b: to,
-						thickness: thickness(),
-						height: wallHeight(),
-					}),
-				),
-			])
-			addRoom(plan.room)
-		})
-	}
-
-	/**
-	 * Room with walls tool: a drag draws the rectangle from the press to the
-	 * release; a click sets its first corner, the next click its second.
-	 */
-	function pressRoomWalls(e: PointerEvent, raw: Point): void {
-		const first = rectStart()
-		if (first) {
-			setRectStart(null)
-			addWallRoom(first, snapCorner(e, raw, null))
-			return
-		}
-		const start = snapCorner(e, raw, null)
-		const [x0, y0] = [e.clientX, e.clientY]
-		setRectStart(start)
-		const onUp = (ev: PointerEvent): void => {
-			window.removeEventListener('pointerup', onUp)
-			window.removeEventListener('pointercancel', onUp)
-			if (ev.type !== 'pointerup') {
-				setRectStart(null)
-			} else if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > DRAG_PX) {
-				setRectStart(null)
-				addWallRoom(start, snapCorner(ev, stagePoint(ev), null))
-			}
-			setSnapMark(null)
-			setGuides([])
-		}
-		window.addEventListener('pointerup', onUp)
-		window.addEventListener('pointercancel', onUp)
-	}
-
 	/** Sets the length of a segment from `a`, moving its end `b` along it. */
 	function lengthened(a: Point, b: Point, length: number): Point {
 		const { width, height } = sheet()
@@ -4427,7 +4337,6 @@ export function DrawnPlanEditor(props: {
 		setSpanHover(null)
 		setStairDraft(null)
 		setRoomDraft(null)
-		setRectStart(null)
 		setFillAt(null)
 		setTyped('')
 		setQuickGhost(null)
@@ -4700,9 +4609,6 @@ export function DrawnPlanEditor(props: {
 				}
 				return
 			}
-			case 'roomWalls':
-				pressRoomWalls(e, raw)
-				return
 			case 'image':
 				dragReference(e)
 				return
@@ -4765,8 +4671,6 @@ export function DrawnPlanEditor(props: {
 			const points = roomDraft() ?? []
 			setHover(snapTo(e, raw, points[points.length - 1] ?? null, allObjectTargets()))
 			setFillAt(fillsRoom(e, points) ? raw : null)
-		} else if (tool() === 'roomWalls') {
-			setHover(snapCorner(e, raw, null))
 		} else if (tool() === 'calibrate' && first) {
 			setHover(scaleEnd(e, first, raw))
 		} else {
@@ -4897,7 +4801,6 @@ export function DrawnPlanEditor(props: {
 				stairDraft() ||
 				stairPress() ||
 				roomDraft() ||
-				rectStart() ||
 				calibration() ||
 				sequence() !== null
 			) {
@@ -4909,7 +4812,6 @@ export function DrawnPlanEditor(props: {
 				setStairDraft(null)
 				setStairPress(null)
 				setRoomDraft(null)
-				setRectStart(null)
 				setCalibration(null)
 				setSequence(null)
 				return
@@ -5154,29 +5056,6 @@ export function DrawnPlanEditor(props: {
 	const fillGhost = createMemo((): Point[] | null => {
 		const at = fillAt()
 		return at && tool() === 'room' && !roomDraft() ? fillRoom(at) : null
-	})
-
-	/**
-	 * The room with walls being drawn, from its first corner to the pointer:
-	 * its sides, the walls to build and the room.
-	 */
-	const draftWallRoom = createMemo(() => {
-		const start = rectStart()
-		const at = hover()
-		if (!start || !at || tool() !== 'roomWalls') {
-			return null
-		}
-		const plan = wallRoom(start, at)
-		const [x0, x1] = [Math.min(start[0], at[0]), Math.max(start[0], at[0])]
-		const [y0, y1] = [Math.min(start[1], at[1]), Math.max(start[1], at[1])]
-		const sides: { a: Point; b: Point }[] = [
-			{ a: [x0, y0], b: [x1, y0] },
-			{ a: [x1, y0], b: [x1, y1] },
-			{ a: [x1, y1], b: [x0, y1] },
-			{ a: [x0, y1], b: [x0, y0] },
-		]
-		const build = plan ? plan.walls.map(([a, b]): { a: Point; b: Point } => ({ a, b })) : sides
-		return { sides, walls: build, room: plan?.room ?? null }
 	})
 
 	/** The room edge being drawn: from its last corner to the pointer. */
@@ -5706,11 +5585,6 @@ export function DrawnPlanEditor(props: {
 								<For each={BUILD_TILES}>{tileButton}</For>
 							</div>
 						</Match>
-						<Match when={mode() === 'furnish'}>
-							<div class="drawn-plan-tiles">
-								<For each={FURNISH_TILES}>{tileButton}</For>
-							</div>
-						</Match>
 						<Match when={mode() === 'network'}>
 							<div class="drawn-plan-network">
 								<div class="drawn-plan-tiles">
@@ -5741,7 +5615,7 @@ export function DrawnPlanEditor(props: {
 	function toolFields(): JSX.Element {
 		return (
 			<>
-				<Show when={tool() === 'wall' || tool() === 'roomWalls'}>
+				<Show when={tool() === 'wall'}>
 					<div class="drawn-plan-fields">
 						<NumberField
 							label={t('drawnPlan.newWallThickness')}
@@ -5883,9 +5757,6 @@ export function DrawnPlanEditor(props: {
 				<Match when={tool() === 'deskGroup'}>{t('drawnPlan.deskGroupHint')}</Match>
 				<Match when={tool() === 'room'}>
 					{t(roomDraft() ? 'drawnPlan.roomNextHint' : 'drawnPlan.roomHint')}
-				</Match>
-				<Match when={tool() === 'roomWalls'}>
-					{t(rectStart() ? 'drawnPlan.roomWallsNextHint' : 'drawnPlan.roomWallsHint')}
 				</Match>
 			</Switch>
 		)
@@ -6638,6 +6509,8 @@ export function DrawnPlanEditor(props: {
 											GRID_STEPS.find((step) => step === value) ??
 												DEFAULT_GRID_STEP,
 										)
+										// Hand the keys back to the plan's shortcuts.
+										e.currentTarget.blur()
 									}}
 								>
 									<For each={GRID_STEPS}>
@@ -6756,37 +6629,6 @@ export function DrawnPlanEditor(props: {
 										class="drawn-plan-room-area drawn-plan-ghost"
 										points={svgPoints(points())}
 									/>
-								)}
-							</Show>
-							<Show when={draftWallRoom()}>
-								{(
-									draft: () => {
-										walls: { a: Point; b: Point }[]
-										room: Point[] | null
-									},
-								) => (
-									<>
-										<Show when={draft().room}>
-											{(points: () => Point[]) => (
-												<polygon
-													class="drawn-plan-room-area drawn-plan-ghost"
-													points={svgPoints(points())}
-												/>
-											)}
-										</Show>
-										<For each={draft().walls}>
-											{(line: { a: Point; b: Point }) => (
-												<line
-													class="drawn-plan-draft"
-													x1={line.a[0]}
-													y1={line.a[1]}
-													x2={line.b[0]}
-													y2={line.b[1]}
-													stroke-width={thickness()}
-												/>
-											)}
-										</For>
-									</>
 								)}
 							</Show>
 							<Show when={draftDesk() ?? (tool() === 'desk' ? quickGhost() : null)}>
@@ -7242,16 +7084,6 @@ export function DrawnPlanEditor(props: {
 							</span>
 						)}
 					</Show>
-					<For each={draftWallRoom()?.sides.slice(0, 2) ?? []}>
-						{(line: { a: Point; b: Point }) => (
-							<span
-								class="drawn-plan-label"
-								style={toPercent(midpoint(line.a, line.b))}
-							>
-								{formatLength(distance(line.a, line.b))}
-							</span>
-						)}
-					</For>
 					<For each={spanMarks()}>
 						{(point: Point) => (
 							<span

@@ -1457,7 +1457,6 @@ export const en = {
 		'Drag onto a wall, or click and then click a wall or drag from wall to wall',
 	'drawnPlan.catalog': 'Catalog',
 	'drawnPlan.modeBuild': 'Build',
-	'drawnPlan.modeFurnish': 'Furnish',
 	'drawnPlan.modeNetwork': 'Network',
 	'drawnPlan.modePlan': 'Plan',
 	'drawnPlan.unplacedCount.one': '{count} rack, device or outlet not on the plan yet',
@@ -1584,9 +1583,6 @@ export const en = {
 	'drawnPlan.deskHint': 'Click to place a desk at the nearest wall, or drag along its back edge.',
 	'drawnPlan.deskNextHint': 'Release at the end of the back edge. V cancels.',
 	'drawnPlan.roomHint': 'Click inside closed walls to fill, or click the corners.',
-	'drawnPlan.toolRoomWalls': 'Room with walls',
-	'drawnPlan.roomWallsHint': 'Drag a rectangle, or click two opposite corners.',
-	'drawnPlan.roomWallsNextHint': 'Click the opposite corner. V cancels.',
 	'drawnPlan.roomNextHint':
 		'Click the next corner, or type a length + Enter. Double-click or Enter closes, V drops.',
 	'drawnPlan.newTrayWidth': 'New tray width (cm)',

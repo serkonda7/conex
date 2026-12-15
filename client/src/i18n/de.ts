@@ -1474,7 +1474,6 @@ export const de: Messages = {
 		'Auf eine Wand ziehen, oder anklicken und dann eine Wand anklicken oder von Wand zu Wand ziehen',
 	'drawnPlan.catalog': 'Katalog',
 	'drawnPlan.modeBuild': 'Bauen',
-	'drawnPlan.modeFurnish': 'Einrichten',
 	'drawnPlan.modeNetwork': 'Netzwerk',
 	'drawnPlan.modePlan': 'Plan',
 	'drawnPlan.unplacedCount.one': '{count} Rack, Gerät oder Dose noch nicht im Plan',
@@ -1605,9 +1604,6 @@ export const de: Messages = {
 		'Klicken stellt einen Tisch an die nächste Wand, oder entlang seiner Rückkante ziehen.',
 	'drawnPlan.deskNextHint': 'Am Ende der Rückkante loslassen. V bricht ab.',
 	'drawnPlan.roomHint': 'In geschlossene Wände klicken zum Füllen, oder die Ecken klicken.',
-	'drawnPlan.toolRoomWalls': 'Raum mit Wänden',
-	'drawnPlan.roomWallsHint': 'Rechteck ziehen oder zwei gegenüberliegende Ecken klicken.',
-	'drawnPlan.roomWallsNextHint': 'Gegenüberliegende Ecke klicken. V bricht ab.',
 	'drawnPlan.roomNextHint':
 		'Nächste Ecke klicken oder Länge + Enter. Doppelklick oder Enter schließt, V verwirft.',
 	'drawnPlan.newTrayWidth': 'Breite neuer Trassen (cm)',
