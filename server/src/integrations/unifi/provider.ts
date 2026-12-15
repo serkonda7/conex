@@ -78,8 +78,15 @@ interface NetworkPort {
 	last_connection?: { last_seen?: number }
 }
 
-/** Per-port settings of a device; `forward: 'disabled'` turns a port off. */
-type PortOverride = Record<string, unknown> & { port_idx: number; forward?: string }
+/**
+ * Per-port settings of a device; `enable: false` turns a port off (current
+ * Network versions ignore the older `forward: 'disabled'`).
+ */
+type PortOverride = Record<string, unknown> & {
+	port_idx: number
+	enable?: boolean
+	forward?: string
+}
 
 interface NetworkDevice {
 	_id?: string
@@ -225,8 +232,9 @@ function portLastSeen(port: NetworkPort, now: number): number | null {
 }
 
 /**
- * `overrides` with port `port` enabled or disabled. Enabling drops the
- * `disabled` forwarding so the port follows its profile again.
+ * `overrides` with port `port` enabled or disabled; the port's other settings
+ * stay, since the controller replaces the whole list. Enabling also drops a
+ * legacy `disabled` forwarding, so the port follows its profile again.
  */
 export function withPortEnabled(
 	overrides: readonly PortOverride[],
@@ -234,15 +242,10 @@ export function withPortEnabled(
 	enabled: boolean,
 ): PortOverride[] {
 	const others = overrides.filter((o) => o.port_idx !== port)
-	const current = overrides.find((o) => o.port_idx === port)
-	if (enabled) {
-		if (!current) {
-			return others
-		}
-		const { forward, ...rest } = current
-		return [...others, forward === 'disabled' ? rest : current]
-	}
-	return [...others, { ...(current ?? { port_idx: port }), forward: 'disabled' }]
+	const { forward, ...rest } = overrides.find((o) => o.port_idx === port) ?? { port_idx: port }
+	const kept =
+		forward === undefined || (enabled && forward === 'disabled') ? rest : { ...rest, forward }
+	return [...others, { ...kept, port_idx: port, enable: enabled }]
 }
 
 /** `data` of a legacy response, or its error message. */
@@ -577,8 +580,8 @@ export class UnifiProvider implements IntegrationProvider {
 	}
 
 	/**
-	 * Disables a port via a port override (`forward: 'disabled'`), or enables
-	 * it by dropping that again; other overrides stay as they are.
+	 * Enables or disables a port via its port override (`enable`); other
+	 * overrides stay as they are.
 	 */
 	async setPortEnabled(
 		externalId: string,
