@@ -452,6 +452,8 @@ export const en = {
 	'auth.usernameOrEmail': 'Username or email',
 	'auth.password': 'Password',
 	'auth.login': 'Log in',
+	'auth.sessionReplaced':
+		'Signed out: this account signed in somewhere else. Log in again to continue here.',
 	'auth.setup': 'First-run setup',
 	'auth.welcome': 'Welcome to Conex',
 	'auth.setupIntro': 'Create an admin account to get started.',

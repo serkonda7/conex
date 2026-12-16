@@ -181,6 +181,11 @@ export const sessions = pgTable(
 		last_seen_at: bigint('last_seen_at', { mode: 'number' }).notNull(),
 		expires_at: bigint('expires_at', { mode: 'number' }).notNull(),
 		/**
+		 * Set when a newer login of the same user ended this session; kept
+		 * (until `sweepExpired`) so the request can say why it was rejected.
+		 */
+		replaced_at: bigint('replaced_at', { mode: 'number' }),
+		/**
 		 * "View as role": the session acts with this role's permissions instead
 		 * of the user's own (see `authenticate`); null = own role. Per session,
 		 * so signing out always ends it.

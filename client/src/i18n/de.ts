@@ -454,6 +454,8 @@ export const de: Messages = {
 	'auth.username': 'Benutzername',
 	'auth.usernameOrEmail': 'Benutzername oder E-Mail',
 	'auth.password': 'Passwort',
+	'auth.sessionReplaced':
+		'Abgemeldet: Dieses Konto wurde an anderer Stelle angemeldet. Melden Sie sich erneut an, um hier weiterzuarbeiten.',
 	'auth.login': 'Anmelden',
 	'auth.setup': 'Ersteinrichtung',
 	'auth.welcome': 'Willkommen bei Conex',

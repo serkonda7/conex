@@ -17,3 +17,9 @@ export const SESSION_TOUCH_INTERVAL_S = 60
 
 /** A session ends this long after login, no matter how active it was. */
 export const SESSION_ABSOLUTE_TIMEOUT_S = 5 * 24 * 60 * 60
+
+/**
+ * `code` of the 401 body for a session that a newer login of the same user
+ * ended: signing in ends the user's other sessions.
+ */
+export const SESSION_REPLACED_CODE = 'session_replaced'

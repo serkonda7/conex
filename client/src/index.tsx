@@ -1,6 +1,6 @@
 import { render } from 'solid-js/web'
 
-import { fetchMe, fetchSetupStatus } from './api/auth'
+import { fetchSession, fetchSetupStatus } from './api/auth'
 import App from './app/App'
 import { preloadRoute } from './app/routes'
 import { initLocale } from './i18n'
@@ -14,11 +14,11 @@ if (root === null) {
 }
 
 // Only anonymous sessions need to check for first-run setup.
-const session = fetchMe().then(async (user) => {
+const session = fetchSession().then(async ({ user, replaced }) => {
 	if (user) {
 		preloadRoute(path(), user)
 	}
-	return { user, needsSetup: user === null && (await fetchSetupStatus()) === true }
+	return { user, replaced, needsSetup: user === null && (await fetchSetupStatus()) === true }
 })
 
 // Components translate while rendering, so the dictionary has to be there.

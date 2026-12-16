@@ -2,9 +2,11 @@
  * Sign-in gate: the login form, or the first-run form that creates the
  * admin account on a fresh database.
  */
+
+import { IconInfoCircle } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import type { InputEventAndTarget } from 'shared/src/types'
-import { createSignal, type JSX, onMount } from 'solid-js'
+import { createSignal, type JSX, onMount, Show } from 'solid-js'
 import { fetchMe, login, type SessionUser, setupAdmin } from '../api/auth'
 import { InlineError } from '../components/feedback'
 import { t } from '../i18n'
@@ -71,7 +73,11 @@ function AuthShell(props: { children: JSX.Element }): JSX.Element {
 	)
 }
 
-export function LoginPage(props: { onLogin: (user: SessionUser) => void }): JSX.Element {
+export function LoginPage(props: {
+	/** A newer login of the same account ended the previous session. */
+	replaced?: boolean
+	onLogin: (user: SessionUser) => void
+}): JSX.Element {
 	const [username, setUsername] = createSignal('')
 	const [password, setPassword] = createSignal('')
 	const [error, setError] = createSignal<string | null>(null)
@@ -99,6 +105,12 @@ export function LoginPage(props: { onLogin: (user: SessionUser) => void }): JSX.
 
 	return (
 		<AuthShell>
+			<Show when={props.replaced === true}>
+				<div class="auth-notice" role="status">
+					<IconInfoCircle size={18} aria-hidden="true" />
+					<span>{t('auth.sessionReplaced')}</span>
+				</div>
+			</Show>
 			<form onSubmit={handleLogin}>
 				<AuthInput
 					id="login-username"

@@ -6,6 +6,7 @@
 import { Result } from 'better-result'
 import { hc } from 'hono/client'
 import type { AppType } from 'server/src/index'
+import { SESSION_REPLACED_CODE } from 'shared/src/session'
 import type { DeleteContentsJson, FloorplanImpactJson, Page } from 'shared/src/types'
 import { type PluralKey, t, tp } from '../i18n'
 import { api_fetch, invalidate_queries } from '../lib/query'
@@ -87,14 +88,25 @@ function delete_contents(data: unknown): DeleteContentsJson | null {
 	return { sites: count(sites), site_groups: count(site_groups), locations: count(locations) }
 }
 
+/** Why the server rejected the session: timed out / signed out, or a newer login elsewhere. */
+export type SignedOutReason = 'expired' | 'replaced'
+
+/** Reads the reason from a 401 response body. */
+export async function signed_out_reason(res: ApiResponse): Promise<SignedOutReason> {
+	const data: unknown = await res.json().catch(() => null)
+	const code =
+		typeof data === 'object' && data !== null ? (data as { code?: unknown }).code : null
+	return code === SESSION_REPLACED_CODE ? 'replaced' : 'expired'
+}
+
 /** Notified on every 401, so the UI can return to the login page. */
-let unauthorized_handler: (() => void) | null = null
+let unauthorized_handler: ((reason: SignedOutReason) => void) | null = null
 
 /**
  * Registers the callback for rejected requests. A 401 can happen at any time
  * because sessions time out, so this is handled centrally instead of per call.
  */
-export function set_unauthorized_handler(handler: () => void): void {
+export function set_unauthorized_handler(handler: (reason: SignedOutReason) => void): void {
 	unauthorized_handler = handler
 }
 
@@ -116,7 +128,7 @@ function error_message(data: unknown, fallback_msg: string): string {
  */
 export async function to_result<T>(res: ApiResponse, fallback: string): Promise<Result<T, Error>> {
 	if (res.status === 401) {
-		unauthorized_handler?.()
+		unauthorized_handler?.(await signed_out_reason(res))
 		return Result.err(new UnauthorizedError())
 	}
 	if (!res.ok) {

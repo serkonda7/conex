@@ -10,7 +10,7 @@ import { type SessionUser, SessionUserSchema, type ViewAsRoleJson } from 'shared
 import * as v from 'valibot'
 import { t } from '../i18n'
 import { api_fetch } from '../lib/query'
-import { post_json, to_result } from './client'
+import { post_json, signed_out_reason, to_result } from './client'
 
 export type { SessionUser, ViewAsRoleJson }
 
@@ -41,15 +41,24 @@ export async function setupAdmin(username: string, password: string): Promise<Re
 
 /** Current session identity, or null when logged out/unreachable. Never throws. */
 export async function fetchMe(): Promise<SessionUser | null> {
+	return (await fetchSession()).user
+}
+
+/**
+ * The signed-in user, or null plus whether a newer login elsewhere ended
+ * the session (the login page then says so).
+ */
+export async function fetchSession(): Promise<{ user: SessionUser | null; replaced: boolean }> {
 	try {
 		const res = await fetch('/api/auth/me')
 		if (!res.ok) {
-			return null
+			const replaced = res.status === 401 && (await signed_out_reason(res)) === 'replaced'
+			return { user: null, replaced }
 		}
 		const parsed = v.safeParse(SessionUserSchema, await res.json())
-		return parsed.success ? parsed.output : null
+		return { user: parsed.success ? parsed.output : null, replaced: false }
 	} catch {
-		return null
+		return { user: null, replaced: false }
 	}
 }
 
