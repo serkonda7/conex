@@ -7986,7 +7986,7 @@ a.drawn-plan-name:hover {
 	stroke-dasharray: 8 4;
 }
 
-/* Network mode: the cable tray tile, then the unplaced objects below it. */
+/* Network mode: the unplaced objects. */
 .drawn-plan-network {
 	display: flex;
 	flex: 1;
@@ -8003,7 +8003,6 @@ a.drawn-plan-name:hover {
 	max-height: none;
 	padding: 0.5rem 0.6rem;
 	border: none;
-	border-top: 1px solid var(--border);
 	border-radius: 0;
 }
 

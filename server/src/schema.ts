@@ -1312,7 +1312,13 @@ export const floorplan_drawings = pgTable(
 			.default([]),
 		trays: jsonb('trays')
 			.$type<
-				{ a: [number, number]; b: [number, number]; width: number; elevation: number }[]
+				{
+					a: [number, number]
+					b: [number, number]
+					width: number
+					elevation: number
+					location_id?: number
+				}[]
 			>()
 			.notNull()
 			.default([]),

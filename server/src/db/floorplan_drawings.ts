@@ -6,7 +6,7 @@
  * rack, device and outlet markers.
  *
  * The drawn elements are one JSON document per kind, replaced with every
- * save. Desks (also those of desk groups) and rooms may link to a location of the owner's scope by id:
+ * save. Desks (also those of desk groups), rooms and cable trays may link to a location of the owner's scope by id:
  * new links are checked on save, and reads resolve them (`linked_locations`)
  * as far as the location exists and the requester may see it.
  * Markers reference racks, devices, rear ports and jacks, so they live in
@@ -378,7 +378,7 @@ async function linkedLocations(
 }
 
 /**
- * Locations in the owner's scope that desks and rooms may link to: the
+ * Locations in the owner's scope that desks, rooms and trays may link to: the
  * site's locations, or the owning location and those below it. Leaves out
  * locations outside `scopeTenantIds`.
  */
@@ -641,7 +641,7 @@ export async function listDrawingCandidates(
 
 /**
  * Checks a save against the owner: the reference image is one of the
- * owner's attachments; desks, desk groups and rooms link to visible locations in the
+ * owner's attachments; desks, desk groups, rooms and trays link to visible locations in the
  * owner's scope (links already stored pass as they are, so a hidden or
  * deleted location never blocks a save); placed racks and devices exist, are visible, occur
  * once, lie in the owner's scope and are not on another drawn plan; placed

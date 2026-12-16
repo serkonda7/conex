@@ -3338,6 +3338,9 @@ export const FloorplanStairSchema = v.pipe(
 
 export type FloorplanStair = v.InferOutput<typeof FloorplanStairSchema>
 
+/** A location a drawn desk, room or cable tray links to; missing for a plain drawing. */
+const LinkedLocationEntry = v.optional(IdSchema, undefined)
+
 /** Narrowest and widest cable tray, cm. */
 export const MIN_TRAY_WIDTH = 5
 export const MAX_TRAY_WIDTH = 200
@@ -3349,6 +3352,7 @@ export const DEFAULT_TRAY_ELEVATION = 230
  * A straight run of cable tray from `a` to `b` (cm), `width` cm wide and
  * centered on that line, its bottom `elevation` cm above the floor (0 lies
  * on the floor). Runs meeting at an end form bends and junctions, like walls.
+ * It may link to a location of any type, the area it serves.
  */
 export const FloorplanTraySchema = v.pipe(
 	v.strictObject({
@@ -3360,6 +3364,7 @@ export const FloorplanTraySchema = v.pipe(
 			v.maxValue(MAX_TRAY_WIDTH, `Cable trays are at most ${MAX_TRAY_WIDTH} cm wide`),
 		),
 		elevation: v.optional(heightSchema('Cable tray height', 0), DEFAULT_TRAY_ELEVATION),
+		location_id: LinkedLocationEntry,
 	}),
 	v.check(
 		(tray) => tray.a[0] !== tray.b[0] || tray.a[1] !== tray.b[1],
@@ -3462,9 +3467,6 @@ const DeskHeightSchema = v.optional(
 	),
 	DEFAULT_DESK_HEIGHT,
 )
-
-/** A location a drawn desk or room links to; missing for a plain drawing. */
-const LinkedLocationEntry = v.optional(IdSchema, undefined)
 
 /**
  * A rectangular desk: its back edge from `a` to `b` (cm) and `depth` cm
@@ -3574,7 +3576,7 @@ export const FloorplanRoomSchema = v.strictObject({
 
 export type FloorplanRoom = v.InferOutput<typeof FloorplanRoomSchema>
 
-/** A location a desk or room of a drawn plan links to, or may link to. */
+/** A location a desk, room or cable tray of a drawn plan links to, or may link to. */
 export interface FloorplanLinkLocationJson {
 	id: number
 	name: string

@@ -329,11 +329,12 @@ function polygonArea(points: readonly Point[]): number {
 	return Math.abs(twice) / 2
 }
 
-/** Plans whose rooms, desks or desk groups link to `locationId` (a value or a column). */
+/** Plans whose rooms, desks, desk groups or cable trays link to `locationId` (a value or a column). */
 export function linksLocationSql(locationId: number | SQL | PgColumn): SQL<boolean> {
 	return sql<boolean>`(
 		exists (select 1 from jsonb_array_elements(${floorplan_drawings.rooms}) r where (r->>'location_id')::int = ${locationId})
 		or exists (select 1 from jsonb_array_elements(${floorplan_drawings.desks}) d where (d->>'location_id')::int = ${locationId})
+		or exists (select 1 from jsonb_array_elements(${floorplan_drawings.trays}) t where (t->>'location_id')::int = ${locationId})
 		or exists (
 			select 1 from jsonb_array_elements(${floorplan_drawings.desk_groups}) g,
 			jsonb_array_elements(g->'location_ids') l
@@ -600,15 +601,16 @@ const planLinkColumns = {
 	owner_name: sql<string>`coalesce(${sites.name}, ${locations.name})`,
 }
 
-/** Location ids the plan's desks, desk groups and rooms link to, each once. */
+/** Location ids the plan's desks, desk groups, rooms and cable trays link to, each once. */
 export function linkedLocationIds(plan: {
 	desks: { location_id?: number }[]
 	desk_groups: { location_ids: (number | null)[] }[]
 	rooms: { location_id?: number }[]
+	trays: { location_id?: number }[]
 }): number[] {
 	return [
 		...new Set([
-			...[...plan.desks, ...plan.rooms].flatMap((item) =>
+			...[...plan.desks, ...plan.rooms, ...plan.trays].flatMap((item) =>
 				item.location_id === undefined ? [] : [item.location_id],
 			),
 			...plan.desk_groups.flatMap((group) =>
@@ -642,6 +644,7 @@ export async function linkingPlans(
 			rooms: floorplan_drawings.rooms,
 			desks: floorplan_drawings.desks,
 			desk_groups: floorplan_drawings.desk_groups,
+			trays: floorplan_drawings.trays,
 		})
 		.from(floorplan_drawings)
 		.leftJoin(sites, eq(sites.id, floorplan_drawings.site_id))
@@ -657,8 +660,8 @@ export async function linkingPlans(
 		)
 		.orderBy(asc(planLinkColumns.owner_name), asc(floorplan_drawings.id))
 	const wanted = new Set(locationIds)
-	for (const { rooms, desks, desk_groups, ...plan } of plans) {
-		for (const id of linkedLocationIds({ rooms, desks, desk_groups })) {
+	for (const { rooms, desks, desk_groups, trays, ...plan } of plans) {
+		for (const id of linkedLocationIds({ rooms, desks, desk_groups, trays })) {
 			if (wanted.has(id) && !linking.has(id)) {
 				linking.set(id, plan)
 			}

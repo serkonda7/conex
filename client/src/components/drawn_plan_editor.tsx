@@ -18,8 +18,8 @@
  *   hinge, duplicate and delete it.
  * - Layout: the tool rail over the stage (select, pick up, demolish, snap),
  *   a hint bar for the active tool, and the catalog dock right of the stage:
- *   Build (walls & rooms, doors & windows, stairs & pillars, desks), Network (cable trays and the unplaced racks, devices and
- *   outlets) and Plan (sheet, reference image, building), next to the
+ *   Build (walls & rooms, doors & windows, stairs & pillars, desks, cable
+ *   trays), Network (the unplaced racks, devices and outlets) and Plan (sheet, reference image, building), next to the
  *   active tool's fields.
  * - Pick up: a click on an element makes its tool active with its
  *   settings (thickness, height, width, size, shape). Demolish: a click
@@ -72,7 +72,8 @@
  *   wall ends, then onto walls; pillars, stairs, desks, desk groups and
  *   rooms to the walls' faces and to each other's corners and edges (and
  *   the dividers' faces), trays and dividers to the faces and others of
- *   their kind, markers to desks and rooms, outlets onto wall faces. A moved object snaps corner
+ *   their kind, markers to desks and rooms, devices and outlets onto cable
+ *   trays (taking the tray's height), outlets onto wall faces. A moved object snaps corner
  *   on corner or flush against an edge (sliding into the next contact), else
  *   lines up its edges or center with other objects along dashed guides;
  *   otherwise everything takes 10 cm steps. Lines from a previous point keep
@@ -717,9 +718,8 @@ const BUILD_TILES: CatalogTile[] = [
 	{ tool: 'sliding_door' },
 	{ tool: 'desk' },
 	{ tool: 'deskGroup' },
+	{ tool: 'tray' },
 ]
-
-const NETWORK_TILES: CatalogTile[] = [{ tool: 'tray' }]
 
 /** Mode of the dock that holds `tool`; `null` for the rail's tools. */
 function catalogMode(tool: Tool): DockMode | null {
@@ -727,9 +727,6 @@ function catalogMode(tool: Tool): DockMode | null {
 		tiles.some((tile: CatalogTile) => tile.tool === tool)
 	if (holds(BUILD_TILES)) {
 		return 'build'
-	}
-	if (holds(NETWORK_TILES)) {
-		return 'network'
 	}
 	return tool === 'image' || tool === 'calibrate' || tool === 'align' ? 'plan' : null
 }
@@ -1201,6 +1198,7 @@ function toPut(state: Snapshot): FloorplanDrawingPut {
 				b: roundPoint(tray.b),
 				width: round2(tray.width),
 				elevation: round2(tray.elevation),
+				...(tray.location_id === undefined ? {} : { location_id: tray.location_id }),
 			})),
 		desks: state.desks
 			.filter((desk: EditDesk) => distance(desk.a, desk.b) >= MIN_WALL)
@@ -1373,7 +1371,7 @@ function PillarFields(props: {
 	)
 }
 
-/** The location a desk or room links to, picked from the owner's locations. */
+/** The location a desk or cable tray links to, picked from the owner's locations of any type. */
 function LocationField(props: {
 	/** Field label; "Location" without one. */
 	label?: string
@@ -1699,7 +1697,7 @@ export function DrawnPlanEditor(props: {
 	)
 	const [candidates] = createRowsFor(() => props.drawing.id, fetch_drawing_candidates, setError)
 	const [linkLocations] = createRowsFor(() => props.drawing.id, fetch_drawing_locations, setError)
-	/** Names of every location a desk, desk group or room may show: those linked on load, then the candidates. */
+	/** Names of every location a desk, desk group, room or tray may show: those linked on load, then the candidates. */
 	const knownLocations = createMemo(() =>
 		locationNames([...props.drawing.linked_locations, ...(linkLocations() ?? [])]),
 	)
@@ -3063,40 +3061,65 @@ export function DrawnPlanEditor(props: {
 		setSelected({ kind: 'marker', id: placement.id })
 		const from = stagePoint(e)
 		const start: Point = [placement.x, placement.y]
+		const elevation = placement.elevation
 		const targets = markerTargets(placement.id)
-		const outlet = placement.port !== null
 		startEdit(e, (at: Point, ev: PointerEvent) => {
 			const raw: Point = [start[0] + at[0] - from[0], start[1] + at[1] - from[1]]
-			const mounted = outlet ? snapOutlet(ev, raw) : null
+			const mounted = snapMount(ev, raw, placement)
 			if (mounted) {
-				patchPlacement(placement.id, { x: mounted[0], y: mounted[1] })
+				patchPlacement(placement.id, {
+					x: mounted.at[0],
+					y: mounted.at[1],
+					elevation: mounted.elevation ?? elevation,
+				})
 				return
 			}
 			const [dx, dy] = keepOnSheet(
 				[start],
 				snapMove(ev, [start], [], [at[0] - from[0], at[1] - from[1]], targets),
 			)
-			patchPlacement(placement.id, { x: start[0] + dx, y: start[1] + dy })
+			patchPlacement(placement.id, { x: start[0] + dx, y: start[1] + dy, elevation })
 		})
 	}
 
 	/**
-	 * An outlet at `raw` while snapping: on the nearest wall face within the
-	 * snap range (or from inside the wall), which `mountedFace` then
-	 * highlights; `null` when none is close.
+	 * A device or outlet marker at `raw` while snapping: on the center line of
+	 * the nearest cable tray within the snap range, at the tray's height, or
+	 * (an outlet) on the nearest wall face, which `mountedFace` then
+	 * highlights; whichever lies closer. `null` when none is close, and for racks.
 	 */
-	function snapOutlet(e: { altKey: boolean }, raw: Point): Point | null {
-		if (!snapping(e)) {
+	function snapMount(
+		e: { altKey: boolean },
+		raw: Point,
+		marker: Pick<FloorplanDrawingPlacementJson, 'port' | 'device_id'>,
+	): { at: Point; elevation: number | null } | null {
+		const outlet = marker.port !== null
+		if (!snapping(e) || (!outlet && marker.device_id === null)) {
 			return null
 		}
-		const mount = wallMountAt(raw, walls(), snapRange())
-		if (!mount) {
+		const reach = snapRange()
+		let best: { at: Point; elevation: number | null; off: number } | null = null
+		for (const tray of trays()) {
+			const { point, distance: d } = projectOnSegment(raw, tray.a, tray.b)
+			const off = Math.max(0, d - tray.width / 2)
+			if (off <= reach && (!best || off < best.off)) {
+				best = { at: point, elevation: tray.elevation, off }
+			}
+		}
+		const wall = outlet ? wallMountAt(raw, walls(), reach) : null
+		if (wall) {
+			const off = distance(raw, wall.at)
+			if (!best || off < best.off) {
+				best = { at: wall.at, elevation: null, off }
+			}
+		}
+		if (!best) {
 			return null
 		}
 		const { width, height } = sheet()
-		setSnapMark(null)
 		setGuides([])
-		return clampPoint(mount.at, width, height)
+		setSnapMark(best.elevation === null ? null : best.at)
+		return { at: clampPoint(best.at, width, height), elevation: best.elevation }
 	}
 
 	function dragReference(e: PointerEvent): void {
@@ -4239,7 +4262,7 @@ export function DrawnPlanEditor(props: {
 		}
 	}
 
-	/** Places `candidate` at `at`; an outlet snaps onto a nearby wall face (`e`: Alt skips it). */
+	/** Places `candidate` at `at`; a device or outlet snaps onto a nearby tray, an outlet onto a wall face (`e`: Alt skips it). */
 	function addPlacement(
 		candidate: FloorplanCandidateJson,
 		at: Point,
@@ -4252,7 +4275,8 @@ export function DrawnPlanEditor(props: {
 		checkpoint()
 		showLayer('network')
 		const id = freshId()
-		const [x, y] = (candidate.port !== null && snapOutlet(e, at)) || at
+		const mounted = snapMount(e, at, candidate)
+		const [x, y] = mounted?.at ?? at
 		setSnapMark(null)
 		setPlacements((all: FloorplanDrawingPlacementJson[]) => [
 			...all,
@@ -4268,7 +4292,7 @@ export function DrawnPlanEditor(props: {
 				name: candidate.name,
 				status: candidate.status,
 				role_icon: candidate.role_icon,
-				elevation: defaultMarkerElevation(candidate),
+				elevation: mounted?.elevation ?? defaultMarkerElevation(candidate),
 				rack_units: null,
 			},
 		])
@@ -5692,9 +5716,6 @@ export function DrawnPlanEditor(props: {
 						</Match>
 						<Match when={mode() === 'network'}>
 							<div class="drawn-plan-network">
-								<div class="drawn-plan-tiles">
-									<For each={NETWORK_TILES}>{tileButton}</For>
-								</div>
 								<div class="floorplan-palette drawn-plan-objects">
 									{objectsPane()}
 								</div>
@@ -6342,6 +6363,15 @@ export function DrawnPlanEditor(props: {
 								on_commit={(value: number) => {
 									checkpoint()
 									patchTray(tray().id, { elevation: value })
+								}}
+							/>
+							<LocationField
+								value={tray().location_id}
+								locations={linkLocations() ?? []}
+								known={knownLocations()}
+								on_commit={(location_id: number | undefined) => {
+									checkpoint()
+									patchTray(tray().id, { location_id })
 								}}
 							/>
 						</div>
