@@ -1,6 +1,6 @@
 /**
  * /document-texts — the hand-written Markdown chapters of the customer
- * documents (backup and restore plan, BCM concept). The tenant follows the
+ * documents (backup and restore plan). The tenant follows the
  * top-bar tenant context (the picker here sets it); pick a document, edit its
  * sections, save each section on its own. Read-only without edit.
  */
@@ -24,19 +24,11 @@ import { contextTenantRows, newObjectTenantId, setTenantContext } from '../../li
 /** Message keys of the document kinds. */
 const KIND_KEYS: Record<DocumentTextKind, MessageKey> = {
 	backup_plan: 'docText.kind.backup_plan',
-	bcm_concept: 'docText.kind.bcm_concept',
 }
 
 /** Message keys of the section titles (shared where a title is the same). */
 const SECTION_KEYS: Record<DocumentTextSection, MessageKey> = {
 	introduction: 'docText.sec.introduction',
-	scope: 'docText.sec.scope',
-	critical_processes: 'docText.sec.critical_processes',
-	emergency_organisation: 'docText.sec.emergency_organisation',
-	escalation: 'docText.sec.escalation',
-	recovery_strategy: 'docText.sec.recovery_strategy',
-	communication: 'docText.sec.communication',
-	tests_and_reviews: 'docText.sec.tests_and_reviews',
 	backup_strategy: 'docText.sec.backup_strategy',
 	restore_procedure: 'docText.sec.restore_procedure',
 	notes: 'docText.sec.notes',

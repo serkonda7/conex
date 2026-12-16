@@ -11,8 +11,6 @@ export const DOCUMENT_KINDS = [
 	'room_sheet',
 	'panel_sheet',
 	'msp_report',
-	'backup_plan',
-	'bcm_concept',
 ] as const
 export const DocumentKindSchema = v.picklist(DOCUMENT_KINDS)
 export type DocumentKind = v.InferOutput<typeof DocumentKindSchema>
@@ -71,7 +69,7 @@ export type SiteDocOptions = v.InferOutput<typeof SiteDocOptionsSchema>
  * Text chapters a document is written with, per tenant (`document_texts`,
  * edited on the tenant page). Append kinds only: they are stored.
  */
-export const DOCUMENT_TEXT_KINDS = ['backup_plan', 'bcm_concept'] as const
+export const DOCUMENT_TEXT_KINDS = ['backup_plan'] as const
 export const DocumentTextKindSchema = v.picklist(DOCUMENT_TEXT_KINDS)
 export type DocumentTextKind = v.InferOutput<typeof DocumentTextKindSchema>
 
@@ -83,31 +81,15 @@ export const BACKUP_PLAN_SECTIONS = [
 	'notes',
 ] as const
 
-/** Section keys of the BCM concept, in document order. */
-export const BCM_CONCEPT_SECTIONS = [
-	'introduction',
-	'scope',
-	'critical_processes',
-	'emergency_organisation',
-	'escalation',
-	'recovery_strategy',
-	'communication',
-	'tests_and_reviews',
-] as const
-
 /** Section keys per kind; builders and the editor both read them from here. */
 export const DOCUMENT_TEXT_SECTIONS: Record<DocumentTextKind, readonly string[]> = {
 	backup_plan: BACKUP_PLAN_SECTIONS,
-	bcm_concept: BCM_CONCEPT_SECTIONS,
 }
 
-export type DocumentTextSection =
-	(typeof BACKUP_PLAN_SECTIONS)[number] | (typeof BCM_CONCEPT_SECTIONS)[number]
+export type DocumentTextSection = (typeof BACKUP_PLAN_SECTIONS)[number]
 
 /** Every section key of any kind (the route validates a pair with its kind). */
-export const DocumentTextSectionSchema = v.picklist([
-	...new Set([...BACKUP_PLAN_SECTIONS, ...BCM_CONCEPT_SECTIONS]),
-] as [DocumentTextSection, ...DocumentTextSection[]])
+export const DocumentTextSectionSchema = v.picklist(BACKUP_PLAN_SECTIONS)
 
 /** Body of one section: Markdown. Empty deletes the section's text. */
 export const DOCUMENT_TEXT_MAX_LENGTH = 50_000
@@ -278,58 +260,7 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.syncSystem',
 	'document.syncMessage',
 	'document.syncGeneral',
-	'document.backupPlan',
-	'document.bcmConcept',
-	'document.backupPlanNoTexts',
-	'document.bcmNoTexts',
-	'document.systemsOverview',
-	'document.restoreOrderShort',
-	'document.rto',
-	'document.rpo',
-	'document.rtoRpoLegend',
-	'document.whoToCall',
-	'document.remarks',
-	'document.noRestorePlans',
-	'document.unplannedSystems',
-	'document.unplannedNotice',
-	'document.backupStatusSection',
-	'document.backupStatusBasis',
-	'document.reportDate',
-	'document.restoreOrder',
-	'document.restoreOrderNotice',
-	'document.restoreOrderReference',
-	'document.noContacts',
-	'document.criticalSystems',
-	'document.criticalSystemsNotice',
-	'document.escalationMatrix',
-	'document.escalationNotice',
-	'document.function',
-	'document.phone',
-	'document.mobile',
-	'document.serviceLevels',
-	'document.serviceLevel',
-	'document.serviceHours',
-	'document.holidays',
-	'document.priority',
-	'document.responseTime',
-	'document.resolutionTime',
-	'document.clock',
-	'document.bestEffort',
-	'document.aroundTheClock',
-	'document.withinServiceHours',
 	'entity.device.one',
-	'document.vmShort',
-	'docText.sec.introduction',
-	'docText.sec.scope',
-	'docText.sec.critical_processes',
-	'docText.sec.emergency_organisation',
-	'docText.sec.escalation',
-	'docText.sec.recovery_strategy',
-	'docText.sec.communication',
-	'docText.sec.tests_and_reviews',
-	'docText.sec.backup_strategy',
-	'docText.sec.restore_procedure',
-	'docText.sec.notes',
 ] as const
 export type DocumentMessageKey = (typeof DOCUMENT_MESSAGE_KEYS)[number]
 

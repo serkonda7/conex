@@ -72,8 +72,6 @@ import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
 /** Documents about a tenant, with their names in the menu and dialog. */
 const PRINT_NAMES = {
 	msp_report: 'document.mspReport',
-	backup_plan: 'document.backupPlan',
-	bcm_concept: 'document.bcmConcept',
 } as const
 type PrintKind = keyof typeof PRINT_NAMES
 const PRINT_KINDS = Object.keys(PRINT_NAMES) as PrintKind[]

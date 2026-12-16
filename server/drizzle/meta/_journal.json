@@ -428,6 +428,13 @@
       "when": 1797434853851,
       "tag": "0060_session_replaced",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797435949411,
+      "tag": "0061_drop_bcm_concept",
+      "breakpoints": true
     }
   ]
 }

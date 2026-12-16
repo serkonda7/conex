@@ -103,7 +103,7 @@ export const tenantsApp = new Hono()
 			)
 		},
 	)
-	// Text chapters of the backup and restore plan and the BCM concept. Read
+	// Text chapters of the backup and restore plan. Read
 	// with the tenant's view; written by global users with edit.
 	.get(
 		'/:id/document-texts',

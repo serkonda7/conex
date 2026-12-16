@@ -960,8 +960,8 @@ export const object_modules = pgTable(
 )
 
 // ---------------------------------------------------------------------------
-// Text chapters of a tenant's printed documents (backup and restore plan,
-// BCM concept), one Markdown body per kind and section. An empty body means
+// Text chapters of a tenant's printed documents (backup and restore plan),
+// one Markdown body per kind and section. An empty body means
 // no row. Removed with the tenant.
 // ---------------------------------------------------------------------------
 
