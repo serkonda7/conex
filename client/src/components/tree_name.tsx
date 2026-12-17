@@ -22,19 +22,28 @@ function* ancestors<T extends { id: number; parent_id: number | null }>(
 	}
 }
 
+/** Ancestor labels of each row, outermost first, from the parent links within `rows`. */
+export function treeAncestors<T extends { id: number; parent_id: number | null; name: string }>(
+	rows: readonly T[],
+	label: (row: T) => string = (row: T): string => row.name,
+): Map<number, string[]> {
+	const byId = new Map(rows.map((r) => [r.id, r]))
+	const out = new Map<number, string[]>()
+	for (const row of rows) {
+		out.set(row.id, [...ancestors(byId, row)].map(label).reverse())
+	}
+	return out
+}
+
 /** Full `parent > child` path of each row, from the parent links within `rows`. */
 export function treePaths<T extends { id: number; parent_id: number | null; name: string }>(
 	rows: readonly T[],
 	label: (row: T) => string = (row: T): string => row.name,
 ): Map<number, string> {
-	const byId = new Map(rows.map((r) => [r.id, r]))
+	const ancestorsById = treeAncestors(rows, label)
 	const out = new Map<number, string>()
 	for (const row of rows) {
-		const trail = [label(row)]
-		for (const node of ancestors(byId, row)) {
-			trail.unshift(label(node))
-		}
-		out.set(row.id, trail.join(' > '))
+		out.set(row.id, [...(ancestorsById.get(row.id) ?? []), label(row)].join(' > '))
 	}
 	return out
 }

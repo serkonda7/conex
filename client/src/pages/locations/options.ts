@@ -1,10 +1,12 @@
 /**
- * Location select options: the full `parent > child` path as label, in tree
- * order (each location right after its parent), so nested locations stay
- * distinguishable and grouped, each with its location type icon.
+ * Location select options: the location's name as label and its ancestors
+ * (`Site > Hall`) as muted detail, in tree order (each location right after
+ * its parent), so nested locations stay distinguishable and grouped, each
+ * with its location type icon.
  */
+import { IconMapPin } from '@tabler/icons-solidjs'
 import type { FormOption } from '../../components/form'
-import { treePaths } from '../../components/tree_name'
+import { treeAncestors } from '../../components/tree_name'
 import { locationTypeIcon } from '../../lib/icons'
 
 interface LocationNode {
@@ -20,7 +22,7 @@ interface LocationNode {
  * cannot move under itself).
  */
 export function locationOptions(rows: readonly LocationNode[], exclude?: number): FormOption[] {
-	const paths = treePaths(rows)
+	const ancestors = treeAncestors(rows)
 	const ids = new Set(rows.map((r) => r.id))
 	const children = new Map<number | null, LocationNode[]>()
 	for (const row of rows) {
@@ -44,7 +46,8 @@ export function locationOptions(rows: readonly LocationNode[], exclude?: number)
 			visited.add(row.id)
 			out.push({
 				value: row.id,
-				label: paths.get(row.id) ?? row.name,
+				label: row.name,
+				detail: (ancestors.get(row.id) ?? []).join(' > '),
 				icon: locationTypeIcon(row.type),
 			})
 			walk(row.id)
@@ -64,13 +67,18 @@ interface DeskRow {
 	path: readonly string[]
 }
 
-/** Options for desks, each labeled `Site > Ancestor > Desk` and sorted by label. */
+/**
+ * Options for desks: the name, then its ancestors and its site as detail
+ * columns, sorted by the full path.
+ */
 export function deskOptions(rows: readonly DeskRow[]): FormOption[] {
 	return rows
-		.map((row) => ({
+		.map((row) => ({ row, sortKey: [row.site_name, ...row.path, row.name].join(' > ') }))
+		.sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+		.map(({ row }) => ({
 			value: row.id,
-			label: [row.site_name, ...row.path, row.name].join(' > '),
+			label: row.name,
+			detail: [row.path.join(' > '), { text: row.site_name, icon: IconMapPin }],
 			icon: locationTypeIcon(row.type),
 		}))
-		.sort((a, b) => a.label.localeCompare(b.label))
 }
