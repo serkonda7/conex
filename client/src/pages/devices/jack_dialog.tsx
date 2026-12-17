@@ -1,4 +1,5 @@
 import { IconPencil, IconUnlink } from '@tabler/icons-solidjs'
+import { invalidJackNameChars, JACK_NAME_MAX_LENGTH } from 'shared/src/schemas'
 import type { JSX } from 'solid-js'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import {
@@ -9,7 +10,7 @@ import {
 	update_jack,
 } from '../../api/devices'
 import { InlineError } from '../../components/feedback'
-import { TextField } from '../../components/form'
+import { Hint, TextField } from '../../components/form'
 import { Modal } from '../../components/modal'
 import { t } from '../../i18n'
 import { useAction } from '../../lib/resource'
@@ -106,6 +107,13 @@ export function JackDialog(props: {
 	})
 	const pickedPorts = (): InterfaceJson[] => choices().filter((port) => picked().has(port.id))
 	const shownName = (): string => (nameEdited() ? name() : jackName(pickedPorts()))
+	/** Characters of the name the server would reject, shown while typing. */
+	const invalidChars = (): string[] => invalidJackNameChars(shownName().trim())
+	/** True when a typed name repeats the panel's: the jack is always shown with it. */
+	const repeatsPanel = (): boolean => {
+		const panel = props.device_name.trim().toLowerCase()
+		return nameEdited() && panel.length > 1 && shownName().toLowerCase().includes(panel)
+	}
 	/** Edit mode: true when the form differs from the edited jack. */
 	const changed = (): boolean => {
 		const jack = editing()
@@ -251,7 +259,26 @@ export function JackDialog(props: {
 								setName(value)
 								setNameEdited(true)
 							}}
+							maxLength={JACK_NAME_MAX_LENGTH}
 							required
+							hint={
+								<>
+									<Show when={invalidChars().length > 0}>
+										<p class="field-hint field-hint-error" role="status">
+											{t('device.jacks.nameInvalid', {
+												chars: invalidChars()
+													.map((ch) =>
+														ch === ' ' ? t('device.jacks.space') : ch,
+													)
+													.join(' '),
+											})}
+										</p>
+									</Show>
+									<Show when={repeatsPanel()}>
+										<Hint>{t('device.jacks.namePanel')}</Hint>
+									</Show>
+								</>
+							}
 						/>
 						<div class="modal-actions">
 							<button
@@ -259,6 +286,7 @@ export function JackDialog(props: {
 								disabled={
 									pickedPorts().length < 2 ||
 									shownName().trim() === '' ||
+									invalidChars().length > 0 ||
 									(editing() !== null && !changed()) ||
 									action.pending()
 								}
