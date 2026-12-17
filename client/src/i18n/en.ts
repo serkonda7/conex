@@ -1033,6 +1033,7 @@ export const en = {
 	'rack.loadingElevation': 'Loading elevation…',
 	'rack.selectDeviceForShelf': 'Select device for shelf {name}',
 	'rack.selectDeviceForU': 'Select device for {unit} ({face})',
+	'device.mountableOnly': 'Rack-mountable only',
 	'device.availability': 'Device availability',
 	'device.available': 'Available',
 	'device.allDevices': 'All devices',
@@ -1089,8 +1090,9 @@ export const en = {
 	'device.moveTenantHint': 'Moving clears the site, location and rack.',
 	'device.migrate.button': 'Migrate',
 	'device.migrate.title': 'Migrate {name} to a new device',
-	'device.migrate.pick':
-		'Choose the device that replaces this one. Add it first if it does not exist yet.',
+	'device.migrate.pick': 'Source role: {role}',
+	'device.migrate.pickMounted':
+		'Source role: {role} · A rack-mountable device is needed to keep the rack position.',
 	'device.migrate.target': 'New device:',
 	'device.migrate.change': 'Change',
 	'device.migrate.cables': 'Cables ({count})',

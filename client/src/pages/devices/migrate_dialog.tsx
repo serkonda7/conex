@@ -15,7 +15,7 @@ import { CheckboxField, type FormOption, Hint, SelectField } from '../../compone
 import type { RowMenuAction } from '../../components/list_page'
 import { Modal } from '../../components/modal'
 import { t, tp } from '../../i18n'
-import { deviceStatusLabel } from '../../i18n/labels'
+import { deviceRoleLabel, deviceStatusLabel } from '../../i18n/labels'
 import { createRecord, createRowsFor, useAction } from '../../lib/resource'
 import { navigate } from '../../lib/router'
 import { DeviceAssignmentSearch } from './availability'
@@ -199,10 +199,28 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 				when={targetId() !== null}
 				fallback={
 					<>
-						<p>{t('device.migrate.pick')}</p>
+						<p>
+							{t(
+								source().position_u === null
+									? 'device.migrate.pick'
+									: 'device.migrate.pickMounted',
+								{
+									role: deviceRoleLabel({
+										name: source().device_role_name,
+										key: source().device_role_key,
+									}),
+								},
+							)}
+						</p>
 						<DeviceAssignmentSearch
-							tenant={props.device.tenant_id}
-							exclude={(device: DeviceRow) => device.id === source().id}
+							tenant={source().tenant_id}
+							initialFilters={{
+								role: [source().device_role_id],
+								mountable: source().position_u !== null || undefined,
+							}}
+							exclude={(device: DeviceRow) =>
+								device.id === source().id || device.tenant_id !== source().tenant_id
+							}
 							get_note={(device: DeviceRow) => deviceStatusLabel(device.status)}
 							on_select={(device: DeviceRow): void => {
 								setError(null)

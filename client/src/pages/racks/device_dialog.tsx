@@ -11,12 +11,14 @@ import { t, tp } from '../../i18n'
 import { deviceRoleIcon } from '../../lib/icons'
 import { useAction } from '../../lib/resource'
 import { DeviceAvailability, type DeviceScope } from '../devices/availability'
+import { devicePickerFilters, type PickerSelection } from '../devices/device_search'
+import { PickerToolbar } from '../devices/picker_filters'
 
 export interface RackDeviceDialogProps {
 	title: string
 	/** Rack tenant: only its devices are candidates. */
 	tenant_id: number | null | undefined
-	/** U mounting: hides 0 U devices, which can only sit on a shelf. */
+	/** Start U mounting with the rack-mountable filter selected. */
 	mountable: boolean
 	/** Where a candidate already sits (e.g. its rack placement), shown as detail. */
 	get_note: (device: DeviceRow) => string | undefined
@@ -30,26 +32,30 @@ export interface RackDeviceDialogProps {
  * a searchable device dropdown, then Save.
  */
 export function RackDeviceDialog(props: RackDeviceDialogProps): JSX.Element {
+	const [selection, setSelection] = createSignal<PickerSelection>({
+		mountable: props.mountable || undefined,
+	})
 	const [scope, setScope] = createSignal<DeviceScope>('available')
 	const [deviceId, setDeviceId] = createSignal('')
 	const [error, setError] = createSignal<string | null>(null)
 	const save = useAction(setError)
 
-	const [devices] = createResource(scope, async (value) => {
-		const res = await fetch_all_pages((page) =>
-			fetch_devices({
-				...page,
-				available: value === 'available' || undefined,
-				tenant: props.tenant_id ?? undefined,
-				mountable: props.mountable ? true : undefined,
-			}),
-		)
-		if (Result.isError(res)) {
-			setError(res.error.message)
-			return []
-		}
-		return res.value
-	})
+	const [devices] = createResource(
+		() => devicePickerFilters(props.tenant_id, scope() === 'available', selection()),
+		async (filters) => {
+			const res = await fetch_all_pages((page) =>
+				fetch_devices({
+					...page,
+					...filters,
+				}),
+			)
+			if (Result.isError(res)) {
+				setError(res.error.message)
+				return []
+			}
+			return res.value
+		},
+	)
 	/** Device type and the current placement, each in its own detail column. */
 	const options = createMemo((): FormOption[] =>
 		(devices() ?? []).map((device) => ({
@@ -73,14 +79,24 @@ export function RackDeviceDialog(props: RackDeviceDialogProps): JSX.Element {
 
 	return (
 		<Modal title={props.title} class="rack-device-dialog" on_close={props.on_close}>
-			<DeviceAvailability
-				value={scope()}
-				onChange={(value: DeviceScope) => {
+			<PickerToolbar
+				tenant={props.tenant_id}
+				selection={selection()}
+				onFilter={(filters: PickerSelection) => {
 					setDeviceId('')
 					setError(null)
-					setScope(value)
+					setSelection(filters)
 				}}
-			/>
+			>
+				<DeviceAvailability
+					value={scope()}
+					onChange={(value: DeviceScope) => {
+						setDeviceId('')
+						setError(null)
+						setScope(value)
+					}}
+				/>
+			</PickerToolbar>
 			<form class="form-stacked" onSubmit={handleSave}>
 				<Combobox
 					id="rack-place-device"

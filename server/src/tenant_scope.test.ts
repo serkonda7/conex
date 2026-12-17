@@ -317,8 +317,17 @@ describe.skipIf(!baseUrl)('tenant scope of the API', () => {
 			deviceBody('Assigned', { employee_ids: [ids.employee.a] }),
 		)
 		expect(assigned.status).toBe(201)
-		const available = await scoped('GET', '/devices?available=true')
+		const available = await scoped(
+			'GET',
+			`/devices?available=true&role=${ids.hostRole}&mountable=true`,
+		)
 		expect(available.status).toBe(200)
+		const replacements = await scoped(
+			'GET',
+			`/devices?available=true&role=${ids.role}&mountable=true`,
+		)
+		expect(replacements.status).toBe(200)
+		expect(replacements.json.items).toEqual([])
 		expect((available.json.items as { id: number }[]).map((row) => row.id)).toEqual([
 			ids.host.a,
 		])

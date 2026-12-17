@@ -88,7 +88,7 @@ export function HostField(props: {
 				<ObjectSelector
 					label={t('vm.selectHostTitle')}
 					placeholder={t('rack.searchDevices')}
-					load={deviceLoader(props.tenantId, props.canHost)}
+					load={deviceLoader({ tenant: props.tenantId ?? undefined }, props.canHost)}
 					get_label={deviceLabel}
 					get_detail={(device: DeviceListDevice) => device.device_type_model}
 					on_select={(device: DeviceRow) => {

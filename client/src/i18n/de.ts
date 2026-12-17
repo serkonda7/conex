@@ -1040,6 +1040,7 @@ export const de: Messages = {
 	'rack.loadingElevation': 'Rackansicht wird geladen…',
 	'rack.selectDeviceForShelf': 'Gerät für Fachboden {name} auswählen',
 	'rack.selectDeviceForU': 'Gerät für {unit} auswählen ({face})',
+	'device.mountableOnly': 'Nur rackmontierbare Geräte',
 	'device.availability': 'Geräteverfügbarkeit',
 	'device.available': 'Verfügbar',
 	'device.allDevices': 'Alle Geräte',
@@ -1099,8 +1100,9 @@ export const de: Messages = {
 	'device.moveTenantHint': 'Beim Verschieben werden Standort, Bereich und Rack entfernt.',
 	'device.migrate.button': 'Migrieren',
 	'device.migrate.title': '{name} auf ein neues Gerät migrieren',
-	'device.migrate.pick':
-		'Wählen Sie das Gerät, das dieses ersetzt. Legen Sie es zuerst an, falls es noch nicht existiert.',
+	'device.migrate.pick': 'Bisherige Rolle: {role}',
+	'device.migrate.pickMounted':
+		'Bisherige Rolle: {role} · Für die bisherige Rackposition ist ein rackmontierbares Gerät erforderlich.',
 	'device.migrate.target': 'Neues Gerät:',
 	'device.migrate.change': 'Ändern',
 	'device.migrate.cables': 'Kabel ({count})',

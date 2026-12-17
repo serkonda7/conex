@@ -3669,13 +3669,29 @@ del.diff-removed {
 }
 
 .object-selector-input {
-	display: flex;
-	gap: 0.4rem;
+	position: relative;
+}
+
+.object-selector-input > input {
+	padding-inline-end: 2.25rem;
 }
 
 .object-selector-input > button {
+	position: absolute;
+	inset-inline-end: 0.25rem;
+	top: 50%;
+	transform: translateY(-50%);
 	display: grid;
 	place-items: center;
+	width: 1.65rem;
+	height: 1.65rem;
+	padding: 0;
+	border: 0;
+	color: var(--text-secondary);
+}
+
+.object-selector-input > button:not(:hover) {
+	background: transparent;
 }
 
 .object-selector-more {
@@ -3699,8 +3715,45 @@ del.diff-removed {
 	margin-top: 0.75rem;
 }
 
-.device-availability {
+.device-picker-toolbar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5rem;
 	margin-bottom: 0.75rem;
+}
+
+.device-picker-toolbar > .segmented-control {
+	margin-inline-end: auto;
+}
+
+.device-picker-toolbar button[aria-expanded="true"] {
+	border-color: var(--primary);
+}
+
+.device-picker-fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	gap: 0.6rem 0.8rem;
+	margin-bottom: 0.75rem;
+}
+
+.device-picker-fields .field {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.device-picker-fields .field > label {
+	padding-top: 0;
+	text-align: start;
+}
+
+.device-picker-fields .field-control {
+	grid-column: 1;
+}
+
+.device-picker-fields .combobox {
+	width: 100%;
+	min-width: 0;
 }
 
 .object-selector-results ul {

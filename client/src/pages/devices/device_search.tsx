@@ -1,15 +1,35 @@
 import { Result } from 'better-result'
+import type { DeviceListQuery } from 'shared/src/types'
 import type { JSX } from 'solid-js'
 import { type DeviceListDevice, fetch_devices } from '../../api/devices'
 import { IconLabel } from '../../components/icon_label'
 import type { ObjectSearchProps } from '../../components/object_selector'
 import { deviceRoleIcon } from '../../lib/icons'
 
+export type PickerSelection = Pick<
+	DeviceListQuery,
+	'role' | 'device_type' | 'mountable' | 'site' | 'status'
+>
+
+/** Tenant and port scope stay independent of the editable filters. */
+export function devicePickerFilters(
+	tenant: number | null | undefined,
+	available: boolean,
+	selection: PickerSelection,
+	compatibleWith?: number,
+): Pick<DeviceListQuery, 'tenant' | 'available' | 'compatible_with'> & PickerSelection {
+	return {
+		...selection,
+		compatible_with: compatibleWith,
+		tenant: tenant ?? undefined,
+		available: available || undefined,
+	}
+}
+
 /** Skip fully excluded pages so a filtered page never looks like the end of the list. */
 export function deviceLoader(
-	tenant: number | null | undefined,
+	filters: ReturnType<typeof devicePickerFilters>,
 	include: (device: DeviceListDevice) => boolean,
-	available = false,
 ): ObjectSearchProps<DeviceListDevice>['load'] {
 	return async (search: string, page: number) => {
 		for (;;) {
@@ -17,8 +37,7 @@ export function deviceLoader(
 				search,
 				page,
 				limit: 30,
-				tenant: tenant ?? undefined,
-				available: available || undefined,
+				...filters,
 			})
 			if (Result.isError(res)) {
 				return Result.err(res.error)

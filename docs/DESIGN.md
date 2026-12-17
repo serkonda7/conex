@@ -35,4 +35,8 @@ Show the role icon, name, model and relevant context without internal row IDs.
 Keep search text when switching tabs. In searchable lists, support arrow keys
 and Enter, offer **Show all devices** for empty Available results, and keep
 loaded rows visible when fetching or retrying another page.
+Keep filters across tabs. Show their count beside **Filters** and let
+**Reset** clear all editable filters. Apply filters before pagination.
+Preselect the source role for replacements and rack mountability for U
+placement and U-mounted replacements. Users can change or clear these defaults.
 Host and cable pickers use their own eligibility rules.

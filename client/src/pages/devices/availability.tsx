@@ -3,8 +3,13 @@ import { createSignal, type JSX } from 'solid-js'
 import type { DeviceListDevice } from '../../api/devices'
 import { ObjectSearch } from '../../components/object_selector'
 import { t } from '../../i18n'
-
-import { deviceLabel, deviceLoader } from './device_search'
+import {
+	deviceLabel,
+	deviceLoader,
+	devicePickerFilters,
+	type PickerSelection,
+} from './device_search'
+import { PickerToolbar } from './picker_filters'
 
 export type DeviceScope = 'available' | 'all'
 
@@ -14,7 +19,6 @@ export function DeviceAvailability(props: {
 }): JSX.Element {
 	return (
 		<SegmentedControl
-			class="device-availability"
 			name="device-availability"
 			ariaLabel={t('device.availability')}
 			options={[
@@ -29,20 +33,29 @@ export function DeviceAvailability(props: {
 
 export function DeviceAssignmentSearch(props: {
 	tenant: number | null | undefined
+	initialFilters?: PickerSelection
+	compatibleWith?: number
 	exclude: (device: DeviceListDevice) => boolean
 	get_note: (device: DeviceListDevice) => JSX.Element
 	on_select: (device: DeviceListDevice) => void
 }): JSX.Element {
+	const [selection, setSelection] = createSignal<PickerSelection>(props.initialFilters ?? {})
 	const [scope, setScope] = createSignal<DeviceScope>('available')
 	return (
 		<>
-			<DeviceAvailability value={scope()} onChange={setScope} />
+			<PickerToolbar tenant={props.tenant} selection={selection()} onFilter={setSelection}>
+				<DeviceAvailability value={scope()} onChange={setScope} />
+			</PickerToolbar>
 			<ObjectSearch
 				placeholder={t('rack.searchDevices')}
 				load={deviceLoader(
-					props.tenant,
+					devicePickerFilters(
+						props.tenant,
+						scope() === 'available',
+						selection(),
+						props.compatibleWith,
+					),
 					(device: DeviceListDevice) => !props.exclude(device),
-					scope() === 'available',
 				)}
 				empty_message={(search: string) =>
 					scope() === 'available'
