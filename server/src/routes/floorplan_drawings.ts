@@ -4,6 +4,7 @@ import {
 	EntityParamsSchema,
 	FloorplanDrawingCreateSchema,
 	FloorplanDrawingListQuerySchema,
+	FloorplanDrawingMoveSchema,
 	FloorplanDrawingOwnerQuerySchema,
 	FloorplanDrawingPutSchema,
 	FloorplanLinksQuerySchema,
@@ -20,6 +21,7 @@ import {
 	listDrawingLocations,
 	listDrawingStack,
 	listDrawings,
+	moveDrawing,
 	putDrawing,
 } from '../db/floorplan_drawings'
 import { listFloorplanLinks, listOutlets } from '../db/floorplan_markers'
@@ -124,6 +126,25 @@ export const floorplanDrawingsApp = new Hono()
 			return (
 				(await gateDrawing(c, id)) ??
 				sendResult(c, await putDrawing(id, c.req.valid('json'), requestScope(c)))
+			)
+		},
+	)
+	.post(
+		'/:id/move',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', EntityParamsSchema, onValidationError),
+		vValidator('json', FloorplanDrawingMoveSchema, onValidationError),
+		async (c) => {
+			const id = c.req.valid('param').id
+			const target = c.req.valid('json')
+			const owner =
+				target.site_id !== undefined
+					? { site_id: target.site_id }
+					: { location_id: target.location_id }
+			return (
+				(await gateDrawing(c, id)) ??
+				checkTenant(c, await ownerTenant(owner)) ??
+				sendResult(c, await moveDrawing(id, owner, requestScope(c)))
 			)
 		},
 	)

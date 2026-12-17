@@ -3797,6 +3797,20 @@ export const FloorplanDrawingCreateSchema = v.pipe(
 
 export type FloorplanDrawingCreate = v.InferOutput<typeof FloorplanDrawingCreateSchema>
 
+/** `POST /floorplan-drawings/:id/move`: the site or location the plan moves to. */
+export const FloorplanDrawingMoveSchema = v.pipe(
+	v.strictObject({
+		site_id: v.optional(IdSchema, undefined),
+		location_id: v.optional(IdSchema, undefined),
+	}),
+	v.check(
+		(body) => hasOneOwner(body.site_id, body.location_id),
+		'Exactly one of site or location is required',
+	),
+)
+
+export type FloorplanDrawingMove = v.InferOutput<typeof FloorplanDrawingMoveSchema>
+
 /** `GET /floorplan-drawings/owner?site=|location=`: the owner's drawn plan, if any. */
 export const FloorplanDrawingOwnerQuerySchema = v.pipe(
 	v.object({ site: OptionalIdEntry, location: OptionalIdEntry }),

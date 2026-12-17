@@ -1529,6 +1529,10 @@ export const en = {
 	'drawnPlan.notFound': 'Floor plan not found.',
 	'drawnPlan.pageName': 'Floor plan {name}',
 	'drawnPlan.edit': 'Edit drawing',
+	'drawnPlan.move': 'Move',
+	'drawnPlan.moveTitle': 'Move floor plan {name}',
+	'drawnPlan.moveSiteItself': 'The site itself',
+	'drawnPlan.moveHint': 'Placed objects and linked locations must lie within the target.',
 	'drawnPlan.open': 'Open floor plan',
 	'drawnPlan.create': 'Draw floor plan',
 	'drawnPlan.disclaimer':
