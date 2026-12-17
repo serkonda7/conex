@@ -36,6 +36,12 @@ function size(bytes: Uint8Array): string {
 	return Result.isOk(info) ? `${info.value.width}x${info.value.height}` : info.error.message
 }
 
+/**
+ * Regression: readImageInfo returned the raw JPEG frame size and ignored the EXIF
+ * orientation, so portrait phone photos (orientation 6/8, stored landscape) got
+ * width and height swapped. Introduced in 74cd16b1 (floorplans v1, #23), fixed
+ * in 5109f356 (#98).
+ */
 describe('readImageInfo JPEG orientation', () => {
 	test('uses the frame size without EXIF', () => {
 		expect(size(jpeg())).toBe('4000x3000')
