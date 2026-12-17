@@ -19,10 +19,14 @@ for (const start of ['/devices', '/devices/add']) {
 	test(`logout from ${start}`, async ({ page }) => {
 		await loginAsE2E(page, e2eLogoutUsername)
 		await page.goto(start)
+		await expect(page).toHaveTitle(/ · CoNex$/)
 		await page.getByRole('button', { name: 'Abmelden' }).click()
 
 		const username = page.getByLabel('Benutzername')
 		await expect(username).toBeFocused()
+		// The login form replaces the signed-in page without a reload, so the tab
+		// could still reveal the previous user’s page or object name.
+		await expect(page).toHaveTitle('CoNex')
 		await expect(page).not.toHaveURL(/\/devices/)
 
 		await page.reload()

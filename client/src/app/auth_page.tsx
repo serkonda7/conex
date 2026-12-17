@@ -82,6 +82,10 @@ export function LoginPage(props: {
 	const [password, setPassword] = createSignal('')
 	const [error, setError] = createSignal<string | null>(null)
 
+	onMount(() => {
+		document.title = APP_TITLE
+	})
+
 	async function handleLogin(e: SubmitEvent): Promise<void> {
 		e.preventDefault()
 		setError(null)
