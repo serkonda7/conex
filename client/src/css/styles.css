@@ -3262,8 +3262,73 @@ tbody tr:last-child td {
 	font-size: 0.9em;
 }
 
-.trace-end-to-end small {
+/* A circuit behind patch panels: the panel chain, the far end below it. */
+.trace-end-to-end {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+}
+
+.trace-chain {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.1rem 0.4rem;
+	font-size: var(--font-size-sm);
+}
+
+/* Panel on the way: one plain chip, linked name and its port in mono and muted. */
+.trace-hop {
+	padding: 0 0.35rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 0.25rem;
+	white-space: nowrap;
+}
+
+/* Panels in white so the far end stays the one link-blue target; blue on hover. */
+.trace-hop a {
+	color: var(--text);
+}
+
+.trace-hop a:hover {
+	color: var(--link);
+}
+
+.trace-hop-port {
+	margin-left: 0.25rem;
+	padding: 0;
+	border: none;
+	background: none;
 	color: var(--text-muted);
+	font-size: inherit;
+}
+
+.trace-arrow {
+	color: var(--text-muted);
+}
+
+.trace-far-end a {
+	font-weight: 600;
+}
+
+.trace-far-arrow {
+	margin-right: 0.3rem;
+	color: var(--text-muted);
+}
+
+/* Panel count standing in for the chain in narrow places; unfolds it. */
+.trace-panels-badge {
+	padding: 0 0.45rem;
+	border: none;
+	border-radius: 0.6rem;
+	background: var(--bg-raised);
+	color: var(--text-muted);
+	font: inherit;
+	cursor: pointer;
+}
+
+.trace-panels-badge:hover {
+	color: var(--text);
 }
 
 .port-side-badge {

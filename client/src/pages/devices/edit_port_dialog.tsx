@@ -152,6 +152,7 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 									link={props.link}
 									endToEnd={props.endToEnd}
 									iface={{ wan: wan(), wan_provider: providerValue() }}
+									compact
 								/>
 								<Show
 									when={props.link}

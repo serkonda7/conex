@@ -163,7 +163,7 @@ export function PanelRowDialog(props: PanelRowDialogProps): JSX.Element {
 		>
 			{(link: () => TraceLink): JSX.Element => (
 				<span class="panel-row-cable">
-					<PortPeer link={link()} endToEnd={props.endToEnd(iface.id)} />
+					<PortPeer link={link()} endToEnd={props.endToEnd(iface.id)} compact />
 					<Show when={!readOnly}>
 						<button
 							type="button"
