@@ -2485,6 +2485,19 @@ tbody tr:last-child td {
 }
 
 /* Employee form: a toggle chip per tenant the employee is contact person of. */
+.field:has(> .field-control > .employee-contact-options) > label {
+	padding-top: 0;
+}
+
+.employee-contact-options > summary {
+	font-size: var(--font-size-base);
+	cursor: pointer;
+}
+
+.employee-contact-options[open] > summary {
+	margin-bottom: 0.5rem;
+}
+
 .employee-contact-chips {
 	display: flex;
 	flex-wrap: wrap;

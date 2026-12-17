@@ -29,15 +29,14 @@ dort (im Arbeitsplatz oder darunter) und werden nur genutzt.
 
 | Abschnitt | Felder |
 |-----------|--------|
-| Person | Status, Anrede, Vorname, Nachname (Pflicht), Funktion |
+| Person und Organisation | Status, Anrede, Vorname, Nachname (Pflicht), Funktion, Stammfirma, Firmengruppe, Arbeitsplätze, Ansprechpartner für |
 | Kontakt | E-Mail-Adressen und Telefonnummern, je geschäftlich oder privat |
-| Arbeitsplatz | Arbeitsplätze aus den Firmen des Mitarbeiters |
-| Organisation | Firma, ganze Firmengruppe, Ansprechpartner für |
 | Notizen | Beschreibung, Kommentare |
 
 - Ein neuer Mitarbeiter gehört zur Firma, die oben in der Firmenauswahl gewählt ist.
 - **Alle Firmen aus …**: Gehört die Firma zu einer Firmengruppe, kann der
-  Mitarbeiter allen Firmen der Gruppe angehören.
+  Mitarbeiter allen Firmen der Gruppe angehören. Unter **Ansprechpartner für**
+  die Auswahl aufklappen, um die Firmen einzeln festzulegen.
 - Firma und Gruppe ändern beim Bearbeiten nur Benutzer mit dem Recht dazu; die
   Firmen bestimmen auch, was eine zugehörige Anmeldung sieht.
 - E-Mail-Adressen ohne Domain erhalten die Domain der Firma (ihre erste

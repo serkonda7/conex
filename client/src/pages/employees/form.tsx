@@ -35,7 +35,6 @@ import {
 	DescriptionField,
 	Field,
 	FormPage,
-	FormSection,
 	Hint,
 	MultiSelectField,
 	row_options,
@@ -291,7 +290,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 			onSubmit={handleSubmit}
 			flat
 		>
-			<FormSection title={t('employee.section.person')}>
+			<fieldset class="field-fieldset form-section" aria-label={t('employee.section.person')}>
 				<ToggleField
 					id={`${prefix}-active`}
 					label={t('common.status')}
@@ -349,8 +348,36 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 					onInput={setTitle}
 					suggestions={titles() ?? []}
 				/>
-			</FormSection>
-			<FormSection title={t('employee.section.contact')}>
+				<Show when={editsTenants()}>
+					<SelectField
+						id={`${prefix}-tenant`}
+						label={t('employee.homeTenant')}
+						value={homeTenant()}
+						onChange={setHomeTenant}
+						options={row_options(tenants() ?? [])}
+						required
+					/>
+				</Show>
+				<Show when={choosesGroup()}>
+					<CheckboxField
+						id={`${prefix}-whole-group`}
+						label={t('employee.wholeGroup', { group: groupName() ?? '' })}
+						checked={wholeGroup()}
+						onChange={setWholeGroup}
+					/>
+				</Show>
+				<EmployeeContactsField
+					id={`${prefix}-contact`}
+					tenants={(tenants() ?? []).filter((row) => memberTenants().includes(row.id))}
+					values={contactTenants()}
+					onChange={setContactTenants}
+					disabled={tenants.loading}
+				/>
+			</fieldset>
+			<fieldset
+				class="field-fieldset form-section"
+				aria-label={t('employee.section.contact')}
+			>
 				<ContactListField
 					id={`${prefix}-email`}
 					label={t('employee.emails')}
@@ -425,8 +452,11 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 						</>
 					)}
 				/>
-			</FormSection>
-			<FormSection title={t('employee.section.workplace')}>
+			</fieldset>
+			<fieldset
+				class="field-fieldset form-section"
+				aria-label={t('employee.section.workplace')}
+			>
 				<MultiSelectField
 					id={`${prefix}-desks`}
 					label={t('employee.desks')}
@@ -435,46 +465,15 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 					options={deskOptions(deskChoices())}
 					disabled={deskRows.loading}
 				/>
-			</FormSection>
-			<Show when={editsTenants() || choosesGroup() || memberTenants().length > 0}>
-				<FormSection title={t('employee.section.organization')}>
-					<Show when={editsTenants()}>
-						<SelectField
-							id={`${prefix}-tenant`}
-							label={t('employee.homeTenant')}
-							value={homeTenant()}
-							onChange={setHomeTenant}
-							options={row_options(tenants() ?? [])}
-							required
-						/>
-					</Show>
-					<Show when={choosesGroup()}>
-						<CheckboxField
-							id={`${prefix}-whole-group`}
-							label={t('employee.wholeGroup', { group: groupName() ?? '' })}
-							checked={wholeGroup()}
-							onChange={setWholeGroup}
-						/>
-					</Show>
-					<EmployeeContactsField
-						id={`${prefix}-contact`}
-						tenants={(tenants() ?? []).filter((row) =>
-							memberTenants().includes(row.id),
-						)}
-						values={contactTenants()}
-						onChange={setContactTenants}
-						disabled={tenants.loading}
-					/>
-				</FormSection>
-			</Show>
-			<FormSection title={t('employee.section.notes')}>
+			</fieldset>
+			<fieldset class="field-fieldset form-section" aria-label={t('employee.section.notes')}>
 				<DescriptionField
 					id={`${prefix}-description`}
 					value={description()}
 					onInput={setDescription}
 				/>
 				<CommentsField id={`${prefix}-comments`} value={comments()} onInput={setComments} />
-			</FormSection>
+			</fieldset>
 		</FormPage>
 	)
 }

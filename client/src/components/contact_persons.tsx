@@ -37,29 +37,41 @@ export function EmployeeContactsField(props: {
 			fallback={
 				<Show when={props.tenants.length > 1}>
 					<Field label={t('employee.contactPersonFor')}>
-						<ul class="employee-contact-chips">
-							<For each={props.tenants}>
-								{(
-									tenant: { id: number; name: string },
-									index: () => number,
-								): JSX.Element => (
-									<li>
-										<label class="employee-contact-chip">
-											<input
-												id={`${props.id}-${index()}`}
-												type="checkbox"
-												checked={props.values.includes(tenant.id)}
-												disabled={props.disabled}
-												onChange={(
-													e: Event & { currentTarget: HTMLInputElement },
-												) => toggle(tenant.id, e.currentTarget.checked)}
-											/>
-											{tenant.name}
-										</label>
-									</li>
-								)}
-							</For>
-						</ul>
+						<details class="employee-contact-options">
+							<summary>
+								{t('employee.contactSelection', {
+									selected: props.tenants.filter((tenant) =>
+										props.values.includes(tenant.id),
+									).length,
+									total: props.tenants.length,
+								})}
+							</summary>
+							<ul class="employee-contact-chips">
+								<For each={props.tenants}>
+									{(
+										tenant: { id: number; name: string },
+										index: () => number,
+									): JSX.Element => (
+										<li>
+											<label class="employee-contact-chip">
+												<input
+													id={`${props.id}-${index()}`}
+													type="checkbox"
+													checked={props.values.includes(tenant.id)}
+													disabled={props.disabled}
+													onChange={(
+														e: Event & {
+															currentTarget: HTMLInputElement
+														},
+													) => toggle(tenant.id, e.currentTarget.checked)}
+												/>
+												{tenant.name}
+											</label>
+										</li>
+									)}
+								</For>
+							</ul>
+						</details>
 					</Field>
 				</Show>
 			}
