@@ -2036,8 +2036,23 @@ export const InterfaceUpdateSchema = v.pipe(
 		mac: MacSchema,
 		ip_mode: IpModeSchema,
 		ip_addresses: IpAddressListSchema,
+		// Network ports only: the provider hand-off where the network ends, and
+		// the line it connects to (`Telekom DSL 250`); unset WAN clears the name.
+		wan: v.optional(v.boolean(), undefined),
+		wan_provider: v.optional(
+			v.nullable(
+				v.pipe(
+					v.string(),
+					v.trim(),
+					v.maxLength(100),
+					v.transform((name) => name || null),
+				),
+			),
+			undefined,
+		),
 	}),
 	v.check((body) => hasValidIpPatch(body), IP_CONFIG_MESSAGE),
+	v.check((body) => body.wan !== false || !body.wan_provider, 'Only WAN ports name a provider'),
 )
 
 export const OutletListQuerySchema = v.object({

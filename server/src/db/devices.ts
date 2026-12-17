@@ -1796,6 +1796,8 @@ export async function addInterface(
 		location_id: null,
 		jack_id: null,
 		patched: true,
+		wan: false,
+		wan_provider: null,
 	}
 	const id = await tryWrite(
 		async () =>
@@ -1833,6 +1835,30 @@ async function templateLinkAfterRename(
 	return Result.ok(known ? iface.name : null)
 }
 
+/**
+ * WAN columns a port patch writes (empty when it changes none): only network
+ * ports are WAN ports, and only WAN ports name a provider; unsetting WAN
+ * clears the provider.
+ */
+function resolveWan(
+	iface: InterfaceJson,
+	input: InterfaceUpdate,
+): Result<Partial<Pick<InterfaceRow, 'wan' | 'wan_provider'>>, Error> {
+	const wan = input.wan ?? iface.wan
+	const stored = input.wan_provider !== undefined ? input.wan_provider : iface.wan_provider
+	const provider = wan ? stored : null
+	if (wan && !isNetworkPort(input.kind ?? iface.kind, iface.side)) {
+		return Result.err(new ConflictError('Only network ports can be WAN ports'))
+	}
+	if (!wan && input.wan_provider) {
+		return Result.err(new ConflictError('Only WAN ports name a provider'))
+	}
+	return Result.ok({
+		...(wan !== iface.wan ? { wan } : {}),
+		...(provider !== iface.wan_provider ? { wan_provider: provider } : {}),
+	})
+}
+
 export async function updateInterface(
 	deviceId: number,
 	ifaceId: number,
@@ -1858,6 +1884,10 @@ export async function updateInterface(
 	if (Result.isError(ip)) {
 		return ip
 	}
+	const wan = resolveWan(iface, input)
+	if (Result.isError(wan)) {
+		return wan
+	}
 	const relocated = input.location_id !== undefined && input.location_id !== iface.location_id
 	if (relocated) {
 		const location = await checkOutletLocation(deviceId, iface, input.location_id ?? null)
@@ -1875,7 +1905,7 @@ export async function updateInterface(
 		'enabled',
 		'patched',
 	])
-	Object.assign(patch, ip.value)
+	Object.assign(patch, ip.value, wan.value)
 	if (input.name !== undefined && input.name !== iface.name) {
 		const link = await templateLinkAfterRename(deviceId, iface, input.name)
 		if (Result.isError(link)) {

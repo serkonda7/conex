@@ -1138,6 +1138,10 @@ export const interfaces = pgTable(
 		mac: text('mac'),
 		ip_mode: text('ip_mode', { enum: IP_MODES }),
 		ip_addresses: text('ip_addresses').array().notNull().default(sql`'{}'::text[]`),
+		// Network ports only: the provider hand-off (DSL, fiber, cable), where
+		// the network ends; `wan_provider` names the line, only on WAN ports.
+		wan: boolean('wan').notNull().default(false),
+		wan_provider: text('wan_provider'),
 	},
 	(table) => [
 		index('interfaces_address_owner_idx').on(table.device_id).where(hasPortAddress(table)),

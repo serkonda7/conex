@@ -49,17 +49,40 @@ function EndToEndPeer(props: { peer: TraceEndToEnd }): JSX.Element {
 	)
 }
 
+/** Where a WAN port leads: "→ Internet (Telekom DSL 250)". */
+function InternetEnd(props: { provider: string | null }): JSX.Element {
+	return (
+		<span class="trace-end-to-end">
+			{props.provider
+				? t('device.trace.internetVia', { provider: props.provider })
+				: t('device.trace.internet')}
+		</span>
+	)
+}
+
 /**
  * Cable peer of a port: the direct peer, and behind patch panels the
  * end-to-end peers underneath. A patch-panel path ending at a free port
- * shows its hint on the peer's line instead.
+ * shows its hint on the peer's line instead. A WAN port ends in the internet.
  */
 export function PortPeer(props: {
 	link: TraceLink | undefined
 	endToEnd: TraceEndToEnd[]
+	/** The port, when it may be a WAN port. */
+	iface?: { wan: boolean; wan_provider: string | null }
 }): JSX.Element {
+	const wan = (): boolean => props.iface?.wan ?? false
 	return (
-		<Show when={props.link} fallback={<span>—</span>}>
+		<Show
+			when={props.link}
+			fallback={
+				<Show when={wan()} fallback={<span>—</span>}>
+					<span class="port-peer">
+						<InternetEnd provider={props.iface?.wan_provider ?? null} />
+					</span>
+				</Show>
+			}
+		>
 			{(link: () => TraceLink): JSX.Element => (
 				<span class="port-peer">
 					<span>
@@ -81,6 +104,9 @@ export function PortPeer(props: {
 					>
 						{(peer: TraceEndToEnd): JSX.Element => <EndToEndPeer peer={peer} />}
 					</For>
+					<Show when={wan()}>
+						<InternetEnd provider={props.iface?.wan_provider ?? null} />
+					</Show>
 				</span>
 			)}
 		</Show>

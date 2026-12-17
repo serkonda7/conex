@@ -37,6 +37,10 @@ const NEXT = 'next'
 export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 	const [name, setName] = createSignal(props.iface.name)
 	const [enabled, setEnabled] = createSignal(props.iface.enabled)
+	const [wan, setWan] = createSignal(props.iface.wan)
+	const [provider, setProvider] = createSignal(props.iface.wan_provider ?? '')
+	/** Provider as saved: trimmed, none when empty or not a WAN port. */
+	const providerValue = (): string | null => (wan() && provider().trim()) || null
 	const addresses = createAddressFields(props.iface)
 	const [connecting, setConnecting] = createSignal(false)
 	const [error, setError] = createSignal<string | null>(null)
@@ -45,7 +49,11 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 	const cable = useAction(setError)
 	const dirty = (): boolean =>
 		name().trim() !== props.iface.name ||
-		(props.show_enabled && (enabled() !== props.iface.enabled || addresses.dirty()))
+		(props.show_enabled &&
+			(enabled() !== props.iface.enabled ||
+				wan() !== props.iface.wan ||
+				providerValue() !== props.iface.wan_provider ||
+				addresses.dirty()))
 	const invalid = (): boolean => !name().trim() || (props.show_enabled && !!addresses.error())
 
 	async function handleSave(e: SubmitEvent): Promise<void> {
@@ -59,6 +67,10 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 			...(trimmed !== props.iface.name ? { name: trimmed } : {}),
 			...(props.show_enabled && enabled() !== props.iface.enabled
 				? { enabled: enabled() }
+				: {}),
+			...(props.show_enabled && wan() !== props.iface.wan ? { wan: wan() } : {}),
+			...(props.show_enabled && providerValue() !== props.iface.wan_provider
+				? { wan_provider: providerValue() }
 				: {}),
 			...(props.show_enabled ? addresses.patch() : {}),
 		}
@@ -112,13 +124,35 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 						autofocus={!props.show_enabled}
 					/>
 					<Show when={props.show_enabled}>
+						<ToggleField
+							id="edit-port-wan"
+							label={t('device.wan')}
+							checked={wan()}
+							onChange={setWan}
+							on_text={t('device.wanOn')}
+							off_text={t('device.wanOff')}
+						/>
+						<Show when={wan()}>
+							<TextField
+								id="edit-port-wan-provider"
+								label={t('device.wanProvider')}
+								value={provider()}
+								onInput={setProvider}
+								placeholder={t('device.wanProviderPlaceholder')}
+								maxLength={100}
+							/>
+						</Show>
 						<AddressFields id="edit-port" fields={addresses} />
 					</Show>
 					<div class="field">
 						<span class="field-group-label">{t('device.connection')}</span>
 						<div class="field-control">
 							<span class="panel-port-cell">
-								<PortPeer link={props.link} endToEnd={props.endToEnd} />
+								<PortPeer
+									link={props.link}
+									endToEnd={props.endToEnd}
+									iface={{ wan: wan(), wan_provider: providerValue() }}
+								/>
 								<Show
 									when={props.link}
 									fallback={

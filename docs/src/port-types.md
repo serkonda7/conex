@@ -27,6 +27,9 @@
 |           | <img src="./img/port-icons/wifi.svg" alt="" width="24" height="24" align="middle" /> Wi-Fi 7 (IEEE 802.11be) |
 | Mobilfunk | <img src="./img/port-icons/antenna-bars-5.svg" alt="" width="24" height="24" align="middle" /> LTE           |
 |           | <img src="./img/port-icons/antenna-bars-5.svg" alt="" width="24" height="24" align="middle" /> 5G            |
+| Leitung   | <img src="./img/port-icons/rj11.svg" alt="" width="24" height="24" align="middle" /> xDSL          |
+|           | <img src="./img/port-icons/fiber.svg" alt="" width="24" height="24" align="middle" /> GPON          |
+|           | <img src="./img/port-icons/fiber.svg" alt="" width="24" height="24" align="middle" /> XGS-PON       |
 | Sonstige  | Other                                                                                                             |
 
 Bestehende Schnittstellen mit dem älteren Typ Ethernet bleiben erhalten.

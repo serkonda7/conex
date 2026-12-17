@@ -79,6 +79,9 @@ export const NETBOX_INTERFACE_TYPES = {
 	'ieee802.11be': 'Wi-Fi 7 (IEEE 802.11be)',
 	lte: 'LTE',
 	'5g': '5G',
+	xdsl: 'xDSL',
+	gpon: 'GPON',
+	'xgs-pon': 'XGS-PON',
 	other: 'Other',
 } as const
 
