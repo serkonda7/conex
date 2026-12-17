@@ -367,6 +367,8 @@ export function toDevice(device: Device, externalTenantId: string): ExternalDevi
 export class UnifiProvider implements IntegrationProvider {
 	readonly id = 'unifi' as const
 	private siteSlugs = new Map<string, string[]>()
+	/** Every site slug Site Manager reports per console, empty ones included. */
+	private reportedSlugs = new Map<string, Set<string>>()
 	private readonly unifi: ReturnType<typeof createUnifiClient>
 
 	constructor(creds: UnifiCredentials) {
@@ -397,7 +399,16 @@ export class UnifiProvider implements IntegrationProvider {
 		}
 		// Site slugs also let us read all ports in one request per Network site.
 		const sites = await this.call('site list', () => this.unifi.sites.listAll())
-		this.siteSlugs = siteSlugsByHost(Result.isOk(sites) ? sites.value : [])
+		const siteList = Result.isOk(sites) ? sites.value : []
+		this.siteSlugs = siteSlugsByHost(siteList)
+		this.reportedSlugs = new Map()
+		for (const site of siteList) {
+			const host = trimmedText(site.hostId)
+			const slug = siteSlug(site)
+			if (host !== null && slug !== null) {
+				this.reportedSlugs.set(host, (this.reportedSlugs.get(host) ?? new Set()).add(slug))
+			}
+		}
 		return Result.ok({
 			tenants: hosts.value
 				.map((host) => toTenant(host, this.siteSlugs.get(trimmedText(host.id) ?? '')))
@@ -429,6 +440,22 @@ export class UnifiProvider implements IntegrationProvider {
 		return sites
 			.andThen((res) => legacyData('site list', res))
 			.map((rows) => rows.flatMap((site) => trimmedText(site.name) ?? []))
+	}
+
+	/**
+	 * Sites to read ports from: the ones Site Manager reports in use, plus
+	 * any the console has that Site Manager does not know (it can miss a site,
+	 * e.g. after the console was removed and added again).
+	 */
+	private async portSites(host: string): Promise<string[]> {
+		const reported = this.reportedSlugs.get(host) ?? new Set<string>()
+		const onConsole = (await this.networkSites(host)).unwrapOr([])
+		return [
+			...new Set([
+				...(this.siteSlugs.get(host) ?? []),
+				...onConsole.filter((site) => !reported.has(site)),
+			]),
+		]
 	}
 
 	private async siteDevices(host: string, site: string): Promise<Result<NetworkDevice[], Error>> {
@@ -464,9 +491,7 @@ export class UnifiProvider implements IntegrationProvider {
 		// Older or unreachable consoles still sync via Site Manager.
 		const now = Math.floor(Date.now() / 1000)
 		const neighbors = new Map<ExternalDevice, Map<number, PortNeighbor>>()
-		const sites =
-			this.siteSlugs.get(externalTenantId) ??
-			(await this.networkSites(externalTenantId)).unwrapOr([])
+		const sites = await this.portSites(externalTenantId)
 		const clients = new Map<string, Map<number, PortClients>>()
 		for (const site of sites) {
 			const siteClients = await this.siteClients(externalTenantId, site)
