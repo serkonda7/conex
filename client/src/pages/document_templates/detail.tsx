@@ -1,7 +1,11 @@
 import { IconEye } from '@tabler/icons-solidjs'
 import type { DocumentDataBlock, DocumentTemplateSection } from 'shared/src/documents'
 import { createSignal, For, type JSX, Show } from 'solid-js'
-import { delete_document_template, fetch_document_template } from '../../api/document_templates'
+import {
+	type DocumentTemplateRow,
+	delete_document_template,
+	fetch_document_template,
+} from '../../api/document_templates'
 import {
 	DetailCard,
 	DetailHeader,
@@ -182,7 +186,9 @@ export function DocumentTemplateDetailPage(props: { id: number }): JSX.Element {
 				</section>
 
 				<Show when={template()}>
-					{(row) => <CustomerTexts template={row()} setError={setError} />}
+					{(row: () => DocumentTemplateRow) => (
+						<CustomerTexts template={row()} setError={setError} />
+					)}
 				</Show>
 			</DetailShell>
 
