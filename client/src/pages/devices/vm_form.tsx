@@ -40,8 +40,8 @@ import { EmployeeAssignmentField } from './employee_assignment'
 
 /**
  * Host device of a VM: picked with the device search (limited to devices
- * whose role can host VMs, and to `tenantId` when given), cleared for a
- * cloud VM unless `required`.
+ * whose role can host VMs, and to `tenantId`; `null`: any tenant), cleared
+ * for a cloud VM unless `required`. The VM takes its host's tenant.
  */
 export function HostField(props: {
 	id: string
@@ -50,11 +50,11 @@ export function HostField(props: {
 	canHost: (device: DeviceRow) => boolean
 	onChange: (host: DeviceRow | null) => void
 	required?: boolean
-	tenantId?: number
+	tenantId: number | null
 }): JSX.Element {
 	const [selecting, setSelecting] = createSignal(false)
 	const deviceSearch = useDeviceSearch(undefined, () =>
-		props.tenantId === undefined ? {} : { tenant: props.tenantId },
+		props.tenantId === null ? {} : { tenant: props.tenantId },
 	)
 	const loadHosts = async (search: string): ReturnType<typeof deviceSearch.load> => {
 		const res = await deviceSearch.load(search)
@@ -278,6 +278,10 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 						)
 					}
 					onChange={handleHostChange}
+					// The VM's own tenant (the global selection for a new one).
+					tenantId={
+						form.editing ? (form.record()?.tenant_id ?? null) : newObjectTenantId()
+					}
 				/>
 				<Show when={form.editing && hostId() === null}>
 					<TenantSelectField

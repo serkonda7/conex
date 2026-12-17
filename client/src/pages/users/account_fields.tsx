@@ -24,6 +24,7 @@ export interface AccountData {
 }
 
 export function useAccountData(onError: ErrorSink): AccountData {
+	// tenant-scope: all; accounts are managed by global admins and may link any employee.
 	const [employees] = createRows(() => fetch_all_employees(), onError)
 	const [tenants] = createRows(fetch_tenants, onError)
 	return { employees, tenants }

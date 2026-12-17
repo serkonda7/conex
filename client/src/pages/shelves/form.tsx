@@ -1,7 +1,7 @@
 import { Result } from 'better-result'
 import type { DeviceFace } from 'shared/src/types'
 import { createSignal, type JSX } from 'solid-js'
-import { fetch_racks } from '../../api/racks'
+import { fetch_rack, fetch_racks } from '../../api/racks'
 import {
 	create_shelf,
 	delete_shelf,
@@ -20,8 +20,9 @@ import {
 import { t, tp } from '../../i18n'
 import { faceOptions } from '../../i18n/labels'
 import { submit_entity_form, useEntityForm } from '../../lib/form'
-import { createRows } from '../../lib/resource'
+import { createRecord, createRowsFor } from '../../lib/resource'
 import { type Crumb, navigate, parseId, queryFace, queryParam } from '../../lib/router'
+import { type TenantContextFilters, tenantContextFilters } from '../../lib/tenant_context'
 import { recordCrumb } from '../../lib/trails'
 
 /** Whole number from a field, `fallback` when blank, NaN when malformed. */
@@ -55,7 +56,25 @@ function ShelfForm(props: { id?: number }): JSX.Element {
 			setFullDepth(row.is_full_depth)
 		},
 	})
-	const [racks] = createRows(fetch_racks, form.setError)
+	// Rack options: the racks of the tenant of the shelf's rack (or the deep
+	// link's), else of the global tenant selection.
+	const homeRackId = (): number | null =>
+		parseId(String(form.record()?.rack_id ?? (form.editing ? '' : queryParam('rack'))))
+	const [homeRack] = createRecord(homeRackId, fetch_rack, form.setError)
+	const [racks] = createRowsFor(
+		(): TenantContextFilters | null => {
+			if (homeRackId() === null) {
+				return form.editing ? null : tenantContextFilters()
+			}
+			const rack = homeRack()
+			if (!rack) {
+				return null
+			}
+			return rack.tenant_id === null ? {} : { tenant: rack.tenant_id }
+		},
+		fetch_racks,
+		form.setError,
+	)
 	const prefix = form.editing ? 'shelf-edit' : 'shelf'
 
 	const rackRoute = (): string => {

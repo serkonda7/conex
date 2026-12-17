@@ -16,7 +16,7 @@ import {
 	text,
 	useFormState,
 } from '../../lib/form'
-import { createRows, createRowsFor } from '../../lib/resource'
+import { createRowsFor } from '../../lib/resource'
 import { parseId, queryParam } from '../../lib/router'
 import { newObjectTenantId, useNewObjectSites } from '../../lib/tenant_context'
 import { locationOptions } from '../locations/options'
@@ -34,7 +34,12 @@ export function RackAddPage(): JSX.Element {
 	const [description, setDescription] = createSignal('')
 	const [rackTypeId, setRackTypeId] = createSignal('')
 
-	const [sites] = createRows(fetch_sites, form.setError)
+	// The tenant comes from the global tenant selection, which also limits the sites.
+	const [sites] = createRowsFor(
+		() => ({ tenant: newObjectTenantId() ?? undefined }),
+		fetch_sites,
+		form.setError,
+	)
 	const rackTypes = useRackTypeOptions(form.setError)
 	// Location options belong to a site, so they follow the site picker.
 	const [locations] = createRowsFor(
@@ -43,7 +48,6 @@ export function RackAddPage(): JSX.Element {
 		form.setError,
 	)
 
-	// The tenant comes from the global tenant selection, which also limits the sites.
 	const siteOptions = useNewObjectSites(sites, siteId, handleSiteChange)
 
 	function handleSiteChange(value: string): void {

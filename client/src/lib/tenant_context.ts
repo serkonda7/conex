@@ -150,7 +150,9 @@ export function rowsOfTenant<T extends { tenant_id: number | null }>(
 
 /**
  * Site options of a new object's site picker: the sites of the global tenant
- * selection. When that selection drops the picked site, `setSite` resets it;
+ * selection. Load `sites` with `{ tenant: newObjectTenantId() }`: list
+ * requests return one page, so filtering all tenants' sites here would drop
+ * sites past it. When that selection drops the picked site, `setSite` resets it;
  * when it leaves a single site and none is picked, `setSite` prefills that one.
  */
 export function useNewObjectSites<T extends { id: number; tenant_id: number | null }>(

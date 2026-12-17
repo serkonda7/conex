@@ -15,9 +15,9 @@ import {
 	text,
 	useFormState,
 } from '../../lib/form'
-import { createRows, createRowsFor } from '../../lib/resource'
+import { createRowsFor } from '../../lib/resource'
 import { parseId, queryParam } from '../../lib/router'
-import { useNewObjectSites } from '../../lib/tenant_context'
+import { newObjectTenantId, useNewObjectSites } from '../../lib/tenant_context'
 import { DeskEmployeesField, deskEmployeeIds } from './desk_employees'
 import { locationOptions } from './options'
 import { LocationTypeField, storeyValue } from './storey'
@@ -33,14 +33,18 @@ export function LocationAddPage(): JSX.Element {
 	const [description, setDescription] = createSignal('')
 	const [employeeValues, setEmployeeValues] = createSignal<string[]>([])
 
-	const [sites] = createRows(fetch_sites, form.setError)
+	// The tenant comes from the global tenant selection, which also limits the sites.
+	const [sites] = createRowsFor(
+		() => ({ tenant: newObjectTenantId() ?? undefined }),
+		fetch_sites,
+		form.setError,
+	)
 	// Parent options belong to a site, so they follow the site picker.
 	const [parents] = createRowsFor(
 		() => parseId(siteId()),
 		(key: number) => fetch_locations({ site: [key] }),
 		form.setError,
 	)
-	// The tenant comes from the global tenant selection, which also limits the sites.
 	const siteOptions = useNewObjectSites(sites, siteId, handleSiteChange)
 
 	/** The tenant of the picked site: the desk's employees come from it. */

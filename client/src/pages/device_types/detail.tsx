@@ -13,7 +13,6 @@ import { createMemo, createSignal, type JSX, onCleanup, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { fetch_device_role } from '../../api/device_roles'
 import { type DeviceListDevice, fetch_all_devices_of_type } from '../../api/devices'
-import { fetch_racks } from '../../api/racks'
 import {
 	delete_device_type,
 	delete_stub,
@@ -23,7 +22,6 @@ import {
 	fetch_stubs,
 	type StubRow,
 } from '../../api/templates'
-import { fetch_sites, fetch_tenants } from '../../api/tenancy'
 import { DataTable, type DataTableColumn, nameColumn } from '../../components/data_table'
 import {
 	DetailHeader,
@@ -47,8 +45,7 @@ import {
 	poeTypeShortLabel,
 	yesNo,
 } from '../../i18n/labels'
-import { useNameOf } from '../../lib/lookup'
-import { createRecord, createRows, createRowsFor, useAction } from '../../lib/resource'
+import { createRecord, createRowsFor, useAction } from '../../lib/resource'
 import { can, canGlobal } from '../../lib/session'
 import { formatDate, isPastEol } from '../../lib/time'
 import { recordCrumb } from '../../lib/trails'
@@ -275,12 +272,6 @@ export function DeviceTypeDetailPage(props: { id: number }): JSX.Element {
 		const others = [...rows.slice(at + 1), ...rows.slice(0, Math.max(at, 0))]
 		return others.find((row) => row.out_of_sync) ?? null
 	}
-	const [tenants] = createRows(fetch_tenants, setError)
-	const [sites] = createRows(fetch_sites, setError)
-	const [racks] = createRows(fetch_racks, setError)
-	const tenantName = useNameOf(tenants)
-	const siteName = useNameOf(sites)
-	const rackName = useNameOf(racks)
 
 	const action = useAction(setError)
 
@@ -325,7 +316,7 @@ export function DeviceTypeDetailPage(props: { id: number }): JSX.Element {
 
 	const deviceColumns: DataTableColumn<DeviceListDevice>[] = [
 		nameColumn<DeviceListDevice>(t('common.name'), '/devices'),
-		...devicePlacementColumns({ tenantName, siteName, rackName }),
+		...devicePlacementColumns(),
 		{
 			key: 'template_sync',
 			label: t('device.templateSync.column'),

@@ -107,8 +107,10 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 	)
 	const [types] = createRows(fetch_device_types)
 	const typeName = useNameOf(types, (type) => type.model)
+	// tenant-scope: all; names only, and a peer may sit in a shared rack of another tenant.
 	const [racks] = createRows(fetch_racks)
 	const rackName = useNameOf(racks)
+	// tenant-scope: all; names only, as above.
 	const [locations] = createRows(fetch_locations)
 	const locationName = useNameOf(locations)
 	/** Rack with its U, else location: tells apart devices that share a name. */

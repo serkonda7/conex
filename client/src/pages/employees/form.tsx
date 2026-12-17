@@ -111,6 +111,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 	})
 	const [tenants] = createRows(fetch_tenants, form.setError)
 	const [titles] = createRows(fetch_employee_titles, form.setError)
+	// tenant-scope: all; every page is loaded and `deskChoices` keeps the member tenants' desks.
 	const [deskRows] = createRows(fetch_desks, form.setError)
 	/** Tenants the employee ends up in (that the user can see): desks and contact tenants lie there. */
 	const memberTenants = (): number[] => {

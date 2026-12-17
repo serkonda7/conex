@@ -3,12 +3,11 @@ import type { DeviceListDevice } from '../../api/devices'
 import type { DataTableColumn } from '../../components/data_table'
 import { t, tp } from '../../i18n'
 
-/** Tenant and site / rack columns of a related-devices table. */
-export function devicePlacementColumns(names: {
-	tenantName: (id: number) => string
-	siteName: (id: number) => string
-	rackName: (id: number) => string
-}): DataTableColumn<DeviceListDevice>[] {
+/**
+ * Tenant and site / rack columns of a related-devices table, named from the
+ * row (the id when the name lies outside the user's tenant scope).
+ */
+export function devicePlacementColumns(): DataTableColumn<DeviceListDevice>[] {
 	return [
 		{
 			key: 'tenant',
@@ -16,7 +15,7 @@ export function devicePlacementColumns(names: {
 			getValue: (d: DeviceListDevice): JSX.Element => (
 				<Show when={d.tenant_id} fallback="—">
 					{(tenant: () => number) => (
-						<a href={`/tenants/${tenant()}`}>{names.tenantName(tenant())}</a>
+						<a href={`/tenants/${tenant()}`}>{d.tenant_name ?? tenant()}</a>
 					)}
 				</Show>
 			),
@@ -28,7 +27,7 @@ export function devicePlacementColumns(names: {
 				<Show when={d.site_id !== null || d.rack_id !== null} fallback="—">
 					<Show when={d.site_id}>
 						{(site: () => number) => (
-							<a href={`/sites/${site()}`}>{names.siteName(site())}</a>
+							<a href={`/sites/${site()}`}>{d.site_name ?? site()}</a>
 						)}
 					</Show>
 					<Show when={d.site_id !== null && d.rack_id !== null}> / </Show>
@@ -36,9 +35,9 @@ export function devicePlacementColumns(names: {
 						{(rack: () => number) => (
 							<a href={`/racks/${rack()}`}>
 								{d.position_u === null
-									? names.rackName(rack())
+									? (d.rack_name ?? rack())
 									: t('device.mountPosition', {
-											rack: names.rackName(rack()),
+											rack: d.rack_name ?? String(rack()),
 											u: d.position_u,
 										})}
 							</a>
