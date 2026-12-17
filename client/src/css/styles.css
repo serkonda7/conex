@@ -1012,6 +1012,11 @@ tbody tr:last-child td {
 	vertical-align: -0.15em;
 }
 
+/* 16px label icons: lower further so the glyph centers on the text. */
+.icon-label-icon {
+	vertical-align: -0.22em;
+}
+
 /* Patch panel ports heading: center the connector glyph on the title. */
 .panel-ports-heading {
 	display: flex;
