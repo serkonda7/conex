@@ -1427,11 +1427,13 @@ export async function listLocations(params: LocationListParams): Promise<Page<Lo
 	const linked = withTreeLinks(ordered)
 	const offset = offsetOf(params)
 	const items = linked.slice(offset, offset + params.limit)
-	const paths = await ancestorPaths(items, matching, params.scopeTenantIds)
-	const linking = await linkingPlans(
-		items.filter((row) => row.floorplan_id === null).map((row) => row.id),
-		params.scopeTenantIds,
-	)
+	const [paths, linking] = await Promise.all([
+		ancestorPaths(items, matching, params.scopeTenantIds),
+		linkingPlans(
+			items.filter((row) => row.floorplan_id === null).map((row) => row.id),
+			params.scopeTenantIds,
+		),
+	])
 	const linkedPlan = (id: number): LocationListRow['linked_floorplan'] => {
 		const plan = linking.get(id)
 		return plan ? { id: plan.drawing_id, owner_name: plan.owner_name } : null

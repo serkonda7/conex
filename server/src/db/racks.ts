@@ -192,7 +192,8 @@ async function deviceDetailsOf(rackId: number): Promise<MountedDevice[]> {
 		.from(devices)
 		.innerJoin(device_types, eq(devices.device_type_id, device_types.id))
 		.where(and(eq(devices.rack_id, rackId), isNotNull(devices.position_u)))
-		.orderBy(asc(devices.position_u))
+		// Front and rear devices can share a U: `id` keeps their order stable.
+		.orderBy(asc(devices.position_u), asc(devices.id))
 	return rows.map((row) => ({
 		...row,
 		position_u: row.position_u as number,

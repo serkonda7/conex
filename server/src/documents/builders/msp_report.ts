@@ -487,13 +487,18 @@ async function syncPart(report: Report, context: BuildContext): Promise<Part | n
 	if (!context.integrations) {
 		return null
 	}
-	const linked = new Set<string>()
-	for (const provider of INTEGRATION_PROVIDERS) {
-		if ((await tenantLinks(provider, report.tenant.id)).length > 0) {
-			linked.add(provider)
-		}
-	}
-	const runs = await failedSyncRuns(report.tenant.id, report.from, report.to)
+	const [links, runs] = await Promise.all([
+		Promise.all(
+			INTEGRATION_PROVIDERS.map(async (id) => ({
+				provider: id,
+				count: (await tenantLinks(id, report.tenant.id)).length,
+			})),
+		),
+		failedSyncRuns(report.tenant.id, report.from, report.to),
+	])
+	const linked = new Set<string>(
+		links.filter((link) => link.count > 0).map((link) => link.provider),
+	)
 	const own = runs.filter((run) => run.tenant_id === report.tenant.id)
 	const general = countBy(
 		runs

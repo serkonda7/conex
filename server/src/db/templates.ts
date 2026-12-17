@@ -37,7 +37,7 @@ import {
 	rack_types,
 	racks,
 } from '../schema'
-import { checkBounds, checkOverlap, faceOf } from '../services/occupancy'
+import { checkBounds, checkOverlap, faceOf, type OccupantSpan } from '../services/occupancy'
 import { ruleDependent } from './bundle_rules'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
@@ -50,7 +50,6 @@ import {
 	countWhere,
 	exists,
 	findById,
-	findOne,
 	insertedId,
 	insertedRow,
 	isPatchEmpty,
@@ -368,16 +367,27 @@ async function checkMountedSize(
 	isFullDepth: boolean,
 ): Promise<Result<undefined, Error>> {
 	const mounted = await getDb()
-		.select()
+		.select({
+			id: devices.id,
+			name: devices.name,
+			face: devices.face,
+			position_u: devices.position_u,
+			rack_id: racks.id,
+			rack_type_id: racks.rack_type_id,
+		})
 		.from(devices)
+		.innerJoin(racks, eq(racks.id, devices.rack_id))
 		.where(and(eq(devices.device_type_id, type.id), isNotNull(devices.position_u)))
+	// Height and occupants once per rack, however many of its devices use the type.
+	const rackChecks = new Map<number, { height: number; spans: OccupantSpan[] }>()
 	for (const device of mounted) {
-		if (device.rack_id === null || device.position_u === null) {
+		if (device.position_u === null) {
 			continue
 		}
-		const rack = await findOne(racks, eq(racks.id, device.rack_id))
+		let rack = rackChecks.get(device.rack_id)
 		if (!rack) {
-			continue
+			rack = { height: await rackHeightOf(device), spans: await rackSpansOf(device.rack_id) }
+			rackChecks.set(device.rack_id, rack)
 		}
 		const label = `Device "${device.name}"`
 		const candidate = {
@@ -388,11 +398,11 @@ async function checkMountedSize(
 			face: faceOf(device.face),
 			is_full_depth: isFullDepth,
 		}
-		const bounds = checkBounds(candidate, await rackHeightOf(rack), label)
+		const bounds = checkBounds(candidate, rack.height, label)
 		if (Result.isError(bounds)) {
 			return bounds
 		}
-		const overlap = checkOverlap(candidate, await rackSpansOf(device.rack_id), label, device.id)
+		const overlap = checkOverlap(candidate, rack.spans, label, device.id)
 		if (Result.isError(overlap)) {
 			return overlap
 		}

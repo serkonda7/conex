@@ -57,7 +57,7 @@ import {
  * arm of the OR has one, so a table gets one on each column its searches OR
  * together. One index per column, not one multi-column index: either serves
  * the BitmapOr, and a single column stays usable and droppable on its own.
- * Only on tables that grow large; migration 0068 creates the extension.
+ * Only on tables that grow large; migration 0000 creates the extension.
  */
 function trigramIndex(name: string, column: ExtraConfigColumn): IndexBuilder {
 	return index(name).using('gin', column.op('gin_trgm_ops'))

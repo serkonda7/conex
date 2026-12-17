@@ -1544,15 +1544,17 @@ export async function listInterfaces(deviceId: number): Promise<Result<DevicePor
 	if (!device) {
 		return Result.err(new NotFoundError('Device not found'))
 	}
-	const poeTypes = await poeTypesOf(device.device_type_id)
-	const rows = await getDb()
-		.select()
-		.from(interfaces)
-		.where(eq(interfaces.device_id, deviceId))
-		// Creation order, not name order: stub expansion inserts eth1..eth24
-		// sequentially, so the list reads back in natural port order
-		// (lexicographic name order would put eth10 before eth2).
-		.orderBy(asc(interfaces.id))
+	const [poeTypes, rows] = await Promise.all([
+		poeTypesOf(device.device_type_id),
+		getDb()
+			.select()
+			.from(interfaces)
+			.where(eq(interfaces.device_id, deviceId))
+			// Creation order, not name order: stub expansion inserts eth1..eth24
+			// sequentially, so the list reads back in natural port order
+			// (lexicographic name order would put eth10 before eth2).
+			.orderBy(asc(interfaces.id)),
+	])
 	return Result.ok(
 		rows.map((row) => ({
 			...row,
@@ -1603,21 +1605,21 @@ export async function listAllInterfaces(
 		params.connected !== undefined ? eq(interfaces.connected, params.connected) : undefined,
 		scopeCondition(devices.tenant_id, params.scopeTenantIds),
 	)
-	const rows = await db
-		.select({ iface: interfaces, device_name: devices.name })
-		.from(interfaces)
-		.innerJoin(devices, eq(interfaces.device_id, devices.id))
-		.where(where)
-		.orderBy(asc(devices.name), asc(interfaces.id))
-		.limit(params.limit)
-		.offset(offsetOf(params))
-	const totalRow = (
-		await db
-			.select({ n: count() })
+	const [rows, [totalRow]] = await Promise.all([
+		db
+			.select({ iface: interfaces, device_name: devices.name })
 			.from(interfaces)
 			.innerJoin(devices, eq(interfaces.device_id, devices.id))
 			.where(where)
-	)[0]
+			.orderBy(asc(devices.name), asc(interfaces.id))
+			.limit(params.limit)
+			.offset(offsetOf(params)),
+		db
+			.select({ n: count() })
+			.from(interfaces)
+			.innerJoin(devices, eq(interfaces.device_id, devices.id))
+			.where(where),
+	])
 	return pageOf(
 		rows.map((r) => ({ ...r.iface, device_name: r.device_name })),
 		totalRow?.n ?? 0,

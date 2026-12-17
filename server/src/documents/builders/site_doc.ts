@@ -29,7 +29,7 @@ import {
 	type SiteRow,
 	type TenantDetail,
 } from '../../db/tenancy'
-import { listVmInterfaces } from '../../db/virtual_machines'
+import { listVmPorts } from '../../db/virtual_machines'
 import type { BuildContext } from '../registry'
 import { type PanelPort, panelPorts } from './panel_ports'
 import { deviceTables, NONE } from './rack_sheet'
@@ -224,9 +224,9 @@ async function floorPlans(data: SiteData): Promise<Result<Block[], Error>> {
 		order: 'asc',
 		scopeTenantIds: data.scope,
 	})
+	const drawings = await Promise.all(listed.items.map((item) => getDrawing(item.id, data.scope)))
 	const blocks: Block[] = []
-	for (const item of listed.items) {
-		const drawing = await getDrawing(item.id, data.scope)
+	for (const drawing of drawings) {
 		if (Result.isError(drawing)) {
 			return drawing
 		}
@@ -296,11 +296,21 @@ async function roomsSection(data: SiteData): Promise<Result<Block[], Error>> {
 		...rooms.map((room) => ({ name: room.name, racks: racksIn.get(room.id) ?? [] })),
 		{ name: { key: 'document.noRoom' } as DocumentText, racks: loose },
 	]
-	for (const group of groups) {
+	// Every rack's elevation and devices load at once; the groups keep their order.
+	const loaded = await Promise.all(
+		groups.map(async (group) => ({
+			name: group.name,
+			racks: await Promise.all(
+				[...group.racks]
+					.sort(byName)
+					// The room's first rack shares the page with the room heading.
+					.map((rack, index) => rackSection(data, rack, index > 0)),
+			),
+		})),
+	)
+	for (const group of loaded) {
 		const sections: Block[] = []
-		for (const rack of [...group.racks].sort(byName)) {
-			// The room's first rack shares the page with the room heading.
-			const section = await rackSection(data, rack, sections.length > 0)
+		for (const section of group.racks) {
 			if (Result.isError(section)) {
 				return section
 			}
@@ -380,9 +390,11 @@ async function cablingSection(data: SiteData): Promise<Result<Block[], Error>> {
 	const panels = data.devices
 		.filter((device) => device.device_role_key === 'patch-panel')
 		.sort(byName)
+	const traced = await Promise.all(
+		panels.map(async (panel) => ({ panel, ports: await panelPorts(panel.id, data.scope) })),
+	)
 	const byPanel: { panel: DeviceItem; ports: PanelPort[] }[] = []
-	for (const panel of panels) {
-		const ports = await panelPorts(panel.id, data.scope)
+	for (const { panel, ports } of traced) {
 		if (Result.isError(ports)) {
 			return ports
 		}
@@ -440,21 +452,17 @@ async function cablingSection(data: SiteData): Promise<Result<Block[], Error>> {
 }
 
 async function vmsSection(data: SiteData): Promise<Result<Block[], Error>> {
-	const rows: DocumentText[][] = []
-	for (const vm of [...data.vms].sort(byName)) {
-		const ports = await listVmInterfaces(vm.id)
-		if (Result.isError(ports)) {
-			return ports
-		}
-		rows.push([
+	const ports = await listVmPorts(data.vms.map((vm) => vm.id))
+	const rows: DocumentText[][] = [...data.vms]
+		.sort(byName)
+		.map((vm) => [
 			vm.name,
 			{ role: vm.device_role_name, role_key: vm.device_role_key },
 			text(vm.host_name),
-			text(ports.value.flatMap((port) => port.ip_addresses).join(', ')),
+			text((ports.get(vm.id) ?? []).flatMap((port) => port.ip_addresses).join(', ')),
 			{ label: 'device_status', value: vm.status },
 			bundlesOf(data, 'vm', vm.id),
 		])
-	}
 	return Result.ok([
 		table(
 			[

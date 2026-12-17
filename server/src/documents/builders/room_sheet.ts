@@ -85,9 +85,14 @@ async function roomOutlets(
 	scope: readonly number[] | undefined,
 ): Promise<Result<Outlet[], Error>> {
 	const rows = await listRoomOutlets(locationIds, scope)
+	const panels = await Promise.all(
+		[...Map.groupBy(rows, (row) => row.device_id)].map(async ([panelId, inRoom]) => ({
+			inRoom,
+			ports: await panelPorts(panelId, scope),
+		})),
+	)
 	const outlets: Outlet[] = []
-	for (const [panelId, inRoom] of Map.groupBy(rows, (row) => row.device_id)) {
-		const ports = await panelPorts(panelId, scope)
+	for (const { inRoom, ports } of panels) {
 		if (Result.isError(ports)) {
 			return ports
 		}
@@ -139,9 +144,11 @@ async function rackBlocks(
 	racks: { id: number; name: string }[],
 	maxHeight: number,
 ): Promise<Result<Block[], Error>> {
+	const elevations = await Promise.all(
+		racks.map(async (rack) => ({ rack, elevation: await getElevation(rack.id) })),
+	)
 	const blocks: Block[] = []
-	for (const rack of racks) {
-		const elevation = await getElevation(rack.id)
+	for (const { rack, elevation } of elevations) {
 		if (Result.isError(elevation)) {
 			return elevation
 		}
