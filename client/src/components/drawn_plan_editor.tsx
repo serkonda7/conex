@@ -177,6 +177,7 @@ import {
 	createEffect,
 	createMemo,
 	createSignal,
+	createUniqueId,
 	For,
 	Index,
 	type JSX,
@@ -217,10 +218,11 @@ import {
 } from '../api/floorplan_drawings'
 import { fetch_location_employees } from '../api/tenancy'
 import { locale, type MessageKey, t, tp } from '../i18n'
-import { locationTypeLabel, pillarShapeOptions } from '../i18n/labels'
+import { pillarShapeOptions } from '../i18n/labels'
 import { createRowsFor, useAction } from '../lib/resource'
 import { useLeaveGuard } from '../lib/router'
 import { readStored, writeStored } from '../lib/storage'
+import { locationOptions } from '../pages/locations/options'
 import {
 	ANGLE_STEP,
 	along,
@@ -1371,6 +1373,33 @@ function PillarFields(props: {
 	)
 }
 
+/**
+ * Options of a linked-location picker: `locations` in tree order, named with
+ * their ancestors as detail (`locationOptions`), those `keep` leaves out
+ * dropped. A linked `value` missing from `locations` (hidden or deleted)
+ * comes first under its known name.
+ */
+function linkOptions(
+	locations: FloorplanLinkLocationJson[],
+	value: number | undefined,
+	known: Map<number, string>,
+	keep: (location: FloorplanLinkLocationJson) => boolean = (): boolean => true,
+): ComboboxOption[] {
+	const kept = new Set(locations.filter(keep).map((location) => location.id))
+	const options = locationOptions(locations)
+		.filter((option) => kept.has(Number(option.value)))
+		.map((option) => ({ ...option, value: String(option.value) }))
+	return value === undefined || options.some((option) => option.value === String(value))
+		? options
+		: [
+				{
+					value: String(value),
+					label: known.get(value) ?? t('drawnPlan.unknownLocation', { id: value }),
+				},
+				...options,
+			]
+}
+
 /** The location a desk or cable tray links to, picked from the owner's locations of any type. */
 function LocationField(props: {
 	/** Field label; "Location" without one. */
@@ -1381,48 +1410,26 @@ function LocationField(props: {
 	known: Map<number, string>
 	on_commit: (value: number | undefined) => void
 }): JSX.Element {
-	const missing = (): number | undefined =>
-		props.value !== undefined &&
-		!props.locations.some((location: FloorplanLinkLocationJson) => location.id === props.value)
-			? props.value
-			: undefined
+	const id = createUniqueId()
 	return (
-		<label>
-			<span>{props.label ?? t('drawnPlan.location')}</span>
-			<select
-				class="drawn-plan-control"
-				value={String(props.value ?? '')}
-				onChange={(e: Event & { currentTarget: HTMLSelectElement }) => {
-					const raw = e.currentTarget.value
-					props.on_commit(raw === '' ? undefined : Number(raw))
-				}}
-			>
-				<option value="">{t('drawnPlan.noLocation')}</option>
-				<Show when={missing()}>
-					{(id: () => number) => (
-						<option value={String(id())}>
-							{props.known.get(id()) ?? t('drawnPlan.unknownLocation', { id: id() })}
-						</option>
-					)}
-				</Show>
-				<For each={props.locations}>
-					{(location: FloorplanLinkLocationJson) => (
-						<option value={String(location.id)}>
-							{t('drawnPlan.locationOption', {
-								name: location.name,
-								type: locationTypeLabel(location.type),
-							})}
-						</option>
-					)}
-				</For>
-			</select>
-		</label>
+		<div class="floorplan-inspector-field">
+			<label for={id}>{props.label ?? t('drawnPlan.location')}</label>
+			<Combobox
+				id={id}
+				value={props.value === undefined ? '' : String(props.value)}
+				onChange={(raw: string) => props.on_commit(raw === '' ? undefined : Number(raw))}
+				options={linkOptions(props.locations, props.value, props.known)}
+				emptyLabel={t('drawnPlan.noLocation')}
+				searchLabel={t('common.search')}
+				noMatchesLabel={t('common.noMatchingObjects')}
+			/>
+		</div>
 	)
 }
 
 /**
  * The room location a drawn room links to: the owner's rooms and building sections no other room of
- * the plan links to, searchable, each with its parent (the floor) beside it.
+ * the plan links to, searchable, each with its ancestors beside it.
  */
 function RoomLocationField(props: {
 	value: number | undefined
@@ -1433,42 +1440,15 @@ function RoomLocationField(props: {
 	taken: ReadonlySet<number>
 	on_commit: (value: number | undefined) => void
 }): JSX.Element {
-	const options = (): ComboboxOption[] => {
-		const names = new Map(
-			props.locations.map((location: FloorplanLinkLocationJson) => [
-				location.id,
-				location.name,
-			]),
+	const options = (): ComboboxOption[] =>
+		linkOptions(
+			props.locations,
+			props.value,
+			props.known,
+			(location: FloorplanLinkLocationJson) =>
+				(location.type === 'room' || location.type === 'building') &&
+				(location.id === props.value || !props.taken.has(location.id)),
 		)
-		const rooms = props.locations.flatMap((location: FloorplanLinkLocationJson) =>
-			(location.type === 'room' || location.type === 'building') &&
-			(location.id === props.value || !props.taken.has(location.id))
-				? [
-						{
-							value: String(location.id),
-							label: location.name,
-							detail:
-								location.parent_id === null
-									? ''
-									: (names.get(location.parent_id) ?? ''),
-						},
-					]
-				: [],
-		)
-		const current = props.value
-		return current === undefined || rooms.some((option) => option.value === String(current))
-			? rooms
-			: [
-					{
-						value: String(current),
-						label:
-							props.known.get(current) ??
-							t('drawnPlan.unknownLocation', { id: current }),
-						detail: '',
-					},
-					...rooms,
-				]
-	}
 	return (
 		<div class="floorplan-inspector-field">
 			<Combobox

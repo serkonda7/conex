@@ -4900,6 +4900,10 @@ tbody .plan-button:hover {
 	min-width: 0;
 }
 
+.floorplan-inspector-field > label {
+	margin-bottom: 0.2rem;
+}
+
 .floorplan-palette {
 	max-height: 70vh;
 	overflow-y: auto;
@@ -7811,6 +7815,11 @@ a.drawn-plan-name:hover {
 	border-radius: 0.6rem;
 	box-shadow: var(--shadow);
 	cursor: auto;
+}
+
+/* Room for the ancestors beside the names in a location picker. */
+.drawn-plan-card:has(.floorplan-inspector-field) {
+	width: min(21rem, calc(100% - 1.5rem));
 }
 
 .drawn-plan-card-head {
