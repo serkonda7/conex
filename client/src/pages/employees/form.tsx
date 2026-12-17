@@ -52,7 +52,7 @@ import {
 	text,
 	useEntityForm,
 } from '../../lib/form'
-import { createRows } from '../../lib/resource'
+import { createRows, createRowsFor } from '../../lib/resource'
 import { parseId, useFormReturnRoute } from '../../lib/router'
 import { can, sessionTenantIds } from '../../lib/session'
 import { newObjectTenantId } from '../../lib/tenant_context'
@@ -61,9 +61,12 @@ import { deskOptions } from '../locations/options'
 const blankEmail = (): EmployeeEmail => ({ address: '', scope: 'work' })
 const blankPhone = (): PhoneRow<EmployeePhone> => ({ number: '', type: 'phone', scope: 'work' })
 
-/** Every desk; module-level, as its identity keys the query cache. */
-const fetch_desks = (): Promise<Result<LocationListRow[], Error>> =>
-	fetch_all_pages((page) => fetch_locations({ type: ['desk'], ...page }))
+/** Desks of a tenant or tenant group; module-level, as its identity keys the query cache. */
+const fetch_desks = (filter: {
+	tenant?: number
+	tenant_group?: number
+}): Promise<Result<LocationListRow[], Error>> =>
+	fetch_all_pages((page) => fetch_locations({ type: ['desk'], ...filter, ...page }))
 
 /** Saved employee fields; the memberships go separately. */
 type EmployeeBody = Omit<
@@ -111,8 +114,6 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 	})
 	const [tenants] = createRows(fetch_tenants, form.setError)
 	const [titles] = createRows(fetch_employee_titles, form.setError)
-	// tenant-scope: all; every page is loaded and `deskChoices` keeps the member tenants' desks.
-	const [deskRows] = createRows(fetch_desks, form.setError)
 	/** Tenants the employee ends up in (that the user can see): desks and contact tenants lie there. */
 	const memberTenants = (): number[] => {
 		const home = tenant()
@@ -126,13 +127,12 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 					.map((row) => row.id)
 			: [home]
 	}
-	const deskChoices = (): NonNullable<ReturnType<typeof deskRows>> =>
-		(deskRows() ?? []).filter((row) => memberTenants().includes(row.tenant_id))
+	const deskChoices = (): NonNullable<ReturnType<typeof deskRows>> => deskRows() ?? []
 	/** Desks to save: the picked ones, plus assigned ones the user cannot see (kept as they are). */
 	const savedDeskIds = (): number[] => {
-		const known = new Set((deskRows() ?? []).map((row) => row.id))
+		const visible = new Set((form.record()?.desks ?? []).map((desk) => desk.id))
 		const offered = new Set(deskChoices().map((row) => row.id))
-		const hidden = (form.record()?.desk_ids ?? []).filter((id) => !known.has(id))
+		const hidden = (form.record()?.desk_ids ?? []).filter((id) => !visible.has(id))
 		return [
 			...deskValues()
 				.map(Number)
@@ -181,6 +181,19 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 	/** `whole_group` to save: off once the home tenant has no group. */
 	const savedWholeGroup = (): boolean =>
 		choosesGroup() ? wholeGroup() : (form.record()?.whole_group ?? false)
+	/** Desk options: those of the member tenants (the home tenant, or its whole group). */
+	const [deskRows] = createRowsFor(
+		() => {
+			const home = tenant()
+			if (home === null) {
+				return null
+			}
+			const group = groupOf(home)
+			return savedWholeGroup() && group !== null ? { tenant_group: group } : { tenant: home }
+		},
+		fetch_desks,
+		form.setError,
+	)
 	/** Company mail domain of the tenant, from its primary mail address. */
 	const domainOf = (tenantId: number | null): string | null =>
 		emailDomain(tenants()?.find((row) => row.id === tenantId)?.emails ?? [])
@@ -246,7 +259,9 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 						? { tenant_id: tenantId, whole_group: savedWholeGroup() }
 						: {}),
 					// Not before the desks are known: the list replaces them.
-					...(deskRows.loading ? {} : { desk_ids: savedDeskIds() }),
+					...(deskRows() === undefined || deskRows.loading
+						? {}
+						: { desk_ids: savedDeskIds() }),
 					// Likewise the tenants, which the contact tenants are checked against.
 					...(tenants.loading ? {} : { contact_tenant_ids: savedContactTenants() }),
 				}),

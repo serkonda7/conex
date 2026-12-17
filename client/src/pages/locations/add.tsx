@@ -1,5 +1,5 @@
 import { createSignal, type JSX } from 'solid-js'
-import { create_location, fetch_locations, fetch_sites, type LocationType } from '../../api/tenancy'
+import { create_location, fetch_locations, type LocationType } from '../../api/tenancy'
 import {
 	DescriptionField,
 	FormPage,
@@ -17,7 +17,7 @@ import {
 } from '../../lib/form'
 import { createRowsFor } from '../../lib/resource'
 import { parseId, queryParam } from '../../lib/router'
-import { newObjectTenantId, useNewObjectSites } from '../../lib/tenant_context'
+import { useNewObjectSites } from '../../lib/tenant_context'
 import { DeskEmployeesField, deskEmployeeIds } from './desk_employees'
 import { locationOptions } from './options'
 import { LocationTypeField, storeyValue } from './storey'
@@ -33,19 +33,14 @@ export function LocationAddPage(): JSX.Element {
 	const [description, setDescription] = createSignal('')
 	const [employeeValues, setEmployeeValues] = createSignal<string[]>([])
 
-	// The tenant comes from the global tenant selection, which also limits the sites.
-	const [sites] = createRowsFor(
-		() => ({ tenant: newObjectTenantId() ?? undefined }),
-		fetch_sites,
-		form.setError,
-	)
 	// Parent options belong to a site, so they follow the site picker.
 	const [parents] = createRowsFor(
 		() => parseId(siteId()),
 		(key: number) => fetch_locations({ site: [key] }),
 		form.setError,
 	)
-	const siteOptions = useNewObjectSites(sites, siteId, handleSiteChange)
+	// The tenant comes from the global tenant selection, which also limits the sites.
+	const sites = useNewObjectSites(siteId, handleSiteChange, form.setError)
 
 	/** The tenant of the picked site: the desk's employees come from it. */
 	const tenantId = (): number | null =>
@@ -111,7 +106,7 @@ export function LocationAddPage(): JSX.Element {
 				required
 				value={siteId()}
 				onChange={handleSiteChange}
-				options={row_options(siteOptions())}
+				options={row_options(sites() ?? [])}
 				emptyLabel={t('location.sitePlaceholder')}
 			/>
 			<SelectField

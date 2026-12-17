@@ -81,7 +81,11 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 	const [name, setName] = createSignal(true)
 	const [status, setStatus] = createSignal<string>('decommissioned')
 	const save = useAction(setError)
-	const search = useDeviceSearch((device: DeviceRow) => deviceStatusLabel(device.status))
+	// The replacement belongs to this device's tenant.
+	const search = useDeviceSearch(
+		(device: DeviceRow) => deviceStatusLabel(device.status),
+		() => (props.device.tenant_id === null ? {} : { tenant: props.device.tenant_id }),
+	)
 
 	const cabled = createMemo((): CabledPort[] =>
 		props.ports.flatMap((port) => {
@@ -145,19 +149,14 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 	const moved = (): number => taken().size
 
 	const source = (): DeviceDetail => props.device
-	const otherTenant = (): boolean => {
-		const row = target()
-		return row !== null && row !== undefined && row.tenant_id !== source().tenant_id
-	}
 	const hasPlacement = (): boolean =>
 		source().site_id !== null || source().location_id !== null || source().rack_id !== null
-	const hasAssignment = (): boolean => otherTenant() || source().employee_ids.length > 0
+	const hasAssignment = (): boolean => source().employee_ids.length > 0
 	const renames = (): boolean => {
 		const row = target()
 		return row !== null && row !== undefined && row.name !== source().name
 	}
-	/** A tenant change is the only way the devices end up in one tenant. */
-	const takesAssignment = (): boolean => otherTenant() || (hasAssignment() && assignment())
+	const takesAssignment = (): boolean => hasAssignment() && assignment()
 
 	const placementHint = (): string =>
 		[
@@ -171,16 +170,10 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 			.filter(Boolean)
 			.join(' · ')
 
-	const assignmentLabel = (): string => {
-		const tenant = source().tenant_name ?? t('device.migrate.noTenant')
-		const count = source().employee_ids.length
-		return count === 0
-			? t('device.migrate.tenant', { tenant })
-			: t('device.migrate.assignment', {
-					tenant,
-					employees: tp('device.migrate.employees', count),
-				})
-	}
+	const assignmentLabel = (): string =>
+		t('device.migrate.assignment', {
+			employees: tp('device.migrate.employees', source().employee_ids.length),
+		})
 
 	async function handleMigrate(e: SubmitEvent): Promise<void> {
 		e.preventDefault()
@@ -302,8 +295,6 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 								label={assignmentLabel()}
 								checked={takesAssignment()}
 								onChange={setAssignment}
-								disabled={otherTenant()}
-								title={otherTenant() ? t('device.migrate.otherTenant') : undefined}
 							/>
 						</Show>
 						<Show when={props.vm_count > 0}>
@@ -321,9 +312,6 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 								checked={name()}
 								onChange={setName}
 							/>
-						</Show>
-						<Show when={otherTenant()}>
-							<Hint>{t('device.migrate.otherTenant')}</Hint>
 						</Show>
 
 						<SelectField

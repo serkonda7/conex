@@ -15,6 +15,11 @@ import * as schemas from 'shared/src/schemas'
  *
  * A fetcher counts as tenant-bearing when its list query schema takes a
  * `tenant` filter, so new endpoints are covered without touching this test.
+ * Tenant filtering is the server's job: list requests return one page, so
+ * filtering loaded rows by `tenant_id` in the browser drops rows past it.
+ * Callbacks like `.filter((row) => row.tenant_id === tenant)` count as
+ * findings too.
+ *
  * A load that is meant to cover every tenant (e.g. a name lookup on a page
  * that ignores the context) states so in a `// tenant-scope: <reason>`
  * comment on the line or up to three lines above it.
@@ -143,6 +148,28 @@ function findings(): Finding[] {
 	return out
 }
 
+/** `.filter(` callbacks that test their row's `tenant_id`: filtering the server should do. */
+function clientFilters(): Finding[] {
+	const out: Finding[] = []
+	const filter = /\.filter\(\s*\(?\s*(\w+)[^=]*=>/g
+	for (const file of sourceFiles(SRC)) {
+		const text = readFileSync(file, 'utf8')
+		const lines = text.split('\n')
+		for (const match of text.matchAll(filter)) {
+			const open = (match.index ?? 0) + '.filter'.length
+			const body = callArgs(text, open)
+			if (!new RegExp(`(?<![\\w.])${match[1]}\\.tenant_id\\b`).test(body)) {
+				continue
+			}
+			const line = lineOf(text, match.index ?? 0)
+			if (!marked(lines, line)) {
+				out.push({ at: `${relative(SRC, file)}:${line}`, code: lines[line - 1].trim() })
+			}
+		}
+	}
+	return out
+}
+
 describe('tenant scope of option lists', () => {
 	test('finds the tenant-bearing fetchers', () => {
 		const fetchers = tenantFetchers()
@@ -163,6 +190,18 @@ describe('tenant scope of option lists', () => {
 			console.error(
 				'Unscoped loads of tenant-bearing rows. Use createRowsFor(<tenant filters>, fetch_x),\n' +
 					'or add `// tenant-scope: <reason>` when every tenant is meant:\n' +
+					found.map((f) => `  ${f.at}  ${f.code}`).join('\n'),
+			)
+		}
+		expect(found).toEqual([])
+	})
+
+	test('rows are not filtered by tenant in the browser', () => {
+		const found = clientFilters()
+		if (found.length > 0) {
+			console.error(
+				'Tenant filtering in the browser. Pass `tenant` / `tenant_group` to the request,\n' +
+					'or add `// tenant-scope: <reason>` when it is no scope filter:\n' +
 					found.map((f) => `  ${f.at}  ${f.code}`).join('\n'),
 			)
 		}

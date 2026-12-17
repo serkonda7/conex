@@ -7,7 +7,7 @@ import {
 	SiteListQuerySchema,
 	SiteUpdateSchema,
 } from 'shared/src/schemas'
-import { checkTenant } from '../authz'
+import { changedRef, checkTenant } from '../authz'
 import {
 	createSite,
 	deleteSite,
@@ -30,6 +30,12 @@ export const sitesApp = makeTenantApp({
 	get: getSite,
 	update: updateSite,
 	remove: (id: number, query: DeleteQuery) => deleteSite(id, query.confirm),
+	refs: (
+		body: { site_group_id?: number | null },
+		current?: { site_group_id: number | null },
+	) => ({
+		site_group: changedRef(body.site_group_id, current?.site_group_id),
+	}),
 	filters: (q: { group?: number[]; has_floorplan?: boolean }) => ({
 		group: q.group,
 		has_floorplan: q.has_floorplan,

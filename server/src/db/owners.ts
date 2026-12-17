@@ -16,6 +16,7 @@ import {
 	locations,
 	racks,
 	shelves,
+	site_groups,
 	sites,
 	virtual_machines,
 } from '../schema'
@@ -40,9 +41,26 @@ export async function siteTenant(siteId: number): Promise<number | undefined> {
 	return (await tenantIdOf(sites, siteId)) ?? undefined
 }
 
+/** Tenant of a site group, or `undefined` when the group is missing. */
+export function siteGroupTenant(groupId: number): Promise<Tenant> {
+	return tenantIdOf(site_groups, groupId)
+}
+
 /** Tenant of a location, or `undefined` when the location is missing. */
 export function locationTenant(locationId: number): Promise<Tenant> {
 	return tenantIdOf(locations, locationId)
+}
+
+/** Tenants of the existing ones of `locationIds` (missing ids are left out). */
+export async function locationTenants(locationIds: readonly number[]): Promise<(number | null)[]> {
+	if (locationIds.length === 0) {
+		return []
+	}
+	const rows = await getDb()
+		.select({ tenant_id: locations.tenant_id })
+		.from(locations)
+		.where(inArray(locations.id, [...locationIds]))
+	return rows.map((row) => row.tenant_id)
 }
 
 /** Tenant of an attachment owner (one of the three ids set), `undefined` when missing. */

@@ -1,6 +1,6 @@
 import { createSignal, type JSX } from 'solid-js'
 import { create_rack } from '../../api/racks'
-import { fetch_locations, fetch_sites } from '../../api/tenancy'
+import { fetch_locations } from '../../api/tenancy'
 import {
 	DescriptionField,
 	FormPage,
@@ -34,12 +34,6 @@ export function RackAddPage(): JSX.Element {
 	const [description, setDescription] = createSignal('')
 	const [rackTypeId, setRackTypeId] = createSignal('')
 
-	// The tenant comes from the global tenant selection, which also limits the sites.
-	const [sites] = createRowsFor(
-		() => ({ tenant: newObjectTenantId() ?? undefined }),
-		fetch_sites,
-		form.setError,
-	)
 	const rackTypes = useRackTypeOptions(form.setError)
 	// Location options belong to a site, so they follow the site picker.
 	const [locations] = createRowsFor(
@@ -48,7 +42,8 @@ export function RackAddPage(): JSX.Element {
 		form.setError,
 	)
 
-	const siteOptions = useNewObjectSites(sites, siteId, handleSiteChange)
+	// The tenant comes from the global tenant selection, which also limits the sites.
+	const sites = useNewObjectSites(siteId, handleSiteChange, form.setError)
 
 	function handleSiteChange(value: string): void {
 		setSiteId(value)
@@ -96,7 +91,7 @@ export function RackAddPage(): JSX.Element {
 				required
 				value={siteId()}
 				onChange={handleSiteChange}
-				options={row_options(siteOptions())}
+				options={row_options(sites() ?? [])}
 				emptyLabel={t('location.sitePlaceholder')}
 			/>
 			<SelectField

@@ -9,6 +9,7 @@ import {
 } from 'shared/src/schemas'
 import {
 	can,
+	checkLocationRefs,
 	checkTenants,
 	forbidden,
 	listTenantScope,
@@ -129,7 +130,10 @@ export const employeesApp = new Hono()
 			if (!allInScope(tenantIds, requestScope(c))) {
 				return forbidden(c)
 			}
-			return sendCreated(c, await createEmployee(body))
+			return (
+				(await checkLocationRefs(c, body.desk_ids ?? [])) ??
+				sendCreated(c, await createEmployee(body))
+			)
 		},
 	)
 	.get('/:id', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
@@ -179,6 +183,19 @@ export const employeesApp = new Hono()
 			)
 			if (contactsDenied) {
 				return contactsDenied
+			}
+			// Desks added or removed must lie in the requester's tenants.
+			if (body.desk_ids !== undefined) {
+				const next = new Set(body.desk_ids)
+				const before = new Set(current.desk_ids)
+				const changed = [
+					...body.desk_ids.filter((desk) => !before.has(desk)),
+					...current.desk_ids.filter((desk) => !next.has(desk)),
+				]
+				const desksDenied = await checkLocationRefs(c, changed)
+				if (desksDenied) {
+					return desksDenied
+				}
 			}
 			return sendResult(
 				c,
