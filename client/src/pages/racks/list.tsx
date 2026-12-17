@@ -28,6 +28,8 @@ export function RacksPage(): JSX.Element {
 	const [filterLocation, setFilterLocation] = useQueryFilterList('location')
 	const [filterRackType, setFilterRackType] = useQueryFilterList('rack_type')
 	const [filterTenant] = useQueryFilter('tenant')
+	const tenantFilters = (): ReturnType<typeof tenantContextFilters> =>
+		tenantContextFilters(parseId(filterTenant()) ?? undefined)
 	const list = useEntityList({
 		noun: 'noun.rack',
 		sort: 'name' as RackSort,
@@ -35,17 +37,18 @@ export function RacksPage(): JSX.Element {
 			site: idsOf(filterSite()),
 			location: idsOf(filterLocation()),
 			rack_type: idsOf(filterRackType()),
-			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
+			...tenantFilters(),
 		}),
 		fetch: fetch_racks,
 		remove: delete_rack,
 	})
-	const [sites] = createRows(fetch_sites, list.setError)
+	// Site and location options follow the tenant.
+	const [sites] = createRowsFor(tenantFilters, fetch_sites, list.setError)
 	const [tenants] = createRows(fetch_tenants, list.setError)
 	// Location filter options follow the site filter; the table resolves
 	// location names from the same list.
 	const [locations] = createRowsFor(
-		() => ({ site: idsOf(filterSite()) }),
+		() => ({ site: idsOf(filterSite()), ...tenantFilters() }),
 		fetch_locations,
 		list.setError,
 	)
