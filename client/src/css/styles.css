@@ -4127,6 +4127,10 @@ tbody .plan-button:hover {
 	scroll-margin-top: var(--topbar-height);
 }
 
+.assign-device-button {
+	margin-top: 0.5rem;
+}
+
 .component-table table {
 	margin: 0;
 	border: 0;
