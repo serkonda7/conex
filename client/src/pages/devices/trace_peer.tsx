@@ -16,18 +16,22 @@ function panelPassPorts(pass: TracePanelPass): string {
 		: pass.in_interface.name
 }
 
-/** One panel on the way: "PP-A 12", the panel linked. */
+/** One panel or injector on the way: "PP-A 12" or "INJ-1 PoE", the device linked. */
 function PanelHop(props: { pass: TracePanelPass }): JSX.Element {
 	return (
 		<span class="trace-hop">
 			<a href={`/devices/${props.pass.device.id}`}>{props.pass.device.name}</a>
-			<code class="trace-hop-port">{panelPassPorts(props.pass)}</code>
+			<code class="trace-hop-port">
+				{props.pass.kind === 'injector'
+					? t('device.trace.poe')
+					: panelPassPorts(props.pass)}
+			</code>
 		</span>
 	)
 }
 
 /**
- * The panels a circuit passes as a chain, "[PP-A 12] → [PP-B 12]", ending in
+ * The panels and PoE injectors a circuit passes as a chain, "[PP-A 12] → [PP-B 12]", ending in
  * "→ free" when no device is cabled behind the last one. `compact` folds the
  * chain into a button naming the panel count that unfolds it.
  */
@@ -63,7 +67,9 @@ function PanelChain(props: { peer: TraceEndToEnd; compact: boolean }): JSX.Eleme
 						setOpen(true)
 					}}
 				>
-					{tp('device.trace.panels', props.peer.via.length)}
+					{props.peer.via.every((pass: TracePanelPass): boolean => pass.kind === 'panel')
+						? tp('device.trace.panels', props.peer.via.length)
+						: tp('device.trace.passes', props.peer.via.length)}
 				</button>
 				<Show when={!props.peer.end_device}>
 					<span class="panel-port-muted">{t('device.trace.openEnd')}</span>
@@ -76,7 +82,7 @@ function PanelChain(props: { peer: TraceEndToEnd; compact: boolean }): JSX.Eleme
 	)
 }
 
-/** A circuit behind patch panels: the panel chain, "↳ far end" below it. */
+/** A circuit behind patch panels or PoE injectors: the panel chain, "↳ far end" below it. */
 function EndToEndPeer(props: { peer: TraceEndToEnd; compact: boolean }): JSX.Element {
 	return (
 		<span class="trace-end-to-end">
@@ -115,9 +121,10 @@ function InternetEnd(props: { provider: string | null }): JSX.Element {
 }
 
 /**
- * Cable peer of a port. Behind patch panels each circuit shows the panels it
- * passes and its far end below them; `compact` (narrow places such as dialogs
- * and popups) folds the panels into a count. A WAN port ends in the internet.
+ * Cable peer of a port. Behind patch panels and PoE injectors each circuit
+ * shows those it passes and its far end below them; `compact` (narrow places
+ * such as dialogs and popups) folds them into a count. A WAN port ends in the
+ * internet.
  */
 export function PortPeer(props: {
 	link: TraceLink | undefined

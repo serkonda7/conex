@@ -449,6 +449,13 @@
       "when": 1797496061847,
       "tag": "0063_interface_wan",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797497234701,
+      "tag": "0064_poe_injector_role",
+      "breakpoints": true
     }
   ]
 }

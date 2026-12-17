@@ -1299,6 +1299,7 @@ export const DEVICE_ROLE_KEYS = [
 	'modem',
 	'telephony',
 	'ups',
+	'poe-injector',
 ] as const
 export type DeviceRoleKey = (typeof DEVICE_ROLE_KEYS)[number]
 
@@ -1319,6 +1320,7 @@ export const DEVICE_ROLE_ICONS = [
 	'camera',
 	'ups',
 	'patch-panel',
+	'poe-injector',
 	'cloud',
 	'virtual',
 ] as const
@@ -2440,21 +2442,25 @@ export interface TracePath {
 	split: boolean
 }
 
-/** One patch panel an end-to-end circuit passes through. */
+/** One patch panel or PoE injector an end-to-end circuit passes through. */
 export interface TracePanelPass {
+	kind: 'panel' | 'injector'
 	device: TracePeerDevice
 	in_interface: TracePeerInterface
-	/** Port the signal leaves the panel by; `null` when no front port maps the slot. */
+	/**
+	 * Port the signal leaves by; `null` when no front port maps the slot, or
+	 * nothing is cabled behind the injector.
+	 */
 	out_interface: TracePeerInterface | null
 }
 
 /**
- * End-to-end peer of a port cabled to a patch panel: the far end after
- * every panel on the way, e.g. "→ PC-123 via PP-A 12 · PP-B 12".
+ * End-to-end peer of a port cabled to a patch panel or PoE injector: the
+ * far end after every one on the way, e.g. "→ PC-123 via PP-A 12 · PP-B 12".
  */
 export interface TraceEndToEnd {
 	local_interface_id: number
-	/** Far end; `null` when the circuit ends at an uncabled panel port. */
+	/** Far end; `null` when the circuit ends uncabled inside a panel or injector. */
 	end_device: TracePeerDevice | null
 	end_interface: TracePeerInterface | null
 	via: TracePanelPass[]

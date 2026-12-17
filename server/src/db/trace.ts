@@ -1,6 +1,7 @@
 import { Result } from 'better-result'
 import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { type AnyPgColumn, alias } from 'drizzle-orm/pg-core'
+import { OTHER_PORT_KINDS } from 'shared/src/device_type/constants'
 import type {
 	CableTraceResponse,
 	DeviceTraceResponse,
@@ -13,13 +14,13 @@ import type {
 	TracePeerDevice,
 	TracePeerInterface,
 } from 'shared/src/schemas'
-import { cables, devices, interfaces } from '../schema'
+import { cables, device_roles, devices, interfaces } from '../schema'
 import { getDb } from './connection'
 import { NotFoundError } from './errors'
 import { exists, scopeCondition, subquery } from './list'
 
-/** The columns a trace reads of each table. */
-type DeviceRow = { id: number; name: string }
+/** The columns a trace reads of each table; `role_key` is the role's built-in key. */
+type DeviceRow = { id: number; name: string; role_key: string | null }
 type InterfaceRow = Pick<
 	typeof interfaces.$inferSelect,
 	| 'id'
@@ -40,6 +41,15 @@ const aEnd = alias(interfaces, 'a_end')
 const bEnd = alias(interfaces, 'b_end')
 const aEndDevice = alias(devices, 'a_device')
 const bEndDevice = alias(devices, 'b_device')
+const aEndRole = alias(device_roles, 'a_role')
+const bEndRole = alias(device_roles, 'b_role')
+
+/** Built-in role whose devices a circuit passes through, like a patch panel. */
+const INJECTOR_ROLE_KEY = 'poe-injector'
+
+function isInjector(device: DeviceRow | undefined): boolean {
+	return device?.role_key === INJECTOR_ROLE_KEY
+}
 
 interface AdjEntry {
 	cable: CableRow
@@ -116,14 +126,16 @@ function cablesOf(
 			},
 			a: ifaceColumns(aEnd),
 			b: ifaceColumns(bEnd),
-			aDevice: { id: aEndDevice.id, name: aEndDevice.name },
-			bDevice: { id: bEndDevice.id, name: bEndDevice.name },
+			aDevice: { id: aEndDevice.id, name: aEndDevice.name, role_key: aEndRole.key },
+			bDevice: { id: bEndDevice.id, name: bEndDevice.name, role_key: bEndRole.key },
 		})
 		.from(cables)
 		.innerJoin(aEnd, eq(aEnd.id, cables.a_interface_id))
 		.innerJoin(aEndDevice, eq(aEndDevice.id, aEnd.device_id))
+		.innerJoin(aEndRole, eq(aEndRole.id, aEndDevice.device_role_id))
 		.innerJoin(bEnd, eq(bEnd.id, cables.b_interface_id))
 		.innerJoin(bEndDevice, eq(bEndDevice.id, bEnd.device_id))
+		.innerJoin(bEndRole, eq(bEndRole.id, bEndDevice.device_role_id))
 		.where(
 			and(
 				or(inArray(aEnd.device_id, deviceIds), inArray(bEnd.device_id, deviceIds)),
@@ -198,7 +210,8 @@ interface GraphSeed {
  *   over all their cables; panel pass-throughs only follow some of them,
  *   so counting every cable as one hop never loads less than they reach);
  * - for end-to-end peers, every device a seed reaches over at most
- *   `MAX_PANEL_PASSES` cables that each end on a patch-panel port.
+ *   `MAX_PANEL_PASSES` cables that each end on a patch-panel port or a
+ *   PoE injector.
  * A front port and the rear port it maps to count as one device. The walks
  * then run on this subgraph as on the whole one: every device they leave
  * from carries all its visible cables (in id order) and panel ports.
@@ -212,8 +225,9 @@ async function loadGraph(
 	const db = getDb()
 	const seedRows = Promise.all([
 		db
-			.select({ id: devices.id, name: devices.name })
+			.select({ id: devices.id, name: devices.name, role_key: device_roles.key })
 			.from(devices)
+			.innerJoin(device_roles, eq(device_roles.id, devices.device_role_id))
 			.where(
 				and(
 					inArray(devices.id, seed.deviceIds),
@@ -294,10 +308,10 @@ async function loadGraph(
 					}
 				}
 			}
-			for (const { a, b } of loaded.values()) {
-				for (const [near, far] of [
-					[a, b],
-					[b, a],
+			for (const { a, b, aDevice, bDevice } of loaded.values()) {
+				for (const [near, far, farDevice] of [
+					[a, b, bDevice],
+					[b, a, aDevice],
 				] as const) {
 					const hop = cableHops.get(near.device_id)
 					if (hop !== undefined && lower(cableHops, far.device_id, hop + 1)) {
@@ -306,7 +320,7 @@ async function loadGraph(
 					const pass = panelHops.get(near.device_id)
 					if (
 						pass !== undefined &&
-						far.side !== null &&
+						(far.side !== null || isInjector(farDevice)) &&
 						lower(panelHops, far.device_id, pass + 1)
 					) {
 						changed = true
@@ -550,16 +564,44 @@ function bfsInterfacePaths(graph: Graph, startIface: InterfaceRow, depth: number
 	)
 }
 
+/** Trailing number of a port name (`PoE 2` → `2`), null without one. */
+function portNumber(name: string): string | null {
+	return /(\d+)\s*$/.exec(name)?.[1] ?? null
+}
+
+/**
+ * Where a signal arriving on a PoE injector port leaves it: the injector's
+ * one other cabled network port, or among several the one sharing the
+ * arrival's port number (`Data 2` → `PoE 2`). `undefined` when that is
+ * ambiguous (the injector then counts as the far end); `null` when no
+ * other port is cabled (the circuit ends inside the injector).
+ */
+function injectorExit(graph: Graph, arrival: InterfaceRow): AdjEntry | null | undefined {
+	const others = (graph.adj.get(arrival.device_id) ?? []).filter(
+		(entry) =>
+			entry.localIface.id !== arrival.id && !OTHER_PORT_KINDS.has(entry.localIface.kind),
+	)
+	if (others.length <= 1) {
+		return others[0] ?? null
+	}
+	const number = portNumber(arrival.name)
+	const paired = others.filter((entry) => portNumber(entry.localIface.name) === number)
+	return number !== null && paired.length === 1 ? paired[0] : undefined
+}
+
 /**
  * End-to-end peers of one cabled port: follows its cable and every patch
- * panel behind it (position stack) to the first port that is no panel
- * port, or to an uncabled panel port. Answers nothing when the direct peer
- * is no panel port (the link already names it); a split rear port gives
- * one entry per mapped front port.
+ * panel (position stack) or PoE injector behind it to the first port that
+ * is neither, or to where the circuit ends uncabled. Answers nothing when
+ * the direct peer is neither (the link already names it); a split rear
+ * port gives one entry per mapped front port.
  */
 function endToEndOf(graph: Graph, start: InterfaceRow): TraceEndToEnd[] {
 	const first = graph.cableOf.get(start.id)
-	if (!first || first.peerIface.side === null) {
+	if (
+		!first ||
+		(first.peerIface.side === null && !isInjector(graph.deviceById.get(first.peerDeviceId)))
+	) {
 		return []
 	}
 	const out: TraceEndToEnd[] = []
@@ -574,8 +616,11 @@ function endToEndOf(graph: Graph, start: InterfaceRow): TraceEndToEnd[] {
 		if (!device) {
 			return
 		}
-		const passes = passThrough(graph, arrival, stack)
-		if (passes === null || via.length >= MAX_PANEL_PASSES) {
+		const atEnd = (): void => {
+			// An injector that cannot be passed right behind the start: the link names it.
+			if (via.length === 0) {
+				return
+			}
 			out.push({
 				local_interface_id: start.id,
 				end_device: peerDeviceOf(device),
@@ -583,12 +628,47 @@ function endToEndOf(graph: Graph, start: InterfaceRow): TraceEndToEnd[] {
 				via,
 				split,
 			})
+		}
+		if (via.length >= MAX_PANEL_PASSES) {
+			atEnd()
+			return
+		}
+		if (arrival.side === null && isInjector(device)) {
+			const exit = injectorExit(graph, arrival)
+			if (exit === undefined) {
+				atEnd()
+				return
+			}
+			const passed: TracePanelPass = {
+				kind: 'injector',
+				device: peerDeviceOf(device),
+				in_interface: peerIfaceOf(arrival),
+				out_interface: exit ? peerIfaceOf(exit.localIface) : null,
+			}
+			if (!exit) {
+				// Nothing cabled behind the injector.
+				out.push({
+					local_interface_id: start.id,
+					end_device: null,
+					end_interface: null,
+					via: [...via, passed],
+					split,
+				})
+				return
+			}
+			walk(exit, [...via, passed], stack, split)
+			return
+		}
+		const passes = passThrough(graph, arrival, stack)
+		if (passes === null) {
+			atEnd()
 			return
 		}
 		const ends = passes.length === 0 ? [null] : passes
 		for (const pass of ends) {
 			const next = pass ? graph.cableOf.get(pass.exit.id) : undefined
 			const passed: TracePanelPass = {
+				kind: 'panel',
 				device: peerDeviceOf(device),
 				in_interface: peerIfaceOf(arrival),
 				out_interface: pass ? peerIfaceOf(pass.exit) : null,

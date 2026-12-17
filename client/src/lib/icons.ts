@@ -77,6 +77,7 @@ import {
 	IconUsbMiniB,
 	IconVga,
 } from './port_icons'
+import { IconPoeInjector } from './role_icons'
 
 export type IconComponent = Component<{ size?: number }>
 
@@ -122,6 +123,7 @@ const DEVICE_ROLE_ICONS: Record<DeviceRoleIcon, IconComponent> = {
 	camera: IconDeviceCctv,
 	ups: IconBatteryCharging,
 	'patch-panel': IconPlugConnected,
+	'poe-injector': IconPoeInjector,
 	cloud: IconCloud,
 	virtual: IconCube,
 }
