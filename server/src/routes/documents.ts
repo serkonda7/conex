@@ -82,9 +82,26 @@ function printPath(
 	return `/print/${kind}/${id}?${search}`
 }
 
-/** `<kind>-<subject>-<date>.pdf`, without characters file systems dislike. */
+/** Longest file name, below the limits of Windows paths. */
+const MAX_FILENAME = 140
+
+/**
+ * `<title> – <subject> – <date>.pdf` for a titled document (a template's
+ * name), `<kind>-<subject>-<date>.pdf` otherwise; without characters file
+ * systems dislike.
+ */
 function pdfFilename(model: DocumentModel): string {
 	const date = new Date(model.generated_at).toISOString().slice(0, 10)
+	const clean = (value: string): string =>
+		value
+			.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ')
+			.replace(/\s+/g, ' ')
+			.trim()
+			.replace(/^\.+|\.+$/g, '')
+	if (typeof model.title === 'string') {
+		const name = [clean(model.title), clean(model.subject)].filter(Boolean).join(' – ')
+		return `${name.slice(0, MAX_FILENAME - date.length - 7).trim()} – ${date}.pdf`
+	}
 	const subject = model.subject
 		.replace(/[^\p{L}\p{N}._]+/gu, '-')
 		.slice(0, 80)

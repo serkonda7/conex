@@ -14,6 +14,7 @@ import type {
 	PanelPortsBlock,
 	RackElevationBlock,
 	SectionBlock,
+	SignaturesBlock,
 	TableBlock,
 	TocBlock,
 } from 'shared/src/documents'
@@ -31,6 +32,7 @@ import { NoticeBlockView } from './notice'
 import { PanelPortsBlockView } from './panel_ports'
 import { RackElevationBlockView } from './rack_elevation'
 import { SectionBlockView } from './section'
+import { SignaturesBlockView } from './signatures'
 import { TableBlockView } from './table'
 import { TocBlockView } from './toc'
 
@@ -83,6 +85,9 @@ export function BlockView(props: { block: Block }): JSX.Element {
 			</Match>
 			<Match when={of(props.block, 'kpi')}>
 				{(block: () => KpiBlock) => <KpiBlockView block={block()} />}
+			</Match>
+			<Match when={of(props.block, 'signatures')}>
+				{(block: () => SignaturesBlock) => <SignaturesBlockView block={block()} />}
 			</Match>
 			<Match when={of(props.block, 'chart')}>
 				{(block: () => ChartBlock) => <ChartBlockView block={block()} />}

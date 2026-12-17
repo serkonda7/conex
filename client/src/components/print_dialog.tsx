@@ -25,6 +25,8 @@ interface PrintDialogProps {
 	id: number
 	/** Name of the documented object, for the title. */
 	name: string
+	/** Fixed options of the document, e.g. the template of a `template_doc`. */
+	query?: Record<string, string>
 	on_close: () => void
 }
 
@@ -41,7 +43,7 @@ export function PrintDialog(props: PrintDialogProps): JSX.Element {
 		return <OptionsDialog {...props} />
 	}
 	onMount(() => {
-		openPrintPage(props.kind, props.id, new URLSearchParams())
+		openPrintPage(props.kind, props.id, new URLSearchParams(props.query))
 		props.on_close()
 	})
 	return null
@@ -54,7 +56,7 @@ function OptionsDialog(props: PrintDialogProps): JSX.Element {
 	const [creating, setCreating] = createSignal(false)
 	const [error, setError] = createSignal<string | null>(null)
 	onMount(async () => setPdfAvailable(await fetch_pdf_available()))
-	const options = (): URLSearchParams => new URLSearchParams(extra())
+	const options = (): URLSearchParams => new URLSearchParams({ ...props.query, ...extra() })
 	async function downloadPdf(): Promise<void> {
 		setError(null)
 		setCreating(true)

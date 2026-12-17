@@ -29,6 +29,34 @@ body:has(.print-root) {
 	padding: 0.5rem 1rem;
 }
 
+.print-issues {
+	max-width: 210mm;
+	margin: 0 auto 1rem;
+	padding: 0.5rem 1rem;
+	border: 1px solid var(--warning);
+	border-radius: 0.35rem;
+	background-color: var(--bg-raised);
+}
+
+.print-issues summary {
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.print-issues ul {
+	margin: 0.5rem 0 0;
+	padding-left: 0;
+	list-style: none;
+}
+
+.print-issues li {
+	margin: 0.25rem 0;
+}
+
+.print-issue-warning {
+	color: var(--warning);
+}
+
 .print-pages .pagedjs_page {
 	margin: 0 auto 1rem;
 	background-color: #ffffff;
@@ -40,7 +68,8 @@ body:has(.print-root) {
 		background-color: #ffffff;
 	}
 
-	.print-toolbar {
+	.print-toolbar,
+	.print-issues {
 		display: none;
 	}
 

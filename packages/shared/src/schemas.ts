@@ -28,7 +28,15 @@ import {
 	trimStubPrefix,
 	WebsiteSchema,
 } from './device_type'
-import { DocumentTextKindSchema, DocumentTextSectionSchema } from './documents'
+import {
+	DOCUMENT_DATA_BLOCKS,
+	DOCUMENT_SECTION_HELP_MAX_LENGTH,
+	DOCUMENT_TEMPLATE_MAX_SECTIONS,
+	DOCUMENT_TEXT_MAX_LENGTH,
+	DOCUMENT_TEXT_MODES,
+	type DocumentTemplateSection,
+	SECTION_KEY_PATTERN,
+} from './documents'
 import {
 	type BackupReport,
 	LIST_FIELD_REFS,
@@ -732,13 +740,72 @@ export const ObjectModuleParamsSchema = v.object({ id: IdSchema, module: ModuleK
  * module's own schema (`moduleDataSchema`) checks them in the service.
  */
 export const ObjectModuleDataSchema = v.record(v.string(), v.unknown())
-/** `GET` / `PUT` of one tenant text section: `/tenants/:id/document-texts/:kind/:section`. */
+/** `PUT` of one tenant text section: `/tenants/:id/document-texts/:template/:section`. */
 export const DocumentTextParamsSchema = v.object({
 	id: IdSchema,
-	kind: DocumentTextKindSchema,
-	section: DocumentTextSectionSchema,
+	template: IdSchema,
+	section: v.pipe(v.string(), v.regex(SECTION_KEY_PATTERN, 'Invalid section')),
 })
-export const DocumentTextListQuerySchema = v.object({ kind: DocumentTextKindSchema })
+export const DocumentTextListQuerySchema = v.object({ template: IdSchema })
+
+const DocumentTemplateSectionSchema: v.GenericSchema<DocumentTemplateSection> = v.strictObject({
+	key: v.pipe(v.string(), v.regex(SECTION_KEY_PATTERN, 'Invalid section key')),
+	heading: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
+	level: v.picklist([1, 2]),
+	text: v.picklist(DOCUMENT_TEXT_MODES),
+	template: v.pipe(v.string(), v.maxLength(DOCUMENT_TEXT_MAX_LENGTH)),
+	help: v.pipe(v.string(), v.trim(), v.maxLength(DOCUMENT_SECTION_HELP_MAX_LENGTH)),
+	blocks: v.pipe(
+		v.array(v.picklist(DOCUMENT_DATA_BLOCKS)),
+		v.check((blocks) => new Set(blocks).size === blocks.length, 'A block is listed twice'),
+	),
+})
+
+/** Sections of a template: unique keys, the first one a chapter. */
+const DocumentTemplateSectionsSchema = v.pipe(
+	v.array(DocumentTemplateSectionSchema),
+	v.maxLength(DOCUMENT_TEMPLATE_MAX_SECTIONS),
+	v.check(
+		(sections) => new Set(sections.map((section) => section.key)).size === sections.length,
+		'Section keys must be unique',
+	),
+	v.check(
+		(sections) => sections[0] === undefined || sections[0].level === 1,
+		'The first section must be a chapter',
+	),
+)
+
+/** A customer document technicians define (`/document-templates`). */
+export const DocumentTemplateCreateSchema = v.strictObject({
+	name: NameSchema,
+	description: DescriptionSchema,
+	/** Title page with the customer, date and author. */
+	cover: v.optional(v.boolean(), true),
+	/** Table of contents of the chapters. */
+	toc: v.optional(v.boolean(), true),
+	/** Chapters numbered 1, 1.1, … in headings and contents. */
+	numbered: v.optional(v.boolean(), true),
+	sections: v.optional(DocumentTemplateSectionsSchema, []),
+})
+
+export const DocumentTemplateUpdateSchema = v.strictObject({
+	name: v.optional(NameSchema, undefined),
+	description: NullableDescriptionSchema,
+	cover: v.optional(v.boolean(), undefined),
+	toc: v.optional(v.boolean(), undefined),
+	numbered: v.optional(v.boolean(), undefined),
+	sections: v.optional(DocumentTemplateSectionsSchema, undefined),
+})
+
+export type DocumentTemplateCreate = v.InferOutput<typeof DocumentTemplateCreateSchema>
+export type DocumentTemplateUpdate = v.InferOutput<typeof DocumentTemplateUpdateSchema>
+
+export const DocumentTemplateListQuerySchema = v.object({
+	...ListQueryEntries,
+	sort: v.optional(v.picklist(['name', 'description']), 'name'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+export type DocumentTemplateListQuery = v.InferOutput<typeof DocumentTemplateListQuerySchema>
 
 export const DeviceIfaceParamsSchema = v.object({ id: IdSchema, ifaceId: IdSchema })
 export const StubIdParamsSchema = v.object({ id: IdSchema, stubId: IdSchema })
@@ -3887,6 +3954,7 @@ export const CHANGE_OBJECT_TYPES = [
 	'managed_bundle',
 	'document_text',
 	'restore_plan',
+	'document_template',
 ] as const
 
 export const ChangeObjectTypeSchema = v.picklist(CHANGE_OBJECT_TYPES)

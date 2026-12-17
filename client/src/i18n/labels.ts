@@ -515,6 +515,7 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	floorplan_drawing: 'changeObject.floorplanDrawing',
 	document_text: 'changeObject.documentText',
 	restore_plan: 'changeObject.restorePlan',
+	document_template: 'changeObject.documentTemplate',
 	priority: 'entity.priority.one',
 	service_level: 'entity.serviceLevel.one',
 	managed_bundle: 'entity.managedBundle.one',

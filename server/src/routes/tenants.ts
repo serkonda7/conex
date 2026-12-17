@@ -13,7 +13,7 @@ import {
 	TenantUpdateSchema,
 } from 'shared/src/schemas'
 import { checkTenant, requestScope, requestUser, requireGlobalScope } from '../authz'
-import { listDocumentTexts, setDocumentText } from '../db/document_texts'
+import { listDocumentTexts, reviewDocumentText, setDocumentText } from '../db/document_texts'
 import {
 	createTenant,
 	deleteTenant,
@@ -103,8 +103,8 @@ export const tenantsApp = new Hono()
 			)
 		},
 	)
-	// Text chapters of the backup and restore plan. Read
-	// with the tenant's view; written by global users with edit.
+	// Per-customer section texts of the document templates. Read with the
+	// tenant's view; written by global users with edit.
 	.get(
 		'/:id/document-texts',
 		vValidator('param', EntityParamsSchema, onValidationError),
@@ -113,17 +113,17 @@ export const tenantsApp = new Hono()
 			const id = c.req.valid('param').id
 			return (
 				checkTenant(c, id) ??
-				sendResult(c, await listDocumentTexts(id, c.req.valid('query').kind))
+				sendResult(c, await listDocumentTexts(id, c.req.valid('query').template))
 			)
 		},
 	)
 	.put(
-		'/:id/document-texts/:kind/:section',
+		'/:id/document-texts/:template/:section',
 		requirePermissionMiddleware('edit'),
 		vValidator('param', DocumentTextParamsSchema, onValidationError),
 		vValidator('json', DocumentTextBodySchema, onValidationError),
 		async (c) => {
-			const { id, kind, section } = c.req.valid('param')
+			const { id, template, section } = c.req.valid('param')
 			return (
 				requireGlobalScope(c, 'Tenant-scoped users cannot edit document texts') ??
 				checkTenant(c, id) ??
@@ -131,12 +131,26 @@ export const tenantsApp = new Hono()
 					c,
 					await setDocumentText(
 						id,
-						kind,
+						template,
 						section,
 						c.req.valid('json').body,
 						requestUser(c).id,
 					),
 				)
+			)
+		},
+	)
+	// Confirms a text is still correct: resets its review date.
+	.post(
+		'/:id/document-texts/:template/:section/review',
+		requirePermissionMiddleware('edit'),
+		vValidator('param', DocumentTextParamsSchema, onValidationError),
+		async (c) => {
+			const { id, template, section } = c.req.valid('param')
+			return (
+				requireGlobalScope(c, 'Tenant-scoped users cannot edit document texts') ??
+				checkTenant(c, id) ??
+				sendResult(c, await reviewDocumentText(id, template, section, requestUser(c).id))
 			)
 		},
 	)

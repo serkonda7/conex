@@ -15,6 +15,7 @@ import {
 	IconBuildingSkyscraper,
 	IconCpu,
 	IconDevices,
+	IconFiles,
 	IconFileText,
 	IconFilter,
 	IconFlag,
@@ -81,6 +82,18 @@ const NotificationDetailPage = lazyPage(() =>
 const ChangelogPage = lazyPage(() => import('../pages/changelog/list').then((m) => m.ChangelogPage))
 const DocumentTextsPage = lazyPage(() =>
 	import('../pages/document_texts/view').then((m) => m.DocumentTextsPage),
+)
+const DocumentTemplatesPage = lazyPage(() =>
+	import('../pages/document_templates/list').then((m) => m.DocumentTemplatesPage),
+)
+const DocumentTemplateDetailPage = lazyPage(() =>
+	import('../pages/document_templates/detail').then((m) => m.DocumentTemplateDetailPage),
+)
+const DocumentTemplateAddPage = lazyPage(() =>
+	import('../pages/document_templates/form').then((m) => m.DocumentTemplateAddPage),
+)
+const DocumentTemplateEditPage = lazyPage(() =>
+	import('../pages/document_templates/form').then((m) => m.DocumentTemplateEditPage),
 )
 const DeviceTypeDetailPage = lazyPage(() =>
 	import('../pages/device_types/detail').then((m) => m.DeviceTypeDetailPage),
@@ -625,6 +638,17 @@ export const SECTIONS: readonly Section[] = [
 		permission: 'view',
 		hideAddInNav: true,
 		list: DocumentTextsPage,
+	},
+	{
+		path: 'document-templates',
+		noun: (n: number): string => tp('entity.documentTemplate', n),
+		icon: IconFiles,
+		permission: 'view',
+		hideAddInNav: true,
+		list: DocumentTemplatesPage,
+		add: DocumentTemplateAddPage,
+		detail: DocumentTemplateDetailPage,
+		edit: DocumentTemplateEditPage,
 	},
 	{
 		path: 'global-settings',

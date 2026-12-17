@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
+import { OPEN_FIELD_PATTERN } from 'shared/src/documents/templates'
 import { createMemo, type JSX, Show } from 'solid-js'
 
 const ALLOWED_TAGS: string[] = [
@@ -47,16 +48,24 @@ export function Markdown(props: {
 	text: string | null | undefined
 	fallback?: JSX.Element
 	inline?: boolean
+	/** Highlights fill-in fields `[[…]]` (document texts). */
+	openFields?: boolean
 }): JSX.Element {
 	const html = createMemo((): string => {
-		const text = props.text?.trim()
-		if (!text) {
+		const trimmed = props.text?.trim()
+		if (!trimmed) {
 			return ''
 		}
+		const text = props.openFields
+			? trimmed.replace(OPEN_FIELD_PATTERN, '<mark>$1</mark>')
+			: trimmed
 		const raw = props.inline
 			? marked.parseInline(text.replace(/\s+/g, ' '), { async: false, gfm: true })
 			: marked.parse(text, { async: false, breaks: true, gfm: true })
-		return DOMPurify.sanitize(raw, { ALLOWED_TAGS, ALLOWED_ATTR: ['href', 'title'] })
+		return DOMPurify.sanitize(raw, {
+			ALLOWED_TAGS: props.openFields ? [...ALLOWED_TAGS, 'mark'] : ALLOWED_TAGS,
+			ALLOWED_ATTR: ['href', 'title'],
+		})
 	})
 	return (
 		<Show when={html()} fallback={props.fallback ?? '—'}>

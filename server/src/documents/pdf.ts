@@ -156,6 +156,8 @@ async function print(view: Bun.WebView, request: PdfRequest): Promise<Uint8Array
 		marginBottom: 0,
 		marginLeft: 0,
 		marginRight: 0,
+		// PDF bookmarks from the headings.
+		generateDocumentOutline: true,
 	})
 	return Buffer.from(data, 'base64')
 }

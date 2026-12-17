@@ -1,16 +1,17 @@
 /**
- * Text chapters of a tenant's printed documents (`document_texts`): one
- * Markdown body per kind and section, written by hand on the tenant page.
- * Builders read them with `listDocumentTexts`. A write is logged as a
- * `document_text` change of the tenant.
+ * Per-customer section texts of the document templates (`document_texts`):
+ * one Markdown body per template and section, written by hand on the text
+ * modules page. The template builder reads them with `listDocumentTexts`. A
+ * write is logged as a `document_text` change of the tenant; the documents'
+ * revision history reads those entries (`documentTextRevisions`).
  */
 import { Result } from 'better-result'
-import { and, eq } from 'drizzle-orm'
-import { DOCUMENT_TEXT_SECTIONS, type DocumentTextKind } from 'shared/src/documents'
-import { document_texts, tenants } from '../schema'
+import { and, desc, eq, sql } from 'drizzle-orm'
+import { document_texts, object_changes, tenants } from '../schema'
 import { nowSeconds } from '../util/time'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb } from './connection'
+import { getDocumentTemplate } from './document_templates'
 import { NotFoundError, ValidationError } from './errors'
 import { tryWrite } from './list'
 
@@ -18,8 +19,8 @@ import { tryWrite } from './list'
 export type DocumentTextRow = typeof document_texts.$inferSelect
 
 /**
- * Change-log snapshot: the section named `kind/section`, with the length of
- * its text instead of the text, so long texts don't fill the log.
+ * Change-log snapshot: the section named `template / heading`, with the
+ * length of its text instead of the text, so long texts don't fill the log.
  */
 type DocumentTextSnapshot = Omit<DocumentTextRow, 'body'> & { name: string; characters: number }
 
@@ -28,61 +29,88 @@ function snapshotOf(row: DocumentTextRow, name: string): DocumentTextSnapshot {
 	return { ...rest, name, characters: body.length }
 }
 
-/** The text sections of a tenant for `kind`, in no particular order. */
-export async function listDocumentTexts(
-	tenantId: number,
-	kind: DocumentTextKind,
-): Promise<Result<DocumentTextRow[], Error>> {
-	const tenant = await getDb()
+async function tenantExists(tenantId: number): Promise<boolean> {
+	const rows = await getDb()
 		.select({ id: tenants.id })
 		.from(tenants)
 		.where(eq(tenants.id, tenantId))
 		.limit(1)
-	if (tenant.length === 0) {
+	return rows.length > 0
+}
+
+/** The text sections of a tenant for a template, in no particular order. */
+export async function listDocumentTexts(
+	tenantId: number,
+	templateId: number,
+): Promise<Result<DocumentTextRow[], Error>> {
+	if (!(await tenantExists(tenantId))) {
 		return Result.err(new NotFoundError('Tenant not found'))
 	}
 	return Result.ok(
 		await getDb()
 			.select()
 			.from(document_texts)
-			.where(and(eq(document_texts.tenant_id, tenantId), eq(document_texts.kind, kind))),
+			.where(
+				and(
+					eq(document_texts.tenant_id, tenantId),
+					eq(document_texts.template_id, templateId),
+				),
+			),
 	)
 }
 
-/**
- * Sets one section's Markdown. An empty (or whitespace-only) body removes
- * the section's text; returns the stored row, or `null` after a removal.
- */
-export async function setDocumentText(
+/** The template and the section's heading, when the template has a per-customer section `key`. */
+async function sectionName(templateId: number, key: string): Promise<Result<string, Error>> {
+	const template = await getDocumentTemplate(templateId)
+	if (Result.isError(template)) {
+		return template
+	}
+	const section = template.value.sections.find((s) => s.key === key)
+	if (section?.text !== 'tenant') {
+		return Result.err(new ValidationError(`Section ${key} has no customer text`))
+	}
+	return Result.ok(`${template.value.name} / ${section.heading}`)
+}
+
+async function storedText(
 	tenantId: number,
-	kind: DocumentTextKind,
-	section: string,
-	body: string,
-	userId: number,
-): Promise<Result<DocumentTextRow | null, Error>> {
-	if (!(DOCUMENT_TEXT_SECTIONS[kind] as readonly string[]).includes(section)) {
-		return Result.err(new ValidationError(`Unknown section ${section} for ${kind}`))
-	}
-	const tenant = await getDb()
-		.select({ id: tenants.id })
-		.from(tenants)
-		.where(eq(tenants.id, tenantId))
-		.limit(1)
-	if (tenant.length === 0) {
-		return Result.err(new NotFoundError('Tenant not found'))
-	}
-	const [before] = await getDb()
+	templateId: number,
+	key: string,
+): Promise<DocumentTextRow | undefined> {
+	const [row] = await getDb()
 		.select()
 		.from(document_texts)
 		.where(
 			and(
 				eq(document_texts.tenant_id, tenantId),
-				eq(document_texts.kind, kind),
-				eq(document_texts.section, section),
+				eq(document_texts.template_id, templateId),
+				eq(document_texts.section, key),
 			),
 		)
 		.limit(1)
-	const name = `${kind}/${section}`
+	return row
+}
+
+/**
+ * Sets one section's Markdown, which also counts as a review. An empty (or
+ * whitespace-only) body removes the section's text; returns the stored row,
+ * or `null` after a removal.
+ */
+export async function setDocumentText(
+	tenantId: number,
+	templateId: number,
+	key: string,
+	body: string,
+	userId: number,
+): Promise<Result<DocumentTextRow | null, Error>> {
+	const name = await sectionName(templateId, key)
+	if (Result.isError(name)) {
+		return name
+	}
+	if (!(await tenantExists(tenantId))) {
+		return Result.err(new NotFoundError('Tenant not found'))
+	}
+	const before = await storedText(tenantId, templateId, key)
 	if (body.trim() === '') {
 		if (!before) {
 			return Result.ok(null)
@@ -93,20 +121,21 @@ export async function setDocumentText(
 		if (Result.isError(deleted)) {
 			return deleted
 		}
-		await logDelete('document_text', snapshotOf(before, name))
+		await logDelete('document_text', snapshotOf(before, name.value))
 		return Result.ok(null)
 	}
-	const changed = {
-		body,
-		updated_at: nowSeconds(),
-		updated_by: userId,
-	}
+	const now = nowSeconds()
+	const changed = { body, updated_at: now, updated_by: userId, reviewed_at: now }
 	const written = await tryWrite(() =>
 		getDb()
 			.insert(document_texts)
-			.values({ tenant_id: tenantId, kind, section, ...changed })
+			.values({ tenant_id: tenantId, template_id: templateId, section: key, ...changed })
 			.onConflictDoUpdate({
-				target: [document_texts.tenant_id, document_texts.kind, document_texts.section],
+				target: [
+					document_texts.tenant_id,
+					document_texts.template_id,
+					document_texts.section,
+				],
 				set: changed,
 			})
 			.returning(),
@@ -118,11 +147,83 @@ export async function setDocumentText(
 	if (!row) {
 		return Result.err(new NotFoundError('Document text could not be saved'))
 	}
-	const after = snapshotOf(row, name)
+	const after = snapshotOf(row, name.value)
 	if (before) {
-		await logUpdate('document_text', snapshotOf(before, name), Result.ok(after))
+		await logUpdate('document_text', snapshotOf(before, name.value), Result.ok(after))
 	} else {
 		await logCreate('document_text', Result.ok(after))
 	}
 	return Result.ok(row)
+}
+
+/** Marks a stored text as reviewed without changing it. */
+export async function reviewDocumentText(
+	tenantId: number,
+	templateId: number,
+	key: string,
+	userId: number,
+): Promise<Result<DocumentTextRow, Error>> {
+	const name = await sectionName(templateId, key)
+	if (Result.isError(name)) {
+		return name
+	}
+	const before = await storedText(tenantId, templateId, key)
+	if (!before) {
+		return Result.err(new NotFoundError('Document text not found'))
+	}
+	const written = await tryWrite(() =>
+		getDb()
+			.update(document_texts)
+			.set({ reviewed_at: nowSeconds(), updated_by: userId })
+			.where(eq(document_texts.id, before.id))
+			.returning(),
+	)
+	if (Result.isError(written)) {
+		return written
+	}
+	const row = written.value[0]
+	if (!row) {
+		return Result.err(new NotFoundError('Document text not found'))
+	}
+	await logUpdate(
+		'document_text',
+		snapshotOf(before, name.value),
+		Result.ok(snapshotOf(row, name.value)),
+	)
+	return Result.ok(row)
+}
+
+/** One logged change of a customer's section text. */
+export interface DocumentTextRevision {
+	created_at: number
+	username: string
+	section: string
+}
+
+/**
+ * Logged changes of a tenant's texts for a template, newest first. Reads
+ * the change log, so it shows only what is still retained there.
+ */
+export async function documentTextRevisions(
+	tenantId: number,
+	templateId: number,
+	limit: number,
+): Promise<DocumentTextRevision[]> {
+	const data = sql`coalesce(${object_changes.postchange_data}, ${object_changes.prechange_data})`
+	return await getDb()
+		.select({
+			created_at: object_changes.created_at,
+			username: object_changes.username,
+			section: sql<string>`${data}->>'section'`,
+		})
+		.from(object_changes)
+		.where(
+			and(
+				eq(object_changes.object_type, 'document_text'),
+				eq(object_changes.tenant_id, tenantId),
+				sql`(${data}->>'template_id')::int = ${templateId}`,
+			),
+		)
+		.orderBy(desc(object_changes.created_at), desc(object_changes.id))
+		.limit(limit)
 }

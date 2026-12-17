@@ -8923,3 +8923,135 @@ dialog.tour::backdrop {
 		transition: none;
 	}
 }
+
+/* ---------------------------------------------------------------------------
+ * Document templates and text modules
+ * ------------------------------------------------------------------------- */
+
+.doc-template-section {
+	position: relative;
+	min-width: 0;
+	margin: 0 0 1rem;
+}
+
+.doc-template-section legend {
+	padding: 0 0.25rem;
+	font-weight: 600;
+}
+
+.doc-template-section-tools {
+	position: absolute;
+	top: 0.5rem;
+	right: 0.5rem;
+	display: flex;
+	gap: 0.25rem;
+}
+
+.doc-template-block-hints {
+	margin: 0.25rem 0 0;
+	padding-left: 1rem;
+}
+
+.form-split-aside:has(.doc-template-aside) {
+	position: sticky;
+	top: 1rem;
+	max-height: calc(100vh - 2rem);
+	overflow-y: auto;
+}
+
+.doc-template-aside h3 {
+	margin: 0 0 0.5rem;
+}
+
+.doc-template-aside h3:not(:first-child) {
+	margin-top: 1rem;
+}
+
+.doc-template-reference {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 0.25rem 0.75rem;
+	margin: 0;
+	font-size: var(--font-size-sm);
+}
+
+.doc-template-reference dt {
+	font-weight: 600;
+}
+
+.doc-template-reference dd {
+	margin: 0;
+	color: var(--text-muted);
+}
+
+.doc-template-outline {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.doc-template-outline-item {
+	padding: 0.5rem 0;
+	border-top: 1px solid var(--border);
+}
+
+.doc-template-outline-level-2 {
+	padding-left: 1.5rem;
+}
+
+.doc-template-outline-head {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+}
+
+.doc-template-outline-number {
+	min-width: 2rem;
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.doc-template-outline-item > :not(.doc-template-outline-head) {
+	margin-left: 2.5rem;
+}
+
+.doc-template-outline-blocks {
+	margin-top: 0.25rem;
+	padding: 0;
+	list-style: none;
+}
+
+.doc-template-outline-text summary {
+	color: var(--link);
+	cursor: pointer;
+}
+
+.document-text-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin: 0.5rem 0 1rem;
+}
+
+.document-text-summary {
+	margin: 0;
+	font-weight: 600;
+}
+
+.document-text-status {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	margin-bottom: 0.25rem;
+}
+
+.document-text-status:empty {
+	display: none;
+}
+
+.document-text-fixed-body {
+	padding: 0.5rem 0.75rem;
+	border-left: 3px solid var(--border-strong);
+	background-color: var(--bg-raised);
+}
