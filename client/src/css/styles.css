@@ -2573,17 +2573,18 @@ tbody tr:last-child td {
 	color: var(--error);
 }
 
+/* Quiet text button below the rows: the add action without a filled button. */
 .contact-add {
 	display: inline-flex;
 	align-items: center;
-	justify-content: center;
+	gap: 0.3rem;
 	align-self: flex-start;
-	width: 1.75rem;
-	height: 1.75rem;
-	padding: 0;
-	background-color: var(--primary);
-	border-color: var(--primary);
-	color: var(--primary-contrast);
+	margin-top: -0.1rem;
+	padding: 0.1rem 0;
+	background: none;
+	border: none;
+	color: var(--text-secondary);
+	font-size: var(--font-size-sm);
 }
 
 /* Lines up with the inputs, past the drag handles and their gap. */
@@ -2592,8 +2593,9 @@ tbody tr:last-child td {
 }
 
 .contact-add:hover {
-	background-color: var(--primary-hover);
-	border-color: var(--primary-hover);
+	background: none;
+	color: var(--link);
+	text-decoration: underline;
 }
 
 /* Postcode and city share one row; the postcode stays narrow. */
