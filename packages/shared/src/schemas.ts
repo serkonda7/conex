@@ -2258,6 +2258,8 @@ export const DeviceListQuerySchema = v.object({
 		v.pipe(CsvListSchema, v.array(DeviceStatusSchema), v.transform(emptyAsUndefined)),
 		undefined,
 	),
+	/** Only physical devices without employees, rack, location or floor plan placement. */
+	available: v.optional(looseBoolean(false), undefined),
 	/** Placed = U-mounted; unplaced = neither mounted nor rack-assigned. */
 	placed: v.optional(looseBoolean(false), undefined),
 	/** Devices only, VMs only, or both (omitted). */

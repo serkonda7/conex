@@ -1,15 +1,15 @@
 import { Result } from 'better-result'
 import type { JSX } from 'solid-js'
 import { createMemo, createResource, createSignal } from 'solid-js'
+import { fetch_all_pages } from '../../api/client'
 import { type DeviceRow, fetch_devices } from '../../api/devices'
-import { fetch_device_types } from '../../api/templates'
 import { Combobox } from '../../components/combobox'
 import { InlineError } from '../../components/feedback'
 import type { FormOption } from '../../components/form'
 import { Modal, ModalFormActions } from '../../components/modal'
 import { t, tp } from '../../i18n'
-import { useNameOf } from '../../lib/lookup'
-import { createRows, useAction } from '../../lib/resource'
+import { useAction } from '../../lib/resource'
+import { DeviceAvailability, type DeviceScope } from '../devices/availability'
 
 export interface RackDeviceDialogProps {
 	title: string
@@ -26,33 +26,35 @@ export interface RackDeviceDialogProps {
 
 /**
  * Picks an existing device to place at a free U or onto a shelf of the rack:
- * a searchable device dropdown, then Save. Candidates load once (pickers load
- * the first 200 rows) and are searched client-side.
+ * a searchable device dropdown, then Save.
  */
 export function RackDeviceDialog(props: RackDeviceDialogProps): JSX.Element {
+	const [scope, setScope] = createSignal<DeviceScope>('available')
 	const [deviceId, setDeviceId] = createSignal('')
 	const [error, setError] = createSignal<string | null>(null)
 	const save = useAction(setError)
 
-	const [devices] = createResource(async (): Promise<DeviceRow[]> => {
-		const res = await fetch_devices({
-			tenant: props.tenant_id ?? undefined,
-			mountable: props.mountable ? true : undefined,
-		})
+	const [devices] = createResource(scope, async (value) => {
+		const res = await fetch_all_pages((page) =>
+			fetch_devices({
+				...page,
+				available: value === 'available' || undefined,
+				tenant: props.tenant_id ?? undefined,
+				mountable: props.mountable ? true : undefined,
+			}),
+		)
 		if (Result.isError(res)) {
 			setError(res.error.message)
 			return []
 		}
-		return res.value.items
+		return res.value
 	})
-	const [types] = createRows(fetch_device_types, setError)
-	const typeName = useNameOf(types, (type) => type.model)
 	/** Device type and the current placement, each in its own detail column. */
 	const options = createMemo((): FormOption[] =>
 		(devices() ?? []).map((device) => ({
 			value: device.id,
 			label: device.name,
-			detail: [typeName(device.device_type_id), props.get_note(device) ?? ''],
+			detail: [device.device_type_model, props.get_note(device) ?? ''],
 		})),
 	)
 
@@ -69,6 +71,14 @@ export function RackDeviceDialog(props: RackDeviceDialogProps): JSX.Element {
 
 	return (
 		<Modal title={props.title} class="rack-device-dialog" on_close={props.on_close}>
+			<DeviceAvailability
+				value={scope()}
+				onChange={(value: DeviceScope) => {
+					setDeviceId('')
+					setError(null)
+					setScope(value)
+				}}
+			/>
 			<form class="form-stacked" onSubmit={handleSave}>
 				<Combobox
 					id="rack-place-device"
@@ -77,7 +87,7 @@ export function RackDeviceDialog(props: RackDeviceDialogProps): JSX.Element {
 					autofocus
 					value={deviceId()}
 					onChange={setDeviceId}
-					options={options()}
+					options={devices.loading ? [] : options()}
 					placeholder={t('rack.searchDevices')}
 				/>
 				<ModalFormActions

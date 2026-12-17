@@ -14,12 +14,11 @@ import { InlineError, Loading } from '../../components/feedback'
 import { CheckboxField, type FormOption, Hint, SelectField } from '../../components/form'
 import type { RowMenuAction } from '../../components/list_page'
 import { Modal } from '../../components/modal'
-import { ObjectSearch } from '../../components/object_selector'
 import { t, tp } from '../../i18n'
 import { deviceStatusLabel } from '../../i18n/labels'
 import { createRecord, createRowsFor, useAction } from '../../lib/resource'
 import { navigate } from '../../lib/router'
-import { useDeviceSearch } from './device_search'
+import { DeviceAssignmentSearch } from './availability'
 import { DeviceStatusBadge } from './status'
 import { portLabel } from './template_sync_dialog'
 
@@ -81,12 +80,6 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 	const [name, setName] = createSignal(true)
 	const [status, setStatus] = createSignal<string>('decommissioned')
 	const save = useAction(setError)
-	// The replacement belongs to this device's tenant.
-	const search = useDeviceSearch(
-		(device: DeviceRow) => deviceStatusLabel(device.status),
-		() => (props.device.tenant_id === null ? {} : { tenant: props.device.tenant_id }),
-	)
-
 	const cabled = createMemo((): CabledPort[] =>
 		props.ports.flatMap((port) => {
 			const link = props.links.get(port.id)
@@ -207,12 +200,10 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 				fallback={
 					<>
 						<p>{t('device.migrate.pick')}</p>
-						<ObjectSearch
-							{...search}
-							load={async (value: string) => {
-								const res = await search.load(value)
-								return res.map((rows) => rows.filter((d) => d.id !== source().id))
-							}}
+						<DeviceAssignmentSearch
+							tenant={props.device.tenant_id}
+							exclude={(device: DeviceRow) => device.id === source().id}
+							get_note={(device: DeviceRow) => deviceStatusLabel(device.status)}
 							on_select={(device: DeviceRow): void => {
 								setError(null)
 								setChoices({})

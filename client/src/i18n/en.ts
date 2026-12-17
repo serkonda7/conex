@@ -1024,6 +1024,9 @@ export const en = {
 	'rack.loadingElevation': 'Loading elevation…',
 	'rack.selectDeviceForShelf': 'Select device for shelf {name}',
 	'rack.selectDeviceForU': 'Select device for {unit} ({face})',
+	'device.availability': 'Device availability',
+	'device.available': 'Available',
+	'device.allDevices': 'All devices',
 	'rack.searchDevices': 'Search devices…',
 
 	// shelf

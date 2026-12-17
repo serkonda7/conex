@@ -1031,6 +1031,9 @@ export const de: Messages = {
 	'rack.loadingElevation': 'Rackansicht wird geladen…',
 	'rack.selectDeviceForShelf': 'Gerät für Fachboden {name} auswählen',
 	'rack.selectDeviceForU': 'Gerät für {unit} auswählen ({face})',
+	'device.availability': 'Geräteverfügbarkeit',
+	'device.available': 'Verfügbar',
+	'device.allDevices': 'Alle Geräte',
 	'rack.searchDevices': 'Geräte suchen…',
 
 	// shelf

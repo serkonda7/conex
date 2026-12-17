@@ -1,32 +1,39 @@
 import { IconMapPin, IconPlus, IconUsers } from '@tabler/icons-solidjs'
-import { Result } from 'better-result'
 import { createSignal, type JSX, type Setter, Show } from 'solid-js'
-import { type DeviceListDevice, fetch_devices, update_device } from '../../api/devices'
+import { type DeviceListDevice, update_device } from '../../api/devices'
 import { IconLabel } from '../../components/icon_label'
-import { ObjectSelector } from '../../components/object_selector'
+import { Modal } from '../../components/modal'
 import { t } from '../../i18n'
 import { useAction } from '../../lib/resource'
+import { DeviceAssignmentSearch } from '../devices/availability'
 
 /** Where a picked device goes: to the employee personally, or to one of their desks. */
 export type AssignTarget =
 	{ kind: 'employee'; id: number; name: string } | { kind: 'desk'; id: number; name: string }
 
-/** Where the device is now: its assigned employees, or its placement for a desk. */
+/** Show both kinds of existing commitments when browsing all devices. */
 function currentNote(device: DeviceListDevice, target: AssignTarget): JSX.Element {
-	if (target.kind === 'employee') {
-		const names = device.employees.map((employee) => employee.name)
-		return names.length > 0 ? (
-			<IconLabel icon={IconUsers}>
-				{t('employee.assignedTo', { names: names.join(', ') })}
-			</IconLabel>
-		) : undefined
-	}
-	const path = [device.site_name, device.location_name, device.rack_name]
+	const names = device.employees.map((employee) => employee.name)
+	const path = [device.site_name, device.location_name, device.rack_name, device.floorplan_name]
 		.filter(Boolean)
 		.join(' › ')
-	return path ? (
-		<IconLabel icon={IconMapPin}>{t('employee.moveFrom', { path })}</IconLabel>
-	) : undefined
+	if (!path && !names.length) {
+		return undefined
+	}
+	return (
+		<>
+			<Show when={names.length > 0}>
+				<IconLabel icon={IconUsers}>
+					{t('employee.assignedTo', { names: names.join(', ') })}
+				</IconLabel>
+			</Show>
+			<Show when={path}>
+				<IconLabel icon={IconMapPin}>
+					{target.kind === 'desk' ? t('employee.moveFrom', { path }) : path}
+				</IconLabel>
+			</Show>
+		</>
+	)
 }
 
 /** Whether the device already is where `target` would put it. */
@@ -65,12 +72,6 @@ export function AssignDeviceButton(props: {
 			name: props.target.name,
 		})
 	const action = useAction(props.setError)
-	const load = async (search: string): Promise<Result<DeviceListDevice[], Error>> => {
-		const res = await fetch_devices({ search, tenant: props.tenantId ?? undefined })
-		return Result.isError(res)
-			? Result.err(res.error)
-			: Result.ok(res.value.items.filter((device) => !isAt(device, props.target)))
-	}
 	const assign = async (device: DeviceListDevice): Promise<void> => {
 		setOpen(false)
 		await action.run(() => update_device(device.id, assignPatch(device, props.target)))
@@ -90,16 +91,14 @@ export function AssignDeviceButton(props: {
 				<IconLabel icon={IconPlus}>{t('employee.assignDevice')}</IconLabel>
 			</button>
 			<Show when={open()}>
-				<ObjectSelector
-					label={title()}
-					placeholder={t('rack.searchDevices')}
-					load={load}
-					get_label={(device: DeviceListDevice) => device.name}
-					get_detail={(device: DeviceListDevice) => device.device_type_model}
-					get_note={(device: DeviceListDevice) => currentNote(device, props.target)}
-					on_select={(device: DeviceListDevice) => void assign(device)}
-					on_close={() => setOpen(false)}
-				/>
+				<Modal title={title()} class="object-selector" on_close={() => setOpen(false)}>
+					<DeviceAssignmentSearch
+						tenant={props.tenantId}
+						exclude={(device: DeviceListDevice) => isAt(device, props.target)}
+						get_note={(device: DeviceListDevice) => currentNote(device, props.target)}
+						on_select={(device: DeviceListDevice) => void assign(device)}
+					/>
+				</Modal>
 			</Show>
 		</>
 	)

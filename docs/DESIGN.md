@@ -25,3 +25,11 @@ in forms and filters so names, icons and context stay consistent.
   and show the site in a second detail column.
 - Keep the current selection visible even if the available options omit it.
   Use its last known name when available.
+
+## Device assignment pickers
+
+Start employee, desk, rack, shelf and replacement pickers on **Available**.
+Include devices with no employee, rack, location or floor-plan placement.
+A site alone is fine. **All devices** keeps the tenant and target restrictions.
+Show the name, model and relevant context without internal row IDs.
+Host and cable pickers use their own eligibility rules.

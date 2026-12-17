@@ -451,6 +451,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		params.rack !== undefined ||
 		params.device_type !== undefined ||
 		params.manufacturer !== undefined ||
+		params.available === true ||
 		params.placed !== undefined ||
 		params.compatible_with !== undefined ||
 		params.mountable === true ||
@@ -490,6 +491,14 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 										manufacturers.name,
 									]),
 								)}))`,
+						)
+					: undefined,
+				params.available
+					? and(
+							isNull(devices.rack_id),
+							isNull(devices.location_id),
+							sql`not exists (select 1 from ${device_employees} as "de" where "de"."device_id" = ${devices}."id")`,
+							sql`not exists (select 1 from ${floorplan_drawing_placements} as "fp" where "fp"."device_id" = ${devices}."id")`,
 						)
 					: undefined,
 				params.site ? eq(devices.site_id, params.site) : undefined,

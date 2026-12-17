@@ -311,6 +311,17 @@ describe.skipIf(!baseUrl)('tenant scope of the API', () => {
 			(await scoped('PATCH', `/devices/${ids.device.a}`, { location_id: ids.location.a }))
 				.status,
 		).toBe(200)
+		const assigned = await scoped(
+			'POST',
+			'/devices',
+			deviceBody('Assigned', { employee_ids: [ids.employee.a] }),
+		)
+		expect(assigned.status).toBe(201)
+		const available = await scoped('GET', '/devices?available=true')
+		expect(available.status).toBe(200)
+		expect((available.json.items as { id: number }[]).map((row) => row.id)).toEqual([
+			ids.host.a,
+		])
 	})
 
 	test('racks, shelves and locations only go into rows of the own tenant', async () => {

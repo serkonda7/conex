@@ -3678,10 +3678,14 @@ del.diff-removed {
 	margin-top: 0.75rem;
 }
 
+.device-availability {
+	margin-bottom: 0.75rem;
+}
+
 .object-selector-results ul {
 	/* Rows share the columns so details line up after the longest label. */
 	display: grid;
-	grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
+	grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
 	column-gap: 1rem;
 	list-style: none;
 	padding: 0;
@@ -3715,6 +3719,9 @@ del.diff-removed {
 }
 
 .object-selector-note {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 1rem;
 	grid-column: 1 / -1;
 }
 

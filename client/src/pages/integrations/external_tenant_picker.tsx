@@ -1,4 +1,3 @@
-import type { Result } from 'better-result'
 import type { JSX } from 'solid-js'
 import {
 	type ExternalTenantListItem,
@@ -8,11 +7,6 @@ import {
 import { ObjectSelector } from '../../components/object_selector'
 import { t } from '../../i18n'
 import { externalTenantLabel, providerLabel } from '../../i18n/labels'
-
-interface PickerRow {
-	id: number
-	item: ExternalTenantListItem
-}
 
 function label(item: ExternalTenantListItem): string {
 	const parts = [item.name]
@@ -39,17 +33,6 @@ export function ExternalTenantPicker(props: {
 	on_select: (item: ExternalTenantListItem) => void
 	on_close: () => void
 }): JSX.Element {
-	async function load(search: string): Promise<Result<PickerRow[], Error>> {
-		const res = await fetch_external_tenants(props.provider, search)
-		// The selector shows `#id`: use the external id when it is numeric (TANSS).
-		return res.map((items) =>
-			items.map((item, index) => {
-				const numeric = Number(item.external_id)
-				return { id: Number.isInteger(numeric) ? numeric : index + 1, item }
-			}),
-		)
-	}
-
 	return (
 		<ObjectSelector
 			label={t('integration.pickTenant', {
@@ -61,9 +44,12 @@ export function ExternalTenantPicker(props: {
 					? t('integration.searchTenants')
 					: t('integration.searchTenantNames')
 			}
-			load={load}
-			get_label={(row: PickerRow): string => label(row.item)}
-			on_select={(row: PickerRow) => props.on_select(row.item)}
+			load={(search: string) => fetch_external_tenants(props.provider, search)}
+			get_label={label}
+			get_detail={(item: ExternalTenantListItem) =>
+				/^\d+$/.test(item.external_id) ? `#${item.external_id}` : undefined
+			}
+			on_select={props.on_select}
 			on_close={props.on_close}
 		/>
 	)

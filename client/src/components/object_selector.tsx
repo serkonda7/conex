@@ -9,7 +9,7 @@ import { Modal } from './modal'
 /** Typing pause before the search asks the server. */
 const SEARCH_DEBOUNCE_MS = 200
 
-export interface ObjectSearchProps<T extends { id: number }> {
+export interface ObjectSearchProps<T> {
 	placeholder?: string
 	load: (search: string) => Promise<ResultType<T[], Error>>
 	get_label: (object: T) => string
@@ -21,7 +21,7 @@ export interface ObjectSearchProps<T extends { id: number }> {
 }
 
 /** Search input with a result list; the body of `ObjectSelector`. */
-export function ObjectSearch<T extends { id: number }>(props: ObjectSearchProps<T>): JSX.Element {
+export function ObjectSearch<T>(props: ObjectSearchProps<T>): JSX.Element {
 	const [search, setSearch] = createSignal('')
 	// What the results are for; trails `search` while typing.
 	const [query, setQuery] = createSignal('')
@@ -32,10 +32,13 @@ export function ObjectSearch<T extends { id: number }>(props: ObjectSearchProps<
 		clearTimeout(timer)
 		timer = setTimeout(() => setQuery(value), SEARCH_DEBOUNCE_MS)
 	}
-	const [objects] = createResource(query, async (value: string) => {
-		const result = await props.load(value)
-		return Result.isError(result) ? [] : result.value
-	})
+	const [objects] = createResource(
+		() => ({ value: query(), load: props.load }),
+		async ({ value, load }) => {
+			const result = await load(value)
+			return Result.isError(result) ? [] : result.value
+		},
+	)
 
 	return (
 		<>
@@ -69,7 +72,6 @@ export function ObjectSearch<T extends { id: number }>(props: ObjectSearchProps<
 											<small class="object-selector-detail">
 												{props.get_detail?.(object)}
 											</small>
-											<small class="object-selector-id">#{object.id}</small>
 											<Show when={props.get_note?.(object)}>
 												{(note: () => JSX.Element): JSX.Element => (
 													<small class="object-selector-note">
@@ -89,15 +91,13 @@ export function ObjectSearch<T extends { id: number }>(props: ObjectSearchProps<
 	)
 }
 
-export interface ObjectSelectorProps<T extends { id: number }> extends ObjectSearchProps<T> {
+export interface ObjectSelectorProps<T> extends ObjectSearchProps<T> {
 	label: string
 	on_close: () => void
 }
 
 /** Small NetBox-style searchable object picker. */
-export function ObjectSelector<T extends { id: number }>(
-	props: ObjectSelectorProps<T>,
-): JSX.Element {
+export function ObjectSelector<T>(props: ObjectSelectorProps<T>): JSX.Element {
 	return (
 		<Modal title={props.label} class="object-selector" on_close={props.on_close}>
 			<ObjectSearch
