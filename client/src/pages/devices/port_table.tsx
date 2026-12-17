@@ -181,6 +181,9 @@ export function DevicePortTable(props: {
 						<Show when={!row.enabled}>
 							<span class="badge">{t('device.disabled')}</span>{' '}
 						</Show>
+						<Show when={row.wan}>
+							<span class="badge">{t('device.wan')}</span>{' '}
+						</Show>
 						{portNumbers().get(row.id) ?? ''}
 					</>
 				),
@@ -212,6 +215,7 @@ export function DevicePortTable(props: {
 							<PortPeer
 								link={props.links.get(row.id)}
 								endToEnd={props.endToEnd(row.id)}
+								iface={row}
 							/>
 							<CableButtons
 								iface={row}

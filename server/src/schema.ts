@@ -18,7 +18,7 @@ import {
 	unique,
 	uniqueIndex,
 } from 'drizzle-orm/pg-core'
-import { DOCUMENT_TEXT_KINDS } from 'shared/src/documents'
+import type { DocumentTemplateSection } from 'shared/src/documents'
 import {
 	type AcceptedMismatches,
 	type AiChoiceJson,
@@ -180,6 +180,11 @@ export const sessions = pgTable(
 		created_at: bigint('created_at', { mode: 'number' }).notNull(),
 		last_seen_at: bigint('last_seen_at', { mode: 'number' }).notNull(),
 		expires_at: bigint('expires_at', { mode: 'number' }).notNull(),
+		/**
+		 * Set when a newer login of the same user ended this session; kept
+		 * (until `sweepExpired`) so the request can say why it was rejected.
+		 */
+		replaced_at: bigint('replaced_at', { mode: 'number' }),
 		/**
 		 * "View as role": the session acts with this role's permissions instead
 		 * of the user's own (see `authenticate`); null = own role. Per session,
@@ -955,9 +960,30 @@ export const object_modules = pgTable(
 )
 
 // ---------------------------------------------------------------------------
-// Text chapters of a tenant's printed documents (backup and restore plan,
-// BCM concept), one Markdown body per kind and section. An empty body means
-// no row. Removed with the tenant.
+// Customer documents technicians define: an ordered list of sections, each
+// with a heading, a text (per customer, fixed or none) and generated data
+// blocks (`DocumentTemplateSection`). Global catalog data, like the service
+// catalog.
+// ---------------------------------------------------------------------------
+
+export const document_templates = pgTable('document_templates', {
+	id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+	name: text('name').notNull().unique(),
+	description: text('description'),
+	cover: boolean('cover').notNull().default(true),
+	toc: boolean('toc').notNull().default(true),
+	numbered: boolean('numbered').notNull().default(true),
+	sections: jsonb('sections')
+		.$type<DocumentTemplateSection[]>()
+		.notNull()
+		.default(sql`'[]'::jsonb`),
+})
+
+// ---------------------------------------------------------------------------
+// Per-customer section texts of the document templates, one Markdown body per
+// template and section key. An empty body means no row. Removed with the
+// tenant or the template. A text whose section was removed from its template
+// stays, unprinted, and is back when a section with its key returns.
 // ---------------------------------------------------------------------------
 
 export const document_texts = pgTable(
@@ -967,19 +993,24 @@ export const document_texts = pgTable(
 		tenant_id: integer('tenant_id')
 			.notNull()
 			.references(() => tenants.id, { onDelete: 'cascade' }),
-		kind: text('kind', { enum: DOCUMENT_TEXT_KINDS }).notNull(),
+		template_id: integer('template_id')
+			.notNull()
+			.references(() => document_templates.id, { onDelete: 'cascade' }),
 		section: text('section').notNull(),
 		body: text('body').notNull(),
 		updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
 		updated_by: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+		// Last save or "reviewed" mark; the text is due for review a while after it.
+		reviewed_at: bigint('reviewed_at', { mode: 'number' }).notNull(),
 	},
 	(table) => [
 		// The unique constraint leads with `tenant_id`, so it also serves tenant lookups.
-		unique('document_texts_tenant_kind_section_unique').on(
+		unique('document_texts_tenant_template_section_unique').on(
 			table.tenant_id,
-			table.kind,
+			table.template_id,
 			table.section,
 		),
+		index('document_texts_template_idx').on(table.template_id),
 	],
 )
 
@@ -1107,6 +1138,10 @@ export const interfaces = pgTable(
 		mac: text('mac'),
 		ip_mode: text('ip_mode', { enum: IP_MODES }),
 		ip_addresses: text('ip_addresses').array().notNull().default(sql`'{}'::text[]`),
+		// Network ports only: the provider hand-off (DSL, fiber, cable), where
+		// the network ends; `wan_provider` names the line, only on WAN ports.
+		wan: boolean('wan').notNull().default(false),
+		wan_provider: text('wan_provider'),
 	},
 	(table) => [
 		index('interfaces_address_owner_idx').on(table.device_id).where(hasPortAddress(table)),
@@ -1312,7 +1347,13 @@ export const floorplan_drawings = pgTable(
 			.default([]),
 		trays: jsonb('trays')
 			.$type<
-				{ a: [number, number]; b: [number, number]; width: number; elevation: number }[]
+				{
+					a: [number, number]
+					b: [number, number]
+					width: number
+					elevation: number
+					location_id?: number
+				}[]
 			>()
 			.notNull()
 			.default([]),

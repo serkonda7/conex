@@ -6,7 +6,7 @@
  * rack, device and outlet markers.
  *
  * The drawn elements are one JSON document per kind, replaced with every
- * save. Desks (also those of desk groups) and rooms may link to a location of the owner's scope by id:
+ * save. Desks (also those of desk groups), rooms and cable trays may link to a location of the owner's scope by id:
  * new links are checked on save, and reads resolve them (`linked_locations`)
  * as far as the location exists and the requester may see it.
  * Markers reference racks, devices, rear ports and jacks, so they live in
@@ -176,6 +176,28 @@ function checkOwner(owner: PlanOwner): Promise<Result<undefined, Error>> {
 		: checkExists(locations, owner.location_id, 'Location not found')
 }
 
+/**
+ * Checks a site or location about to get a plan: it exists, and a location
+ * is no room or desk and not drawn as a room on another plan.
+ */
+async function checkNewOwner(owner: PlanOwner): Promise<Result<undefined, Error>> {
+	const found = await checkOwner(owner)
+	if (Result.isError(found) || owner.location_id === undefined) {
+		return found
+	}
+	const [loc] = await getDb()
+		.select({ type: locations.type })
+		.from(locations)
+		.where(eq(locations.id, owner.location_id))
+	if (loc && !locationHasFloorplan(loc.type)) {
+		return Result.err(new ValidationError('Rooms and desks have no own floor plan'))
+	}
+	if ((await linkingPlans([owner.location_id])).size > 0) {
+		return Result.err(new ValidationError('Location is drawn as a room on another floor plan'))
+	}
+	return Result.ok(undefined)
+}
+
 /** Creates the empty drawn plan of a site or location (one per owner). */
 export async function createDrawing(
 	input: FloorplanDrawingCreate,
@@ -184,23 +206,9 @@ export async function createDrawing(
 		input.site_id !== undefined
 			? { site_id: input.site_id }
 			: { location_id: input.location_id }
-	const found = await checkOwner(owner)
-	if (Result.isError(found)) {
-		return found
-	}
-	if (owner.location_id !== undefined) {
-		const [loc] = await getDb()
-			.select({ type: locations.type })
-			.from(locations)
-			.where(eq(locations.id, owner.location_id))
-		if (loc && !locationHasFloorplan(loc.type)) {
-			return Result.err(new ValidationError('Rooms and desks have no own floor plan'))
-		}
-		if ((await linkingPlans([owner.location_id])).size > 0) {
-			return Result.err(
-				new ValidationError('Location is drawn as a room on another floor plan'),
-			)
-		}
+	const checked = await checkNewOwner(owner)
+	if (Result.isError(checked)) {
+		return checked
 	}
 	const now = nowSeconds()
 	const id = await tryWrite(
@@ -378,7 +386,7 @@ async function linkedLocations(
 }
 
 /**
- * Locations in the owner's scope that desks and rooms may link to: the
+ * Locations in the owner's scope that desks, rooms and trays may link to: the
  * site's locations, or the owning location and those below it. Leaves out
  * locations outside `scopeTenantIds`.
  */
@@ -641,7 +649,7 @@ export async function listDrawingCandidates(
 
 /**
  * Checks a save against the owner: the reference image is one of the
- * owner's attachments; desks, desk groups and rooms link to visible locations in the
+ * owner's attachments; desks, desk groups, rooms and trays link to visible locations in the
  * owner's scope (links already stored pass as they are, so a hidden or
  * deleted location never blocks a save); placed racks and devices exist, are visible, occur
  * once, lie in the owner's scope and are not on another drawn plan; placed
@@ -649,7 +657,12 @@ export async function listDrawingCandidates(
  */
 async function checkDrawingInput(
 	stored: DrawingRow,
-	input: FloorplanDrawingPut,
+	input: Pick<FloorplanDrawingPut, 'reference' | 'desks' | 'desk_groups' | 'rooms' | 'trays'> & {
+		placements: Pick<
+			FloorplanDrawingPut['placements'][number],
+			'rack_id' | 'device_id' | 'interface_id' | 'jack_id'
+		>[]
+	},
 	scopeTenantIds: readonly number[] | undefined,
 ): Promise<Result<undefined, Error>> {
 	const id = stored.id
@@ -931,6 +944,104 @@ export async function putDrawing(
 				return Result.ok(undefined)
 			}),
 		ALREADY_PLACED,
+	)
+	if (Result.isError(written)) {
+		return written
+	}
+	if (Result.isError(written.value)) {
+		return written.value
+	}
+	return getDrawing(id, scopeTenantIds)
+}
+
+/**
+ * Moves a plan to another site or location that has none. Its markers and
+ * links must lie in the new owner's scope; the reference image moves along
+ * as the new owner's attachment. A scoped requester cannot move a plan with
+ * markers hidden from them.
+ */
+export async function moveDrawing(
+	id: number,
+	target: PlanOwner,
+	scopeTenantIds?: readonly number[],
+): Promise<Result<FloorplanDrawingJson, Error>> {
+	const checked = await checkNewOwner(target)
+	if (Result.isError(checked)) {
+		return checked
+	}
+	const written = await tryWrite(
+		() =>
+			withTransaction(async (): Promise<Result<undefined, Error>> => {
+				const [row] = await getDb()
+					.select()
+					.from(floorplan_drawings)
+					.where(eq(floorplan_drawings.id, id))
+					.for('update')
+				if (!row) {
+					return Result.err(new NotFoundError(NOT_FOUND))
+				}
+				const site_id = target.site_id ?? null
+				const location_id = target.location_id ?? null
+				if (row.site_id === site_id && row.location_id === location_id) {
+					return Result.err(new ValidationError(OWNER_TAKEN))
+				}
+				if ((await hiddenPlacementIds(id, scopeTenantIds)).length > 0) {
+					return Result.err(
+						new ValidationError('The floor plan has markers you cannot see'),
+					)
+				}
+				const before = await drawingSnapshot(row)
+				// Every link counts as new: none is checked against the new owner yet.
+				const contents = await checkDrawingInput(
+					{
+						...row,
+						site_id,
+						location_id,
+						desks: [],
+						desk_groups: [],
+						rooms: [],
+						trays: [],
+					},
+					{
+						reference: null,
+						desks: row.desks,
+						desk_groups: row.desk_groups,
+						rooms: row.rooms,
+						trays: row.trays,
+						placements: before.placements.map((placement) => ({
+							rack_id: placement.rack_id ?? undefined,
+							device_id: placement.device_id ?? undefined,
+							interface_id: placement.interface_id ?? undefined,
+							jack_id: placement.jack_id ?? undefined,
+						})),
+					},
+					scopeTenantIds,
+				)
+				if (Result.isError(contents)) {
+					return contents
+				}
+				const [updated] = await getDb()
+					.update(floorplan_drawings)
+					.set({ site_id, location_id, updated_at: nowSeconds() })
+					.where(eq(floorplan_drawings.id, id))
+					.returning()
+				if (!updated) {
+					return Result.err(new NotFoundError(NOT_FOUND))
+				}
+				if (row.reference_id !== null) {
+					await getDb()
+						.update(attachments)
+						.set({ site_id, location_id })
+						.where(eq(attachments.id, row.reference_id))
+				}
+				await logUpdate(
+					'floorplan_drawing',
+					before,
+					Result.ok(await drawingSnapshot(updated)),
+				)
+				return Result.ok(undefined)
+			}),
+		OWNER_TAKEN,
 	)
 	if (Result.isError(written)) {
 		return written

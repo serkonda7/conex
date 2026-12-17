@@ -12,6 +12,7 @@ import {
 	IconUsers,
 	IconWorld,
 } from '@tabler/icons-solidjs'
+import { Result } from 'better-result'
 import {
 	type FindingKind,
 	type LocationType,
@@ -19,9 +20,18 @@ import {
 	type TenantBundleJson,
 	websiteUrl,
 } from 'shared/src/schemas'
-import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
+import {
+	createEffect,
+	createMemo,
+	createResource,
+	createSignal,
+	For,
+	type JSX,
+	Show,
+} from 'solid-js'
 import { logo_file_url } from '../../api/attachments'
 import { fetch_changelog, type ObjectChangeJson } from '../../api/changelog'
+import { fetch_all_document_templates } from '../../api/document_templates'
 import { type FloorplanDrawingListJson, fetch_drawings } from '../../api/floorplan_drawings'
 import {
 	delete_tenant,
@@ -69,14 +79,21 @@ import { M365TenantCard } from '../integrations/m365'
 import { TICKET_PROVIDER } from '../tickets/add'
 import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
 
-/** Documents about a tenant, with their names in the menu and dialog. */
+/** Built-in documents about a tenant, with their names in the menu and dialog. */
 const PRINT_NAMES = {
 	msp_report: 'document.mspReport',
-	backup_plan: 'document.backupPlan',
-	bcm_concept: 'document.bcmConcept',
 } as const
 type PrintKind = keyof typeof PRINT_NAMES
 const PRINT_KINDS = Object.keys(PRINT_NAMES) as PrintKind[]
+
+/** A document the print dialog opens: built in, or defined by a template. */
+type Printing = { kind: PrintKind } | { template: { id: number; name: string } }
+
+/** The document templates for the print menu; none when they cannot be loaded. */
+async function fetchPrintTemplates(): Promise<{ id: number; name: string }[]> {
+	const result = await fetch_all_document_templates()
+	return Result.isOk(result) ? result.value.items : []
+}
 
 /** Changes listed in the "Recent changes" card. */
 const RECENT_CHANGES = 5
@@ -120,7 +137,8 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 		setError,
 	)
 	const integrations = useTenantIntegrations(id)
-	const [printing, setPrinting] = createSignal<PrintKind | null>(null)
+	const [printing, setPrinting] = createSignal<Printing | null>(null)
+	const [templates] = createResource(fetchPrintTemplates)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.tenant',
@@ -212,23 +230,40 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 							key: 'export',
 							label: t('print.action'),
 							icon: IconPrinter,
-							actions: PRINT_KINDS.map((kind: PrintKind) => ({
-								label: t(PRINT_NAMES[kind]),
-								icon: IconPrinter,
-								onSelect: () => setPrinting(kind),
-							})),
+							actions: [
+								...PRINT_KINDS.map((kind: PrintKind) => ({
+									label: t(PRINT_NAMES[kind]),
+									icon: IconPrinter,
+									onSelect: () => setPrinting({ kind }),
+								})),
+								...(templates() ?? []).map((template) => ({
+									label: template.name,
+									icon: IconPrinter,
+									onSelect: () => setPrinting({ template }),
+								})),
+							],
 						},
 					]}
 				/>
-				<Show when={printing()}>
-					{(kind: () => PrintKind) => (
-						<PrintDialog
-							kind={kind()}
-							id={props.id}
-							name={`${t(PRINT_NAMES[kind()])} – ${tenant()?.name ?? ''}`}
-							on_close={() => setPrinting(null)}
-						/>
-					)}
+				<Show when={printing()} keyed>
+					{(doc: Printing) =>
+						'kind' in doc ? (
+							<PrintDialog
+								kind={doc.kind}
+								id={props.id}
+								name={`${t(PRINT_NAMES[doc.kind])} – ${tenant()?.name ?? ''}`}
+								on_close={() => setPrinting(null)}
+							/>
+						) : (
+							<PrintDialog
+								kind="template_doc"
+								id={props.id}
+								query={{ template: String(doc.template.id) }}
+								name={`${doc.template.name} – ${tenant()?.name ?? ''}`}
+								on_close={() => setPrinting(null)}
+							/>
+						)
+					}
 				</Show>
 				<Subheading
 					tenantId={props.id}

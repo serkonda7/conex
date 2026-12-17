@@ -17,7 +17,7 @@ import {
 	Switch,
 } from 'solid-js'
 import { logout, type SessionUser } from '../api/auth'
-import { set_unauthorized_handler } from '../api/client'
+import { type SignedOutReason, set_unauthorized_handler } from '../api/client'
 import { Loading } from '../components/feedback'
 import { type Locale, locale, t } from '../i18n'
 import { loadUserPreferences } from '../lib/preferences'
@@ -223,11 +223,13 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 }
 
 function App(props: {
-	session: Promise<{ user: SessionUser | null; needsSetup: boolean }>
+	session: Promise<{ user: SessionUser | null; replaced: boolean; needsSetup: boolean }>
 }): JSX.Element {
 	/** undefined while the session is checked, null when signed out. */
 	const [user, setUser] = createSignal<SessionUser | null | undefined>(undefined)
 	const [needsSetup, setNeedsSetup] = createSignal(false)
+	/** Set when a newer login elsewhere ended this session; the login page says so. */
+	const [replaced, setReplaced] = createSignal(false)
 
 	onMount(async () => {
 		document.title = APP_TITLE
@@ -240,11 +242,15 @@ function App(props: {
 
 		const initial = await props.session
 		setNeedsSetup(initial.needsSetup)
+		setReplaced(initial.replaced)
 		setUser(initial.user)
 	})
 
 	// A 401 can answer any request once the server session timed out.
-	set_unauthorized_handler(() => setUser(null))
+	set_unauthorized_handler((reason: SignedOutReason) => {
+		setReplaced(reason === 'replaced')
+		setUser(null)
+	})
 	// Viewing as another role changes permissions: cached rows reload under them.
 	setSessionUserHandler((next: SessionUser) => {
 		setUser(next)
@@ -302,7 +308,13 @@ function App(props: {
 							)}
 						</Match>
 						<Match when={user() === null}>
-							<LoginPage onLogin={setUser} />
+							<LoginPage
+								replaced={replaced()}
+								onLogin={(next: SessionUser) => {
+									setReplaced(false)
+									setUser(next)
+								}}
+							/>
 						</Match>
 					</Switch>
 				)}

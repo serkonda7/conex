@@ -4,7 +4,7 @@
  * offsets (a sheet point `p` lies at `p + offset` in the building). A plan lists the
  * other floors of its building, may show the floor directly below faded
  * beneath its drawing (the underlay: on or off per browser, shared by the
- * view and the editor), and the editor may snap to it and offers the
+ * view and the editor), likewise the floor directly above (outlined; one of the two at a time), and the editor may snap to it and offers the
  * stairs arriving from the floor directly below as ghosts to take over.
  */
 import { IconMagnet } from '@tabler/icons-solidjs'
@@ -80,6 +80,18 @@ export function floorBelow(
 				.at(-1)
 }
 
+/** The nearest floor above `level` of `floors` (lowest first); none without a storey. */
+export function floorAbove(
+	floors: FloorplanStackFloorJson[],
+	level: number | null,
+): FloorplanStackFloorJson | undefined {
+	return level === null
+		? undefined
+		: floors.find(
+				(floor: FloorplanStackFloorJson) => floor.level !== null && floor.level > level,
+			)
+}
+
 const UNDERLAY_STORAGE_KEY = 'conex:drawn-plan-underlay'
 
 const [underlayShown, setUnderlayShown] = createSignal(readStored(UNDERLAY_STORAGE_KEY) === 'true')
@@ -89,18 +101,46 @@ export function underlayVisible(): boolean {
 	return underlayShown()
 }
 
+/** Shows or hides the floor beneath; showing it hides the floor above. */
 export function setUnderlayVisible(shown: boolean): void {
 	setUnderlayShown(shown)
 	writeStored(UNDERLAY_STORAGE_KEY, String(shown))
+	if (shown && aboveShown()) {
+		setAboveVisible(false)
+	}
 }
 
-/** The other floors of a plan's building and the one shown beneath it. */
+const ABOVE_STORAGE_KEY = 'conex:drawn-plan-floor-above'
+
+const [aboveShown, setAboveShown] = createSignal(
+	!underlayShown() && readStored(ABOVE_STORAGE_KEY) === 'true',
+)
+
+/** Whether the floor above shows with the plan (off by default, kept per browser; never with the floor beneath). */
+export function aboveVisible(): boolean {
+	return aboveShown()
+}
+
+/** Shows or hides the floor above; showing it hides the floor beneath. */
+export function setAboveVisible(shown: boolean): void {
+	setAboveShown(shown)
+	writeStored(ABOVE_STORAGE_KEY, String(shown))
+	if (shown && underlayShown()) {
+		setUnderlayVisible(false)
+	}
+}
+
+/** The other floors of a plan's building and the ones shown with it. */
 export interface FloorStack {
 	floors: Accessor<FloorplanStackFloorJson[]>
 	/** The floor shown beneath, while that is on: the floor directly below. */
 	underlay: Accessor<FloorplanStackFloorJson | undefined>
 	/** The underlay's plan, once loaded. */
 	underlayDrawing: Accessor<FloorplanDrawingJson | null>
+	/** The floor shown outlined, while that is on: the floor directly above. */
+	above: Accessor<FloorplanStackFloorJson | undefined>
+	/** The floor above's plan, once loaded. */
+	aboveDrawing: Accessor<FloorplanDrawingJson | null>
 }
 
 /** The stack of `drawing`'s building; loads nothing for a plan without one. */
@@ -118,10 +158,16 @@ export function createFloorStack(
 		underlayShown() ? floorBelow(floors(), drawing().level) : undefined,
 	)
 	const [underlayDrawing] = createFloorDrawing(() => underlay()?.id, onError)
+	const above = createMemo(() =>
+		aboveShown() ? floorAbove(floors(), drawing().level) : undefined,
+	)
+	const [aboveDrawing] = createFloorDrawing(() => above()?.id, onError)
 	return {
 		floors,
 		underlay,
 		underlayDrawing: () => (underlay() ? (underlayDrawing() ?? null) : null),
+		above,
+		aboveDrawing: () => (above() ? (aboveDrawing() ?? null) : null),
 	}
 }
 
@@ -205,14 +251,22 @@ export function withTargets(targets: SnapTargets, extra: SnapTargets | undefined
 		: targets
 }
 
-/** Rooms, stairs, walls and pillars of another floor, inert, moved into this floor's sheet (`offset`). */
+/**
+ * Rooms, stairs, walls and pillars of another floor, inert, moved into this
+ * floor's sheet (`offset`); outlined for the floor above.
+ */
 export function UnderlayLayer(props: {
 	drawing: FloorplanDrawingJson
 	offset: FloorplanOffset
+	above?: boolean
 }): JSX.Element {
 	const shift = (): Point => floorShift(props.offset, props.drawing.offset)
 	return (
-		<g class="drawn-plan-underlay" transform={`translate(${shift()[0]} ${shift()[1]})`}>
+		<g
+			class="drawn-plan-underlay"
+			classList={{ 'drawn-plan-underlay-above': props.above }}
+			transform={`translate(${shift()[0]} ${shift()[1]})`}
+		>
 			<RoomLayer rooms={stageItems('underlay-room', props.drawing.rooms)} />
 			<StairLayer
 				stairs={props.drawing.stairs.map((stair: FloorplanStair, i: number) => ({

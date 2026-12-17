@@ -21,6 +21,7 @@ import { deviceRolesApp } from './routes/device_roles'
 import { deviceTypesApp } from './routes/device_types'
 import { devicesApp } from './routes/devices'
 import { directoryApp } from './routes/directory'
+import { documentTemplatesApp } from './routes/document_templates'
 import { documentsApp } from './routes/documents'
 import { employeesApp } from './routes/employees'
 import { externalApp } from './routes/external'
@@ -103,6 +104,7 @@ export function createApp() {
 			.route('/device-types', deviceTypesApp)
 			.route('/device-roles', deviceRolesApp)
 			.route('/priorities', prioritiesApp)
+			.route('/document-templates', documentTemplatesApp)
 			.route('/service-levels', serviceLevelsApp)
 			.route('/managed-bundles', managedBundlesApp)
 			.route('/devices', devicesApp)

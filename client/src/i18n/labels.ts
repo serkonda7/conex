@@ -515,6 +515,7 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	floorplan_drawing: 'changeObject.floorplanDrawing',
 	document_text: 'changeObject.documentText',
 	restore_plan: 'changeObject.restorePlan',
+	document_template: 'changeObject.documentTemplate',
 	priority: 'entity.priority.one',
 	service_level: 'entity.serviceLevel.one',
 	managed_bundle: 'entity.managedBundle.one',
@@ -629,6 +630,7 @@ const DEVICE_ROLE_ICON_KEYS: Record<DeviceRoleIcon, MessageKey> = {
 	camera: 'deviceRoleIcon.camera',
 	ups: 'deviceRoleIcon.ups',
 	'patch-panel': 'deviceRoleIcon.patchPanel',
+	'poe-injector': 'deviceRoleKey.poeInjector',
 	cloud: 'deviceRoleIcon.cloud',
 	virtual: 'deviceRoleIcon.virtual',
 }
@@ -645,6 +647,7 @@ const DEVICE_ROLE_KEY_KEYS: Record<DeviceRoleKey, MessageKey> = {
 	modem: 'deviceRoleKey.modem',
 	telephony: 'deviceRoleKey.telephony',
 	ups: 'deviceRoleIcon.ups',
+	'poe-injector': 'deviceRoleKey.poeInjector',
 }
 
 /** Device role name: built-in roles (`key` set) are localized, custom ones keep their name. */

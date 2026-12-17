@@ -124,7 +124,7 @@ export const MODULES: Record<ModuleKey, ModuleDefinition> = {
 		}),
 	},
 	// Backup and restore plan: the system's restore order, RTO and RPO
-	// (minutes), who to call. The tenant's backup plan and BCM concept list it.
+	// (minutes), who to call.
 	restore: {
 		targets: ['device', 'vm'],
 		fields: [

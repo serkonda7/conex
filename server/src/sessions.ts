@@ -1,5 +1,5 @@
 import { Result } from 'better-result'
-import { and, eq, gt, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm'
+import { and, eq, gt, isNotNull, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm'
 import { sign } from 'hono/jwt'
 import type { CookieOptions } from 'hono/utils/cookie'
 import { PERMISSIONS, type Permission, type RoleJson } from 'shared/src/schemas'
@@ -43,21 +43,41 @@ export function getSessionCookieOpts(): CookieOptions {
 
 export const SESSION_SWEEP_INTERVAL_MS = 60 * 60 * 1000
 
+/**
+ * Opens a session for `userId` and ends the user's other sessions: one
+ * account is signed in in one place at a time. The ended sessions are marked
+ * rather than deleted, so their next request learns why (`sessionWasReplaced`).
+ */
 async function createSession(userId: number): Promise<string> {
 	// Opaque v7 token (not an entity id): time-ordered, so recent sessions
 	// sort without a secondary index.
 	const id = Bun.randomUUIDv7()
 	const now = nowSeconds()
-	await getDb()
-		.insert(sessions)
-		.values({
-			id,
-			user_id: userId,
-			created_at: now,
-			last_seen_at: now,
-			expires_at: now + SESSION_ABSOLUTE_TIMEOUT_S,
-		})
+	await withTransaction(async () => {
+		await getDb()
+			.update(sessions)
+			.set({ replaced_at: now })
+			.where(and(eq(sessions.user_id, userId), isNull(sessions.replaced_at)))
+		await getDb()
+			.insert(sessions)
+			.values({
+				id,
+				user_id: userId,
+				created_at: now,
+				last_seen_at: now,
+				expires_at: now + SESSION_ABSOLUTE_TIMEOUT_S,
+			})
+	})
 	return id
+}
+
+/** True when a newer login of the same user ended session `sid`. */
+export async function sessionWasReplaced(sid: string): Promise<boolean> {
+	const rows = await getDb()
+		.select({ id: sessions.id })
+		.from(sessions)
+		.where(and(eq(sessions.id, sid), isNotNull(sessions.replaced_at)))
+	return rows.length > 0
 }
 
 /** Oldest `last_seen_at` of a live session (idle timeout plus touch slack). */
@@ -83,6 +103,7 @@ export async function authenticate(sid: string, sub: string): Promise<CurrentUse
 	const now = nowSeconds()
 	const live = and(
 		eq(sessions.id, sid),
+		isNull(sessions.replaced_at),
 		gt(sessions.expires_at, now),
 		gt(sessions.last_seen_at, idleCutoff(now)),
 	)

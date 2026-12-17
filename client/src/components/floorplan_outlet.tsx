@@ -118,6 +118,7 @@ export function OutletPopover(props: {
 												<dt>{t('floorplan.outletSwitchSide')}</dt>
 												<dd>
 													<PortPeer
+														compact
 														link={
 															front()
 																? loaded().links.get(
@@ -131,6 +132,7 @@ export function OutletPopover(props: {
 												<dt>{t('floorplan.outletDeviceSide')}</dt>
 												<dd>
 													<PortPeer
+														compact
 														link={loaded().links.get(item.id)}
 														endToEnd={loaded().endToEnd(item.id)}
 													/>

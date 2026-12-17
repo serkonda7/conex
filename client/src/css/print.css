@@ -160,7 +160,47 @@
 }
 
 .print-notice-warning {
+	/* Dashed as well as coloured: tells it apart in black and white. */
 	border-left-color: #b26a00;
+	border-left-style: dashed;
+}
+
+.print-document p,
+.print-document li {
+	orphans: 3;
+	widows: 3;
+}
+
+/* Fill-in fields left in a text: visible, also in black and white. */
+.print-document mark {
+	padding: 0 0.5mm;
+	border-bottom: 0.3mm dashed #b26a00;
+	background-color: #fff1cc;
+	color: inherit;
+}
+
+.print-signatures {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10mm;
+	margin: 6mm 0 3mm;
+	break-inside: avoid;
+}
+
+.print-signature {
+	display: flex;
+	flex-direction: column;
+	gap: 1mm;
+}
+
+.print-signature-line {
+	height: 14mm;
+	border-bottom: 0.3mm solid #111111;
+}
+
+.print-signature-caption {
+	font-size: 7.5pt;
+	color: #5c6066;
 }
 
 .print-contacts {

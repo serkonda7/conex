@@ -421,6 +421,41 @@
       "when": 1797350212557,
       "tag": "0059_restore_plan_module",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797434853851,
+      "tag": "0060_session_replaced",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797435949411,
+      "tag": "0061_drop_bcm_concept",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797436370862,
+      "tag": "0062_document_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797496061847,
+      "tag": "0063_interface_wan",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797497234701,
+      "tag": "0064_poe_injector_role",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 /**
  * Floor plans over the hono RPC client: the owner's plan, create, load,
- * save (one PUT of the whole plan), delete, the editor's candidates, link
+ * save (one PUT of the whole plan), move to another owner, delete, the editor's candidates, link
  * locations and the building's other floors, the paged list, and the plans
  * an object or outlet is placed on.
  */
@@ -129,6 +129,18 @@ export async function put_drawing(
 	plan: FloorplanDrawingPut,
 ): Promise<Result<FloorplanDrawingJson, Error>> {
 	const res = await client['floorplan-drawings'][':id'].$put({ ...by_id(id), json: plan })
+	return to_result<FloorplanDrawingJson>(res, failed.update('noun.floorplan'))
+}
+
+/** Moves the plan to another site or location; answers with the moved plan. */
+export async function move_drawing(
+	id: number,
+	owner: DrawingOwner,
+): Promise<Result<FloorplanDrawingJson, Error>> {
+	const res = await client['floorplan-drawings'][':id'].move.$post({
+		...by_id(id),
+		json: 'site' in owner ? { site_id: owner.site } : { location_id: owner.location },
+	})
 	return to_result<FloorplanDrawingJson>(res, failed.update('noun.floorplan'))
 }
 

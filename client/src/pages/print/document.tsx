@@ -2,12 +2,13 @@
  * /print/:kind/:id?… — a document without the app shell: fetches the
  * model, renders its blocks, lays them out into pages and offers printing.
  */
-import { IconDownload, IconPrinter } from '@tabler/icons-solidjs'
+import { IconAlertTriangle, IconDownload, IconInfoCircle, IconPrinter } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import {
 	type Block,
 	DOCUMENT_KINDS,
 	DOCUMENT_LANGUAGE,
+	type DocumentIssue,
 	type DocumentKind,
 	type DocumentModel,
 } from 'shared/src/documents'
@@ -15,7 +16,7 @@ import { createEffect, createSignal, For, type JSX, onCleanup, onMount, Show } f
 import { download_document_pdf, fetch_document, fetch_pdf_available } from '../../api/documents'
 import { InlineError, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
-import { locale, setLocale, t } from '../../i18n'
+import { locale, setLocale, t, tp } from '../../i18n'
 import { parseId, routeSegments } from '../../lib/router'
 import { BlockView } from './blocks/block'
 import { DocumentContext, documentContext } from './context'
@@ -146,6 +147,9 @@ export function PrintPage(props: { routePath: string }): JSX.Element {
 				<InlineError message={error()} />
 				<InlineError message={pdfError()} alert />
 			</div>
+			<Show when={model()?.issues?.length}>
+				<Issues issues={model()?.issues ?? []} />
+			</Show>
 			{/* Rendered here, then copied into pages by Paged.js. */}
 			<div class="print-source" ref={source} hidden>
 				<Show when={model()}>
@@ -154,6 +158,30 @@ export function PrintPage(props: { routePath: string }): JSX.Element {
 			</div>
 			<div class="print-pages" ref={target} />
 		</main>
+	)
+}
+
+/** The readiness check: what is missing or outdated. Shown above the pages, never printed. */
+function Issues(props: { issues: DocumentIssue[] }): JSX.Element {
+	const warnings = (): number =>
+		props.issues.filter((issue: DocumentIssue) => issue.tone === 'warning').length
+	return (
+		<details class="print-issues" open={warnings() > 0}>
+			<summary>{tp('print.issues', props.issues.length)}</summary>
+			<ul>
+				<For each={props.issues}>
+					{(issue: DocumentIssue) => (
+						<li classList={{ 'print-issue-warning': issue.tone === 'warning' }}>
+							<IconLabel
+								icon={issue.tone === 'warning' ? IconAlertTriangle : IconInfoCircle}
+							>
+								{documentText(issue.text)}
+							</IconLabel>
+						</li>
+					)}
+				</For>
+			</ul>
+		</details>
 	)
 }
 

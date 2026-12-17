@@ -1,0 +1,145 @@
+/**
+ * Document templates: customer documents that technicians define in the app
+ * (`document_templates`). A template is an ordered list of sections; each
+ * section has a heading, a text and generated data blocks. The builder
+ * (`server/src/documents/builders/template_doc.ts`) turns a template and a
+ * tenant into a `DocumentModel`.
+ */
+
+/**
+ * Generated content a section can show after its text. The server builds
+ * each from live data; the template editor explains them (`docTemplate.block.*`).
+ */
+export const DOCUMENT_DATA_BLOCKS = [
+	'tenant_info',
+	'contacts',
+	'escalation_matrix',
+	'restore_plans',
+	'restore_order',
+	'backup_status',
+	'service_levels',
+	'revisions',
+	'signatures',
+] as const
+export type DocumentDataBlock = (typeof DOCUMENT_DATA_BLOCKS)[number]
+
+/**
+ * Where a section's text comes from:
+ * - `tenant`: written per customer on the text modules page; the template's
+ *   text is the starting point offered there.
+ * - `fixed`: the template's text, the same for every customer.
+ * - `none`: no text, only data blocks.
+ */
+export const DOCUMENT_TEXT_MODES = ['tenant', 'fixed', 'none'] as const
+export type DocumentTextMode = (typeof DOCUMENT_TEXT_MODES)[number]
+
+/** Stable id of a section: per-customer texts are stored under it. */
+export const SECTION_KEY_PATTERN = /^[a-z0-9_]{1,40}$/
+
+/** Most sections a template can have. */
+export const DOCUMENT_TEMPLATE_MAX_SECTIONS = 80
+export const DOCUMENT_SECTION_HELP_MAX_LENGTH = 2000
+
+/** One section of a template, in document order. */
+export interface DocumentTemplateSection {
+	key: string
+	heading: string
+	/** 1: chapter; 2: sub-chapter of the chapter before it. */
+	level: 1 | 2
+	text: DocumentTextMode
+	/** Markdown: the fixed text, or the starting point of each customer's text. */
+	template: string
+	/** Fill-in help for the technician; never printed. */
+	help: string
+	blocks: DocumentDataBlock[]
+}
+
+/** A new section id that no section of `taken` has. */
+export function newSectionKey(taken: readonly string[]): string {
+	for (;;) {
+		const key = `s_${Math.random().toString(36).slice(2, 10)}`
+		if (!taken.includes(key)) {
+			return key
+		}
+	}
+}
+
+/**
+ * Data placeholders, written `{{tenant.name}}`. The server fills them in when
+ * it builds the document; unknown ones stay as written and are reported.
+ */
+export const DOCUMENT_TOKENS = [
+	'tenant.name',
+	'tenant.customer_number',
+	'tenant.phone',
+	'tenant.email',
+	'tenant.website',
+	'document.title',
+	'author',
+	'today',
+] as const
+export type DocumentToken = (typeof DOCUMENT_TOKENS)[number]
+
+const TOKEN_PATTERN = /\{\{\s*([^{}\s]+)\s*\}\}/g
+
+/** Fill-in fields `[[…]]`: what the technician still has to write. */
+export const OPEN_FIELD_PATTERN = /\[\[([^[\]\n]{1,200})\]\]/g
+
+const isToken = (name: string): name is DocumentToken =>
+	(DOCUMENT_TOKENS as readonly string[]).includes(name)
+
+/** Placeholders in `text` that are not in `DOCUMENT_TOKENS`, each once. */
+export function unknownTokens(text: string): string[] {
+	const names = [...text.matchAll(TOKEN_PATTERN)].map((match) => match[1] ?? '')
+	return [...new Set(names.filter((name) => !isToken(name)))]
+}
+
+/** Number of fill-in fields left in `text`. */
+export function openFieldCount(text: string): number {
+	return [...text.matchAll(OPEN_FIELD_PATTERN)].length
+}
+
+/** `text` with its known placeholders filled in; unknown ones stay. */
+export function resolveTokens(text: string, values: Record<DocumentToken, string>): string {
+	return text.replace(TOKEN_PATTERN, (written: string, name: string) =>
+		isToken(name) ? values[name] : written,
+	)
+}
+
+/** A customer's section text is due for review this long after its last review. */
+export const DOCUMENT_TEXT_REVIEW_MONTHS = 12
+
+/** When a text reviewed at `reviewedAt` (seconds) is due again, in seconds. */
+export function reviewDueAt(reviewedAt: number): number {
+	const date = new Date(reviewedAt * 1000)
+	date.setMonth(date.getMonth() + DOCUMENT_TEXT_REVIEW_MONTHS)
+	return Math.floor(date.getTime() / 1000)
+}
+
+/** Whether a text reviewed at `reviewedAt` (seconds) is due at `now`. */
+export function isReviewDue(reviewedAt: number, now: Date = new Date()): boolean {
+	return reviewDueAt(reviewedAt) * 1000 <= now.getTime()
+}
+
+/** What still needs doing in one customer's section text, for the editor and the preflight. */
+export interface SectionTextStatus {
+	missing: boolean
+	open: number
+	unknown: string[]
+	/** Review is due (only for stored texts). */
+	due: boolean
+}
+
+export function sectionTextStatus(
+	body: string,
+	reviewedAt: number | null,
+	now: Date = new Date(),
+): SectionTextStatus {
+	const missing = body.trim() === ''
+	return {
+		missing,
+		open: openFieldCount(body),
+		unknown: unknownTokens(body),
+		due: !missing && reviewedAt !== null && isReviewDue(reviewedAt, now),
+	}
+}

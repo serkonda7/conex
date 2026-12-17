@@ -24,6 +24,8 @@ const SAME_KIND_PASS_THROUGH = new Set<string>(
 	),
 )
 
+const COPPER_PASS_THROUGH = new Set<string>(COPPER_PASS_THROUGH_TYPES)
+
 /** Transceiver interfaces (SFP, QSFP, …); fiber patch-panel ports cable to them. */
 export const TRANSCEIVER_KINDS = new Set<string>(
 	Object.keys(NETBOX_INTERFACE_TYPES).filter((k) => k.includes('sfp')),
@@ -34,6 +36,10 @@ export const WIFI_KINDS = new Set<string>(
 )
 
 export const CELLULAR_KINDS = new Set<string>(['lte', '5g'])
+
+/** Provider line ports (DSL, fiber PON); WAN side of a modem or ONT. */
+export const DSL_KINDS = new Set<string>(['xdsl'])
+export const PON_KINDS = new Set<string>(['gpon', 'xgs-pon'])
 
 /** Wireless interface families; they only pair within their own family, never with wired ports. */
 const WIRELESS_FAMILIES: Set<string>[] = [WIFI_KINDS, CELLULAR_KINDS]
@@ -70,11 +76,25 @@ function isGeneralPort(kind: string): boolean {
  * their family (WLAN, cellular); a power port pairs with a power port
  * or outlet of any connector (never outlet to outlet); general ports pair within their
  * connector family, a plain `port` with any general port; display only with
- * the same kind; fiber panel ports with the same kind or a transceiver (SFP, …).
+ * the same kind; fiber panel ports with the same kind, a transceiver (SFP, …)
+ * or a PON port; line ports (DSL, PON) with their own family and, DSL, copper
+ * panel ports (TAE, APL).
  */
 export function portKindsCompatible(local: string, peer: string): boolean {
 	if (SAME_KIND_PASS_THROUGH.has(local) || SAME_KIND_PASS_THROUGH.has(peer)) {
-		return local === peer || TRANSCEIVER_KINDS.has(local) || TRANSCEIVER_KINDS.has(peer)
+		return (
+			local === peer ||
+			TRANSCEIVER_KINDS.has(local) ||
+			TRANSCEIVER_KINDS.has(peer) ||
+			PON_KINDS.has(local) ||
+			PON_KINDS.has(peer)
+		)
+	}
+	if (PON_KINDS.has(local) || PON_KINDS.has(peer)) {
+		return PON_KINDS.has(local) && PON_KINDS.has(peer)
+	}
+	if (DSL_KINDS.has(local) || DSL_KINDS.has(peer)) {
+		return [local, peer].every((kind) => DSL_KINDS.has(kind) || COPPER_PASS_THROUGH.has(kind))
 	}
 	if (WIRELESS_FAMILIES.some((f) => f.has(local) || f.has(peer))) {
 		return WIRELESS_FAMILIES.some((f) => f.has(local) && f.has(peer))

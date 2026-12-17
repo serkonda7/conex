@@ -5,14 +5,15 @@
 import * as v from 'valibot'
 import type { ElevationResponse, FloorplanDrawingJson } from '../schemas'
 
+export * from './templates'
+
 export const DOCUMENT_KINDS = [
 	'rack_sheet',
 	'site_doc',
 	'room_sheet',
 	'panel_sheet',
 	'msp_report',
-	'backup_plan',
-	'bcm_concept',
+	'template_doc',
 ] as const
 export const DocumentKindSchema = v.picklist(DOCUMENT_KINDS)
 export type DocumentKind = v.InferOutput<typeof DocumentKindSchema>
@@ -67,48 +68,6 @@ export const SiteDocOptionsSchema = v.object({
 })
 export type SiteDocOptions = v.InferOutput<typeof SiteDocOptionsSchema>
 
-/**
- * Text chapters a document is written with, per tenant (`document_texts`,
- * edited on the tenant page). Append kinds only: they are stored.
- */
-export const DOCUMENT_TEXT_KINDS = ['backup_plan', 'bcm_concept'] as const
-export const DocumentTextKindSchema = v.picklist(DOCUMENT_TEXT_KINDS)
-export type DocumentTextKind = v.InferOutput<typeof DocumentTextKindSchema>
-
-/** Section keys of the backup and restore plan, in document order. */
-export const BACKUP_PLAN_SECTIONS = [
-	'introduction',
-	'backup_strategy',
-	'restore_procedure',
-	'notes',
-] as const
-
-/** Section keys of the BCM concept, in document order. */
-export const BCM_CONCEPT_SECTIONS = [
-	'introduction',
-	'scope',
-	'critical_processes',
-	'emergency_organisation',
-	'escalation',
-	'recovery_strategy',
-	'communication',
-	'tests_and_reviews',
-] as const
-
-/** Section keys per kind; builders and the editor both read them from here. */
-export const DOCUMENT_TEXT_SECTIONS: Record<DocumentTextKind, readonly string[]> = {
-	backup_plan: BACKUP_PLAN_SECTIONS,
-	bcm_concept: BCM_CONCEPT_SECTIONS,
-}
-
-export type DocumentTextSection =
-	(typeof BACKUP_PLAN_SECTIONS)[number] | (typeof BCM_CONCEPT_SECTIONS)[number]
-
-/** Every section key of any kind (the route validates a pair with its kind). */
-export const DocumentTextSectionSchema = v.picklist([
-	...new Set([...BACKUP_PLAN_SECTIONS, ...BCM_CONCEPT_SECTIONS]),
-] as [DocumentTextSection, ...DocumentTextSection[]])
-
 /** Body of one section: Markdown. Empty deletes the section's text. */
 export const DOCUMENT_TEXT_MAX_LENGTH = 50_000
 export const DocumentTextBodySchema = v.object({
@@ -138,6 +97,13 @@ export const MspReportOptionsSchema = v.object({
 	),
 })
 export type MspReportOptions = v.InferOutput<typeof MspReportOptionsSchema>
+
+/** A document defined by a template (`document_templates`), about a tenant. */
+export const TemplateDocOptionsSchema = v.object({
+	...DocumentOptionsSchema.entries,
+	template: v.pipe(v.string(), v.regex(/^[1-9]\d{0,9}$/), v.transform(Number)),
+})
+export type TemplateDocOptions = v.InferOutput<typeof TemplateDocOptionsSchema>
 
 export const DocumentParamsSchema = v.object({
 	kind: DocumentKindSchema,
@@ -278,10 +244,8 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.syncSystem',
 	'document.syncMessage',
 	'document.syncGeneral',
-	'document.backupPlan',
-	'document.bcmConcept',
-	'document.backupPlanNoTexts',
-	'document.bcmNoTexts',
+	'entity.device.one',
+	'document.vmShort',
 	'document.systemsOverview',
 	'document.restoreOrderShort',
 	'document.rto',
@@ -297,16 +261,11 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.reportDate',
 	'document.restoreOrder',
 	'document.restoreOrderNotice',
-	'document.restoreOrderReference',
 	'document.noContacts',
-	'document.criticalSystems',
-	'document.criticalSystemsNotice',
-	'document.escalationMatrix',
 	'document.escalationNotice',
 	'document.function',
 	'document.phone',
 	'document.mobile',
-	'document.serviceLevels',
 	'document.serviceLevel',
 	'document.serviceHours',
 	'document.holidays',
@@ -317,19 +276,24 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.bestEffort',
 	'document.aroundTheClock',
 	'document.withinServiceHours',
-	'entity.device.one',
-	'document.vmShort',
-	'docText.sec.introduction',
-	'docText.sec.scope',
-	'docText.sec.critical_processes',
-	'docText.sec.emergency_organisation',
-	'docText.sec.escalation',
-	'docText.sec.recovery_strategy',
-	'docText.sec.communication',
-	'docText.sec.tests_and_reviews',
-	'docText.sec.backup_strategy',
-	'docText.sec.restore_procedure',
-	'docText.sec.notes',
+	'document.noServiceLevels',
+	'document.revisions',
+	'document.noRevisions',
+	'document.revisionSections',
+	'document.revisionsTruncated',
+	'document.signCreated',
+	'document.signApproved',
+	'document.signCaption',
+	'document.emptyTemplate',
+	'document.issue.noText',
+	'document.issue.openFields',
+	'document.issue.unknownTokens',
+	'document.issue.reviewDue',
+	'document.issue.noRestorePlans',
+	'document.issue.unplannedSystems',
+	'document.issue.noContacts',
+	'document.issue.contactsWithoutPhone',
+	'document.issue.noBackupReport',
 ] as const
 export type DocumentMessageKey = (typeof DOCUMENT_MESSAGE_KEYS)[number]
 
@@ -415,6 +379,7 @@ export interface NoticeBlock {
 	text: DocumentText
 }
 
+/** Hand-written text; fill-in fields `[[…]]` left in it are highlighted. */
 export interface MarkdownBlock {
 	type: 'markdown'
 	text: string
@@ -491,6 +456,12 @@ export interface CoverBlock {
 	items: { label: DocumentText; value: DocumentText }[]
 }
 
+/** Lines to sign by hand, each with a caption below it. */
+export interface SignaturesBlock {
+	type: 'signatures'
+	lines: { label: DocumentText; caption: DocumentText }[]
+}
+
 /** Table of contents of all sections marked `toc`, with page numbers. */
 export interface TocBlock {
 	type: 'toc'
@@ -520,6 +491,7 @@ export interface ChartBlock {
 }
 
 export type Block =
+	| SignaturesBlock
 	| KpiBlock
 	| ChartBlock
 	| CoverBlock
@@ -552,6 +524,10 @@ export const BlockSchema: v.GenericSchema<Block> = v.variant('type', [
 		items: v.array(v.object({ label: DocumentTextSchema, value: DocumentTextSchema })),
 	}),
 	v.object({ type: v.literal('toc'), heading: DocumentTextSchema }),
+	v.object({
+		type: v.literal('signatures'),
+		lines: v.array(v.object({ label: DocumentTextSchema, caption: DocumentTextSchema })),
+	}),
 	v.object({
 		type: v.literal('section'),
 		heading: v.optional(DocumentTextSchema),
@@ -687,5 +663,13 @@ export const DocumentModelSchema = v.object({
 		),
 	}),
 	blocks: v.array(BlockSchema),
+	/**
+	 * What is missing or outdated (readiness check): shown above the pages,
+	 * never printed.
+	 */
+	issues: v.optional(
+		v.array(v.object({ tone: v.picklist(['warning', 'info']), text: DocumentTextSchema })),
+	),
 })
 export type DocumentModel = v.InferOutput<typeof DocumentModelSchema>
+export type DocumentIssue = NonNullable<DocumentModel['issues']>[number]

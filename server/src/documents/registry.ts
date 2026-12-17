@@ -7,17 +7,17 @@ import {
 	DocumentOptionsSchema,
 	MspReportOptionsSchema,
 	SiteDocOptionsSchema,
+	TemplateDocOptionsSchema,
 } from 'shared/src/documents'
 import type * as v from 'valibot'
 import { deviceTenant, locationTenant, rackTenant, siteTenant } from '../db/owners'
 import type { CurrentUser, Permission } from '../types'
-import { buildBackupPlan } from './builders/backup_plan'
-import { buildBcmConcept } from './builders/bcm_concept'
 import { buildMspReport } from './builders/msp_report'
 import { buildPanelSheet } from './builders/panel_sheet'
 import { buildRackSheet } from './builders/rack_sheet'
 import { buildRoomSheet } from './builders/room_sheet'
 import { buildSiteDoc } from './builders/site_doc'
+import { buildTemplateDoc } from './builders/template_doc'
 
 export interface BuildContext {
 	/** The requester's tenant scope, `undefined` when global. */
@@ -80,16 +80,11 @@ export const DOCUMENTS: Record<DocumentKind, DocumentDefinition> = {
 		tenant: async (id: number): Promise<number> => id,
 		build: buildMspReport,
 	},
-	backup_plan: {
-		options: DocumentOptionsSchema,
+	template_doc: {
+		options: TemplateDocOptionsSchema,
 		permission: 'view',
+		// The documented object is the tenant; the template comes with the options.
 		tenant: async (id: number): Promise<number> => id,
-		build: buildBackupPlan,
-	},
-	bcm_concept: {
-		options: DocumentOptionsSchema,
-		permission: 'view',
-		tenant: async (id: number): Promise<number> => id,
-		build: buildBcmConcept,
+		build: buildTemplateDoc,
 	},
 }

@@ -1012,6 +1012,11 @@ tbody tr:last-child td {
 	vertical-align: -0.15em;
 }
 
+/* 16px label icons: lower further so the glyph centers on the text. */
+.icon-label-icon {
+	vertical-align: -0.22em;
+}
+
 /* Patch panel ports heading: center the connector glyph on the title. */
 .panel-ports-heading {
 	display: flex;
@@ -1630,6 +1635,23 @@ tbody tr:last-child td {
 .app-content--centered {
 	display: grid;
 	place-items: center;
+}
+
+.auth-notice {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+	margin-bottom: 1rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--border));
+	border-radius: 0.375rem;
+	background-color: color-mix(in srgb, var(--primary) 8%, var(--bg-surface));
+}
+
+.auth-notice > svg {
+	flex: none;
+	margin-top: 0.1rem;
+	color: var(--primary);
 }
 
 .app-auth {
@@ -3245,8 +3267,73 @@ tbody tr:last-child td {
 	font-size: 0.9em;
 }
 
-.trace-end-to-end small {
+/* A circuit behind patch panels: the panel chain, the far end below it. */
+.trace-end-to-end {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+}
+
+.trace-chain {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.1rem 0.4rem;
+	font-size: var(--font-size-sm);
+}
+
+/* Panel on the way: one plain chip, linked name and its port in mono and muted. */
+.trace-hop {
+	padding: 0 0.35rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 0.25rem;
+	white-space: nowrap;
+}
+
+/* Panels in white so the far end stays the one link-blue target; blue on hover. */
+.trace-hop a {
+	color: var(--text);
+}
+
+.trace-hop a:hover {
+	color: var(--link);
+}
+
+.trace-hop-port {
+	margin-left: 0.25rem;
+	padding: 0;
+	border: none;
+	background: none;
 	color: var(--text-muted);
+	font-size: inherit;
+}
+
+.trace-arrow {
+	color: var(--text-muted);
+}
+
+.trace-far-end a {
+	font-weight: 600;
+}
+
+.trace-far-arrow {
+	margin-right: 0.3rem;
+	color: var(--text-muted);
+}
+
+/* Panel count standing in for the chain in narrow places; unfolds it. */
+.trace-panels-badge {
+	padding: 0 0.45rem;
+	border: none;
+	border-radius: 0.6rem;
+	background: var(--bg-raised);
+	color: var(--text-muted);
+	font: inherit;
+	cursor: pointer;
+}
+
+.trace-panels-badge:hover {
+	color: var(--text);
 }
 
 .port-side-badge {
@@ -6936,6 +7023,10 @@ a.rack-shelf-plate:hover {
 	background-color: color-mix(in srgb, var(--text) 35%, transparent);
 }
 
+.drawn-plan-swatch-above {
+	border: 1px dashed color-mix(in srgb, var(--text) 50%, transparent);
+}
+
 @media (max-width: 900px) {
 	.drawn-plan-layout {
 		grid-template-columns: minmax(0, 1fr);
@@ -7119,6 +7210,17 @@ a.rack-shelf-plate:hover {
 .drawn-plan-underlay .drawn-plan-opening-gap,
 .drawn-plan-underlay .drawn-plan-stair,
 .drawn-plan-underlay .drawn-plan-door-panel {
+	fill: none;
+}
+
+/* The floor above: outlined only, dashed, so the plan shows through. */
+.drawn-plan-underlay-above .drawn-plan-wall,
+.drawn-plan-underlay-above .drawn-plan-pillar {
+	fill: none;
+	stroke-dasharray: 4 3;
+}
+
+.drawn-plan-underlay-above .drawn-plan-room-area {
 	fill: none;
 }
 
@@ -7986,7 +8088,7 @@ a.drawn-plan-name:hover {
 	stroke-dasharray: 8 4;
 }
 
-/* Network mode: the cable tray tile, then the unplaced objects below it. */
+/* Network mode: the unplaced objects. */
 .drawn-plan-network {
 	display: flex;
 	flex: 1;
@@ -8003,7 +8105,6 @@ a.drawn-plan-name:hover {
 	max-height: none;
 	padding: 0.5rem 0.6rem;
 	border: none;
-	border-top: 1px solid var(--border);
 	border-radius: 0;
 }
 
@@ -8906,4 +9007,136 @@ dialog.tour::backdrop {
 	.tour-backdrop.tour-spotlight {
 		transition: none;
 	}
+}
+
+/* ---------------------------------------------------------------------------
+ * Document templates and text modules
+ * ------------------------------------------------------------------------- */
+
+.doc-template-section {
+	position: relative;
+	min-width: 0;
+	margin: 0 0 1rem;
+}
+
+.doc-template-section legend {
+	padding: 0 0.25rem;
+	font-weight: 600;
+}
+
+.doc-template-section-tools {
+	position: absolute;
+	top: 0.5rem;
+	right: 0.5rem;
+	display: flex;
+	gap: 0.25rem;
+}
+
+.doc-template-block-hints {
+	margin: 0.25rem 0 0;
+	padding-left: 1rem;
+}
+
+.form-split-aside:has(.doc-template-aside) {
+	position: sticky;
+	top: 1rem;
+	max-height: calc(100vh - 2rem);
+	overflow-y: auto;
+}
+
+.doc-template-aside h3 {
+	margin: 0 0 0.5rem;
+}
+
+.doc-template-aside h3:not(:first-child) {
+	margin-top: 1rem;
+}
+
+.doc-template-reference {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 0.25rem 0.75rem;
+	margin: 0;
+	font-size: var(--font-size-sm);
+}
+
+.doc-template-reference dt {
+	font-weight: 600;
+}
+
+.doc-template-reference dd {
+	margin: 0;
+	color: var(--text-muted);
+}
+
+.doc-template-outline {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.doc-template-outline-item {
+	padding: 0.5rem 0;
+	border-top: 1px solid var(--border);
+}
+
+.doc-template-outline-level-2 {
+	padding-left: 1.5rem;
+}
+
+.doc-template-outline-head {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+}
+
+.doc-template-outline-number {
+	min-width: 2rem;
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.doc-template-outline-item > :not(.doc-template-outline-head) {
+	margin-left: 2.5rem;
+}
+
+.doc-template-outline-blocks {
+	margin-top: 0.25rem;
+	padding: 0;
+	list-style: none;
+}
+
+.doc-template-outline-text summary {
+	color: var(--link);
+	cursor: pointer;
+}
+
+.document-text-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin: 0.5rem 0 1rem;
+}
+
+.document-text-summary {
+	margin: 0;
+	font-weight: 600;
+}
+
+.document-text-status {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	margin-bottom: 0.25rem;
+}
+
+.document-text-status:empty {
+	display: none;
+}
+
+.document-text-fixed-body {
+	padding: 0.5rem 0.75rem;
+	border-left: 3px solid var(--border-strong);
+	background-color: var(--bg-raised);
 }

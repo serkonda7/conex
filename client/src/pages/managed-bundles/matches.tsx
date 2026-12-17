@@ -90,12 +90,12 @@ export function BundleMatches(props: {
 			getValue: (m: BundleMatchJson): JSX.Element => (
 				<>
 					<span
-						class="app-nav-icon"
+						class="app-nav-icon icon-label-icon"
 						role="img"
 						aria-label={bundleRuleKindLabel(m.kind)}
 						title={bundleRuleKindLabel(m.kind)}
 					>
-						<Dynamic component={MATCH_ICONS[m.kind]} size={14} />
+						<Dynamic component={MATCH_ICONS[m.kind]} size={16} />
 					</span>{' '}
 					<a href={matchHref(m)}>{m.name}</a>
 				</>

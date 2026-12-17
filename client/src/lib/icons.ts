@@ -26,7 +26,13 @@ import {
 	IconUsers,
 	IconWifi,
 } from '@tabler/icons-solidjs'
-import { CELLULAR_KINDS, TRANSCEIVER_KINDS, WIFI_KINDS } from 'shared/src/ports'
+import {
+	CELLULAR_KINDS,
+	DSL_KINDS,
+	PON_KINDS,
+	TRANSCEIVER_KINDS,
+	WIFI_KINDS,
+} from 'shared/src/ports'
 import {
 	type DeviceRoleIcon,
 	type IntegrationProvider,
@@ -71,6 +77,7 @@ import {
 	IconUsbMiniB,
 	IconVga,
 } from './port_icons'
+import { IconPoeInjector } from './role_icons'
 
 export type IconComponent = Component<{ size?: number }>
 
@@ -116,6 +123,7 @@ const DEVICE_ROLE_ICONS: Record<DeviceRoleIcon, IconComponent> = {
 	camera: IconDeviceCctv,
 	ups: IconBatteryCharging,
 	'patch-panel': IconPlugConnected,
+	'poe-injector': IconPoeInjector,
 	cloud: IconCloud,
 	virtual: IconCube,
 }
@@ -199,7 +207,10 @@ export function portKindIcon(kind: string): IconComponent | undefined {
 	if (CELLULAR_KINDS.has(kind)) {
 		return IconAntennaBars5
 	}
-	if (TRANSCEIVER_KINDS.has(kind)) {
+	if (DSL_KINDS.has(kind)) {
+		return IconRj11
+	}
+	if (TRANSCEIVER_KINDS.has(kind) || PON_KINDS.has(kind)) {
 		return IconFiber
 	}
 	return kind === 'ethernet' || kind.includes('base-t') ? IconRj45 : undefined

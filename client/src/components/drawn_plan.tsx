@@ -38,6 +38,7 @@ import { can } from '../lib/session'
 import { readStored, writeStored } from '../lib/storage'
 import { useDetailDelete } from './detail_page'
 import { type Point, polygonCenter } from './drawn_plan_geometry'
+import { MovePlanDialog, movePlanAction } from './drawn_plan_move'
 import { FloorsPanel, type LayerCounts, layerVisible, ViewPanel } from './drawn_plan_panels'
 import { PLAN_SHORTCUTS, ShortcutsDialog, VIEW_3D_SHORTCUTS } from './drawn_plan_shortcuts'
 import { createFloorStack, type FloorStack, UnderlayLayer } from './drawn_plan_stack'
@@ -350,14 +351,25 @@ function DrawnPlanViewer(props: {
 							onPointerMove={trackPointer}
 							onPointerLeave={() => setPointer(null)}
 							underlay={
-								<Show when={props.stack.underlayDrawing()}>
-									{(below: () => FloorplanDrawingJson) => (
-										<UnderlayLayer
-											drawing={below()}
-											offset={props.drawing.offset}
-										/>
-									)}
-								</Show>
+								<>
+									<Show when={props.stack.underlayDrawing()}>
+										{(below: () => FloorplanDrawingJson) => (
+											<UnderlayLayer
+												drawing={below()}
+												offset={props.drawing.offset}
+											/>
+										)}
+									</Show>
+									<Show when={props.stack.aboveDrawing()}>
+										{(above: () => FloorplanDrawingJson) => (
+											<UnderlayLayer
+												drawing={above()}
+												offset={props.drawing.offset}
+												above
+											/>
+										)}
+									</Show>
+								</>
 							}
 							walls={
 								<>
@@ -506,7 +518,7 @@ function isEmptyDrawing(d: FloorplanDrawingJson): boolean {
 
 /**
  * Page header and body of a drawn plan: `title`, a note that the drawing's
- * measurements are not reliable, Edit, and Delete in the more-actions menu; then the plan or,
+ * measurements are not reliable, Edit, and Move and Delete in the more-actions menu; then the plan or,
  * while editing, the editor. `?edit=1` opens the editor right
  * away (a plan just created).
  */
@@ -519,6 +531,7 @@ export function DrawnPlanView(props: {
 	const [editing, setEditing] = createSignal(false)
 	const [actions, setActions] = createSignal<HTMLElement>()
 	const [shortcuts, setShortcuts] = createSignal(false)
+	const [moving, setMoving] = createSignal(false)
 	// Shared by the view and the editor, so switching modes keeps zoom and pan.
 	const zoom = createStageZoom()
 	// Likewise the floor shown beneath.
@@ -536,7 +549,8 @@ export function DrawnPlanView(props: {
 			setEditing(true)
 		}
 	})
-	const ownerRoute =
+	// A function: moving the plan changes its owner.
+	const ownerRoute = (): string =>
 		props.drawing.site_id !== null
 			? `/sites/${props.drawing.site_id}`
 			: `/locations/${props.drawing.location_id}`
@@ -548,7 +562,9 @@ export function DrawnPlanView(props: {
 		remove: delete_drawing,
 		setError,
 		// No plan list: to the owner's page.
-		listRoute: ownerRoute,
+		get listRoute(): string {
+			return ownerRoute()
+		},
 		detailBase: '/floorplans',
 		toList: true,
 	})
@@ -572,7 +588,7 @@ export function DrawnPlanView(props: {
 			return
 		}
 		// Back to where "+" was clicked, even if the delete failed.
-		void discard().finally(() => forgetDeleted(`/floorplans/${props.drawing.id}`, ownerRoute))
+		void discard().finally(() => forgetDeleted(`/floorplans/${props.drawing.id}`, ownerRoute()))
 	}
 
 	return (
@@ -603,7 +619,7 @@ export function DrawnPlanView(props: {
 										</IconLabel>
 									</button>
 								</Show>
-								<Show when={can('delete')}>
+								<Show when={can('edit') || can('delete')}>
 									<MoreActionsButton
 										name={props.title}
 										open={openMenu() !== null}
@@ -621,10 +637,21 @@ export function DrawnPlanView(props: {
 					menu={openMenu}
 					onClose={closeMenu}
 					cloneHref={() => undefined}
-					actions={() => []}
-					deletable={() => true}
+					actions={() => (can('edit') ? [movePlanAction(() => setMoving(true))] : [])}
+					deletable={() => can('delete')}
 					onDelete={() => void handleDelete()}
 				/>
+				<Show when={moving()}>
+					<MovePlanDialog
+						drawing={props.drawing}
+						title={props.title}
+						on_moved={(moved: FloorplanDrawingJson) => {
+							setMoving(false)
+							props.on_saved(moved)
+						}}
+						on_close={() => setMoving(false)}
+					/>
+				</Show>
 			</div>
 			<Show
 				when={editing()}

@@ -11,8 +11,8 @@ export function IconLabel(props: {
 			<Show when={props.icon}>
 				{(icon: () => Component<{ size?: number }>): JSX.Element => (
 					<>
-						<span aria-hidden="true" class="app-nav-icon">
-							<Dynamic component={icon()} size={14} />
+						<span aria-hidden="true" class="app-nav-icon icon-label-icon">
+							<Dynamic component={icon()} size={16} />
 						</span>{' '}
 					</>
 				)}

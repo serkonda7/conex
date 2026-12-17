@@ -28,7 +28,15 @@ import {
 	trimStubPrefix,
 	WebsiteSchema,
 } from './device_type'
-import { DocumentTextKindSchema, DocumentTextSectionSchema } from './documents'
+import {
+	DOCUMENT_DATA_BLOCKS,
+	DOCUMENT_SECTION_HELP_MAX_LENGTH,
+	DOCUMENT_TEMPLATE_MAX_SECTIONS,
+	DOCUMENT_TEXT_MAX_LENGTH,
+	DOCUMENT_TEXT_MODES,
+	type DocumentTemplateSection,
+	SECTION_KEY_PATTERN,
+} from './documents'
 import {
 	type BackupReport,
 	LIST_FIELD_REFS,
@@ -732,13 +740,72 @@ export const ObjectModuleParamsSchema = v.object({ id: IdSchema, module: ModuleK
  * module's own schema (`moduleDataSchema`) checks them in the service.
  */
 export const ObjectModuleDataSchema = v.record(v.string(), v.unknown())
-/** `GET` / `PUT` of one tenant text section: `/tenants/:id/document-texts/:kind/:section`. */
+/** `PUT` of one tenant text section: `/tenants/:id/document-texts/:template/:section`. */
 export const DocumentTextParamsSchema = v.object({
 	id: IdSchema,
-	kind: DocumentTextKindSchema,
-	section: DocumentTextSectionSchema,
+	template: IdSchema,
+	section: v.pipe(v.string(), v.regex(SECTION_KEY_PATTERN, 'Invalid section')),
 })
-export const DocumentTextListQuerySchema = v.object({ kind: DocumentTextKindSchema })
+export const DocumentTextListQuerySchema = v.object({ template: IdSchema })
+
+const DocumentTemplateSectionSchema: v.GenericSchema<DocumentTemplateSection> = v.strictObject({
+	key: v.pipe(v.string(), v.regex(SECTION_KEY_PATTERN, 'Invalid section key')),
+	heading: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
+	level: v.picklist([1, 2]),
+	text: v.picklist(DOCUMENT_TEXT_MODES),
+	template: v.pipe(v.string(), v.maxLength(DOCUMENT_TEXT_MAX_LENGTH)),
+	help: v.pipe(v.string(), v.trim(), v.maxLength(DOCUMENT_SECTION_HELP_MAX_LENGTH)),
+	blocks: v.pipe(
+		v.array(v.picklist(DOCUMENT_DATA_BLOCKS)),
+		v.check((blocks) => new Set(blocks).size === blocks.length, 'A block is listed twice'),
+	),
+})
+
+/** Sections of a template: unique keys, the first one a chapter. */
+const DocumentTemplateSectionsSchema = v.pipe(
+	v.array(DocumentTemplateSectionSchema),
+	v.maxLength(DOCUMENT_TEMPLATE_MAX_SECTIONS),
+	v.check(
+		(sections) => new Set(sections.map((section) => section.key)).size === sections.length,
+		'Section keys must be unique',
+	),
+	v.check(
+		(sections) => sections[0] === undefined || sections[0].level === 1,
+		'The first section must be a chapter',
+	),
+)
+
+/** A customer document technicians define (`/document-templates`). */
+export const DocumentTemplateCreateSchema = v.strictObject({
+	name: NameSchema,
+	description: DescriptionSchema,
+	/** Title page with the customer, date and author. */
+	cover: v.optional(v.boolean(), true),
+	/** Table of contents of the chapters. */
+	toc: v.optional(v.boolean(), true),
+	/** Chapters numbered 1, 1.1, … in headings and contents. */
+	numbered: v.optional(v.boolean(), true),
+	sections: v.optional(DocumentTemplateSectionsSchema, []),
+})
+
+export const DocumentTemplateUpdateSchema = v.strictObject({
+	name: v.optional(NameSchema, undefined),
+	description: NullableDescriptionSchema,
+	cover: v.optional(v.boolean(), undefined),
+	toc: v.optional(v.boolean(), undefined),
+	numbered: v.optional(v.boolean(), undefined),
+	sections: v.optional(DocumentTemplateSectionsSchema, undefined),
+})
+
+export type DocumentTemplateCreate = v.InferOutput<typeof DocumentTemplateCreateSchema>
+export type DocumentTemplateUpdate = v.InferOutput<typeof DocumentTemplateUpdateSchema>
+
+export const DocumentTemplateListQuerySchema = v.object({
+	...ListQueryEntries,
+	sort: v.optional(v.picklist(['name', 'description']), 'name'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+export type DocumentTemplateListQuery = v.InferOutput<typeof DocumentTemplateListQuerySchema>
 
 export const DeviceIfaceParamsSchema = v.object({ id: IdSchema, ifaceId: IdSchema })
 export const StubIdParamsSchema = v.object({ id: IdSchema, stubId: IdSchema })
@@ -1232,6 +1299,7 @@ export const DEVICE_ROLE_KEYS = [
 	'modem',
 	'telephony',
 	'ups',
+	'poe-injector',
 ] as const
 export type DeviceRoleKey = (typeof DEVICE_ROLE_KEYS)[number]
 
@@ -1252,6 +1320,7 @@ export const DEVICE_ROLE_ICONS = [
 	'camera',
 	'ups',
 	'patch-panel',
+	'poe-injector',
 	'cloud',
 	'virtual',
 ] as const
@@ -1969,8 +2038,23 @@ export const InterfaceUpdateSchema = v.pipe(
 		mac: MacSchema,
 		ip_mode: IpModeSchema,
 		ip_addresses: IpAddressListSchema,
+		// Network ports only: the provider hand-off where the network ends, and
+		// the line it connects to (`Telekom DSL 250`); unset WAN clears the name.
+		wan: v.optional(v.boolean(), undefined),
+		wan_provider: v.optional(
+			v.nullable(
+				v.pipe(
+					v.string(),
+					v.trim(),
+					v.maxLength(100),
+					v.transform((name) => name || null),
+				),
+			),
+			undefined,
+		),
 	}),
 	v.check((body) => hasValidIpPatch(body), IP_CONFIG_MESSAGE),
+	v.check((body) => body.wan !== false || !body.wan_provider, 'Only WAN ports name a provider'),
 )
 
 export const OutletListQuerySchema = v.object({
@@ -2358,21 +2442,25 @@ export interface TracePath {
 	split: boolean
 }
 
-/** One patch panel an end-to-end circuit passes through. */
+/** One patch panel or PoE injector an end-to-end circuit passes through. */
 export interface TracePanelPass {
+	kind: 'panel' | 'injector'
 	device: TracePeerDevice
 	in_interface: TracePeerInterface
-	/** Port the signal leaves the panel by; `null` when no front port maps the slot. */
+	/**
+	 * Port the signal leaves by; `null` when no front port maps the slot, or
+	 * nothing is cabled behind the injector.
+	 */
 	out_interface: TracePeerInterface | null
 }
 
 /**
- * End-to-end peer of a port cabled to a patch panel: the far end after
- * every panel on the way, e.g. "→ PC-123 via PP-A 12 · PP-B 12".
+ * End-to-end peer of a port cabled to a patch panel or PoE injector: the
+ * far end after every one on the way, e.g. "→ PC-123 via PP-A 12 · PP-B 12".
  */
 export interface TraceEndToEnd {
 	local_interface_id: number
-	/** Far end; `null` when the circuit ends at an uncabled panel port. */
+	/** Far end; `null` when the circuit ends uncabled inside a panel or injector. */
 	end_device: TracePeerDevice | null
 	end_interface: TracePeerInterface | null
 	via: TracePanelPass[]
@@ -3338,6 +3426,9 @@ export const FloorplanStairSchema = v.pipe(
 
 export type FloorplanStair = v.InferOutput<typeof FloorplanStairSchema>
 
+/** A location a drawn desk, room or cable tray links to; missing for a plain drawing. */
+const LinkedLocationEntry = v.optional(IdSchema, undefined)
+
 /** Narrowest and widest cable tray, cm. */
 export const MIN_TRAY_WIDTH = 5
 export const MAX_TRAY_WIDTH = 200
@@ -3349,6 +3440,7 @@ export const DEFAULT_TRAY_ELEVATION = 230
  * A straight run of cable tray from `a` to `b` (cm), `width` cm wide and
  * centered on that line, its bottom `elevation` cm above the floor (0 lies
  * on the floor). Runs meeting at an end form bends and junctions, like walls.
+ * It may link to a location of any type, the area it serves.
  */
 export const FloorplanTraySchema = v.pipe(
 	v.strictObject({
@@ -3360,6 +3452,7 @@ export const FloorplanTraySchema = v.pipe(
 			v.maxValue(MAX_TRAY_WIDTH, `Cable trays are at most ${MAX_TRAY_WIDTH} cm wide`),
 		),
 		elevation: v.optional(heightSchema('Cable tray height', 0), DEFAULT_TRAY_ELEVATION),
+		location_id: LinkedLocationEntry,
 	}),
 	v.check(
 		(tray) => tray.a[0] !== tray.b[0] || tray.a[1] !== tray.b[1],
@@ -3462,9 +3555,6 @@ const DeskHeightSchema = v.optional(
 	),
 	DEFAULT_DESK_HEIGHT,
 )
-
-/** A location a drawn desk or room links to; missing for a plain drawing. */
-const LinkedLocationEntry = v.optional(IdSchema, undefined)
 
 /**
  * A rectangular desk: its back edge from `a` to `b` (cm) and `depth` cm
@@ -3574,7 +3664,7 @@ export const FloorplanRoomSchema = v.strictObject({
 
 export type FloorplanRoom = v.InferOutput<typeof FloorplanRoomSchema>
 
-/** A location a desk or room of a drawn plan links to, or may link to. */
+/** A location a desk, room or cable tray of a drawn plan links to, or may link to. */
 export interface FloorplanLinkLocationJson {
 	id: number
 	name: string
@@ -3727,6 +3817,20 @@ export const FloorplanDrawingCreateSchema = v.pipe(
 )
 
 export type FloorplanDrawingCreate = v.InferOutput<typeof FloorplanDrawingCreateSchema>
+
+/** `POST /floorplan-drawings/:id/move`: the site or location the plan moves to. */
+export const FloorplanDrawingMoveSchema = v.pipe(
+	v.strictObject({
+		site_id: v.optional(IdSchema, undefined),
+		location_id: v.optional(IdSchema, undefined),
+	}),
+	v.check(
+		(body) => hasOneOwner(body.site_id, body.location_id),
+		'Exactly one of site or location is required',
+	),
+)
+
+export type FloorplanDrawingMove = v.InferOutput<typeof FloorplanDrawingMoveSchema>
 
 /** `GET /floorplan-drawings/owner?site=|location=`: the owner's drawn plan, if any. */
 export const FloorplanDrawingOwnerQuerySchema = v.pipe(
@@ -3885,6 +3989,7 @@ export const CHANGE_OBJECT_TYPES = [
 	'managed_bundle',
 	'document_text',
 	'restore_plan',
+	'document_template',
 ] as const
 
 export const ChangeObjectTypeSchema = v.picklist(CHANGE_OBJECT_TYPES)
