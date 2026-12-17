@@ -70,7 +70,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
 	{
 		label: 'app.navGroup.reports',
 		tour: 'tour.nav.reports',
-		paths: ['document-texts', 'document-templates', 'billing'],
+		paths: ['document-templates', 'billing'],
 	},
 	{
 		label: 'app.navGroup.customization',

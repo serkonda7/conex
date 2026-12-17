@@ -1,12 +1,11 @@
 /**
- * /document-texts — the per-customer texts of the document templates. The
- * tenant follows the top-bar tenant context (the picker here sets it); pick
- * a template, then write its customer sections, each saved on its own. Every
- * section shows where its content comes from, what is still open and when
- * its text is due for review. Read-only without global edit.
+ * The per-customer texts of a document template, on its detail page. The
+ * tenant follows the top-bar tenant context (the picker here sets it); each
+ * customer section is saved on its own and shows where its content comes
+ * from, what is still open and when its text is due for review. Read-only
+ * without global edit.
  */
-import { IconCheck, IconEye, IconFileImport } from '@tabler/icons-solidjs'
-import { Result } from 'better-result'
+import { IconCheck, IconFileImport } from '@tabler/icons-solidjs'
 import {
 	DOCUMENT_TEXT_MAX_LENGTH,
 	type DocumentDataBlock,
@@ -17,16 +16,11 @@ import {
 } from 'shared/src/documents'
 import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from 'solid-js'
 import {
-	type DocumentTemplateListRow,
-	fetch_all_document_templates,
-} from '../../api/document_templates'
-import {
 	type DocumentTextRow,
 	fetch_document_texts,
 	review_document_text,
 	save_document_text,
 } from '../../api/document_texts'
-import { InlineError } from '../../components/feedback'
 import { Field, Hint, SelectField } from '../../components/form'
 import { IconLabel } from '../../components/icon_label'
 import { Markdown } from '../../components/markdown'
@@ -35,8 +29,14 @@ import { createRowsFor, useAction } from '../../lib/resource'
 import { canGlobal, sessionTenantId } from '../../lib/session'
 import { contextTenantRows, newObjectTenantId, setTenantContext } from '../../lib/tenant_context'
 import { formatDay } from '../../lib/time'
-import { BLOCK_LABELS } from '../document_templates/common'
-import { sectionNumbers } from '../document_templates/detail'
+import { BLOCK_LABELS, sectionNumbers } from './common'
+
+/** What the texts need of a template. */
+type TextTemplate = {
+	id: number
+	numbered: boolean
+	sections: readonly DocumentTemplateSection[]
+}
 
 /** Badges of what is open in a section's text. */
 function StatusBadges(props: {
@@ -251,7 +251,7 @@ function Summary(props: { statuses: SectionTextStatus[] }): JSX.Element {
 /** The sections of one template, with the tenant's stored texts. */
 function TemplateSections(props: {
 	tenantId: number
-	template: DocumentTemplateListRow
+	template: TextTemplate
 	setError: (message: string | null) => void
 }): JSX.Element {
 	const [texts, { refetch }] = createRowsFor(
@@ -277,18 +277,6 @@ function TemplateSections(props: {
 				<Show when={texts() !== undefined}>
 					<Summary statuses={statuses()} />
 				</Show>
-				<button
-					type="button"
-					onClick={() =>
-						window.open(
-							`/print/template_doc/${props.tenantId}?template=${props.template.id}`,
-							'_blank',
-							'noopener',
-						)
-					}
-				>
-					<IconLabel icon={IconEye}>{t('docTemplate.preview')}</IconLabel>
-				</button>
 			</div>
 			<Show
 				when={props.template.sections.length > 0}
@@ -321,106 +309,42 @@ function TemplateSections(props: {
 	)
 }
 
-/** Page: tenant and template pickers, then the sections of the picked template. */
-export function DocumentTextsPage(): JSX.Element {
-	const [error, setError] = createSignal<string | null>(null)
-	const [templates, setTemplates] = createSignal<DocumentTemplateListRow[] | undefined>()
-	const [templateId, setTemplateId] = createSignal<number | null>(null)
+/** Card: tenant picker, then the template's sections with that tenant's texts. */
+export function CustomerTexts(props: {
+	template: TextTemplate
+	setError: (message: string | null) => void
+}): JSX.Element {
 	const tenantId = (): number | null => newObjectTenantId()
-	void fetch_all_document_templates().then((result) => {
-		if (Result.isError(result)) {
-			setError(result.error.message)
-			return
-		}
-		setTemplates(result.value.items)
-		setTemplateId(result.value.items[0]?.id ?? null)
-	})
-	const template = (): DocumentTemplateListRow | undefined =>
-		templates()?.find((row: DocumentTemplateListRow) => row.id === templateId())
 	return (
-		<div class="settings-page">
-			<div class="page-header">
-				<h2>{t('docText.title')}</h2>
-			</div>
-			<p class="page-subtitle">{t('docText.hint')}</p>
-			<section class="card document-texts">
-				<Show when={sessionTenantId() === null}>
-					<SelectField
-						id="document-text-tenant"
-						label={tp('entity.tenant', 1)}
-						value={tenantId() === null ? '' : String(tenantId())}
-						emptyLabel={t('docText.pickTenant')}
-						onChange={(value: string) =>
-							setTenantContext(
-								value === ''
-									? { kind: 'all' }
-									: { kind: 'tenant', id: Number(value) },
-							)
-						}
-						options={contextTenantRows().map((row) => ({
-							value: String(row.id),
-							label: row.name,
-						}))}
-					/>
-				</Show>
-				<Show
-					when={(templates()?.length ?? 1) > 0}
-					fallback={
-						<p>
-							{t('docText.noTemplates')}{' '}
-							<a href="/document-templates">{tp('entity.documentTemplate', 2)}</a>
-						</p>
+		<section class="card document-texts" aria-label={t('docText.title')}>
+			<h3>{t('docText.title')}</h3>
+			<p class="field-hint">{t('docText.hint')}</p>
+			<Show when={sessionTenantId() === null}>
+				<SelectField
+					id="document-text-tenant"
+					label={tp('entity.tenant', 1)}
+					value={tenantId() === null ? '' : String(tenantId())}
+					emptyLabel={t('docText.pickTenant')}
+					onChange={(value: string) =>
+						setTenantContext(
+							value === '' ? { kind: 'all' } : { kind: 'tenant', id: Number(value) },
+						)
 					}
-				>
-					<SelectField
-						id="document-text-template"
-						label={t('docText.document')}
-						value={templateId() === null ? '' : String(templateId())}
-						onChange={(value: string) =>
-							setTemplateId(value === '' ? null : Number(value))
-						}
-						options={(templates() ?? []).map((row: DocumentTemplateListRow) => ({
-							value: String(row.id),
-							label: row.name,
-						}))}
-						hint={
-							<Show when={template()}>
-								{(row: () => DocumentTemplateListRow) => (
-									<Hint>
-										<a href={`/document-templates/${row().id}`}>
-											{t('docText.editTemplate')}
-										</a>
-									</Hint>
-								)}
-							</Show>
-						}
+					options={contextTenantRows().map((row) => ({
+						value: String(row.id),
+						label: row.name,
+					}))}
+				/>
+			</Show>
+			<Show when={tenantId()} keyed>
+				{(tenant: number) => (
+					<TemplateSections
+						tenantId={tenant}
+						template={props.template}
+						setError={props.setError}
 					/>
-				</Show>
-				<Show
-					when={
-						tenantId() !== null && template()
-							? { tenant: tenantId() as number, template: template() }
-							: null
-					}
-					keyed
-				>
-					{(current: {
-						tenant: number
-						template: DocumentTemplateListRow | undefined
-					}) => (
-						<Show when={current.template}>
-							{(row: () => DocumentTemplateListRow) => (
-								<TemplateSections
-									tenantId={current.tenant}
-									template={row()}
-									setError={setError}
-								/>
-							)}
-						</Show>
-					)}
-				</Show>
-				<InlineError message={error()} />
-			</section>
-		</div>
+				)}
+			</Show>
+		</section>
 	)
 }

@@ -6,6 +6,7 @@ import {
 	DOCUMENT_DATA_BLOCKS,
 	DOCUMENT_TOKENS,
 	type DocumentDataBlock,
+	type DocumentTemplateSection,
 	type DocumentTextMode,
 	type DocumentToken,
 } from 'shared/src/documents'
@@ -91,4 +92,19 @@ export function BlockReference(): JSX.Element {
 			</For>
 		</dl>
 	)
+}
+
+/** `1`, `1.1`, … for the sections as the document numbers them (empty ones included). */
+export function sectionNumbers(sections: readonly DocumentTemplateSection[]): string[] {
+	let chapter = 0
+	let sub = 0
+	return sections.map((section: DocumentTemplateSection) => {
+		if (section.level === 1 || chapter === 0) {
+			chapter += 1
+			sub = 0
+			return String(chapter)
+		}
+		sub += 1
+		return `${chapter}.${sub}`
+	})
 }

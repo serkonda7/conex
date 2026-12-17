@@ -16,7 +16,6 @@ import {
 	IconCpu,
 	IconDevices,
 	IconFiles,
-	IconFileText,
 	IconFilter,
 	IconFlag,
 	IconFolder,
@@ -80,9 +79,6 @@ const NotificationDetailPage = lazyPage(() =>
 	import('../pages/notifications/detail').then((m) => m.NotificationDetailPage),
 )
 const ChangelogPage = lazyPage(() => import('../pages/changelog/list').then((m) => m.ChangelogPage))
-const DocumentTextsPage = lazyPage(() =>
-	import('../pages/document_texts/view').then((m) => m.DocumentTextsPage),
-)
 const DocumentTemplatesPage = lazyPage(() =>
 	import('../pages/document_templates/list').then((m) => m.DocumentTemplatesPage),
 )
@@ -630,14 +626,6 @@ export const SECTIONS: readonly Section[] = [
 		permission: 'billing.read',
 		hideAddInNav: true,
 		list: BillingPage,
-	},
-	{
-		path: 'document-texts',
-		noun: (): string => t('docText.title'),
-		icon: IconFileText,
-		permission: 'view',
-		hideAddInNav: true,
-		list: DocumentTextsPage,
 	},
 	{
 		path: 'document-templates',

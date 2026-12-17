@@ -38,10 +38,10 @@ import {
 	BLOCK_HINTS,
 	BLOCK_LABELS,
 	BlockReference,
+	sectionNumbers,
 	TEXT_MODE_LABELS,
 	TokenReference,
 } from './common'
-import { sectionNumbers } from './detail'
 
 const blankSection = (taken: readonly string[]): DocumentTemplateSection => ({
 	key: newSectionKey(taken),

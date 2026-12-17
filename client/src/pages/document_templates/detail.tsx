@@ -17,22 +17,8 @@ import { Modal } from '../../components/modal'
 import { t, tp } from '../../i18n'
 import { createRecord } from '../../lib/resource'
 import { contextTenantRows, newObjectTenantId } from '../../lib/tenant_context'
-import { BLOCK_HINTS, BLOCK_LABELS, TEXT_MODE_LABELS } from './common'
-
-/** `1`, `1.1`, … for the sections as the document numbers them (empty ones included). */
-export function sectionNumbers(sections: readonly DocumentTemplateSection[]): string[] {
-	let chapter = 0
-	let sub = 0
-	return sections.map((section: DocumentTemplateSection) => {
-		if (section.level === 1 || chapter === 0) {
-			chapter += 1
-			sub = 0
-			return String(chapter)
-		}
-		sub += 1
-		return `${chapter}.${sub}`
-	})
-}
+import { BLOCK_HINTS, BLOCK_LABELS, sectionNumbers, TEXT_MODE_LABELS } from './common'
+import { CustomerTexts } from './texts'
 
 /** Opens the template's document for a tenant picked here (the top-bar tenant first). */
 function PreviewDialog(props: { templateId: number; on_close: () => void }): JSX.Element {
@@ -194,6 +180,10 @@ export function DocumentTemplateDetailPage(props: { id: number }): JSX.Element {
 						</ol>
 					</Show>
 				</section>
+
+				<Show when={template()}>
+					{(row) => <CustomerTexts template={row()} setError={setError} />}
+				</Show>
 			</DetailShell>
 
 			<InlineError message={error()} />
