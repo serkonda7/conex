@@ -10,12 +10,14 @@ import {
 	Show,
 } from 'solid-js'
 import { t } from '../i18n'
+import { dashboardSwitchTarget } from '../lib/dashboard_path'
 import { useDismiss } from '../lib/dismiss'
 import { navigate, path } from '../lib/router'
 import { can } from '../lib/session'
 import {
 	contextGroups,
 	contextTenantRows,
+	homePath,
 	refreshTenantContext,
 	setTenantContext,
 	type TenantContext,
@@ -145,12 +147,10 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 	function choose(option: ContextOption): void {
 		setTenantContext(option.context)
 		close()
-		// On a tenant's detail page, picking another tenant shows that tenant.
-		if (
-			option.context.kind === 'tenant' &&
-			/^\/tenants\/\d+\/?$/.test(path().split(/[?#]/)[0] ?? '')
-		) {
-			navigate(`/tenants/${option.context.id}`)
+		// On the dashboard, show the dashboard of the new selection.
+		const target = dashboardSwitchTarget(path(), homePath())
+		if (target !== null) {
+			navigate(target)
 		}
 	}
 
