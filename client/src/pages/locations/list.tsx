@@ -1,3 +1,4 @@
+import { Pill } from '@serkonda7/solid-components'
 import type { LocationListQuery } from 'shared/src/schemas'
 import { type JSX, Show } from 'solid-js'
 import {
@@ -129,7 +130,14 @@ export function LocationsPage(): JSX.Element {
 			label: t('common.type'),
 			sortable: true,
 			getValue: (l: LocationListRow): JSX.Element => (
-				<IconLabel icon={locationTypeIcon(l.type)}>{locationTypeLabel(l.type)}</IconLabel>
+				<span style={{ display: 'inline-flex', 'align-items': 'center', gap: '0.5rem' }}>
+					<IconLabel icon={locationTypeIcon(l.type)}>
+						{locationTypeLabel(l.type)}
+					</IconLabel>
+					<Show when={l.type === 'floor' && l.level !== null}>
+						<Pill variant="neutral">{String(l.level).replace('-', '\u2212')}</Pill>
+					</Show>
+				</span>
 			),
 		},
 		{
