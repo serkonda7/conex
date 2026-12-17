@@ -1,0 +1,10 @@
+# Build context for conex-docker (`--build-context conex-src=../conex`).
+# .git stays: the image build reads the commit hash from it.
+**/node_modules
+**/dist
+**/.turbo
+**/data
+test-results
+local
+.claude
+docs/book
