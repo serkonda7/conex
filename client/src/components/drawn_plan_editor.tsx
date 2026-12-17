@@ -91,7 +91,7 @@
  * - Undo / redo (Ctrl + Z, Ctrl + Shift + Z or Ctrl + Y, and the buttons).
  */
 
-import { Combobox, type ComboboxOption } from '@serkonda7/solid-components'
+import type { ComboboxOption } from '@serkonda7/solid-components'
 import {
 	IconArrowBackUp,
 	IconArrowForwardUp,
@@ -223,6 +223,7 @@ import { createRowsFor, useAction } from '../lib/resource'
 import { useLeaveGuard } from '../lib/router'
 import { readStored, writeStored } from '../lib/storage'
 import { locationOptions } from '../pages/locations/options'
+import { Combobox } from './combobox'
 import {
 	ANGLE_STEP,
 	along,
@@ -1420,8 +1421,6 @@ function LocationField(props: {
 				onChange={(raw: string) => props.on_commit(raw === '' ? undefined : Number(raw))}
 				options={linkOptions(props.locations, props.value, props.known)}
 				emptyLabel={t('drawnPlan.noLocation')}
-				searchLabel={t('common.search')}
-				noMatchesLabel={t('common.noMatchingObjects')}
 			/>
 		</div>
 	)
@@ -1458,8 +1457,6 @@ function RoomLocationField(props: {
 				onChange={(raw: string) => props.on_commit(raw === '' ? undefined : Number(raw))}
 				options={options()}
 				emptyLabel={t('drawnPlan.noRoom')}
-				searchLabel={t('common.search')}
-				noMatchesLabel={t('common.noMatchingObjects')}
 			/>
 		</div>
 	)

@@ -17,7 +17,7 @@ import { InlineError } from '../../components/feedback'
 import { SelectField } from '../../components/form'
 import { IconLabel } from '../../components/icon_label'
 import { Markdown } from '../../components/markdown'
-import { Modal } from '../../components/modal'
+import { Modal, ModalFormActions } from '../../components/modal'
 import { t, tp } from '../../i18n'
 import { createRecord } from '../../lib/resource'
 import { contextTenantRows, newObjectTenantId } from '../../lib/tenant_context'
@@ -59,14 +59,11 @@ function PreviewDialog(props: { templateId: number; on_close: () => void }): JSX
 						label: row.name,
 					}))}
 				/>
-				<div class="modal-actions">
-					<button type="submit" disabled={tenant() === ''}>
-						{t('print.open')}
-					</button>
-					<button type="button" onClick={props.on_close}>
-						{t('common.cancel')}
-					</button>
-				</div>
+				<ModalFormActions
+					disabled={tenant() === ''}
+					submitLabel={t('print.open')}
+					on_close={props.on_close}
+				/>
 			</form>
 		</Modal>
 	)

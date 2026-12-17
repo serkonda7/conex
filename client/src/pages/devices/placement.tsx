@@ -1,8 +1,9 @@
-import { Combobox, type ComboboxDetail } from '@serkonda7/solid-components'
+import type { ComboboxDetail } from '@serkonda7/solid-components'
 import { IconMapPin, IconServer } from '@tabler/icons-solidjs'
 import { createMemo, type JSX } from 'solid-js'
 import { fetch_racks } from '../../api/racks'
 import { fetch_locations, fetch_sites } from '../../api/tenancy'
+import { Combobox } from '../../components/combobox'
 import { Field, type FormOption } from '../../components/form'
 import { treeAncestors } from '../../components/tree_name'
 import { t, tp } from '../../i18n'
@@ -158,8 +159,6 @@ export function PlacementField(props: {
 				onChange={props.onChange}
 				options={options()}
 				emptyLabel={props.emptyLabel}
-				searchLabel={t('common.search')}
-				noMatchesLabel={t('common.noMatchingObjects')}
 			/>
 		</Field>
 	)

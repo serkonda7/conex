@@ -1,12 +1,12 @@
-import { Combobox } from '@serkonda7/solid-components'
 import { Result } from 'better-result'
 import type { JSX } from 'solid-js'
 import { createMemo, createResource, createSignal } from 'solid-js'
 import { type DeviceRow, fetch_devices } from '../../api/devices'
 import { fetch_device_types } from '../../api/templates'
+import { Combobox } from '../../components/combobox'
 import { InlineError } from '../../components/feedback'
 import type { FormOption } from '../../components/form'
-import { Modal } from '../../components/modal'
+import { Modal, ModalFormActions } from '../../components/modal'
 import { t, tp } from '../../i18n'
 import { useNameOf } from '../../lib/lookup'
 import { createRows, useAction } from '../../lib/resource'
@@ -79,17 +79,11 @@ export function RackDeviceDialog(props: RackDeviceDialogProps): JSX.Element {
 					onChange={setDeviceId}
 					options={options()}
 					placeholder={t('rack.searchDevices')}
-					searchLabel={t('common.search')}
-					noMatchesLabel={t('common.noMatchingObjects')}
 				/>
-				<div class="modal-actions">
-					<button type="submit" disabled={deviceId() === '' || save.pending()}>
-						{t('common.save')}
-					</button>
-					<button type="button" onClick={props.on_close}>
-						{t('common.cancel')}
-					</button>
-				</div>
+				<ModalFormActions
+					disabled={deviceId() === '' || save.pending()}
+					on_close={props.on_close}
+				/>
 			</form>
 			<InlineError message={error()} alert />
 		</Modal>

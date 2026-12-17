@@ -10,7 +10,7 @@ import {
 } from '../../api/integrations'
 import { InlineError } from '../../components/feedback'
 import { Hint, NameField, SelectField } from '../../components/form'
-import { Modal } from '../../components/modal'
+import { Modal, ModalFormActions } from '../../components/modal'
 import { t, tp } from '../../i18n'
 import { providerLabel } from '../../i18n/labels'
 import { id_value } from '../../lib/form'
@@ -183,14 +183,11 @@ export function ImportDeviceDialog(props: ImportDeviceDialogProps): JSX.Element 
 					add={{ label: tp('entity.deviceRole', 1), href: '/device-roles/add' }}
 					reload={refetchRoles}
 				/>
-				<div class="modal-actions">
-					<button type="submit" disabled={!ready() || save.pending()}>
-						{t('integration.importToConex')}
-					</button>
-					<button type="button" onClick={props.on_close}>
-						{t('common.cancel')}
-					</button>
-				</div>
+				<ModalFormActions
+					disabled={!ready() || save.pending()}
+					submitLabel={t('integration.importToConex')}
+					on_close={props.on_close}
+				/>
 			</form>
 			<InlineError message={error()} alert />
 		</Modal>

@@ -2,7 +2,7 @@
 import { createSignal, type JSX } from 'solid-js'
 import { t } from '../i18n'
 import { TextField } from './form'
-import { Modal } from './modal'
+import { Modal, ModalFormActions } from './modal'
 
 /** Modal asking the real distance between the two scale points. */
 export function ScaleDistanceDialog(props: {
@@ -36,14 +36,7 @@ export function ScaleDistanceDialog(props: {
 					required
 					autofocus
 				/>
-				<div class="modal-actions">
-					<button type="submit" disabled={!valid()}>
-						{t('common.save')}
-					</button>
-					<button type="button" onClick={props.on_close}>
-						{t('common.cancel')}
-					</button>
-				</div>
+				<ModalFormActions disabled={!valid()} on_close={props.on_close} />
 			</form>
 		</Modal>
 	)

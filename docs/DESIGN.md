@@ -2,6 +2,7 @@
 
 ## Forms and dialogs
 
+Use `ModalFormActions` for standard submit and cancel rows in dialogs.
 Keep actions in this order in both the DOM and the visible layout.
 
 1. Primary action, such as **Save** or **Create**
@@ -11,3 +12,16 @@ Keep actions in this order in both the DOM and the visible layout.
 
 Tab from the last input should reach the primary action. Avoid CSS `order`
 and `row-reverse` so focus follows the visible order.
+
+## Hierarchical pickers
+
+Use `Combobox` or `MultiCombobox` from `client/src/components/combobox.tsx`
+for localized search and selection controls. Reuse the same option builder
+in forms and filters so names, icons and context stay consistent.
+
+- Use the item's name as `label`. Show ancestors as muted `detail`
+  (e.g. `Building > Floor`). In summaries without detail, use the full path.
+- Keep locations in tree order. When several sites appear, group by site
+  and show the site in a second detail column.
+- Keep the current selection visible even if the available options omit it.
+  Use its last known name when available.

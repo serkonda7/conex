@@ -1,4 +1,3 @@
-import { Combobox } from '@serkonda7/solid-components'
 import { Result } from 'better-result'
 import { portsCompatible } from 'shared/src/ports'
 import type { PortSide } from 'shared/src/schemas'
@@ -12,6 +11,7 @@ import {
 	fetch_interfaces,
 	type InterfaceJson,
 } from '../../api/devices'
+import { Combobox } from '../../components/combobox'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import type { FormOption } from '../../components/form'
 import { Modal } from '../../components/modal'
@@ -351,8 +351,6 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 					onChange={pickDevice}
 					options={deviceOptions()}
 					placeholder={t('rack.searchDevices')}
-					searchLabel={t('common.search')}
-					noMatchesLabel={t('common.noMatchingObjects')}
 					autofocus
 				/>
 				<div class="connect-port-toolbar">

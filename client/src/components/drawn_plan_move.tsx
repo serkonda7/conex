@@ -20,7 +20,7 @@ import { locationOptions } from '../pages/locations/options'
 import { InlineError } from './feedback'
 import { Hint, row_options, SelectField } from './form'
 import type { RowMenuAction } from './list_page'
-import { Modal } from './modal'
+import { Modal, ModalFormActions } from './modal'
 
 /** ⋯ menu item that opens the {@link MovePlanDialog}. */
 export function movePlanAction(onSelect: () => void): RowMenuAction {
@@ -138,14 +138,11 @@ export function MovePlanDialog(props: {
 					}
 					hint={<Hint>{t('drawnPlan.moveHint')}</Hint>}
 				/>
-				<div class="modal-actions">
-					<button type="submit" disabled={target() === null || save.pending()}>
-						{t('drawnPlan.move')}
-					</button>
-					<button type="button" onClick={props.on_close}>
-						{t('common.cancel')}
-					</button>
-				</div>
+				<ModalFormActions
+					disabled={target() === null || save.pending()}
+					submitLabel={t('drawnPlan.move')}
+					on_close={props.on_close}
+				/>
 			</form>
 			<InlineError message={error()} alert />
 		</Modal>

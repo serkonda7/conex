@@ -1,5 +1,4 @@
 import {
-	Combobox,
 	type ComboboxOption,
 	SegmentedControl,
 	type SegmentedControlOption,
@@ -32,6 +31,7 @@ import {
 	start_sync,
 	unlink_external,
 } from '../../api/integrations'
+import { Combobox } from '../../components/combobox'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
 import { useSort } from '../../components/list_page'
@@ -868,8 +868,6 @@ export function MatchingPage(): JSX.Element {
 							options={cellOptions(column, row.key)}
 							ariaLabel={t('matching.pickLabel', { name: row.name, provider: label })}
 							placeholder={t('matching.select')}
-							searchLabel={t('common.search')}
-							noMatchesLabel={t('common.noMatchingObjects')}
 						/>
 					</div>
 					<Show when={suggestion(column, row.key)}>

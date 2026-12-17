@@ -40,3 +40,23 @@ export function Modal(props: ModalProps): JSX.Element {
 		</BaseModal>
 	)
 }
+
+/** Standard submit and cancel row. Validation only disables submit. */
+export function ModalFormActions(props: {
+	disabled: boolean
+	submitLabel?: string
+	deleteAction?: JSX.Element
+	on_close: () => void
+}): JSX.Element {
+	return (
+		<div class="modal-actions">
+			<button type="submit" disabled={props.disabled}>
+				{props.submitLabel ?? t('common.save')}
+			</button>
+			<button type="button" onClick={props.on_close}>
+				{t('common.cancel')}
+			</button>
+			{props.deleteAction}
+		</div>
+	)
+}

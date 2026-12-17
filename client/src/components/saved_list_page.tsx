@@ -12,7 +12,7 @@ import { type DataTableColumn, FilterTable } from './data_table'
 import { Empty, InlineError } from './feedback'
 import { Hint, TextAreaField, TextField } from './form'
 import { ListLoading, RowMenu, type RowMenuAnchor, useListFilters, useRowMenu } from './list_page'
-import { Modal } from './modal'
+import { Modal, ModalFormActions } from './modal'
 import { MoreActionsButton } from './more_actions_button'
 
 /**
@@ -123,14 +123,11 @@ function EditSavedEntryDialog<E extends SavedListEntryBase, P, X>(props: {
 					onInput={setPayload}
 				/>
 				<Hint>{props.edit.hint}</Hint>
-				<div class="modal-actions">
-					<button type="submit" disabled={name().trim() === '' || save.pending()}>
-						{save.pending() ? t('common.saving') : t('common.save')}
-					</button>
-					<button type="button" onClick={props.on_close}>
-						{t('common.cancel')}
-					</button>
-				</div>
+				<ModalFormActions
+					disabled={name().trim() === '' || save.pending()}
+					submitLabel={save.pending() ? t('common.saving') : t('common.save')}
+					on_close={props.on_close}
+				/>
 			</form>
 			<InlineError message={error()} alert />
 		</Modal>

@@ -6,7 +6,7 @@
  * the e2e tests and the detail-page deep links address them directly.
  */
 
-import { Combobox, type ComboboxOption, MultiCombobox } from '@serkonda7/solid-components'
+import type { ComboboxOption } from '@serkonda7/solid-components'
 import type { InputEventAndTarget } from 'shared/src/types'
 import { children, type JSX, onMount, Show } from 'solid-js'
 import { t, tp } from '../i18n'
@@ -14,6 +14,7 @@ import type { FormState } from '../lib/form'
 import { type Crumb, navigate, usePageMeta } from '../lib/router'
 import { isScoped } from '../lib/session'
 import { newObjectTenantId } from '../lib/tenant_context'
+import { Combobox, MultiCombobox } from './combobox'
 import { InlineError, Loading } from './feedback'
 
 /** One `SelectField` entry. */
@@ -384,8 +385,6 @@ export function SelectField(props: {
 				onOpen={props.reload}
 				onAdd={props.add ? openAddForm : undefined}
 				addLabel={props.add ? t('app.navAdd', { label: props.add.label }) : undefined}
-				searchLabel={t('common.search')}
-				noMatchesLabel={t('common.noMatchingObjects')}
 				previewAtCursor={props.info}
 			/>
 		</Field>
@@ -418,9 +417,6 @@ export function MultiSelectField(props: {
 				required={props.required}
 				disabled={props.disabled}
 				onOpen={props.reload}
-				searchLabel={t('common.search')}
-				noMatchesLabel={t('common.noMatchingObjects')}
-				removeLabel={(label: string): string => t('common.removeValue', { value: label })}
 				sortable={props.sortable}
 				chipStart={props.chipStart}
 			/>
