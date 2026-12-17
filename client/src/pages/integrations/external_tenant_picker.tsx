@@ -44,7 +44,9 @@ export function ExternalTenantPicker(props: {
 					? t('integration.searchTenants')
 					: t('integration.searchTenantNames')
 			}
-			load={(search: string) => fetch_external_tenants(props.provider, search)}
+			load={async (search: string) =>
+				(await fetch_external_tenants(props.provider, search)).map((items) => ({ items }))
+			}
 			get_label={label}
 			get_detail={(item: ExternalTenantListItem) =>
 				/^\d+$/.test(item.external_id) ? `#${item.external_id}` : undefined

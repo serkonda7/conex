@@ -8,6 +8,7 @@ import { InlineError } from '../../components/feedback'
 import type { FormOption } from '../../components/form'
 import { Modal, ModalFormActions } from '../../components/modal'
 import { t, tp } from '../../i18n'
+import { deviceRoleIcon } from '../../lib/icons'
 import { useAction } from '../../lib/resource'
 import { DeviceAvailability, type DeviceScope } from '../devices/availability'
 
@@ -54,6 +55,7 @@ export function RackDeviceDialog(props: RackDeviceDialogProps): JSX.Element {
 		(devices() ?? []).map((device) => ({
 			value: device.id,
 			label: device.name,
+			icon: deviceRoleIcon(device.device_role_icon),
 			detail: [device.device_type_model, props.get_note(device) ?? ''],
 		})),
 	)

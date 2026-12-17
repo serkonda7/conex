@@ -3668,7 +3668,28 @@ del.diff-removed {
 	--modal-width: 34rem;
 }
 
+.object-selector-input {
+	display: flex;
+	gap: 0.4rem;
+}
+
+.object-selector-input > button {
+	display: grid;
+	place-items: center;
+}
+
+.object-selector-more {
+	width: 100%;
+	margin-top: 0.5rem;
+}
+
+.object-selector-option:focus-visible {
+	outline-offset: -2px;
+	background: var(--bg-raised);
+}
+
 .object-selector-search {
+	min-width: 0;
 	width: 100%;
 }
 

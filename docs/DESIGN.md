@@ -31,5 +31,8 @@ in forms and filters so names, icons and context stay consistent.
 Start employee, desk, rack, shelf and replacement pickers on **Available**.
 Include devices with no employee, rack, location or floor-plan placement.
 A site alone is fine. **All devices** keeps the tenant and target restrictions.
-Show the name, model and relevant context without internal row IDs.
+Show the role icon, name, model and relevant context without internal row IDs.
+Keep search text when switching tabs. In searchable lists, support arrow keys
+and Enter, offer **Show all devices** for empty Available results, and keep
+loaded rows visible when fetching or retrying another page.
 Host and cable pickers use their own eligibility rules.

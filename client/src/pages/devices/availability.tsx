@@ -1,10 +1,10 @@
 import { SegmentedControl } from '@serkonda7/solid-components'
-import type { Result } from 'better-result'
 import { createSignal, type JSX } from 'solid-js'
-import { fetch_all_pages } from '../../api/client'
-import { type DeviceListDevice, fetch_devices } from '../../api/devices'
+import type { DeviceListDevice } from '../../api/devices'
 import { ObjectSearch } from '../../components/object_selector'
 import { t } from '../../i18n'
+
+import { deviceLabel, deviceLoader } from './device_search'
 
 export type DeviceScope = 'available' | 'all'
 
@@ -34,26 +34,29 @@ export function DeviceAssignmentSearch(props: {
 	on_select: (device: DeviceListDevice) => void
 }): JSX.Element {
 	const [scope, setScope] = createSignal<DeviceScope>('available')
-	const loader =
-		(value: DeviceScope) =>
-		async (search: string): Promise<Result<DeviceListDevice[], Error>> => {
-			const res = await fetch_all_pages((page) =>
-				fetch_devices({
-					...page,
-					search,
-					tenant: props.tenant ?? undefined,
-					available: value === 'available' || undefined,
-				}),
-			)
-			return res.map((devices) => devices.filter((device) => !props.exclude(device)))
-		}
 	return (
 		<>
 			<DeviceAvailability value={scope()} onChange={setScope} />
 			<ObjectSearch
 				placeholder={t('rack.searchDevices')}
-				load={loader(scope())}
-				get_label={(device: DeviceListDevice) => device.name}
+				load={deviceLoader(
+					props.tenant,
+					(device: DeviceListDevice) => !props.exclude(device),
+					scope() === 'available',
+				)}
+				empty_message={(search: string) =>
+					scope() === 'available'
+						? t(search ? 'device.noAvailableMatches' : 'device.noneAvailable')
+						: t(search ? 'device.noMatches' : 'device.noEligible')
+				}
+				empty_action={
+					scope() === 'available' ? (
+						<button type="button" onClick={() => setScope('all')}>
+							{t('device.showAll')}
+						</button>
+					) : undefined
+				}
+				get_label={deviceLabel}
 				get_detail={(device: DeviceListDevice) => device.device_type_model}
 				get_note={props.get_note}
 				on_select={props.on_select}
