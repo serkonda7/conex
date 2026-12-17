@@ -350,14 +350,25 @@ function DrawnPlanViewer(props: {
 							onPointerMove={trackPointer}
 							onPointerLeave={() => setPointer(null)}
 							underlay={
-								<Show when={props.stack.underlayDrawing()}>
-									{(below: () => FloorplanDrawingJson) => (
-										<UnderlayLayer
-											drawing={below()}
-											offset={props.drawing.offset}
-										/>
-									)}
-								</Show>
+								<>
+									<Show when={props.stack.underlayDrawing()}>
+										{(below: () => FloorplanDrawingJson) => (
+											<UnderlayLayer
+												drawing={below()}
+												offset={props.drawing.offset}
+											/>
+										)}
+									</Show>
+									<Show when={props.stack.aboveDrawing()}>
+										{(above: () => FloorplanDrawingJson) => (
+											<UnderlayLayer
+												drawing={above()}
+												offset={props.drawing.offset}
+												above
+											/>
+										)}
+									</Show>
+								</>
 							}
 							walls={
 								<>

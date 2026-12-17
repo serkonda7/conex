@@ -6607,11 +6607,18 @@ export function DrawnPlanEditor(props: {
 					onPointerMove={(e: PointerEvent) => setPointer(stagePoint(e))}
 					onPointerLeave={() => setPointer(null)}
 					underlay={
-						<Show when={props.stack.underlayDrawing()}>
-							{(other: () => FloorplanDrawingJson) => (
-								<UnderlayLayer drawing={other()} offset={sheetOffset()} />
-							)}
-						</Show>
+						<>
+							<Show when={props.stack.underlayDrawing()}>
+								{(other: () => FloorplanDrawingJson) => (
+									<UnderlayLayer drawing={other()} offset={sheetOffset()} />
+								)}
+							</Show>
+							<Show when={props.stack.aboveDrawing()}>
+								{(other: () => FloorplanDrawingJson) => (
+									<UnderlayLayer drawing={other()} offset={sheetOffset()} above />
+								)}
+							</Show>
+						</>
 					}
 					handlers={{
 						onPointerDown: (e: PointerEvent) => {

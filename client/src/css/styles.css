@@ -6953,6 +6953,10 @@ a.rack-shelf-plate:hover {
 	background-color: color-mix(in srgb, var(--text) 35%, transparent);
 }
 
+.drawn-plan-swatch-above {
+	border: 1px dashed color-mix(in srgb, var(--text) 50%, transparent);
+}
+
 @media (max-width: 900px) {
 	.drawn-plan-layout {
 		grid-template-columns: minmax(0, 1fr);
@@ -7136,6 +7140,17 @@ a.rack-shelf-plate:hover {
 .drawn-plan-underlay .drawn-plan-opening-gap,
 .drawn-plan-underlay .drawn-plan-stair,
 .drawn-plan-underlay .drawn-plan-door-panel {
+	fill: none;
+}
+
+/* The floor above: outlined only, dashed, so the plan shows through. */
+.drawn-plan-underlay-above .drawn-plan-wall,
+.drawn-plan-underlay-above .drawn-plan-pillar {
+	fill: none;
+	stroke-dasharray: 4 3;
+}
+
+.drawn-plan-underlay-above .drawn-plan-room-area {
 	fill: none;
 }
 

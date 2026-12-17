@@ -18,7 +18,13 @@ import type { FloorplanDrawingJson, FloorplanStackFloorJson } from '../api/floor
 import { type MessageKey, t } from '../i18n'
 import { floorplanHref } from '../lib/floorplan_link'
 import { readStoredJson, writeStoredJson } from '../lib/storage'
-import { type FloorStack, setUnderlayVisible, underlayVisible } from './drawn_plan_stack'
+import {
+	aboveVisible,
+	type FloorStack,
+	setAboveVisible,
+	setUnderlayVisible,
+	underlayVisible,
+} from './drawn_plan_stack'
 import { referenceVisible, toggleReferenceVisible } from './drawn_plan_stage'
 
 /** Layers of the plan the view panel shows or hides. */
@@ -105,6 +111,7 @@ export function FloorsPanel(props: {
 						{(floor: ListedFloor) => {
 							const current = (): boolean => floor.id === props.drawing.id
 							const beneath = (): boolean => floor.id === props.stack.underlay()?.id
+							const above = (): boolean => floor.id === props.stack.above()?.id
 							return (
 								<li>
 									<a
@@ -125,6 +132,13 @@ export function FloorsPanel(props: {
 												class="drawn-plan-floor-beneath"
 												size={14}
 												aria-label={t('drawnPlan.shownBeneath')}
+											/>
+										</Show>
+										<Show when={above()}>
+											<IconEye
+												class="drawn-plan-floor-beneath"
+												size={14}
+												aria-label={t('drawnPlan.shownAbove')}
 											/>
 										</Show>
 									</a>
@@ -174,14 +188,15 @@ function LayerToggle(props: {
 /**
  * The layer toggles: rooms (with their names), desks, network markers,
  * labels (of desks and markers), the reference image (while the plan has
- * one) and the floor beneath (offered while the building has other floors).
+ * one) and the floors beneath and above (offered while the building has
+ * other floors).
  */
 export function LayerList(props: {
 	stack: FloorStack
 	counts: LayerCounts
 	/** Whether the plan has a reference image. */
 	reference: boolean
-	/** Whether the floor beneath can't show (3D). */
+	/** Whether the floors beneath and above can't show (3D). */
 	underlay_disabled?: boolean
 }): JSX.Element {
 	return (
@@ -224,6 +239,13 @@ export function LayerList(props: {
 			</Show>
 			<Show when={props.stack.floors().length > 0}>
 				<LayerToggle
+					label="drawnPlan.layerFloorAbove"
+					swatch="drawn-plan-swatch-above"
+					shown={aboveVisible()}
+					disabled={props.underlay_disabled}
+					on_toggle={() => setAboveVisible(!aboveVisible())}
+				/>
+				<LayerToggle
 					label="drawnPlan.layerFloorBelow"
 					swatch="drawn-plan-swatch-underlay"
 					shown={underlayVisible()}
@@ -235,7 +257,7 @@ export function LayerList(props: {
 	)
 }
 
-/** Plan or 3D, and the layers (the floor beneath in 2D only). */
+/** Plan or 3D, and the layers (the floors beneath and above in 2D only). */
 export function ViewPanel(props: {
 	stack: FloorStack
 	shown3d: boolean
