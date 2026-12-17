@@ -43,7 +43,7 @@ import {
 	SuggestTextField,
 	ToggleField,
 } from '../../components/form'
-import { t, tp } from '../../i18n'
+import { t } from '../../i18n'
 import { contactScopeOptions, employeeSalutationOptions } from '../../i18n/labels'
 import {
 	type Cleared,
@@ -441,7 +441,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 					<Show when={editsTenants()}>
 						<SelectField
 							id={`${prefix}-tenant`}
-							label={tp('entity.tenant', 1)}
+							label={t('employee.homeTenant')}
 							value={homeTenant()}
 							onChange={setHomeTenant}
 							options={row_options(tenants() ?? [])}
