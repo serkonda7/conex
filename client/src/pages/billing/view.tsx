@@ -538,7 +538,7 @@ function ItemTable(props: { items: BillingItemJson[]; withLine?: boolean }): JSX
 		},
 		{
 			key: 'detail',
-			label: t('billing.detail'),
+			label: t('common.details'),
 			class: 'text-muted',
 			sortable: true,
 			sortValue: (item: BillingItemJson): string => itemDetail(item),

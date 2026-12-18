@@ -20,7 +20,7 @@ import { useAction } from '../../lib/resource'
 
 export const FIELD_LABELS: Record<ManufacturerAiField, MessageKey> = {
 	description: 'common.description',
-	website: 'manufacturer.website',
+	website: 'common.website',
 	support_url: 'manufacturer.supportUrl',
 }
 

@@ -171,8 +171,8 @@ export function ContactListField<T>(props: {
 										<button
 											type="button"
 											class="contact-remove"
-											aria-label={t('employee.removeEntry')}
-											title={t('employee.removeEntry')}
+											aria-label={t('common.remove')}
+											title={t('common.remove')}
 											onClick={() =>
 												props.onChange(
 													props.rows.filter((_, i) => i !== index),

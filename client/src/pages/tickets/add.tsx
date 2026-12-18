@@ -379,7 +379,7 @@ export function TicketAddPage(): JSX.Element {
 					{t('ticket.notLinked', { provider: providerLabel(TICKET_PROVIDER) })}
 				</p>
 			</Show>
-			<FormSection title={t('ticket.details')}>
+			<FormSection title={t('common.details')}>
 				<TextField
 					id="ticket-title"
 					label={t('ticket.title')}

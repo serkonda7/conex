@@ -435,9 +435,9 @@ function TenantSpecSheet(props: {
 }): JSX.Element {
 	const groupId = (): number | null | undefined => props.tenant?.tenant_group_id
 	return (
-		<section class="spec-sheet" aria-label={t('tenant.details')}>
+		<section class="spec-sheet" aria-label={t('common.details')}>
 			<section>
-				<h4>{t('tenant.details')}</h4>
+				<h4>{t('common.details')}</h4>
 				<dl>
 					<Show when={groupId() !== null && groupId() !== undefined}>
 						<dt>{tp('entity.tenantGroup', 1)}</dt>
@@ -466,9 +466,9 @@ function TenantSpecSheet(props: {
 			<section>
 				<h4>{t('tenant.contact')}</h4>
 				<dl>
-					<dt class="spec-icon" title={t('tenant.website')}>
+					<dt class="spec-icon" title={t('common.website')}>
 						<IconWorld size={16} aria-hidden="true" />
-						<span class="visually-hidden">{t('tenant.website')}</span>
+						<span class="visually-hidden">{t('common.website')}</span>
 					</dt>
 					<dd>
 						<Show when={props.tenant?.website} fallback="—">

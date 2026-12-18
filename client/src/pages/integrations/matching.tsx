@@ -866,7 +866,7 @@ export function MatchingPage(): JSX.Element {
 							}
 							options={cellOptions(column, row.key)}
 							ariaLabel={t('matching.pickLabel', { name: row.name, provider: label })}
-							placeholder={t('matching.select')}
+							placeholder={t('common.selectPlaceholder')}
 						/>
 					</div>
 					<Show when={suggestion(column, row.key)}>

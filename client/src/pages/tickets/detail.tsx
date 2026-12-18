@@ -113,9 +113,9 @@ export function TicketDetailPage(props: { id: number }): JSX.Element {
 					<h2>{name()}</h2>
 				</div>
 
-				<section class="spec-sheet" aria-label={t('ticket.details')}>
+				<section class="spec-sheet" aria-label={t('common.details')}>
 					<section>
-						<h4>{t('ticket.details')}</h4>
+						<h4>{t('common.details')}</h4>
 						<dl>
 							<dt>{t('common.status')}</dt>
 							<dd>{ticket()?.status ?? '—'}</dd>

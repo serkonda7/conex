@@ -359,7 +359,7 @@ function ModuleDialog(props: {
 								disabled={action.pending()}
 								onClick={() => void handleRemove()}
 							>
-								{t('module.remove')}
+								{t('common.remove')}
 							</button>
 						</Show>
 					}

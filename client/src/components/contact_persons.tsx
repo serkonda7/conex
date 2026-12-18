@@ -79,7 +79,7 @@ export function EmployeeContactsField(props: {
 			{(tenant: () => { id: number; name: string }): JSX.Element => (
 				<CheckboxField
 					id={`${props.id}-0`}
-					label={t('employee.contactFor', { tenant: tenant().name })}
+					label={t('employee.contactPerson')}
 					checked={props.values.includes(tenant().id)}
 					onChange={(checked: boolean) => toggle(tenant().id, checked)}
 					disabled={props.disabled}
