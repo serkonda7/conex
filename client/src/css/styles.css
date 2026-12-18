@@ -2080,10 +2080,51 @@ tbody tr:last-child td {
 	max-width: 52rem;
 }
 
-.app-content .device-type-import-page .import-data {
+/* Monospace textarea with a line-number gutter; the frame sits on the wrapper. */
+.code-textarea {
+	display: flex;
+	width: 100%;
 	font-family:
 		ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
 		monospace;
+	background-color: var(--bg-input);
+	border: 1px solid var(--border-strong);
+	border-radius: 0.3rem;
+	overflow: hidden;
+}
+
+.code-textarea:focus-within {
+	outline: 2px solid var(--primary);
+	outline-offset: 1px;
+}
+
+.code-textarea-gutter {
+	flex: none;
+	min-width: 2.5ch;
+	/* Room to follow the textarea past its horizontal scrollbar. */
+	padding: 0.36rem 0.5rem 2rem;
+	font-size: var(--font-size-base);
+	line-height: 1.45;
+	white-space: pre;
+	text-align: right;
+	color: var(--text-muted);
+	border-right: 1px solid var(--border);
+	overflow: hidden;
+	user-select: none;
+}
+
+.app-content form .code-textarea textarea {
+	flex: 1 1 auto;
+	width: auto;
+	font-family: inherit;
+	white-space: pre;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+}
+
+.app-content form .code-textarea textarea:focus-visible {
+	outline: none;
 }
 
 .import-similar-types {

@@ -23,6 +23,7 @@ import {
 	sites,
 } from '../schema'
 import { parseCsv, rowsToObjects, toCsv } from '../util/csv'
+import { parseYaml } from '../util/yaml'
 import { cableInTenants, connectCable } from './cables'
 import { getDb, withTransaction } from './connection'
 import { createDevice } from './devices'
@@ -95,13 +96,11 @@ class ImportRollback extends Error {}
  * back as `ok: false` with no error.
  */
 export async function importDeviceTypesYaml(text: string): Promise<Result<ImportResponse, Error>> {
-	let parsed: unknown
-	try {
-		parsed = Bun.YAML.parse(text)
-	} catch (error) {
-		return Result.err(new Error(`Invalid YAML: ${errOf(error).message}`))
+	const parsed = parseYaml(text)
+	if (Result.isError(parsed)) {
+		return parsed
 	}
-	const definitions = Array.isArray(parsed) ? parsed : [parsed]
+	const definitions = Array.isArray(parsed.value) ? parsed.value : [parsed.value]
 	// Snapshot before the transaction so models created by earlier rows of
 	// this import count as in-file duplicates, not as existing types.
 	const existing = new Map(
