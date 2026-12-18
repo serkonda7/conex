@@ -1070,30 +1070,116 @@ tbody tr:last-child td {
 	overflow-x: auto;
 }
 
+/* Faceplate: the panel's outlets in port order; click picks, a jack's tile
+   loads it into the form. Jacks alternate two tints so neighbours stand apart. */
 .jack-outlets {
 	min-width: 0;
 	margin: 0;
 	padding: 0;
 	border: 0;
+	display: grid;
+	gap: 0.35rem;
 }
 
-.jack-outlet-list {
+.jack-faceplate {
 	display: grid;
-	grid-auto-flow: column;
-	grid-template-rows: repeat(var(--jack-outlet-rows), auto);
-	grid-auto-columns: minmax(5.5rem, max-content);
-	gap: 0.25rem 0.75rem;
-	overflow-x: auto;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: 0.3rem;
+	padding: 0.5rem;
+	background: var(--bg-base);
+	border: 1px solid var(--border);
+	border-radius: 6px;
 }
 
 @media (max-width: 42rem) {
-	.jack-outlet-list {
-		grid-template-rows: repeat(var(--jack-outlet-rows-narrow), auto);
+	.jack-faceplate {
+		grid-template-columns: repeat(6, minmax(0, 1fr));
 	}
 }
 
-.jack-row-ports code,
-.jack-outlets code {
+.jack-tile {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.1rem;
+	min-width: 0;
+	height: 3rem;
+	padding: 0.15rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 5px;
+	background: var(--bg-input);
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+
+.jack-tile:hover:not(:disabled) {
+	background: var(--bg-hover);
+}
+
+.jack-tile-port {
+	font-family: ui-monospace, Menlo, monospace;
+	font-size: var(--font-size-sm);
+	font-weight: 600;
+}
+
+.jack-tile-jack {
+	max-width: 100%;
+	overflow: hidden;
+	color: var(--text-secondary);
+	font-size: 0.7rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.jack-tile-in-jack {
+	border-color: transparent;
+	background: color-mix(in srgb, var(--primary) 30%, var(--bg-surface));
+}
+
+.jack-tile-in-jack.jack-tile-alt {
+	background: color-mix(in srgb, var(--secondary) 35%, var(--bg-surface));
+}
+
+.jack-tile-in-jack:hover:not(:disabled) {
+	filter: brightness(1.2);
+	background: color-mix(in srgb, var(--primary) 30%, var(--bg-surface));
+}
+
+.jack-tile-in-jack.jack-tile-alt:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--secondary) 35%, var(--bg-surface));
+}
+
+.jack-tile-in-jack .jack-tile-jack {
+	color: var(--text);
+}
+
+.jack-tile[aria-pressed="true"] {
+	border: 2px solid var(--primary-text);
+}
+
+.jack-tile:disabled {
+	border-style: dashed;
+	background: transparent;
+	color: var(--text-muted);
+	cursor: default;
+}
+
+/* Grouping all free outlets: size choice, preview, then the action. */
+.jack-bulk {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem;
+}
+
+.jack-bulk-preview {
+	flex: 1 1 10rem;
+	margin: 0;
+}
+
+.jack-row-ports code {
 	white-space: nowrap;
 }
 
@@ -2878,8 +2964,7 @@ tbody tr:last-child td {
 	opacity: 0.5;
 }
 
-.app-content .form-stacked .field .field-checkbox-label input,
-.app-content .form-stacked .jack-outlet-list .field-checkbox-label input {
+.app-content .form-stacked .field .field-checkbox-label input {
 	flex: none;
 	width: auto;
 }
