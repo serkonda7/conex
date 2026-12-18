@@ -566,7 +566,7 @@ export const de: Messages = {
 	'employee.assignDevice': 'Gerät zuweisen',
 	'employee.assignDeviceTo': 'Gerät zuweisen: {name}',
 	'employee.moveDeviceTo': 'Gerät nach „{name}“ verschieben',
-	'employee.assignedTo': 'Zugewiesen an {names}',
+	'employee.assignedTo': '{names}',
 	'employee.moveFrom': 'Verschieben von {path}',
 	'employee.firstName': 'Vorname',
 	'employee.lastName': 'Nachname',

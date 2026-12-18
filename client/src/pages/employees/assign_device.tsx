@@ -91,7 +91,12 @@ export function AssignDeviceButton(props: {
 				<IconLabel icon={IconPlus}>{t('employee.assignDevice')}</IconLabel>
 			</button>
 			<Show when={open()}>
-				<Modal title={title()} class="object-selector" on_close={() => setOpen(false)}>
+				<Modal
+					title={title()}
+					class="object-selector"
+					resizable
+					on_close={() => setOpen(false)}
+				>
 					<DeviceAssignmentSearch
 						tenant={props.tenantId}
 						exclude={(device: DeviceListDevice) => isAt(device, props.target)}

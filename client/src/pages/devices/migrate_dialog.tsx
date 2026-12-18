@@ -193,6 +193,7 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 		<Modal
 			title={t('device.migrate.title', { name: source().name })}
 			class="migrate-dialog"
+			resizable
 			on_close={props.on_close}
 		>
 			<Show

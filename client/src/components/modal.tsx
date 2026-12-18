@@ -10,6 +10,8 @@ export interface ModalProps {
 	dirty?: boolean
 	/** Question asked then, when it is not about unsaved changes. */
 	discard_message?: string
+	/** Corner grip to resize it, e.g. for pickers with long lists. */
+	resizable?: boolean
 	on_close: () => void
 	children: JSX.Element
 }
@@ -32,6 +34,7 @@ export function Modal(props: ModalProps): JSX.Element {
 			open
 			title={props.title}
 			class={props.class}
+			resizable={props.resizable}
 			onBeforeClose={() => confirmDiscard(props.dirty, props.discard_message)}
 			onClose={props.on_close}
 			closeLabel={t('common.close')}

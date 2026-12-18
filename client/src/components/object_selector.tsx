@@ -207,7 +207,7 @@ export interface ObjectSelectorProps<T> extends ObjectSearchProps<T> {
 /** Small NetBox-style searchable object picker. */
 export function ObjectSelector<T>(props: ObjectSelectorProps<T>): JSX.Element {
 	return (
-		<Modal title={props.label} class="object-selector" on_close={props.on_close}>
+		<Modal title={props.label} class="object-selector" resizable on_close={props.on_close}>
 			<ObjectSearch {...props} />
 		</Modal>
 	)
