@@ -2759,16 +2759,13 @@ tbody tr:last-child td {
 	opacity: 0.6;
 }
 
+/* List as wide as its labels, even past the field, up to the viewport edge. */
 .combobox-list {
 	border-radius: 0.3rem;
 	box-shadow: var(--shadow);
-}
-
-/* List as wide as its labels, even past the field. */
-.combobox-fit .combobox-list {
 	width: max-content;
 	min-width: var(--combobox-anchor-width);
-	max-width: calc(100vw - 2rem);
+	max-width: min(36rem, calc(100vw - var(--combobox-anchor-left, 0px) - 1rem));
 }
 
 .combobox-option,

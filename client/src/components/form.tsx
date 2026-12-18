@@ -349,7 +349,7 @@ export function SelectField(props: {
 	reload?: () => unknown
 	/** Entity label and add-form path of the pinned "Add …" entry. */
 	add?: { label: string; href: string }
-	/** Extra class of the combobox, e.g. `combobox-fit`. */
+	/** Extra class of the combobox, e.g. `combobox-port-kind`. */
 	class?: string
 }): JSX.Element {
 	onMount(() => {

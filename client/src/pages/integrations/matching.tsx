@@ -858,7 +858,6 @@ export function MatchingPage(): JSX.Element {
 				>
 					<div class="matching-pick" classList={{ ignored: current() === IGNORE }}>
 						<Combobox
-							class="combobox-fit"
 							value={current()}
 							onChange={
 								editable()

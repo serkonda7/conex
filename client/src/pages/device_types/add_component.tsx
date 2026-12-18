@@ -428,7 +428,7 @@ export function ComponentDialog(props: {
 					required
 					value={kind()}
 					onChange={setKind}
-					class="combobox-fit combobox-port-kind"
+					class="combobox-port-kind"
 					options={kinds.map(portKindOption)}
 				/>
 				<Show when={isPowerInput}>
@@ -470,7 +470,6 @@ export function ComponentDialog(props: {
 						}}
 						disabled={!poeMode()}
 						emptyLabel={t('deviceType.component.noPoeType')}
-						class="combobox-fit"
 						options={POE_TYPES.map(poeTypeOption)}
 					/>
 				</Show>

@@ -1,5 +1,5 @@
 import { Modal as BaseModal } from '@serkonda7/solid-components'
-import type { JSX } from 'solid-js'
+import { createUniqueId, type JSX, onCleanup, onMount } from 'solid-js'
 import { t } from '../i18n'
 
 export interface ModalProps {
@@ -29,9 +29,22 @@ export function confirmDiscard(
  * localized. Pages import it from here instead of the package.
  */
 export function Modal(props: ModalProps): JSX.Element {
+	const id = createUniqueId()
+	onMount(() => {
+		const dialog = document.querySelector(`#${CSS.escape(id)}`)
+		if (!props.resizable || !dialog) {
+			return
+		}
+		// Open dropdowns are viewport-fixed and only follow their field on
+		// scroll or window resize, so a resize of the dialog reads as a scroll.
+		const observer = new ResizeObserver(() => dialog.dispatchEvent(new Event('scroll')))
+		observer.observe(dialog)
+		onCleanup(() => observer.disconnect())
+	})
 	return (
 		<BaseModal
 			open
+			id={id}
 			title={props.title}
 			class={props.class}
 			resizable={props.resizable}
