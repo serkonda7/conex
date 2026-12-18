@@ -47,13 +47,6 @@ export function ManufacturersPage(): JSX.Element {
 							m.website ? <SpecLink url={m.website} /> : <span>—</span>,
 					},
 					{
-						key: 'support_url',
-						label: t('manufacturer.supportUrl'),
-						sortable: true,
-						getValue: (m: ManufacturerListRow): JSX.Element =>
-							m.support_url ? <SpecLink url={m.support_url} /> : <span>—</span>,
-					},
-					{
 						key: 'device_types',
 						label: tp('entity.deviceType', 2),
 						sortable: true,

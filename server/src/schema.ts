@@ -501,7 +501,6 @@ export const manufacturers = pgTable(
 		name: text('name').notNull().unique(),
 		description: text('description'),
 		website: text('website'),
-		support_url: text('support_url'),
 		comments: text('comments'),
 	},
 	// No plain index on `name`: the unique constraint's index serves lookups.

@@ -1,0 +1,1 @@
+ALTER TABLE "manufacturers" DROP COLUMN "support_url";

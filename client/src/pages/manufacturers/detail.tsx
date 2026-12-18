@@ -102,12 +102,6 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 									{(url: () => string): JSX.Element => <SpecLink url={url()} />}
 								</Show>
 							</dd>
-							<dt>{t('manufacturer.supportUrl')}</dt>
-							<dd>
-								<Show when={manufacturer()?.support_url} fallback="—">
-									{(url: () => string): JSX.Element => <SpecLink url={url()} />}
-								</Show>
-							</dd>
 						</dl>
 					</section>
 					<section>

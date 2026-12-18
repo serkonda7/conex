@@ -39,8 +39,7 @@ Answer: JSON object with the keys ${MANUFACTURER_AI_FIELDS.join(', ')}. Per key 
 Rules:
 - Never guess. Name is a placeholder ("Generic", "-") or could mean several companies: all null.
 - description: German, one line, <= 500 chars: what the company makes. Brand names unchanged. No marketing.
-- website: official company website, <= 200 chars.
-- support_url: manufacturer's own support or download portal, <= 200 chars. No third-party sites.`
+- website: official company website, <= 200 chars.`
 }
 
 interface ParsedAnswer {
@@ -69,7 +68,6 @@ function parseAnswer(block: string): Result<ParsedAnswer, Error> {
 	const proposed: ParsedAnswer['proposed'] = {
 		description: null,
 		website: null,
-		support_url: null,
 	}
 	const skipped: ManufacturerAiSkipped[] = []
 	for (const field of MANUFACTURER_AI_FIELDS) {

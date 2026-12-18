@@ -689,8 +689,6 @@ export const de: Messages = {
 	'manufacturer.related': 'Verknüpfte Objekte',
 	'manufacturer.section.contact': 'Kontakt',
 	'manufacturer.websitePlaceholder': 'example.com',
-	'manufacturer.supportUrl': 'Support',
-	'manufacturer.supportUrlPlaceholder': 'example.com/support',
 	'manufacturer.pastEol': 'EOL',
 	'manufacturer.pastEolDevices.one': '{count} Gerät',
 	'manufacturer.pastEolDevices.other': '{count} Geräte',

@@ -456,6 +456,13 @@
       "when": 1797497234701,
       "tag": "0064_poe_injector_role",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797611277044,
+      "tag": "0065_drop_manufacturer_support_url",
+      "breakpoints": true
     }
   ]
 }

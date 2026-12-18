@@ -685,8 +685,6 @@ export const en = {
 	'manufacturer.related': 'Related objects',
 	'manufacturer.section.contact': 'Contact',
 	'manufacturer.websitePlaceholder': 'example.com',
-	'manufacturer.supportUrl': 'Support',
-	'manufacturer.supportUrlPlaceholder': 'example.com/support',
 	'manufacturer.pastEol': 'Past EOL',
 	'manufacturer.pastEolDevices.one': '{count} device',
 	'manufacturer.pastEolDevices.other': '{count} devices',

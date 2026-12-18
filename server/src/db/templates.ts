@@ -111,7 +111,6 @@ export async function listManufacturers(
 		name: manufacturers.name,
 		description: manufacturers.description,
 		website: manufacturers.website,
-		support_url: manufacturers.support_url,
 		device_types: manufacturerCounts.device_type_count,
 		rack_types: manufacturerCounts.rack_type_count,
 		devices: manufacturerCounts.device_count,
@@ -149,7 +148,6 @@ export async function createManufacturer(
 		name: input.name,
 		description: input.description ?? null,
 		website: input.website ?? null,
-		support_url: input.support_url ?? null,
 		comments: input.comments ?? null,
 	}
 	const created = await tryWrite(
@@ -170,7 +168,7 @@ export async function updateManufacturer(
 	if (Result.isError(current)) {
 		return current
 	}
-	const patch = pickDefined(input, ['name', 'description', 'website', 'support_url', 'comments'])
+	const patch = pickDefined(input, ['name', 'description', 'website', 'comments'])
 	if (isPatchEmpty(patch)) {
 		return current
 	}

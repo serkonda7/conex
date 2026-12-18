@@ -975,7 +975,6 @@ export const ManufacturerCreateSchema = v.strictObject({
 	name: NameSchema,
 	description: DescriptionSchema,
 	website: v.optional(WebsiteSchema, undefined),
-	support_url: v.optional(WebsiteSchema, undefined),
 	comments: CommentsSchema,
 })
 
@@ -983,12 +982,11 @@ export const ManufacturerUpdateSchema = v.strictObject({
 	name: v.optional(NameSchema, undefined),
 	description: NullableDescriptionSchema,
 	website: v.optional(v.nullable(WebsiteSchema), undefined),
-	support_url: v.optional(v.nullable(WebsiteSchema), undefined),
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
 })
 
 /** Manufacturer fields an AI update may change. */
-export const MANUFACTURER_AI_FIELDS = ['description', 'website', 'support_url'] as const
+export const MANUFACTURER_AI_FIELDS = ['description', 'website'] as const
 
 export type ManufacturerAiField = (typeof MANUFACTURER_AI_FIELDS)[number]
 
@@ -1118,7 +1116,6 @@ export const ManufacturerListQuerySchema = v.object({
 			'name',
 			'description',
 			'website',
-			'support_url',
 			'device_types',
 			'rack_types',
 			'devices',
