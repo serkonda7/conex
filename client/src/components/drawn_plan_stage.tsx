@@ -30,8 +30,11 @@ import type { FloorplanDrawingJson } from '../api/floorplan_drawings'
 import { locale, t } from '../i18n'
 import { readStored, writeStored } from '../lib/storage'
 import {
+	type Chair,
 	DESK_GROUP_DESKS,
+	deskChair,
 	deskGroupArms,
+	deskGroupChairs,
 	deskGroupDesk,
 	deskOutline,
 	type OpeningShape,
@@ -410,23 +413,44 @@ export function RoomLayer(
 	)
 }
 
-/** Desks, over rooms and stairs. */
+/**
+ * A chair seen from above, at `chair.at`, its back away from the desk:
+ * which way the desk is used. Only the selected desk shows it, in the editor.
+ */
+function ChairGlyph(props: { chair: Chair }): JSX.Element {
+	return (
+		<g
+			class="drawn-plan-chair"
+			transform={`translate(${props.chair.at[0]} ${props.chair.at[1]}) rotate(${props.chair.degrees})`}
+		>
+			<rect x={-20} y={-22} width={40} height={44} rx={8} />
+			<rect class="drawn-plan-chair-back" x={-26} y={-22} width={8} height={44} rx={3} />
+		</g>
+	)
+}
+
+/** Desks, over rooms and stairs; the selected one with its chair. */
 export function DeskLayer(
 	props: { desks: StageItem<FloorplanDesk>[] } & LayerEditing,
 ): JSX.Element {
 	return (
 		<For each={props.desks}>
 			{(entry: StageItem<FloorplanDesk>) => (
-				<polygon
-					class="drawn-plan-desk"
-					classList={{
-						selected: props.selected?.has(entry.key) === true,
-						editable: props.on_press !== undefined,
-						linked: entry.item.location_id !== undefined,
-					}}
-					points={svgPoints(deskOutline(entry.item))}
-					onPointerDown={(e: PointerEvent) => props.on_press?.(e, entry.key)}
-				/>
+				<>
+					<Show when={props.selected?.has(entry.key) === true}>
+						<ChairGlyph chair={deskChair(entry.item)} />
+					</Show>
+					<polygon
+						class="drawn-plan-desk"
+						classList={{
+							selected: props.selected?.has(entry.key) === true,
+							editable: props.on_press !== undefined,
+							linked: entry.item.location_id !== undefined,
+						}}
+						points={svgPoints(deskOutline(entry.item))}
+						onPointerDown={(e: PointerEvent) => props.on_press?.(e, entry.key)}
+					/>
+				</>
 			)}
 		</For>
 	)
@@ -446,12 +470,18 @@ export function DeskGroupLayer(
 					class="drawn-plan-desk-group"
 					onPointerDown={(e: PointerEvent) => props.on_press?.(e, entry.key)}
 				>
+					<Show when={props.selected?.has(entry.key) === true}>
+						<For each={deskGroupChairs(entry.item)}>
+							{(chair: Chair) => <ChairGlyph chair={chair} />}
+						</For>
+					</Show>
 					<For each={DESK_GROUP_DESKS}>
 						{(index: number) => (
 							<polygon
 								class="drawn-plan-desk"
 								classList={{
 									selected: props.selected?.has(entry.key) === true,
+									picked: props.selected?.has(`${entry.key}:${index}`) === true,
 									editable: props.on_press !== undefined,
 									linked: entry.item.location_ids[index] !== null,
 								}}

@@ -253,6 +253,46 @@ export function deskGroupArms(group: DeskGroupShape): Point[] {
 	)
 }
 
+/** A chair drawn at a desk: its center and the way its sitter faces, degrees on screen. */
+export interface Chair {
+	at: Point
+	degrees: number
+}
+
+/** Distance of a chair's center from the desk's front edge, cm. */
+const CHAIR_OFFSET = 22
+
+/** Chair in front of the front edge midpoint `front`, its sitter facing back along `out`. */
+function chairAt(front: Point, out: Point): Chair {
+	return {
+		at: along(front, out, CHAIR_OFFSET),
+		degrees: (Math.atan2(-out[1], -out[0]) * 180) / Math.PI,
+	}
+}
+
+/** The chair at a desk, in front of its front edge. */
+export function deskChair(desk: Pick<FloorplanDesk, 'a' | 'b' | 'depth'>): Chair {
+	const outline = deskOutline(desk)
+	const front: Point = [
+		((outline[2] as Point)[0] + (outline[3] as Point)[0]) / 2,
+		((outline[2] as Point)[1] + (outline[3] as Point)[1]) / 2,
+	]
+	return chairAt(front, leftNormal(direction(desk.a, desk.b)))
+}
+
+/** The chairs of a desk group, one in front of each desk. */
+export function deskGroupChairs(group: DeskGroupShape): Chair[] {
+	return DESK_GROUP_DESKS.map((index: number) => {
+		const front = deskGroupFront(group, index)
+		return chairAt(front, direction(group.center, front))
+	})
+}
+
+/** Middle of the front edge of desk `index` (0–2) of a group, on its curve. */
+export function deskGroupFront(group: DeskGroupShape, index: number): Point {
+	return along(group.center, heading(deskFacing(group, index)), group.depth - group.curve)
+}
+
 /**
  * Corners of desk `index` of a group: the divider ends on either side and
  * the front corners, from the divider before it clockwise.

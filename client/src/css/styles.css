@@ -7531,6 +7531,24 @@ a.rack-shelf-plate:hover {
 	stroke-width: calc(2px * var(--line-zoom, 1));
 }
 
+/* The desk of a selected group being linked. */
+.drawn-plan-desk.picked {
+	fill: color-mix(in srgb, var(--primary) 22%, var(--bg-raised));
+}
+
+/* The chair at a desk: shows which side it is used from. */
+.drawn-plan-chair rect {
+	fill: var(--bg-surface);
+	stroke: var(--text-secondary);
+	stroke-width: calc(1px * var(--line-zoom, 1));
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+
+.drawn-plan-chair .drawn-plan-chair-back {
+	fill: var(--text-secondary);
+}
+
 /* The dividers between the desks of a desk group. */
 .drawn-plan-desk-divider {
 	stroke: var(--text-secondary);
@@ -7810,6 +7828,11 @@ a.drawn-plan-name:hover {
 .drawn-plan-label-steps {
 	transform: scale(var(--inv-zoom)) translate(-50%, 90%);
 	pointer-events: auto;
+}
+
+/* Size of the selected desk, under it and its chairs. */
+.drawn-plan-label-below {
+	transform: scale(var(--inv-zoom)) translate(-50%, 25%);
 }
 
 /* A step outside the comfortable range. */

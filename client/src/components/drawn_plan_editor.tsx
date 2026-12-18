@@ -141,7 +141,6 @@ import {
 	MAX_DESK_DEPTH,
 	MAX_DESK_GROUP_ARM,
 	MAX_DESK_GROUP_DEPTH,
-	MAX_DESK_HEIGHT,
 	MAX_DRAWING_CM,
 	MAX_DRAWING_HEIGHT,
 	MAX_OPENING_WIDTH,
@@ -155,7 +154,6 @@ import {
 	MAX_WALL_THICKNESS,
 	MIN_DESK_DEPTH,
 	MIN_DESK_GROUP_ARM,
-	MIN_DESK_HEIGHT,
 	MIN_OPENING_HEIGHT,
 	MIN_OPENING_WIDTH,
 	MIN_PARTITION_HEIGHT,
@@ -230,8 +228,8 @@ import { readStored, writeStored } from '../lib/storage'
 import { locationOptions } from '../pages/locations/options'
 import { Combobox } from './combobox'
 import {
-	ANGLE_STEP,
 	along,
+	type Chair,
 	clampPoint,
 	constrainAngle,
 	contentExtent,
@@ -247,10 +245,12 @@ import {
 	DESK_GROUP_DESKS,
 	type DeskGroupShape,
 	defaultSteps,
-	deskGroupArms,
+	deskChair,
+	deskGroupChairs,
 	deskGroupCorners,
 	deskGroupDesk,
 	deskGroupEdges,
+	deskGroupFront,
 	deskOutline,
 	direction,
 	distance,
@@ -357,6 +357,22 @@ import { IconLabel } from './icon_label'
 import { MarkerGlyph, MarkerName, markerClasses, markerTitle } from './plan_markers'
 import { ScaleDistanceDialog } from './scale_distance_dialog'
 import type { StageZoom } from './zoom_viewport'
+
+/** Direction of `u` in degrees, clockwise from the x axis on screen. */
+function angleOf(u: Point): number {
+	return (Math.atan2(u[1], u[0]) * 180) / Math.PI
+}
+
+/** Front corners of a desk group, two per desk in desk order. */
+function groupFrontCorners(group: DeskGroupShape): Point[] {
+	return deskGroupCorners(group).slice(1 + DESK_GROUP_DESKS.length)
+}
+
+/** Resize cursor nearest to dragging toward `degrees` on screen. */
+function resizeCursor(degrees: number): string {
+	const step = ((Math.round(degrees / 45) % 4) + 4) % 4
+	return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][step] as string
+}
 
 /** Snap range on screen, px. */
 const SNAP_PX = 10
@@ -533,10 +549,51 @@ function armRange(depth: number): { min: number; max: number } {
 	}
 }
 
-/** `group` with `patch`, its front curve cut down to what still fits. */
+/** Deepest a desk group can be at all: one that still fits the longest dividers, cm. */
+const MAX_GROUP_DEPTH = Math.min(MAX_DESK_GROUP_DEPTH, MAX_DESK_GROUP_ARM * 2 - 1)
+
+function clampTo(value: number, range: { min: number; max: number }): number {
+	return Math.min(range.max, Math.max(range.min, value))
+}
+
+/** Share of the deepest fitting curve a newly curved desk group front gets: that of the default group. */
+const CURVE_SHARE: number = DEFAULT_DESK_GROUP.curve / maxCurve(DEFAULT_DESK_GROUP)
+
+/**
+ * `group` with `patch`: a changed divider length or depth moves the other
+ * one into range, and a curved front keeps its share of the deepest curve
+ * that fits.
+ */
 function resized<T extends NewDeskGroup>(group: T, patch: Partial<NewDeskGroup>): T {
 	const next = { ...group, ...patch }
-	return { ...next, curve: Math.min(next.curve, maxCurve(next)) }
+	if (patch.depth !== undefined && patch.arm === undefined) {
+		next.arm = clampTo(next.arm, armRange(next.depth))
+	} else {
+		next.depth = clampTo(next.depth, depthRange(next.arm))
+	}
+	const before = maxCurve(group)
+	const curve = patch.curve ?? (before > 0 ? (group.curve * maxCurve(next)) / before : 0)
+	return { ...next, curve: Math.min(round2(curve), maxCurve(next)) }
+}
+
+/** `group` scaled by `factor` around its center, within the size limits. */
+function scaledGroup<T extends NewDeskGroup>(group: T, factor: number): T {
+	const lowest = Math.max(MIN_DESK_GROUP_ARM / group.arm, MIN_DESK_DEPTH / group.depth)
+	const highest = Math.min(MAX_DESK_GROUP_ARM / group.arm, MAX_GROUP_DEPTH / group.depth)
+	const f = Math.min(highest, Math.max(lowest, factor))
+	return resized(group, { arm: Math.round(group.arm * f), depth: Math.round(group.depth * f) })
+}
+
+/** The desk of `group` whose side of the center `at` lies on. */
+function nearestGroupDesk(group: DeskGroupShape, at: Point): number {
+	const dot = (index: number): number => {
+		const u = direction(group.center, deskGroupFront(group, index))
+		return (at[0] - group.center[0]) * u[0] + (at[1] - group.center[1]) * u[1]
+	}
+	return DESK_GROUP_DESKS.reduce<number>(
+		(best: number, index: number) => (dot(index) > dot(best) ? index : best),
+		0,
+	)
 }
 
 /** An angle in degrees within 0–360. */
@@ -861,6 +918,9 @@ function TileThumb(props: { tile: CatalogTile }): JSX.Element {
 /** Width of the selection card, its gap to the selection and the viewport's edge, px. */
 const CARD_WIDTH = 288
 const CARD_GAP = 12
+
+/** Room the size chip under a selected desk takes, on screen, px. */
+const SIZE_CHIP_PX = 28
 
 /** Least height the card gets beside the selection before it moves to the viewport's corner, px. */
 const CARD_MIN_HEIGHT = 160
@@ -1281,7 +1341,34 @@ function NumberField(props: {
 	)
 }
 
-/** Rotation, divider length, depth and front curve of a desk group, each bounded by the others. */
+/** Straight or curved front of a desk group's desks. */
+function GroupFrontField(props: {
+	group: NewDeskGroup
+	on_commit: (patch: Partial<NewDeskGroup>) => void
+}): JSX.Element {
+	return (
+		<label>
+			<span>{t('drawnPlan.groupFront')}</span>
+			<select
+				class="drawn-plan-control"
+				value={props.group.curve > 0 ? 'curved' : 'straight'}
+				onChange={(e: Event & { currentTarget: HTMLSelectElement }) =>
+					props.on_commit({
+						curve:
+							e.currentTarget.value === 'curved'
+								? round2(CURVE_SHARE * maxCurve(props.group))
+								: 0,
+					})
+				}
+			>
+				<option value="straight">{t('drawnPlan.frontStraight')}</option>
+				<option value="curved">{t('drawnPlan.frontCurved')}</option>
+			</select>
+		</label>
+	)
+}
+
+/** Divider length, depth and front of a desk group; a changed length or depth moves the other into range. */
 function DeskGroupFields(props: {
 	group: NewDeskGroup
 	on_commit: (patch: Partial<NewDeskGroup>) => void
@@ -1289,35 +1376,20 @@ function DeskGroupFields(props: {
 	return (
 		<>
 			<NumberField
-				label={t('drawnPlan.rotation')}
-				value={props.group.rotation}
-				min={0}
-				max={360}
-				on_commit={(rotation: number) =>
-					props.on_commit({ rotation: normalDegrees(rotation) })
-				}
-			/>
-			<NumberField
 				label={t('drawnPlan.dividerLength')}
 				value={props.group.arm}
-				min={armRange(props.group.depth).min}
-				max={armRange(props.group.depth).max}
+				min={MIN_DESK_GROUP_ARM}
+				max={MAX_DESK_GROUP_ARM}
 				on_commit={(arm: number) => props.on_commit({ arm })}
 			/>
 			<NumberField
 				label={t('drawnPlan.groupDepth')}
 				value={props.group.depth}
-				min={depthRange(props.group.arm).min}
-				max={depthRange(props.group.arm).max}
+				min={MIN_DESK_DEPTH}
+				max={MAX_GROUP_DEPTH}
 				on_commit={(depth: number) => props.on_commit({ depth })}
 			/>
-			<NumberField
-				label={t('drawnPlan.frontCurve')}
-				value={props.group.curve}
-				min={0}
-				max={maxCurve(props.group)}
-				on_commit={(curve: number) => props.on_commit({ curve })}
-			/>
+			<GroupFrontField group={props.group} on_commit={props.on_commit} />
 		</>
 	)
 }
@@ -1612,6 +1684,31 @@ export function DrawnPlanEditor(props: {
 		setSelection(next ? [next] : [])
 	}
 	const selectedKeys = createMemo(() => new Set(selection().map(keyOf)))
+	/** Desk (0–2) of a desk group picked by a second click, for its link; kept with the group's key. */
+	const [groupDeskPick, setGroupDeskPick] = createSignal<{ key: string; index: number } | null>(
+		null,
+	)
+	/** The picked desk of the selected desk group; `null` while the whole group is edited. */
+	const groupDesk = (): number | null => {
+		const pick = groupDeskPick()
+		const current = selected()
+		return pick && current?.kind === 'deskGroup' && keyOf(current) === pick.key
+			? pick.index
+			: null
+	}
+	/** The picked desk, as an object a keyed `Show` remounts on. */
+	const pickedDesk = createMemo((): { index: number } | null => {
+		const index = groupDesk()
+		return index === null ? null : { index }
+	})
+	/** Keys the stage highlights: the selection, and a group's picked desk (`<group key>:<index>`). */
+	const stageSelectedKeys = createMemo((): Set<string> => {
+		const index = groupDesk()
+		const current = selected()
+		return index === null || !current
+			? selectedKeys()
+			: new Set([...selectedKeys(), `${keyOf(current)}:${index}`])
+	})
 	/** True while several items are selected. */
 	const multiple = (): boolean => selection().length > 1
 	/** Selection box being dragged over the sheet. */
@@ -2031,6 +2128,59 @@ export function DrawnPlanEditor(props: {
 			width,
 			height,
 		)
+	}
+
+	/**
+	 * Box of the selected desk or desk group with its chairs, which its size
+	 * chip sits under and the selection card keeps clear of; `null` for
+	 * anything else.
+	 */
+	const furnitureBox = createMemo((): Box | null => {
+		const desk = selectedDesk()
+		const group = selectedGroup()
+		const [outline, chairs] = desk
+			? [deskOutline(desk), [deskChair(desk)]]
+			: group
+				? [deskGroupCorners(group), deskGroupChairs(group)]
+				: [[], []]
+		if (outline.length === 0) {
+			return null
+		}
+		const reach = 30
+		return boxOf([
+			...outline,
+			...chairs.flatMap(({ at }: Chair): Point[] => [
+				[at[0] - reach, at[1] - reach],
+				[at[0] + reach, at[1] + reach],
+			]),
+		])
+	})
+
+	/** Width × depth of the selected desk or desk group, under it and its chairs. */
+	function SizeChip(chip: { width: number; depth: number }): JSX.Element {
+		return (
+			<Show when={furnitureBox()}>
+				{(box: () => Box) => (
+					<span
+						class="drawn-plan-label drawn-plan-label-below"
+						style={toPercent([(box().x0 + box().x1) / 2, box().y1])}
+					>
+						{t('drawnPlan.sizeChip', {
+							width: Math.round(chip.width),
+							depth: Math.round(chip.depth),
+						})}
+					</span>
+				)}
+			</Show>
+		)
+	}
+
+	/** Style of a corner handle at `at` of a shape around `center`: its cursor points away from the center. */
+	function cornerHandle(at: Point, center: Point): JSX.CSSProperties {
+		return {
+			...toPercent(at),
+			cursor: resizeCursor(angleOf([at[0] - center[0], at[1] - center[1]])),
+		}
 	}
 
 	/** Snap range in cm at the current zoom. */
@@ -2982,14 +3132,47 @@ export function DrawnPlanEditor(props: {
 		})
 	}
 
-	function dragDeskEnd(e: PointerEvent, desk: EditDesk, end: 'a' | 'b'): void {
-		const other = end === 'a' ? desk.b : desk.a
-		const targets = objectTargets(new Set([`desk:${desk.id}`]))
+	/**
+	 * Drags corner `index` of a desk's outline (`deskOutline`): the opposite
+	 * corner stays, the desk keeps its direction and front side, and length
+	 * and depth follow the pointer (10 cm steps while snapping).
+	 */
+	function dragDeskCorner(e: PointerEvent, desk: EditDesk, index: number): void {
+		const outline = deskOutline(desk)
+		const u = direction(desk.a, desk.b)
+		const n = direction(desk.a, outline[3] as Point)
+		const length = distance(desk.a, desk.b)
+		// Corners in the desk's own frame: x along the back edge, y toward the front.
+		const frame: Point[] = [
+			[0, 0],
+			[length, 0],
+			[length, desk.depth],
+			[0, desk.depth],
+		]
+		const [fx, fy] = frame[(index + 2) % 4] as Point
+		const [cx, cy] = frame[index] as Point
+		const size = (raw: number, min: number, max: number, ev: PointerEvent): number =>
+			Math.min(max, Math.max(min, snapping(ev) ? roundTo(raw, SNAP_STEP) : Math.round(raw)))
 		startEdit(e, (at: Point, ev: PointerEvent) => {
-			const to = snapTo(ev, at, other, targets)
-			if (distance(to, other) >= MIN_WALL) {
-				patchDesk(desk.id, { [end]: to })
-			}
+			const dx = (at[0] - desk.a[0]) * u[0] + (at[1] - desk.a[1]) * u[1] - fx
+			const dy = (at[0] - desk.a[0]) * n[0] + (at[1] - desk.a[1]) * n[1] - fy
+			// The dragged corner stays on its side of the fixed one.
+			const x =
+				fx +
+				Math.sign(cx - fx) *
+					size(Math.sign(cx - fx) * dx, MIN_DESK_DEPTH, MAX_DESK_LENGTH, ev)
+			const y =
+				fy +
+				Math.sign(cy - fy) *
+					size(Math.sign(cy - fy) * dy, MIN_DESK_DEPTH, MAX_DESK_DEPTH, ev)
+			const x0 = Math.min(x, fx)
+			const y0 = Math.min(y, fy)
+			const a = along(along(desk.a, u, x0), n, y0)
+			patchDesk(desk.id, {
+				a: roundPoint(a),
+				b: roundPoint(along(a, u, Math.abs(x - fx))),
+				depth: Math.abs(y - fy),
+			})
 		})
 	}
 
@@ -3022,8 +3205,14 @@ export function DrawnPlanEditor(props: {
 		if (pressSelection(e, { kind: 'deskGroup', id })) {
 			return
 		}
-		setSelected({ kind: 'deskGroup', id })
 		const from = stagePoint(e)
+		const current = selected()
+		if (current?.kind === 'deskGroup' && current.id === id) {
+			setGroupDeskPick({ key, index: nearestGroupDesk(group, from) })
+		} else {
+			setSelected({ kind: 'deskGroup', id })
+			setGroupDeskPick(null)
+		}
 		const { center } = group
 		const targets = objectTargets(new Set([key]))
 		startEdit(e, (at: Point, ev: PointerEvent) => {
@@ -3038,20 +3227,29 @@ export function DrawnPlanEditor(props: {
 		})
 	}
 
-	/** Drags the outer end of divider `index` around the group's center to rotate it, in 15° steps while snapping (Shift frees the angle). */
-	function rotateDeskGroup(e: PointerEvent, group: EditDeskGroup, index: number): void {
+	/**
+	 * Drags front corner `corner` (0–5, two per desk) of a desk group: the
+	 * group scales around its center; with Shift only its depth changes.
+	 */
+	function dragGroupCorner(e: PointerEvent, group: EditDeskGroup, corner: number): void {
+		const at0 = groupFrontCorners(group)[corner] as Point
+		const w = direction(group.center, at0)
+		const reach = distance(group.center, at0)
+		const facing = direction(group.center, deskGroupFront(group, Math.floor(corner / 2)))
 		startEdit(e, (at: Point, ev: PointerEvent) => {
-			const dx = at[0] - group.center[0]
-			const dy = at[1] - group.center[1]
-			if (Math.hypot(dx, dy) < MIN_WALL) {
-				return
-			}
-			// Divider `index` points 270° + 120° · index from the rotation.
-			let rotation = (Math.atan2(dy, dx) * 180) / Math.PI - 270 - 120 * index
-			if (snapping(ev) && !ev.shiftKey) {
-				rotation = roundTo(rotation, ANGLE_STEP)
-			}
-			patchDeskGroup(group.id, { rotation: normalDegrees(rotation) })
+			const rel: Point = [at[0] - group.center[0], at[1] - group.center[1]]
+			const next = ev.shiftKey
+				? resized(group, {
+						depth: clampTo(
+							Math.round(rel[0] * facing[0] + rel[1] * facing[1]),
+							depthRange(group.arm),
+						),
+					})
+				: scaledGroup(group, (rel[0] * w[0] + rel[1] * w[1]) / reach)
+			patchDeskGroup(group.id, {
+				...next,
+				center: groupCenter({ altKey: true }, next, next.center, allObjectTargets()),
+			})
 		})
 	}
 
@@ -5432,16 +5630,17 @@ export function DrawnPlanEditor(props: {
 	/**
 	 * Where the selection card floats in the viewport: below the selection's
 	 * box, or above it when there is more room there, kept inside the
-	 * viewport; in its top right corner when the box fills it.
+	 * viewport; in its top right corner when the box fills it. `reserve` px
+	 * under the box stay free for a label there.
 	 */
-	const cardStyle = (box: Box): JSX.CSSProperties => {
+	const cardStyle = (box: Box, reserve: number): JSX.CSSProperties => {
 		const { width, height } = zoom.size()
 		const scale = zoom.scale()
 		const offset = zoom.offset()
 		const view = zoom.view()
 		const x = (cm: number): number => offset.x + (cm / sheet().width) * width * scale
 		const y = (cm: number): number => offset.y + (cm / sheet().height) * height * scale
-		const roomBelow = view.height - y(box.y1) - CARD_GAP
+		const roomBelow = view.height - y(box.y1) - reserve - CARD_GAP
 		const roomAbove = y(box.y0) - CARD_GAP
 		if (Math.max(roomBelow, roomAbove) < CARD_MIN_HEIGHT) {
 			return {
@@ -5458,7 +5657,7 @@ export function DrawnPlanEditor(props: {
 		return roomBelow >= roomAbove
 			? {
 					left: `${center}px`,
-					top: `${Math.max(y(box.y1), 0) + CARD_GAP}px`,
+					top: `${Math.max(y(box.y1), 0) + reserve + CARD_GAP}px`,
 					transform: 'translateX(-50%)',
 					'max-height': `${roomBelow - CARD_GAP}px`,
 				}
@@ -5583,7 +5782,10 @@ export function DrawnPlanEditor(props: {
 						<section
 							class="drawn-plan-card"
 							aria-label={t('drawnPlan.selectionActions')}
-							style={cardStyle(box())}
+							style={cardStyle(
+								furnitureBox() ?? box(),
+								furnitureBox() ? SIZE_CHIP_PX : 0,
+							)}
 							onPointerDown={(e: PointerEvent) => e.stopPropagation()}
 						>
 							<header class="drawn-plan-card-head">
@@ -6432,38 +6634,6 @@ export function DrawnPlanEditor(props: {
 				<Match when={selectedDesk()}>
 					{(desk: () => EditDesk) => (
 						<div class="floorplan-inspector">
-							<NumberField
-								label={t('drawnPlan.length')}
-								value={distance(desk().a, desk().b)}
-								min={MIN_WALL}
-								max={MAX_DRAWING_CM}
-								on_commit={(value: number) => {
-									checkpoint()
-									patchDesk(desk().id, {
-										b: lengthened(desk().a, desk().b, value),
-									})
-								}}
-							/>
-							<NumberField
-								label={t('drawnPlan.depth')}
-								value={desk().depth}
-								min={MIN_DESK_DEPTH}
-								max={MAX_DESK_DEPTH}
-								on_commit={(value: number) => {
-									checkpoint()
-									patchDesk(desk().id, { depth: value })
-								}}
-							/>
-							<NumberField
-								label={t('drawnPlan.height')}
-								value={desk().height}
-								min={MIN_DESK_HEIGHT}
-								max={MAX_DESK_HEIGHT}
-								on_commit={(value: number) => {
-									checkpoint()
-									patchDesk(desk().id, { height: value })
-								}}
-							/>
 							<LocationField
 								value={desk().location_id}
 								locations={linkLocations() ?? []}
@@ -6487,80 +6657,65 @@ export function DrawnPlanEditor(props: {
 								}}
 							/>
 							<DeskEmployees location={desk().location_id} />
-							<button
-								type="button"
-								onClick={() => {
-									checkpoint()
-									patchDesk(desk().id, { a: desk().b, b: desk().a })
-								}}
-							>
-								{t('drawnPlan.flipDesk')}
-							</button>
 						</div>
 					)}
 				</Match>
 				<Match when={selectedGroup()}>
 					{(group: () => EditDeskGroup) => (
-						<div class="floorplan-inspector">
-							<DeskGroupFields
-								group={group()}
-								on_commit={(patch: Partial<NewDeskGroup>) =>
-									resizeDeskGroup(group(), patch)
-								}
-							/>
-							<NumberField
-								label={t('drawnPlan.height')}
-								value={group().height}
-								min={MIN_DESK_HEIGHT}
-								max={MAX_DESK_HEIGHT}
-								on_commit={(value: number) => {
-									checkpoint()
-									patchDeskGroup(group().id, { height: value })
-								}}
-							/>
-							<For each={DESK_GROUP_DESKS}>
-								{(index: number) => (
-									<>
-										<LocationField
-											label={t('drawnPlan.deskNumber', {
-												number: index + 1,
-											})}
-											value={group().location_ids[index] ?? undefined}
-											locations={linkLocations() ?? []}
-											known={knownLocations()}
-											on_commit={(id: number | undefined) =>
-												linkGroupDesk(group(), index, id)
-											}
-											add_label={t('drawnPlan.createDesk')}
-											on_add={(name: string) => {
-												const id = group().id
-												void addLinkLocation(
-													name,
-													'desk',
-													polygonCenter(deskGroupDesk(group(), index)),
-													(location_id) => {
-														const current = deskGroups().find(
-															(other: EditDeskGroup) =>
-																other.id === id,
-														)
-														if (current) {
-															linkGroupDesk(
-																current,
-																index,
-																location_id,
-															)
-														}
-													},
-												)
-											}}
-										/>
-										<DeskEmployees
-											location={group().location_ids[index] ?? undefined}
-										/>
-									</>
-								)}
-							</For>
-						</div>
+						<Show
+							when={pickedDesk()}
+							keyed
+							fallback={
+								<div class="floorplan-inspector">
+									<GroupFrontField
+										group={group()}
+										on_commit={(patch: Partial<NewDeskGroup>) =>
+											resizeDeskGroup(group(), patch)
+										}
+									/>
+									<p class="field-hint floorplan-inspector-field">
+										{t('drawnPlan.groupDeskHint')}
+									</p>
+								</div>
+							}
+						>
+							{({ index }: { index: number }) => (
+								<div class="floorplan-inspector">
+									<LocationField
+										label={t('drawnPlan.deskNumber', { number: index + 1 })}
+										value={group().location_ids[index] ?? undefined}
+										locations={linkLocations() ?? []}
+										known={knownLocations()}
+										on_commit={(id: number | undefined) =>
+											linkGroupDesk(group(), index, id)
+										}
+										add_label={t('drawnPlan.createDesk')}
+										on_add={(name: string) => {
+											const id = group().id
+											void addLinkLocation(
+												name,
+												'desk',
+												polygonCenter(deskGroupDesk(group(), index)),
+												(location_id) => {
+													const current = deskGroups().find(
+														(other: EditDeskGroup) => other.id === id,
+													)
+													if (current) {
+														linkGroupDesk(current, index, location_id)
+													}
+												},
+											)
+										}}
+									/>
+									<DeskEmployees
+										location={group().location_ids[index] ?? undefined}
+									/>
+									<button type="button" onClick={() => setGroupDeskPick(null)}>
+										{t('drawnPlan.wholeGroup')}
+									</button>
+								</div>
+							)}
+						</Show>
 					)}
 				</Match>
 				<Match when={selectedRoom()}>
@@ -6795,7 +6950,7 @@ export function DrawnPlanEditor(props: {
 								/>
 								<DeskGroupLayer
 									groups={stageGroups()}
-									selected={selectedKeys()}
+									selected={stageSelectedKeys()}
 									on_press={withRailTool(pressDeskGroup)}
 								/>
 							</Show>
@@ -7263,43 +7418,53 @@ export function DrawnPlanEditor(props: {
 						)}
 					</Show>
 					<Show when={selectedDesk()}>
-						{(desk: () => EditDesk) => (
+						{(desk: () => EditDesk) => {
+							const outline = (): Point[] => deskOutline(desk())
+							return (
+								<>
+									<For each={[0, 1, 2, 3]}>
+										{(index: number) => (
+											<div
+												class="floorplan-handle"
+												style={cornerHandle(
+													outline()[index] as Point,
+													polygonCenter(outline()),
+												)}
+												title={t('drawnPlan.dragToResize')}
+												onPointerDown={(e: PointerEvent) =>
+													dragDeskCorner(e, desk(), index)
+												}
+											/>
+										)}
+									</For>
+									<SizeChip
+										width={distance(desk().a, desk().b)}
+										depth={desk().depth}
+									/>
+								</>
+							)
+						}}
+					</Show>
+					<Show when={selectedGroup()}>
+						{(group: () => EditDeskGroup) => (
 							<>
-								<For each={['a', 'b'] as const}>
-									{(end: 'a' | 'b') => (
+								<For each={[0, 1, 2, 3, 4, 5]}>
+									{(corner: number) => (
 										<div
-											class="floorplan-handle floorplan-handle-vertex"
-											style={toPercent(desk()[end])}
-											title={t('drawnPlan.deskCorner')}
+											class="floorplan-handle"
+											style={cornerHandle(
+												groupFrontCorners(group())[corner] as Point,
+												group().center,
+											)}
+											title={t('drawnPlan.groupSize')}
 											onPointerDown={(e: PointerEvent) =>
-												dragDeskEnd(e, desk(), end)
+												dragGroupCorner(e, group(), corner)
 											}
 										/>
 									)}
 								</For>
-								<span
-									class="drawn-plan-label"
-									style={toPercent(midpoint(desk().a, desk().b))}
-								>
-									{formatLength(distance(desk().a, desk().b))}
-								</span>
+								<SizeChip width={group().arm} depth={group().depth} />
 							</>
-						)}
-					</Show>
-					<Show when={selectedGroup()}>
-						{(group: () => EditDeskGroup) => (
-							<For each={deskGroupArms(group())}>
-								{(end: Point, index: () => number) => (
-									<div
-										class="floorplan-handle floorplan-handle-vertex"
-										style={toPercent(end)}
-										title={t('drawnPlan.dividerEnd')}
-										onPointerDown={(e: PointerEvent) =>
-											rotateDeskGroup(e, group(), index())
-										}
-									/>
-								)}
-							</For>
 						)}
 					</Show>
 					<Show when={selectedRoom()}>
