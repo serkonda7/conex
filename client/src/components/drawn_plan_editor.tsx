@@ -216,7 +216,12 @@ import {
 	fetch_drawing_locations,
 	put_drawing,
 } from '../api/floorplan_drawings'
-import { fetch_location_employees } from '../api/tenancy'
+import {
+	create_location,
+	fetch_location,
+	fetch_location_employees,
+	type LocationType,
+} from '../api/tenancy'
 import { locale, type MessageKey, t, tp } from '../i18n'
 import { pillarShapeOptions } from '../i18n/labels'
 import { createRowsFor, useAction } from '../lib/resource'
@@ -1410,6 +1415,10 @@ function LocationField(props: {
 	/** Names of linked locations missing from `locations` (hidden or deleted). */
 	known: Map<number, string>
 	on_commit: (value: number | undefined) => void
+	/** Creates a location named after the search text and links it. */
+	on_add: (name: string) => void
+	/** Text of the pinned create entry. */
+	add_label: string
 }): JSX.Element {
 	const id = createUniqueId()
 	return (
@@ -1421,6 +1430,8 @@ function LocationField(props: {
 				onChange={(raw: string) => props.on_commit(raw === '' ? undefined : Number(raw))}
 				options={linkOptions(props.locations, props.value, props.known)}
 				emptyLabel={t('drawnPlan.noLocation')}
+				onAdd={props.on_add}
+				addLabel={props.add_label}
 			/>
 		</div>
 	)
@@ -1438,6 +1449,8 @@ function RoomLocationField(props: {
 	/** Locations other rooms of the plan link to. */
 	taken: ReadonlySet<number>
 	on_commit: (value: number | undefined) => void
+	/** Creates a room named after the search text and links it. */
+	on_add: (name: string) => void
 }): JSX.Element {
 	const options = (): ComboboxOption[] =>
 		linkOptions(
@@ -1457,6 +1470,8 @@ function RoomLocationField(props: {
 				onChange={(raw: string) => props.on_commit(raw === '' ? undefined : Number(raw))}
 				options={options()}
 				emptyLabel={t('drawnPlan.noRoom')}
+				onAdd={props.on_add}
+				addLabel={t('drawnPlan.createRoom')}
 			/>
 		</div>
 	)
@@ -1673,7 +1688,59 @@ export function DrawnPlanEditor(props: {
 		setError,
 	)
 	const [candidates] = createRowsFor(() => props.drawing.id, fetch_drawing_candidates, setError)
-	const [linkLocations] = createRowsFor(() => props.drawing.id, fetch_drawing_locations, setError)
+	const [linkLocations, { refetch: refetchLinkLocations }] = createRowsFor(
+		() => props.drawing.id,
+		fetch_drawing_locations,
+		setError,
+	)
+	const createAction = useAction(setError)
+
+	/**
+	 * Creates a `type` location named `name` for a picker and hands its id to
+	 * `link` once the pickers list it. It goes under the linked room at `at`,
+	 * else under the plan's location (top level on a site's plan). The location
+	 * exists right away; Cancel only drops the link.
+	 */
+	async function addLinkLocation(
+		name: string,
+		type: LocationType,
+		at: Point | null,
+		link: (id: number) => void,
+	): Promise<void> {
+		if (name === '') {
+			setError(t('drawnPlan.createNeedsName'))
+			return
+		}
+		const room = at === null ? undefined : roomAt(at, rooms())
+		const parent = room?.location_id ?? props.drawing.location_id
+		let created: number | undefined
+		await createAction.run(async () => {
+			const site =
+				props.drawing.site_id === null
+					? (await fetch_location(props.drawing.location_id ?? 0)).map(
+							(row) => row.site_id,
+						)
+					: Result.ok(props.drawing.site_id)
+			if (Result.isError(site)) {
+				return site
+			}
+			const res = await create_location({
+				name,
+				type,
+				site_id: site.value,
+				parent_id: parent,
+			})
+			if (Result.isOk(res)) {
+				created = res.value.id
+			}
+			return res
+		})
+		if (created !== undefined) {
+			await refetchLinkLocations()
+			link(created)
+		}
+	}
+
 	/** Names of every location a desk, desk group, room or tray may show: those linked on load, then the candidates. */
 	const knownLocations = createMemo(() =>
 		locationNames([...props.drawing.linked_locations, ...(linkLocations() ?? [])]),
@@ -6350,6 +6417,14 @@ export function DrawnPlanEditor(props: {
 									checkpoint()
 									patchTray(tray().id, { location_id })
 								}}
+								add_label={t('drawnPlan.createLocation')}
+								on_add={(name: string) => {
+									const id = tray().id
+									void addLinkLocation(name, 'other', null, (location_id) => {
+										checkpoint()
+										patchTray(id, { location_id })
+									})
+								}}
 							/>
 						</div>
 					)}
@@ -6397,6 +6472,19 @@ export function DrawnPlanEditor(props: {
 									checkpoint()
 									patchDesk(desk().id, { location_id })
 								}}
+								add_label={t('drawnPlan.createDesk')}
+								on_add={(name: string) => {
+									const id = desk().id
+									void addLinkLocation(
+										name,
+										'desk',
+										polygonCenter(deskOutline(desk())),
+										(location_id) => {
+											checkpoint()
+											patchDesk(id, { location_id })
+										},
+									)
+								}}
 							/>
 							<DeskEmployees location={desk().location_id} />
 							<button
@@ -6443,6 +6531,28 @@ export function DrawnPlanEditor(props: {
 											on_commit={(id: number | undefined) =>
 												linkGroupDesk(group(), index, id)
 											}
+											add_label={t('drawnPlan.createDesk')}
+											on_add={(name: string) => {
+												const id = group().id
+												void addLinkLocation(
+													name,
+													'desk',
+													polygonCenter(deskGroupDesk(group(), index)),
+													(location_id) => {
+														const current = deskGroups().find(
+															(other: EditDeskGroup) =>
+																other.id === id,
+														)
+														if (current) {
+															linkGroupDesk(
+																current,
+																index,
+																location_id,
+															)
+														}
+													},
+												)
+											}}
 										/>
 										<DeskEmployees
 											location={group().location_ids[index] ?? undefined}
@@ -6474,6 +6584,13 @@ export function DrawnPlanEditor(props: {
 									on_commit={(location_id: number | undefined) => {
 										checkpoint()
 										patchRoom(room().id, { location_id })
+									}}
+									on_add={(name: string) => {
+										const id = room().id
+										void addLinkLocation(name, 'room', null, (location_id) => {
+											checkpoint()
+											patchRoom(id, { location_id })
+										})
 									}}
 								/>
 							</Show>
