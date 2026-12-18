@@ -96,7 +96,7 @@ export function ManufacturerDetailPage(props: { id: number }): JSX.Element {
 					<section>
 						<h4>{t('manufacturer.section.contact')}</h4>
 						<dl>
-							<dt>{t('manufacturer.website')}</dt>
+							<dt>{t('common.website')}</dt>
 							<dd>
 								<Show when={manufacturer()?.website} fallback="—">
 									{(url: () => string): JSX.Element => <SpecLink url={url()} />}

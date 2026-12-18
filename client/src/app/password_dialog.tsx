@@ -3,7 +3,7 @@ import { createSignal, type JSX, Show } from 'solid-js'
 import { change_password } from '../api/auth'
 import { InlineError } from '../components/feedback'
 import { TextField } from '../components/form'
-import { Modal } from '../components/modal'
+import { Modal, ModalFormActions } from '../components/modal'
 import { t } from '../i18n'
 
 /** Self-service password change, opened from the account menu. */
@@ -76,17 +76,10 @@ export function PasswordDialog(props: { on_close: () => void }): JSX.Element {
 						autocomplete="new-password"
 						required
 					/>
-					<div class="modal-actions">
-						<button
-							type="submit"
-							disabled={!current() || !next() || !confirm() || submitting()}
-						>
-							{t('common.save')}
-						</button>
-						<button type="button" onClick={props.on_close}>
-							{t('common.cancel')}
-						</button>
-					</div>
+					<ModalFormActions
+						disabled={!current() || !next() || !confirm() || submitting()}
+						on_close={props.on_close}
+					/>
 				</form>
 				<InlineError message={error()} alert />
 			</Show>

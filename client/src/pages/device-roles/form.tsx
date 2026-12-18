@@ -14,17 +14,12 @@ import {
 	NameField,
 	SelectField,
 } from '../../components/form'
-import { treeIcons, treePaths } from '../../components/tree_name'
 import { t } from '../../i18n'
-import {
-	deviceRoleAssignmentOptions,
-	deviceRoleIconOptions,
-	deviceRoleLabel,
-} from '../../i18n/labels'
+import { deviceRoleAssignmentOptions, deviceRoleIconOptions } from '../../i18n/labels'
 import { type FormValues, id_value, submit_entity_form, text, useEntityForm } from '../../lib/form'
-import { deviceRoleIcon } from '../../lib/icons'
 import { createRows } from '../../lib/resource'
 import { parseId, queryParam, useFormReturnRoute } from '../../lib/router'
+import { deviceRoleOptions } from './options'
 
 /** Device role create (`id` omitted) or edit form. */
 function DeviceRoleForm(props: { id?: number }): JSX.Element {
@@ -68,15 +63,7 @@ function DeviceRoleForm(props: { id?: number }): JSX.Element {
 				}
 			}
 		}
-		const paths = treePaths(all, deviceRoleLabel)
-		const icons = treeIcons(all)
-		return all
-			.filter((role) => !excluded.has(role.id))
-			.map((role) => ({
-				value: role.id,
-				label: paths.get(role.id) ?? deviceRoleLabel(role),
-				icon: deviceRoleIcon(icons.get(role.id)),
-			}))
+		return deviceRoleOptions(all).filter((option) => !excluded.has(option.value as number))
 	})
 
 	const selectedIcon = (): DeviceRoleIcon | null =>

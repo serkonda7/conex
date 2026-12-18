@@ -22,7 +22,7 @@ import { NameWithPlan, PlanButton } from '../../components/plan_tree'
 import { t, tp } from '../../i18n'
 import { yesNoOptions } from '../../i18n/labels'
 import { useNameOf } from '../../lib/lookup'
-import { createRows } from '../../lib/resource'
+import { createRows, createRowsFor } from '../../lib/resource'
 import { parseId } from '../../lib/router'
 import { tenantContext, tenantContextFilters } from '../../lib/tenant_context'
 
@@ -49,6 +49,8 @@ export function SitesPage(): JSX.Element {
 	const [filterTenant] = useQueryFilter('tenant')
 	const [filterGroup, setFilterGroup] = useQueryFilterList('group')
 	const [filterPlan, setFilterPlan] = useQueryFilterList('has_floorplan')
+	const tenantFilters = (): ReturnType<typeof tenantContextFilters> =>
+		tenantContextFilters(parseId(filterTenant()) ?? undefined)
 	const list = useEntityList({
 		noun: 'noun.site',
 		sort: 'name' as SiteSort,
@@ -56,14 +58,15 @@ export function SitesPage(): JSX.Element {
 			group: idsOf(filterGroup()),
 			// Both values chosen is the same as no filter.
 			has_floorplan: filterPlan().length === 1 ? filterPlan()[0] === 'true' : undefined,
-			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
+			...tenantFilters(),
 		}),
 		fetch: fetch_sites,
 		remove: delete_site,
 	})
 	const [tenants] = createRows(fetch_tenants, list.setError)
-	// A failed group lookup degrades to raw ids rather than an error.
-	const [groups] = createRows(fetch_site_groups)
+	// Group options follow the tenant. A failed group lookup degrades to raw
+	// ids rather than an error.
+	const [groups] = createRowsFor(tenantFilters, fetch_site_groups)
 	const tenantName = useNameOf(tenants)
 	const groupName = useNameOf(groups)
 

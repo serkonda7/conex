@@ -215,14 +215,14 @@ export async function listUsers(params: UserListParams): Promise<UserPage> {
 		employee: employees.name,
 		role: roles.name,
 	}[params.sort]
-	const rows = await selectUserJson(where, params.limit, offsetOf(params), [
-		orderOf(orderColumn, params.order),
+	const [rows, [total]] = await Promise.all([
+		selectUserJson(where, params.limit, offsetOf(params), [orderOf(orderColumn, params.order)]),
+		getDb()
+			.select({ n: count() })
+			.from(users)
+			.leftJoin(employees, eq(employees.id, users.employee_id))
+			.where(where),
 	])
-	const [total] = await getDb()
-		.select({ n: count() })
-		.from(users)
-		.leftJoin(employees, eq(employees.id, users.employee_id))
-		.where(where)
 	return pageOf(rows, total?.n ?? 0, params)
 }
 

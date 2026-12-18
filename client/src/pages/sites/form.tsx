@@ -1,5 +1,5 @@
 import type { InputEventAndTarget, SiteCreate } from 'shared/src/types'
-import { createEffect, createMemo, createSignal, type JSX, Show } from 'solid-js'
+import { createEffect, createSignal, type JSX, Show } from 'solid-js'
 import {
 	create_site,
 	fetch_site,
@@ -29,9 +29,9 @@ import {
 	text,
 	useEntityForm,
 } from '../../lib/form'
-import { createRows } from '../../lib/resource'
+import { createRows, createRowsFor } from '../../lib/resource'
 import { parseId, queryParam, useFormReturnRoute } from '../../lib/router'
-import { newObjectTenantId, rowsOfTenant } from '../../lib/tenant_context'
+import { newObjectTenantId } from '../../lib/tenant_context'
 
 /** Street, postcode and city of one site address. */
 interface Address {
@@ -122,15 +122,20 @@ function SiteForm(props: { id?: number }): JSX.Element {
 		},
 	})
 	const [tenants] = createRows(fetch_tenants, form.setError)
-	const [groups] = createRows(fetch_site_groups, form.setError)
 	const tenant = (): number | null => (form.editing ? parseId(tenantId()) : newObjectTenantId())
-	// New sites only offer the groups of their tenant.
-	const groupOptions = createMemo(() =>
-		form.editing ? (groups() ?? []) : rowsOfTenant(groups() ?? [], tenant()),
+	// Only the groups of the site's tenant; another tenant drops the picked group.
+	const [groups] = createRowsFor(
+		() => {
+			const id = tenant()
+			return id === null ? null : { tenant: id }
+		},
+		fetch_site_groups,
+		form.setError,
 	)
 	createEffect(() => {
 		const id = parseId(groupId())
-		if (id !== null && groups() !== undefined && !groupOptions().some((g) => g.id === id)) {
+		const rows = groups()
+		if (id !== null && rows !== undefined && !rows.some((g) => g.id === id)) {
 			setGroupId('')
 		}
 	})
@@ -196,7 +201,7 @@ function SiteForm(props: { id?: number }): JSX.Element {
 				label={t('common.group')}
 				value={groupId()}
 				onChange={setGroupId}
-				options={row_options(groupOptions())}
+				options={row_options(groups() ?? [])}
 				emptyLabel={t('common.noGroup')}
 			/>
 			<DescriptionField

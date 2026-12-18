@@ -29,6 +29,15 @@
 import { Result } from 'better-result'
 import type { Context } from 'hono'
 import { inScope, type TenantFilterParams } from './db/list'
+import {
+	deviceTenant,
+	locationTenant,
+	locationTenants,
+	rackTenant,
+	shelfTenant,
+	siteGroupTenant,
+	siteTenant,
+} from './db/owners'
 import { resolveTenantGroupIds } from './db/tenancy'
 import type { CurrentUser, Permission } from './types'
 import { jsonError } from './util/http'
@@ -37,6 +46,7 @@ import { sendResult } from './util/result_response'
 const OUTSIDE_SCOPE = 'Forbidden: outside your tenant scope'
 const CABLE_OUTSIDE_SCOPE = 'Cable endpoints are outside your tenant scope'
 const TENANT_REQUIRED = 'Select one of your tenants for the new object'
+const REF_OUTSIDE_SCOPE = 'Forbidden: references an object outside your tenant scope'
 
 /** The authenticated requester attached by `authMiddleware`. */
 export function requestUser(c: Context): CurrentUser {
@@ -123,6 +133,73 @@ export function checkTenants(c: Context, tenants: readonly number[]): Response |
 /** Single-object scope gate for a cable, given its endpoint tenants. */
 export function checkCable(c: Context, tenants: [number | null, number | null]): Response | null {
 	return canAccessCable(requestUser(c), tenants) ? null : forbidden(c, CABLE_OUTSIDE_SCOPE)
+}
+
+/** Rows a write points at (a device's rack, a site's group, …), by kind. */
+export interface TenantRefs {
+	site?: number | null
+	site_group?: number | null
+	location?: number | null
+	rack?: number | null
+	shelf?: number | null
+	device?: number | null
+}
+
+const REF_TENANT: Record<keyof TenantRefs, (id: number) => Promise<number | null | undefined>> = {
+	site: siteTenant,
+	site_group: siteGroupTenant,
+	location: locationTenant,
+	rack: rackTenant,
+	shelf: shelfTenant,
+	device: deviceTenant,
+}
+
+/**
+ * The reference `next` of an update, `undefined` when it stays `current`:
+ * a row kept as it is needs no new check (e.g. a device in a shared rack).
+ */
+export function changedRef(
+	next: number | null | undefined,
+	current: number | null | undefined,
+): number | null | undefined {
+	return next === current ? undefined : next
+}
+
+/**
+ * Reference gate of a write: scoped requesters may only point at rows of
+ * their own tenants, which leaves out shared (tenant-less) rows, as they
+ * cannot see them. Missing rows pass, so the service answers 404.
+ */
+export async function checkRefs(c: Context, refs: TenantRefs): Promise<Response | null> {
+	const user = requestUser(c)
+	if (scopeTenantIds(user) === null) {
+		return null
+	}
+	for (const [kind, id] of Object.entries(refs) as [keyof TenantRefs, number | null][]) {
+		if (id === undefined || id === null) {
+			continue
+		}
+		const tenant = await REF_TENANT[kind](id)
+		if (tenant !== undefined && !canAccessTenant(user, tenant)) {
+			return forbidden(c, REF_OUTSIDE_SCOPE)
+		}
+	}
+	return null
+}
+
+/** `checkRefs` for a list of locations (e.g. an employee's desks). */
+export async function checkLocationRefs(
+	c: Context,
+	ids: readonly number[],
+): Promise<Response | null> {
+	const user = requestUser(c)
+	if (scopeTenantIds(user) === null) {
+		return null
+	}
+	const tenants = await locationTenants(ids)
+	return tenants.every((tenant) => canAccessTenant(user, tenant))
+		? null
+		: forbidden(c, REF_OUTSIDE_SCOPE)
 }
 
 /**

@@ -165,7 +165,7 @@ function TenantForm(props: { id?: number }): JSX.Element {
 			/>
 			<TextField
 				id={`${prefix}-website`}
-				label={t('tenant.website')}
+				label={t('common.website')}
 				placeholder={t('tenant.websitePlaceholder')}
 				maxLength={200}
 				value={website()}

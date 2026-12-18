@@ -10,10 +10,10 @@ import { fetch_all_pages } from '../../api/client'
 import { type DeviceRoleListRow, fetch_device_roles } from '../../api/device_roles'
 import { fetch_manufacturers, type ManufacturerListRow } from '../../api/templates'
 import type { FormOption } from '../../components/form'
-import { treeIcons, treePaths } from '../../components/tree_name'
+import { treePaths } from '../../components/tree_name'
 import { deviceRoleLabel } from '../../i18n/labels'
-import { deviceRoleIcon } from '../../lib/icons'
 import { createRows, type ErrorSink } from '../../lib/resource'
+import { deviceRoleOptions } from '../device-roles/options'
 
 // Module-level loaders, so pages share their cached rows.
 const loadRoles = (): Promise<Result<DeviceRoleListRow[], Error>> =>
@@ -40,26 +40,18 @@ export function useRuleOptions(onError?: ErrorSink): RuleOptions {
 	)
 
 	const all = createMemo((): Record<BundleRuleIdField, FormOption[]> => {
-		const roleRows = roles() ?? []
-		const paths = treePaths(roleRows, deviceRoleLabel)
-		const icons = treeIcons(roleRows)
 		return {
-			device_role: roleRows.map((role) => ({
-				value: role.id,
-				label: paths.get(role.id) ?? deviceRoleLabel(role),
-				icon: deviceRoleIcon(icons.get(role.id)),
-			})),
+			device_role: deviceRoleOptions(roles() ?? []),
 			manufacturer: (manufacturers() ?? []).map((m) => ({ value: m.id, label: m.name })),
 		}
 	})
+	// Rule summaries name a role by its full `parent > child` path, as they
+	// show no picker detail.
 	const names = createMemo(
-		(): Record<BundleRuleIdField, Map<number, string>> =>
-			Object.fromEntries(
-				Object.entries(all()).map(([field, options]) => [
-					field,
-					new Map(options.map((o) => [Number(o.value), o.label])),
-				]),
-			) as Record<BundleRuleIdField, Map<number, string>>,
+		(): Record<BundleRuleIdField, Map<number, string>> => ({
+			device_role: treePaths(roles() ?? [], deviceRoleLabel),
+			manufacturer: new Map(all().manufacturer.map((o) => [Number(o.value), o.label])),
+		}),
 	)
 	const roleLabels = createMemo(
 		() => new Map((roles() ?? []).map((role) => [role.id, deviceRoleLabel(role)])),

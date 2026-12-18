@@ -202,7 +202,7 @@ export function FilterTable<TRow>(
 			saveLayoutChoiceLabel: t('table.filterLayout'),
 			noLayoutLabel: t('table.noLayout'),
 			clearSavedFilterLabel: t('table.clearSavedFilter'),
-			removeLabel: t('table.removeValue'),
+			removeLabel: t('common.remove'),
 			isLabel: t('table.is'),
 			isNotLabel: t('table.isNot'),
 			conditionLabel: t('table.condition'),

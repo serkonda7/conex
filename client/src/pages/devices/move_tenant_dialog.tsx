@@ -7,7 +7,7 @@ import { update_virtual_machine } from '../../api/virtual_machines'
 import { InlineError } from '../../components/feedback'
 import { Hint, row_options, SelectField } from '../../components/form'
 import type { RowMenuAction } from '../../components/list_page'
-import { Modal } from '../../components/modal'
+import { Modal, ModalFormActions } from '../../components/modal'
 import { t, tp } from '../../i18n'
 import { createRows, useAction } from '../../lib/resource'
 import { parseId } from '../../lib/router'
@@ -89,14 +89,11 @@ export function MoveTenantDialog(props: MoveTenantDialogProps): JSX.Element {
 						</Hint>
 					}
 				/>
-				<div class="modal-actions">
-					<button type="submit" disabled={tenantId() === '' || save.pending()}>
-						{t('device.moveTenant')}
-					</button>
-					<button type="button" onClick={props.on_close}>
-						{t('common.cancel')}
-					</button>
-				</div>
+				<ModalFormActions
+					disabled={tenantId() === '' || save.pending()}
+					submitLabel={t('device.moveTenant')}
+					on_close={props.on_close}
+				/>
 			</form>
 			<InlineError message={error()} alert />
 		</Modal>

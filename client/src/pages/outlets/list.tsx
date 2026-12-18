@@ -19,6 +19,7 @@ import { usePagedList } from '../../lib/paged_list'
 import { createRowsFor } from '../../lib/resource'
 import { parseId } from '../../lib/router'
 import { tenantContext, tenantContextFilters } from '../../lib/tenant_context'
+import { locationOptions } from '../locations/options'
 
 /**
  * /outlets — read-only list of outlets (patch-panel rear ports with a
@@ -64,7 +65,10 @@ export function OutletsPage(): JSX.Element {
 			{
 				key: 'location',
 				label: tp('entity.location', 1),
-				options: idOptions(locations()),
+				options: locationOptions(locations() ?? []).map((o) => ({
+					...o,
+					value: String(o.value),
+				})),
 				value: filterLocation,
 				onChange: setFilterLocation,
 			},

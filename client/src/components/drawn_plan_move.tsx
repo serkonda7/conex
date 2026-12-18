@@ -1,7 +1,7 @@
 /**
- * Moves a floor plan to another site or location: one without a plan, and
- * no room or desk (those are drawn on their floor's plan). The server checks
- * that the plan's markers and links lie within the target.
+ * Moves a floor plan to another site or location of its tenant: one without
+ * a plan, and no room or desk (those are drawn on their floor's plan). The
+ * server checks that the plan's markers and links lie within the target.
  */
 import { IconArrowsExchange } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
@@ -12,22 +12,24 @@ import {
 	type FloorplanDrawingJson,
 	move_drawing,
 } from '../api/floorplan_drawings'
-import { fetch_location, fetch_locations, fetch_sites } from '../api/tenancy'
+import { fetch_location, fetch_locations, fetch_site, fetch_sites } from '../api/tenancy'
 import { t, tp } from '../i18n'
-import { createRecord, createRows, createRowsFor, useAction } from '../lib/resource'
+import { createRecord, createRowsFor, useAction } from '../lib/resource'
 import { parseId } from '../lib/router'
 import { locationOptions } from '../pages/locations/options'
 import { InlineError } from './feedback'
 import { Hint, row_options, SelectField } from './form'
 import type { RowMenuAction } from './list_page'
-import { Modal } from './modal'
+import { Modal, ModalFormActions } from './modal'
 
 /** ⋯ menu item that opens the {@link MovePlanDialog}. */
 export function movePlanAction(onSelect: () => void): RowMenuAction {
 	return { label: t('drawnPlan.move'), icon: IconArrowsExchange, onSelect }
 }
 
-const fetchPlannedSites = (): ReturnType<typeof fetch_sites> => fetch_sites({ has_floorplan: true })
+const fetchTenantSites = (tenant: number): ReturnType<typeof fetch_sites> => fetch_sites({ tenant })
+const fetchPlannedSites = (tenant: number): ReturnType<typeof fetch_sites> =>
+	fetch_sites({ tenant, has_floorplan: true })
 const fetchSiteLocations = (site: number): ReturnType<typeof fetch_locations> =>
 	fetch_locations({ site: [site] })
 const fetchPlannedLocations = (site: number): ReturnType<typeof fetch_locations> =>
@@ -52,8 +54,15 @@ export function MovePlanDialog(props: {
 			setSiteId(String(loaded.site_id))
 		}
 	})
-	const [sites] = createRows(fetch_sites, setError)
-	const [plannedSites] = createRows(fetchPlannedSites, setError)
+	// Targets: the sites of the plan's tenant.
+	const [home] = createRecord(
+		() => props.drawing.site_id ?? owner()?.site_id,
+		fetch_site,
+		setError,
+	)
+	const tenant = (): number | undefined => home()?.tenant_id
+	const [sites] = createRowsFor(tenant, fetchTenantSites, setError)
+	const [plannedSites] = createRowsFor(tenant, fetchPlannedSites, setError)
 	const [locations] = createRowsFor(() => parseId(siteId()), fetchSiteLocations, setError)
 	const [plannedLocations] = createRowsFor(
 		() => parseId(siteId()),
@@ -129,14 +138,11 @@ export function MovePlanDialog(props: {
 					}
 					hint={<Hint>{t('drawnPlan.moveHint')}</Hint>}
 				/>
-				<div class="modal-actions">
-					<button type="submit" disabled={target() === null || save.pending()}>
-						{t('drawnPlan.move')}
-					</button>
-					<button type="button" onClick={props.on_close}>
-						{t('common.cancel')}
-					</button>
-				</div>
+				<ModalFormActions
+					disabled={target() === null || save.pending()}
+					submitLabel={t('drawnPlan.move')}
+					on_close={props.on_close}
+				/>
 			</form>
 			<InlineError message={error()} alert />
 		</Modal>

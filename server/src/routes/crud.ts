@@ -3,7 +3,9 @@ import { Result } from 'better-result'
 import { type Context, Hono } from 'hono'
 import { type DeleteQuery, DeleteQuerySchema } from 'shared/src/schemas'
 import type * as v from 'valibot'
+import type { TenantRefs } from '../authz'
 import {
+	checkRefs,
 	checkTenant,
 	checkUpdateTenant,
 	listTenantScope,
@@ -40,6 +42,12 @@ interface CrudOptions<Row> {
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: validated create bodies vary per entity
 	createTenant?: (body: any) => Promise<number | null | undefined>
+	/**
+	 * Tenant-bearing rows a create body (`current` omitted) or an update body
+	 * points at, for `checkRefs`; on update only the changed ones (`changedRef`).
+	 */
+	// biome-ignore lint/suspicious/noExplicitAny: validated bodies and rows vary per entity
+	refs?: (body: any, current?: any) => TenantRefs
 	/** Extra list filters picked from the validated query, e.g. `(q) => ({ group: q.group })`. */
 	// biome-ignore lint/suspicious/noExplicitAny: validated query shapes vary per entity
 	filters?: (query: any) => Record<string, unknown>
@@ -110,6 +118,10 @@ export function makeTenantApp(
 				const body = c.req.valid('json') as Record<string, unknown> & {
 					tenant_id?: number | null
 				}
+				const refsDenied = opts.refs ? await checkRefs(c, opts.refs(body)) : null
+				if (refsDenied) {
+					return refsDenied
+				}
 				if (opts.createTenant) {
 					const derived = await opts.createTenant(body)
 					return checkTenant(c, derived) ?? sendCreated(c, await opts.create(body))
@@ -139,6 +151,7 @@ export function makeTenantApp(
 				}
 				return (
 					checkUpdateTenant(c, current.value.tenant_id, body.tenant_id) ??
+					(opts.refs ? await checkRefs(c, opts.refs(body, current.value)) : null) ??
 					sendResult(c, await opts.update(id, body))
 				)
 			},

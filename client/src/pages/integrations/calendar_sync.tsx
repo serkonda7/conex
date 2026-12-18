@@ -357,7 +357,7 @@ function TechnicianRow(props: {
 							disabled={action.pending()}
 							onClick={() => void handleRemove()}
 						>
-							{t('calendarSync.unmap')}
+							{t('common.remove')}
 						</button>
 					</Show>
 				</div>

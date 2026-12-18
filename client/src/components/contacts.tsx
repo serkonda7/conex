@@ -171,8 +171,8 @@ export function ContactListField<T>(props: {
 										<button
 											type="button"
 											class="contact-remove"
-											aria-label={t('employee.removeEntry')}
-											title={t('employee.removeEntry')}
+											aria-label={t('common.remove')}
+											title={t('common.remove')}
 											onClick={() =>
 												props.onChange(
 													props.rows.filter((_, i) => i !== index),
@@ -204,11 +204,10 @@ export function ContactListField<T>(props: {
 				type="button"
 				class="contact-add"
 				classList={{ 'contact-add-sortable': props.rows.length > 1 }}
-				aria-label={props.addLabel}
-				title={props.addLabel}
 				onClick={() => props.onChange([...props.rows, props.blank()])}
 			>
-				<IconPlus size={16} aria-hidden="true" />
+				<IconPlus size={12} aria-hidden="true" />
+				{props.addLabel}
 			</button>
 		</Field>
 	)

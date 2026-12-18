@@ -13,7 +13,7 @@ import {
 	virtual_machines,
 } from '../schema'
 import { checkBounds, checkOverlap, faceOf } from '../services/occupancy'
-import { type CableRow, deviceHasCables } from './cables'
+import type { CableRow } from './cables'
 import { type Change, logChanges, updateChanges } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { type DeviceRow, getDevice, type InterfaceRow } from './devices'
@@ -23,11 +23,7 @@ import { isNetworkPort } from './ip_config'
 import { findOne, isPatchEmpty, tryWrite } from './list'
 import { rackHeightOf, rackSpansOf } from './racks'
 import { getDeviceType } from './templates'
-import {
-	retenantHostedVms,
-	type VirtualMachineRow,
-	virtualMachineColumns,
-} from './virtual_machines'
+import { type VirtualMachineRow, virtualMachineColumns } from './virtual_machines'
 
 type DeviceColumns = typeof devices.$inferSelect
 
@@ -312,16 +308,6 @@ async function writeCables(moves: CableMove[], pairs: DeviceMigrate['ports']): P
 		)
 }
 
-/** Placement fields of a device that is in no rack, site or location. */
-const UNPLACED: Partial<DeviceColumns> = {
-	site_id: null,
-	location_id: null,
-	rack_id: null,
-	face: null,
-	position_u: null,
-	shelf_id: null,
-}
-
 /** Rack fields of a device that leaves its rack but stays at its site and location. */
 const UNRACKED: Partial<DeviceColumns> = {
 	rack_id: null,
@@ -334,11 +320,9 @@ const UNRACKED: Partial<DeviceColumns> = {
  * Migrates a device to its replacement (e.g. a new switch or PC) in one
  * transaction, as chosen in `input`: cables move port by port, then
  * placement (the old device leaves its rack, its floor-plan markers go
- * along), tenant and employees, hosted VMs and the name; the old device
- * takes the new `status`. Both devices must end up in the same tenant, as
- * cables, racks and VMs never cross tenants. A replacement that changes
- * tenant without taking over the placement leaves its own placement, like
- * a tenant move does, and must have no cables of its own.
+ * along), employees, hosted VMs and the name; the old device takes the
+ * new `status`. The replacement must belong to the old device's tenant, as
+ * cables, racks and VMs never cross tenants.
  */
 export async function migrateDevice(
 	sourceId: number,
@@ -357,22 +341,10 @@ export async function migrateDevice(
 	}
 	const source = sourceRow.value
 	const target = targetRow.value
-	const tenantId = input.assignment ? source.tenant_id : target.tenant_id
-	if (tenantId !== source.tenant_id) {
-		return Result.err(
-			new ConflictError(
-				'The new device belongs to another tenant; take over the tenant to migrate',
-			),
-		)
+	if (target.tenant_id !== source.tenant_id) {
+		return Result.err(new ConflictError('The new device belongs to another tenant'))
 	}
-	const retenant = tenantId !== target.tenant_id
-	if (retenant && (await deviceHasCables(target.id))) {
-		return Result.err(
-			new ConflictError(
-				'The new device has cables in its current tenant; disconnect them first',
-			),
-		)
-	}
+	const tenantId = source.tenant_id
 	const cableMoves = await planCables(source.id, target.id, input.ports)
 	if (Result.isError(cableMoves)) {
 		return cableMoves
@@ -387,15 +359,10 @@ export async function migrateDevice(
 		}
 		Object.assign(targetPatch, placement.value)
 		Object.assign(sourcePatch, UNRACKED)
-	} else if (retenant) {
-		Object.assign(targetPatch, UNPLACED)
 	}
 	const vms = input.vms ? await planVms(source, target) : Result.ok([])
 	if (Result.isError(vms)) {
 		return vms
-	}
-	if (retenant) {
-		targetPatch.tenant_id = tenantId
 	}
 	if (input.name) {
 		targetPatch.name = source.name
@@ -409,8 +376,6 @@ export async function migrateDevice(
 			await writeCables(cableMoves.value, input.ports)
 			await writeAddressMoves(addressMoves)
 			if (input.assignment) {
-				// Dropped before the tenant changes: the change cascades to kept
-				// assignments, which must stay members of the tenant.
 				await db.delete(device_employees).where(eq(device_employees.device_id, target.id))
 			}
 			if (!isPatchEmpty(sourcePatch)) {
@@ -431,10 +396,6 @@ export async function migrateDevice(
 					)
 				}
 			}
-			if (retenant) {
-				// Before the old device's VMs arrive: they keep their employees.
-				await retenantHostedVms(target.id, tenantId)
-			}
 			if (vms.value.length > 0) {
 				await db
 					.update(virtual_machines)
@@ -444,7 +405,7 @@ export async function migrateDevice(
 			if (input.placement) {
 				await moveFloorplanMarkers(source.id, target.id)
 			}
-			if (input.placement || retenant) {
+			if (input.placement) {
 				await prunePlacements()
 			}
 		}),

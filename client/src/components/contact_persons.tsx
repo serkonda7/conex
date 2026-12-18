@@ -7,7 +7,7 @@ import { Dynamic } from 'solid-js/web'
 import { t } from '../i18n'
 import { EmailLink } from '../pages/employees/list'
 import { CopyValue } from './copy_value'
-import { Field } from './form'
+import { CheckboxField, Field } from './form'
 
 // ---------------------------------------------------------------------------
 // Contact tenants of an employee: tenants of the employee it is a contact
@@ -15,8 +15,8 @@ import { Field } from './form'
 // ---------------------------------------------------------------------------
 
 /**
- * Editable contact tenants of an employee: its `tenants`, one row each with a
- * "Contact person" checkbox. Nothing without tenants.
+ * Editable contact tenants of an employee, out of its `tenants`: one checkbox
+ * for a single tenant, else a toggle chip per tenant. Nothing without tenants.
  */
 export function EmployeeContactsField(props: {
 	id: string
@@ -29,37 +29,62 @@ export function EmployeeContactsField(props: {
 		props.onChange(
 			checked ? [...props.values, tenant] : props.values.filter((id) => id !== tenant),
 		)
+	const only = (): { id: number; name: string } | null =>
+		props.tenants.length === 1 ? (props.tenants[0] ?? null) : null
 	return (
-		<Show when={props.tenants.length > 0}>
-			<Field label={t('employee.tenants')}>
-				<ul class="employee-tenant-rows">
-					<For each={props.tenants}>
-						{(
-							tenant: { id: number; name: string },
-							index: () => number,
-						): JSX.Element => (
-							<li>
-								<span>{tenant.name}</span>
-								<label class="field-checkbox-label">
-									<input
-										id={`${props.id}-${index()}`}
-										type="checkbox"
-										aria-label={t('employee.contactFor', {
-											tenant: tenant.name,
-										})}
-										checked={props.values.includes(tenant.id)}
-										disabled={props.disabled}
-										onChange={(
-											e: Event & { currentTarget: HTMLInputElement },
-										) => toggle(tenant.id, e.currentTarget.checked)}
-									/>
-									{t('employee.contactPerson')}
-								</label>
-							</li>
-						)}
-					</For>
-				</ul>
-			</Field>
+		<Show
+			when={only()}
+			fallback={
+				<Show when={props.tenants.length > 1}>
+					<Field label={t('employee.contactPersonFor')}>
+						<details class="employee-contact-options">
+							<summary>
+								{t('employee.contactSelection', {
+									selected: props.tenants.filter((tenant) =>
+										props.values.includes(tenant.id),
+									).length,
+									total: props.tenants.length,
+								})}
+							</summary>
+							<ul class="employee-contact-chips">
+								<For each={props.tenants}>
+									{(
+										tenant: { id: number; name: string },
+										index: () => number,
+									): JSX.Element => (
+										<li>
+											<label class="employee-contact-chip">
+												<input
+													id={`${props.id}-${index()}`}
+													type="checkbox"
+													checked={props.values.includes(tenant.id)}
+													disabled={props.disabled}
+													onChange={(
+														e: Event & {
+															currentTarget: HTMLInputElement
+														},
+													) => toggle(tenant.id, e.currentTarget.checked)}
+												/>
+												{tenant.name}
+											</label>
+										</li>
+									)}
+								</For>
+							</ul>
+						</details>
+					</Field>
+				</Show>
+			}
+		>
+			{(tenant: () => { id: number; name: string }): JSX.Element => (
+				<CheckboxField
+					id={`${props.id}-0`}
+					label={t('employee.contactPerson')}
+					checked={props.values.includes(tenant().id)}
+					onChange={(checked: boolean) => toggle(tenant().id, checked)}
+					disabled={props.disabled}
+				/>
+			)}
 		</Show>
 	)
 }

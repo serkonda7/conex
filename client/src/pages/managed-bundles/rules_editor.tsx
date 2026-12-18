@@ -4,7 +4,6 @@
  * and value. The edited rules may hold incomplete conditions (no ids
  * picked); {@link rulesComplete} and {@link completeRules} sort them out.
  */
-import { MultiCombobox } from '@serkonda7/solid-components'
 import { IconPlus, IconTrash } from '@tabler/icons-solidjs'
 import {
 	BUNDLE_RULE_FLAG_FIELDS,
@@ -27,6 +26,7 @@ import {
 } from 'shared/src/schemas'
 import type { InputEventAndTarget } from 'shared/src/types'
 import { For, Index, type JSX, Match, Show, Switch } from 'solid-js'
+import { MultiCombobox } from '../../components/combobox'
 import { type MessageKey, t } from '../../i18n'
 import {
 	billingMetricHint,
@@ -152,11 +152,6 @@ function ConditionValue(props: {
 						}
 						options={props.options.options(c().field)}
 						onOpen={() => props.options.reload(c().field)}
-						searchLabel={t('common.search')}
-						noMatchesLabel={t('common.noMatchingObjects')}
-						removeLabel={(label: string): string =>
-							t('common.removeValue', { value: label })
-						}
 					/>
 				)}
 			</Match>

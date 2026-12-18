@@ -1,6 +1,6 @@
-import { Combobox } from '@serkonda7/solid-components'
 import type { InputEventAndTarget } from 'shared/src/types'
 import type { JSX } from 'solid-js'
+import { Combobox } from '../../components/combobox'
 import { Field } from '../../components/form'
 import { t } from '../../i18n'
 import { faceOptions } from '../../i18n/labels'
@@ -36,8 +36,6 @@ export function RackMountField(props: {
 					onChange={props.onFaceChange}
 					options={faceOptions()}
 					emptyLabel={props.faceEmptyLabel}
-					searchLabel={t('common.search')}
-					noMatchesLabel={t('common.noMatchingObjects')}
 				/>
 				<input
 					id={`${props.idPrefix}-position`}

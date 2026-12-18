@@ -12,6 +12,7 @@ import {
 	update_device_type,
 } from '../../api/templates'
 import { upload_yaml } from '../../api/transfer'
+import { CodeTextArea } from '../../components/code_textarea'
 import { DataTable } from '../../components/data_table'
 import { Empty, InlineError } from '../../components/feedback'
 import { Field, row_options, SelectField, TextField } from '../../components/form'
@@ -294,15 +295,12 @@ export function DeviceTypeImportPage(): JSX.Element {
 			<h2>{t('import.title')}</h2>
 			<form class="form-stacked" onSubmit={handleImport}>
 				<Field label={t('import.data')} for="device-type-import-text">
-					<textarea
+					<CodeTextArea
 						id="device-type-import-text"
-						class="import-data"
 						rows={10}
 						placeholder={SAMPLE_YAML}
 						value={yamlText()}
-						onInput={(e: InputEvent & { currentTarget: HTMLTextAreaElement }) =>
-							setYamlText(e.currentTarget.value)
-						}
+						onInput={setYamlText}
 					/>
 				</Field>
 				<InlineError message={error()} alert />

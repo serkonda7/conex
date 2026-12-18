@@ -1108,29 +1108,31 @@ export async function listDrawings(
 		.leftJoin(locations, eq(locations.id, floorplan_drawings.location_id))
 		.leftJoin(tenants, eq(tenants.id, ownerTenant))
 		.where(where)
-	const rows = await base
-		.orderBy(
-			orderOf(
-				{
-					owner: ownerName,
-					type: locations.type,
-					site: siteName,
-					tenant: tenants.name,
-				}[params.sort],
-				params.order,
-			),
-			asc(siteName),
-			asc(ownerName),
-			asc(floorplan_drawings.id),
-		)
-		.limit(params.limit)
-		.offset(offsetOf(params))
-	const [{ total }] = await getDb()
-		.select({ total: count() })
-		.from(floorplan_drawings)
-		.leftJoin(sites, eq(sites.id, floorplan_drawings.site_id))
-		.leftJoin(locations, eq(locations.id, floorplan_drawings.location_id))
-		.where(where)
+	const [rows, [{ total }]] = await Promise.all([
+		base
+			.orderBy(
+				orderOf(
+					{
+						owner: ownerName,
+						type: locations.type,
+						site: siteName,
+						tenant: tenants.name,
+					}[params.sort],
+					params.order,
+				),
+				asc(siteName),
+				asc(ownerName),
+				asc(floorplan_drawings.id),
+			)
+			.limit(params.limit)
+			.offset(offsetOf(params)),
+		getDb()
+			.select({ total: count() })
+			.from(floorplan_drawings)
+			.leftJoin(sites, eq(sites.id, floorplan_drawings.site_id))
+			.leftJoin(locations, eq(locations.id, floorplan_drawings.location_id))
+			.where(where),
+	])
 	if (rows.length === 0) {
 		return pageOf([], total, params)
 	}

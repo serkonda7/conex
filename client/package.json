@@ -13,7 +13,7 @@
     "vite-plugin-solid": "~2.11.17"
   },
   "dependencies": {
-    "@serkonda7/solid-components": "~0.11.2",
+    "@serkonda7/solid-components": "~0.13.1",
     "@tabler/icons-solidjs": "~3.58.0",
     "@tanstack/solid-query": "~5.108.7",
     "better-result": "catalog:",

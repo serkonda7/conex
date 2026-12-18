@@ -171,6 +171,19 @@ function DrawnPlanViewer(props: {
 	on_shortcuts: (open: boolean) => void
 }): JSX.Element {
 	const [outlet, setOutlet] = createSignal<OutletPlacement | null>(null)
+	/** An outlet's marker in fractions (0..1) of the viewport, following zoom and pan. */
+	const outletAt = (placement: OutletPlacement): { x: number; y: number } => {
+		const { scale, offset, size, view } = props.zoom
+		const shown = view()
+		return {
+			x:
+				(offset().x + (placement.x / props.drawing.width) * size().width * scale()) /
+				shown.width,
+			y:
+				(offset().y + (placement.y / props.drawing.height) * size().height * scale()) /
+				shown.height,
+		}
+	}
 	const [pointer, setPointer] = createSignal<Point | null>(null)
 	let stage: HTMLDivElement | undefined
 	let main: HTMLDivElement | undefined
@@ -350,6 +363,19 @@ function DrawnPlanViewer(props: {
 							}}
 							onPointerMove={trackPointer}
 							onPointerLeave={() => setPointer(null)}
+							overlay={
+								// At screen size over the plan, so it is not clipped by or hidden under the stage.
+								<Show when={outlet()}>
+									{(open: () => OutletPlacement) => (
+										<OutletPopover
+											placement={open()}
+											x={outletAt(open()).x}
+											y={outletAt(open()).y}
+											on_close={() => setOutlet(null)}
+										/>
+									)}
+								</Show>
+							}
 							underlay={
 								<>
 									<Show when={props.stack.underlayDrawing()}>
@@ -468,19 +494,6 @@ function DrawnPlanViewer(props: {
 									</Show>
 								)}
 							</For>
-							<Show when={outlet()}>
-								{(open: () => OutletPlacement) => (
-									// The popover positions itself in normalized coordinates.
-									<OutletPopover
-										placement={{
-											...open(),
-											x: open().x / props.drawing.width,
-											y: open().y / props.drawing.height,
-										}}
-										on_close={() => setOutlet(null)}
-									/>
-								)}
-							</Show>
 						</DrawnPlanStage>
 					</Show>
 				</div>

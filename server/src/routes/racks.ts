@@ -5,7 +5,7 @@ import {
 	RackListQuerySchema,
 	RackUpdateSchema,
 } from 'shared/src/schemas'
-import { checkTenant } from '../authz'
+import { changedRef, checkTenant } from '../authz'
 import { rackTenant } from '../db/owners'
 import { createRack, deleteRack, getElevation, getRack, listRacks, updateRack } from '../db/racks'
 import { onValidationError } from '../middleware/validation'
@@ -22,6 +22,13 @@ const baseRacksApp = makeTenantApp({
 	get: getRack,
 	update: updateRack,
 	remove: deleteRack,
+	refs: (
+		body: { site_id?: number; location_id?: number | null },
+		current?: { site_id: number; location_id: number | null },
+	) => ({
+		site: changedRef(body.site_id, current?.site_id),
+		location: changedRef(body.location_id, current?.location_id),
+	}),
 	filters: (q: { site?: number[]; location?: number[]; rack_type?: number[] }) => ({
 		site: q.site,
 		location: q.location,

@@ -145,7 +145,7 @@ export function M365TenantCard(props: { tenantId: number }): JSX.Element {
 											>
 												<IconLabel icon={IconCopy}>
 													{copied()
-														? t('m365.copied')
+														? t('common.copied')
 														: t('m365.copyConsentLink')}
 												</IconLabel>
 											</button>

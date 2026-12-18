@@ -51,12 +51,12 @@ export function marked(id: string): () => Element | null {
 }
 
 /** Steps for the signed-in session, in display order. */
-function tourSteps(user: SessionUser): TourStep[] {
+function tourSteps(): TourStep[] {
 	const scoped = isScoped()
 	const steps: TourStep[] = [
 		{
 			title: t('tour.welcome.title', { app: APP_TITLE }),
-			body: t('tour.welcome.body', { role: user.view_as?.name ?? user.role.name }),
+			body: t('tour.welcome.body'),
 		},
 		{
 			title: t('entity.dashboard'),
@@ -227,7 +227,7 @@ export function GuidedTour(props: { user: SessionUser }): JSX.Element {
 		<Show when={running()} keyed>
 			{(tour: 'app' | (() => TourStep[])) => (
 				<TourDialog
-					steps={tour === 'app' ? tourSteps(props.user) : tour()}
+					steps={tour === 'app' ? tourSteps() : tour()}
 					expandSidebar={tour === 'app'}
 					onEnd={() => end(tour === 'app')}
 				/>

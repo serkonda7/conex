@@ -14,12 +14,11 @@ import { InlineError, Loading } from '../../components/feedback'
 import { CheckboxField, type FormOption, Hint, SelectField } from '../../components/form'
 import type { RowMenuAction } from '../../components/list_page'
 import { Modal } from '../../components/modal'
-import { ObjectSearch } from '../../components/object_selector'
 import { t, tp } from '../../i18n'
-import { deviceStatusLabel } from '../../i18n/labels'
+import { deviceRoleLabel, deviceStatusLabel } from '../../i18n/labels'
 import { createRecord, createRowsFor, useAction } from '../../lib/resource'
 import { navigate } from '../../lib/router'
-import { useDeviceSearch } from './device_search'
+import { DeviceAssignmentSearch } from './availability'
 import { DeviceStatusBadge } from './status'
 import { portLabel } from './template_sync_dialog'
 
@@ -81,8 +80,6 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 	const [name, setName] = createSignal(true)
 	const [status, setStatus] = createSignal<string>('decommissioned')
 	const save = useAction(setError)
-	const search = useDeviceSearch((device: DeviceRow) => deviceStatusLabel(device.status))
-
 	const cabled = createMemo((): CabledPort[] =>
 		props.ports.flatMap((port) => {
 			const link = props.links.get(port.id)
@@ -145,19 +142,14 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 	const moved = (): number => taken().size
 
 	const source = (): DeviceDetail => props.device
-	const otherTenant = (): boolean => {
-		const row = target()
-		return row !== null && row !== undefined && row.tenant_id !== source().tenant_id
-	}
 	const hasPlacement = (): boolean =>
 		source().site_id !== null || source().location_id !== null || source().rack_id !== null
-	const hasAssignment = (): boolean => otherTenant() || source().employee_ids.length > 0
+	const hasAssignment = (): boolean => source().employee_ids.length > 0
 	const renames = (): boolean => {
 		const row = target()
 		return row !== null && row !== undefined && row.name !== source().name
 	}
-	/** A tenant change is the only way the devices end up in one tenant. */
-	const takesAssignment = (): boolean => otherTenant() || (hasAssignment() && assignment())
+	const takesAssignment = (): boolean => hasAssignment() && assignment()
 
 	const placementHint = (): string =>
 		[
@@ -171,16 +163,10 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 			.filter(Boolean)
 			.join(' · ')
 
-	const assignmentLabel = (): string => {
-		const tenant = source().tenant_name ?? t('device.migrate.noTenant')
-		const count = source().employee_ids.length
-		return count === 0
-			? t('device.migrate.tenant', { tenant })
-			: t('device.migrate.assignment', {
-					tenant,
-					employees: tp('device.migrate.employees', count),
-				})
-	}
+	const assignmentLabel = (): string =>
+		t('device.migrate.assignment', {
+			employees: tp('device.migrate.employees', source().employee_ids.length),
+		})
 
 	async function handleMigrate(e: SubmitEvent): Promise<void> {
 		e.preventDefault()
@@ -207,19 +193,36 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 		<Modal
 			title={t('device.migrate.title', { name: source().name })}
 			class="migrate-dialog"
+			resizable
 			on_close={props.on_close}
 		>
 			<Show
 				when={targetId() !== null}
 				fallback={
 					<>
-						<p>{t('device.migrate.pick')}</p>
-						<ObjectSearch
-							{...search}
-							load={async (value: string) => {
-								const res = await search.load(value)
-								return res.map((rows) => rows.filter((d) => d.id !== source().id))
+						<p>
+							{t(
+								source().position_u === null
+									? 'device.migrate.pick'
+									: 'device.migrate.pickMounted',
+								{
+									role: deviceRoleLabel({
+										name: source().device_role_name,
+										key: source().device_role_key,
+									}),
+								},
+							)}
+						</p>
+						<DeviceAssignmentSearch
+							tenant={source().tenant_id}
+							initialFilters={{
+								role: [source().device_role_id],
+								mountable: source().position_u !== null || undefined,
 							}}
+							exclude={(device: DeviceRow) =>
+								device.id === source().id || device.tenant_id !== source().tenant_id
+							}
+							get_note={(device: DeviceRow) => deviceStatusLabel(device.status)}
 							on_select={(device: DeviceRow): void => {
 								setError(null)
 								setChoices({})
@@ -302,8 +305,6 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 								label={assignmentLabel()}
 								checked={takesAssignment()}
 								onChange={setAssignment}
-								disabled={otherTenant()}
-								title={otherTenant() ? t('device.migrate.otherTenant') : undefined}
 							/>
 						</Show>
 						<Show when={props.vm_count > 0}>
@@ -321,9 +322,6 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 								checked={name()}
 								onChange={setName}
 							/>
-						</Show>
-						<Show when={otherTenant()}>
-							<Hint>{t('device.migrate.otherTenant')}</Hint>
 						</Show>
 
 						<SelectField

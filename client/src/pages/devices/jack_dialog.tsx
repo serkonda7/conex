@@ -1,4 +1,7 @@
+import { SegmentedControl } from '@serkonda7/solid-components'
 import { IconPencil, IconUnlink } from '@tabler/icons-solidjs'
+import { Result } from 'better-result'
+import { invalidJackNameChars, JACK_NAME_MAX_LENGTH } from 'shared/src/schemas'
 import type { JSX } from 'solid-js'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import {
@@ -9,9 +12,9 @@ import {
 	update_jack,
 } from '../../api/devices'
 import { InlineError } from '../../components/feedback'
-import { TextField } from '../../components/form'
+import { Hint, TextField } from '../../components/form'
 import { Modal } from '../../components/modal'
-import { t } from '../../i18n'
+import { t, tp } from '../../i18n'
 import { useAction } from '../../lib/resource'
 import { isOutlet } from './outlet'
 
@@ -59,6 +62,65 @@ function JackRow(props: {
 	)
 }
 
+/** Outlets per jack offered by "group all". */
+const BULK_SIZES = [2, 3, 4] as const
+
+/**
+ * Splits `outlets` (port order) into jacks of `size` neighbouring free outlets:
+ * a run breaks at an outlet that is in a jack or unpatched; a run's rest that
+ * cannot fill a jack stays free.
+ */
+function bulkGroups(outlets: InterfaceJson[], size: number): InterfaceJson[][] {
+	const groups: InterfaceJson[][] = []
+	let run: InterfaceJson[] = []
+	for (const port of [...outlets, null]) {
+		if (port && port.jack_id === null && port.patched) {
+			run.push(port)
+			continue
+		}
+		for (let i = 0; i + size <= run.length; i += size) {
+			groups.push(run.slice(i, i + size))
+		}
+		run = []
+	}
+	return groups
+}
+
+/** One faceplate tile: an outlet to pick, a jack's port to load, or an unpatched outlet. */
+function OutletTile(props: {
+	port: InterfaceJson
+	/** The jack it belongs to, unless it is free or in the form. */
+	jack: PanelJackJson | null
+	/** Second tint, so neighbouring jacks stand apart. */
+	alt: boolean
+	picked: boolean
+	/** Name shown under the port: its jack's, or the form's while picked. */
+	label: string
+	on_click: (e: MouseEvent) => void
+}): JSX.Element {
+	const unpatched = (): boolean => props.jack === null && !props.port.patched && !props.picked
+	const title = (): string | undefined =>
+		props.jack
+			? t('device.jacks.edit', { name: props.jack.name })
+			: unpatched()
+				? t('device.jacks.unpatched')
+				: undefined
+	return (
+		<button
+			type="button"
+			class="jack-tile"
+			classList={{ 'jack-tile-in-jack': props.jack !== null, 'jack-tile-alt': props.alt }}
+			disabled={unpatched()}
+			aria-pressed={props.jack ? undefined : props.picked}
+			title={title()}
+			onClick={(e: MouseEvent) => props.on_click(e)}
+		>
+			<span class="jack-tile-port">{props.port.name}</span>
+			<span class="jack-tile-jack">{props.label || '\u00a0'}</span>
+		</button>
+	)
+}
+
 /** True when both lists hold the same ids, in any order. */
 function sameIds(a: readonly number[], b: readonly number[]): boolean {
 	const set = new Set(a)
@@ -67,10 +129,10 @@ function sameIds(a: readonly number[], b: readonly number[]): boolean {
 
 /**
  * Jacks of a patch panel: its outlets (single-position rear ports) grouped
- * behind one faceplate. Lists the jacks to edit or ungroup and groups
- * picked outlets into a new jack; editing a jack loads it into the same
- * form, with its ports picked among the free outlets. Each change is saved
- * right away.
+ * behind one faceplate. Lists the jacks to edit or ungroup; the form shows
+ * the panel's outlets as a faceplate to pick from (Shift: range), where a
+ * jack's tile loads that jack into the form. Neighbouring free outlets can
+ * also be grouped all at once, by 2, 3 or 4. Each change is saved right away.
  */
 export function JackDialog(props: {
 	device_id: number
@@ -85,12 +147,17 @@ export function JackDialog(props: {
 	const [name, setName] = createSignal('')
 	const [nameEdited, setNameEdited] = createSignal(false)
 	const [editingId, setEditingId] = createSignal<number | null>(null)
+	/** Last clicked outlet: the start of a Shift-click range. */
+	const [anchor, setAnchor] = createSignal<number | null>(null)
+	const [bulkSize, setBulkSize] = createSignal<number>(2)
 
 	const outlets = createMemo(() => props.ports.filter(isOutlet))
 	/** Unjacked outlets that can be grouped: unpatched ones have no front port. */
 	const freeOutlets = createMemo(() =>
 		outlets().filter((port) => port.jack_id === null && port.patched),
 	)
+	/** The form can group: a jack is being edited, or two outlets are free. */
+	const canGroup = (): boolean => editing() !== null || freeOutlets().length >= 2
 	const portsOf = (jack: PanelJackJson): InterfaceJson[] =>
 		outlets().filter((port) => port.jack_id === jack.id)
 	/** The jack in the form, while it still exists. */
@@ -105,7 +172,18 @@ export function JackDialog(props: {
 		)
 	})
 	const pickedPorts = (): InterfaceJson[] => choices().filter((port) => picked().has(port.id))
+	const jackOf = (port: InterfaceJson): PanelJackJson | null =>
+		props.jacks.find((jack) => jack.id === port.jack_id) ?? null
+	/** Neighbouring free outlets split into jacks of the chosen size ("group all"). */
+	const bulk = createMemo(() => bulkGroups(outlets(), bulkSize()))
 	const shownName = (): string => (nameEdited() ? name() : jackName(pickedPorts()))
+	/** Characters of the name the server would reject, shown while typing. */
+	const invalidChars = (): string[] => invalidJackNameChars(shownName().trim())
+	/** True when a typed name repeats the panel's: the jack is always shown with it. */
+	const repeatsPanel = (): boolean => {
+		const panel = props.device_name.trim().toLowerCase()
+		return nameEdited() && panel.length > 1 && shownName().toLowerCase().includes(panel)
+	}
 	/** Edit mode: true when the form differs from the edited jack. */
 	const changed = (): boolean => {
 		const jack = editing()
@@ -119,18 +197,38 @@ export function JackDialog(props: {
 		)
 	}
 
-	function toggle(id: number, on: boolean): void {
+	/** Click: toggle the outlet; Shift-click: pick every outlet from the last clicked one. */
+	function pick(port: InterfaceJson, e: MouseEvent): void {
 		const next = new Set(picked())
-		if (on) {
-			next.add(id)
+		const list = choices()
+		const from = list.findIndex((choice) => choice.id === anchor())
+		const to = list.findIndex((choice) => choice.id === port.id)
+		if (e.shiftKey && from >= 0) {
+			for (const choice of list.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+				next.add(choice.id)
+			}
+		} else if (next.has(port.id)) {
+			next.delete(port.id)
 		} else {
-			next.delete(id)
+			next.add(port.id)
 		}
+		setAnchor(port.id)
 		setPicked(next)
+	}
+
+	/** A tile's click: pick it, or load the jack it belongs to into the form. */
+	function clickTile(port: InterfaceJson, e: MouseEvent): void {
+		const jack = jackOf(port)
+		if (jack && jack.id !== editingId()) {
+			startEdit(jack)
+		} else {
+			pick(port, e)
+		}
 	}
 
 	function resetForm(): void {
 		setEditingId(null)
+		setAnchor(null)
 		setPicked(new Set<number>())
 		setName('')
 		setNameEdited(false)
@@ -138,6 +236,7 @@ export function JackDialog(props: {
 
 	function startEdit(jack: PanelJackJson): void {
 		setEditingId(jack.id)
+		setAnchor(null)
 		setPicked(new Set(jack.interface_ids))
 		setName(jack.name)
 		// A default name follows the picked ports, a custom one stays.
@@ -157,6 +256,26 @@ export function JackDialog(props: {
 					})
 				: create_jack(props.device_id, { name: trimmed, interface_ids: ids }),
 		)
+		if (ok) {
+			resetForm()
+		}
+	}
+
+	/** Creates the jacks of `bulk()` one by one; stops at the first failure. */
+	async function groupAll(): Promise<void> {
+		const groups = bulk()
+		const ok = await action.run(async () => {
+			for (const ports of groups) {
+				const created = await create_jack(props.device_id, {
+					name: jackName(ports),
+					interface_ids: ports.map((port) => port.id),
+				})
+				if (Result.isError(created)) {
+					return created
+				}
+			}
+			return Result.ok(undefined)
+		})
 		if (ok) {
 			resetForm()
 		}
@@ -194,84 +313,131 @@ export function JackDialog(props: {
 					</ul>
 				</Show>
 			</section>
-			<Show
-				when={editing() !== null || freeOutlets().length >= 2}
-				fallback={
-					<Show when={outlets().length > 0}>
-						<p>{t('device.jacks.noFreeOutlets')}</p>
-					</Show>
-				}
-			>
+			<Show when={outlets().length > 0}>
 				<section class="jack-dialog-section">
 					<h3>
 						{editing()
 							? t('device.jacks.edit', { name: editing()?.name ?? '' })
-							: t('device.jacks.new')}
+							: canGroup()
+								? t('device.jacks.new')
+								: t('device.jacks.outlets')}
 					</h3>
 					<form class="form-stacked" onSubmit={handleSubmit}>
-						<div class="field">
-							<span class="field-group-label" aria-hidden="true">
-								{t('device.jacks.outlets')}
-							</span>
-							<fieldset class="jack-outlets field-control">
-								<legend class="visually-hidden">{t('device.jacks.outlets')}</legend>
-								<div
-									class="jack-outlet-list"
-									style={{
-										'--jack-outlet-rows': Math.ceil(choices().length / 4),
-										'--jack-outlet-rows-narrow': Math.ceil(
-											choices().length / 2,
-										),
+						<fieldset class="jack-outlets">
+							<legend class="visually-hidden">{t('device.jacks.outlets')}</legend>
+							<div class="jack-faceplate">
+								<For each={outlets()}>
+									{(port: InterfaceJson) => {
+										const jack = (): PanelJackJson | null => {
+											const owner = jackOf(port)
+											return owner && owner.id !== editingId() ? owner : null
+										}
+										const isPicked = (): boolean => picked().has(port.id)
+										return (
+											<OutletTile
+												port={port}
+												jack={jack()}
+												alt={
+													props.jacks.findIndex(
+														(other) => other.id === port.jack_id,
+													) %
+														2 ===
+													1
+												}
+												picked={isPicked()}
+												label={
+													jack()?.name ?? (isPicked() ? shownName() : '')
+												}
+												on_click={(e: MouseEvent) => clickTile(port, e)}
+											/>
+										)
 									}}
-								>
-									<For each={choices()}>
-										{(port: InterfaceJson) => (
-											<label class="field-checkbox-label">
-												<input
-													type="checkbox"
-													checked={picked().has(port.id)}
-													onChange={(
-														e: Event & {
-															currentTarget: HTMLInputElement
-														},
-													) => toggle(port.id, e.currentTarget.checked)}
-												/>
-												<code>{port.name}</code>
-											</label>
-										)}
-									</For>
-								</div>
-							</fieldset>
-						</div>
-						<TextField
-							id="jack-name"
-							label={t('common.name')}
-							value={shownName()}
-							onInput={(value: string) => {
-								setName(value)
-								setNameEdited(true)
-							}}
-							required
-						/>
-						<div class="modal-actions">
-							<button
-								type="submit"
-								disabled={
-									pickedPorts().length < 2 ||
-									shownName().trim() === '' ||
-									(editing() !== null && !changed()) ||
-									action.pending()
+								</For>
+							</div>
+							<Hint>{t('device.jacks.pickHint')}</Hint>
+						</fieldset>
+						<Show when={canGroup()}>
+							<TextField
+								id="jack-name"
+								label={t('common.name')}
+								value={shownName()}
+								onInput={(value: string) => {
+									setName(value)
+									setNameEdited(true)
+								}}
+								maxLength={JACK_NAME_MAX_LENGTH}
+								required
+								hint={
+									<>
+										<Show when={invalidChars().length > 0}>
+											<p class="field-hint field-hint-error" role="status">
+												{t('device.jacks.nameInvalid', {
+													chars: invalidChars()
+														.map((ch) =>
+															ch === ' '
+																? t('device.jacks.space')
+																: ch,
+														)
+														.join(' '),
+												})}
+											</p>
+										</Show>
+										<Show when={repeatsPanel()}>
+											<Hint>{t('device.jacks.namePanel')}</Hint>
+										</Show>
+									</>
 								}
-							>
-								{editing() ? t('common.save') : t('device.jacks.create')}
-							</button>
-							<Show when={editing()}>
-								<button type="button" onClick={resetForm}>
-									{t('common.cancel')}
+							/>
+							<div class="modal-actions">
+								<button
+									type="submit"
+									disabled={
+										pickedPorts().length < 2 ||
+										shownName().trim() === '' ||
+										invalidChars().length > 0 ||
+										(editing() !== null && !changed()) ||
+										action.pending()
+									}
+								>
+									{editing() ? t('common.save') : t('device.jacks.create')}
 								</button>
-							</Show>
-						</div>
+								<Show when={editing()}>
+									<button type="button" onClick={resetForm}>
+										{t('common.cancel')}
+									</button>
+								</Show>
+							</div>
+						</Show>
 					</form>
+				</section>
+			</Show>
+			<Show when={editing() === null && bulk().length > 0}>
+				<section class="jack-dialog-section">
+					<h3 id="jack-bulk-label">{t('device.jacks.bulk')}</h3>
+					<div class="jack-bulk">
+						<SegmentedControl
+							name="jack-bulk-size"
+							labelledBy="jack-bulk-label"
+							options={BULK_SIZES.map((size) => ({
+								value: String(size),
+								label: tp('device.jacks.bulkSize', size),
+							}))}
+							value={String(bulkSize())}
+							onChange={(value: string) => setBulkSize(Number(value))}
+						/>
+						<p class="field-hint jack-bulk-preview">
+							{tp('device.jacks.bulkPreview', bulk().length, {
+								names: bulk()
+									.slice(0, 3)
+									.map(jackName)
+									.concat(bulk().length > 3 ? ['…'] : [])
+									.join(', '),
+							})}
+						</p>
+						<button type="button" disabled={action.pending()} onClick={groupAll}>
+							{t('device.jacks.bulkCreate')}
+						</button>
+					</div>
 				</section>
 			</Show>
 			<div class="modal-actions">

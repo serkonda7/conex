@@ -127,7 +127,7 @@ export function TemplateSyncDialog(props: {
 				]
 			}),
 		{ value: KEEP, label: t('device.templateSync.keep') },
-		...(orphan.connected ? [] : [{ value: REMOVE, label: t('device.templateSync.remove') }]),
+		...(orphan.connected ? [] : [{ value: REMOVE, label: t('common.remove') }]),
 	]
 	/** Added ports nothing is mapped onto; these get created. */
 	const created = createMemo(() =>

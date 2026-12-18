@@ -41,7 +41,7 @@ export function ManufacturersPage(): JSX.Element {
 					descriptionColumn({ sortable: true }),
 					{
 						key: 'website',
-						label: t('manufacturer.website'),
+						label: t('common.website'),
 						sortable: true,
 						getValue: (m: ManufacturerListRow): JSX.Element =>
 							m.website ? <SpecLink url={m.website} /> : <span>—</span>,

@@ -1,10 +1,13 @@
 /**
- * Location select options: the full `parent > child` path as label, in tree
- * order (each location right after its parent), so nested locations stay
- * distinguishable and grouped, each with its location type icon.
+ * Location select options: the location's name as label and its ancestors
+ * (`Hall > Floor`) as muted detail, in tree order (each location right after
+ * its parent), so nested locations stay distinguishable and grouped, each
+ * with its location type icon. Rows of several sites add their site as a
+ * second detail column.
  */
+import { IconMapPin } from '@tabler/icons-solidjs'
 import type { FormOption } from '../../components/form'
-import { treePaths } from '../../components/tree_name'
+import { treeAncestors } from '../../components/tree_name'
 import { locationTypeIcon } from '../../lib/icons'
 
 interface LocationNode {
@@ -12,15 +15,18 @@ interface LocationNode {
 	parent_id: number | null
 	name: string
 	type: string
+	site_id?: number
+	site_name?: string
 }
 
 /**
- * Options for `rows`, kept in their input order among siblings. With
- * `exclude`, that location and its descendants are left out (a location
- * cannot move under itself).
+ * Options for `rows`, kept in their input order among siblings (the roots
+ * grouped by site when there are several). With `exclude`, that location and
+ * its descendants are left out (a location cannot move under itself).
  */
 export function locationOptions(rows: readonly LocationNode[], exclude?: number): FormOption[] {
-	const paths = treePaths(rows)
+	const ancestors = treeAncestors(rows)
+	const multiSite = new Set(rows.map((r) => r.site_id)).size > 1
 	const ids = new Set(rows.map((r) => r.id))
 	const children = new Map<number | null, LocationNode[]>()
 	for (const row of rows) {
@@ -33,6 +39,9 @@ export function locationOptions(rows: readonly LocationNode[], exclude?: number)
 			children.set(parent, [row])
 		}
 	}
+	if (multiSite) {
+		children.get(null)?.sort((a, b) => (a.site_name ?? '').localeCompare(b.site_name ?? ''))
+	}
 	const out: FormOption[] = []
 	// The visited set keeps a malformed response from looping forever.
 	const visited = new Set<number>()
@@ -44,7 +53,11 @@ export function locationOptions(rows: readonly LocationNode[], exclude?: number)
 			visited.add(row.id)
 			out.push({
 				value: row.id,
-				label: paths.get(row.id) ?? row.name,
+				label: row.name,
+				detail: [
+					(ancestors.get(row.id) ?? []).join(' > '),
+					...(multiSite ? [{ text: row.site_name ?? '', icon: IconMapPin }] : []),
+				],
 				icon: locationTypeIcon(row.type),
 			})
 			walk(row.id)
@@ -64,13 +77,18 @@ interface DeskRow {
 	path: readonly string[]
 }
 
-/** Options for desks, each labeled `Site > Ancestor > Desk` and sorted by label. */
+/**
+ * Options for desks: the name, then its ancestors and its site as detail
+ * columns, sorted by the full path.
+ */
 export function deskOptions(rows: readonly DeskRow[]): FormOption[] {
 	return rows
-		.map((row) => ({
+		.map((row) => ({ row, sortKey: [row.site_name, ...row.path, row.name].join(' > ') }))
+		.sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+		.map(({ row }) => ({
 			value: row.id,
-			label: [row.site_name, ...row.path, row.name].join(' > '),
+			label: row.name,
+			detail: [row.path.join(' > '), { text: row.site_name, icon: IconMapPin }],
 			icon: locationTypeIcon(row.type),
 		}))
-		.sort((a, b) => a.label.localeCompare(b.label))
 }

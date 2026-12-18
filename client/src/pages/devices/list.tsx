@@ -30,7 +30,6 @@ import {
 	useQueryFilter,
 	useQueryFilterList,
 } from '../../components/list_page'
-import { treeIcons, treePaths } from '../../components/tree_name'
 import { t, tp } from '../../i18n'
 import {
 	deviceRoleLabel,
@@ -40,10 +39,11 @@ import {
 } from '../../i18n/labels'
 import { floorplanHref } from '../../lib/floorplan_link'
 import { deviceRoleIcon } from '../../lib/icons'
-import { createRows } from '../../lib/resource'
+import { createRows, createRowsFor } from '../../lib/resource'
 import { navigate, parseId } from '../../lib/router'
 import { can, canGlobal } from '../../lib/session'
 import { tenantContext, tenantContextFilters } from '../../lib/tenant_context'
+import { deviceRoleOptions } from '../device-roles/options'
 import { EmployeeLinks } from './employee_assignment'
 import { deviceListHref } from './links'
 import { displayValue } from './modules'
@@ -82,6 +82,8 @@ export function DevicesPage(): JSX.Element {
 	const [filterStatus, setFilterStatus] = useQueryFilterList('status')
 	const [filterModule, setFilterModule] = useQueryFilterList('module')
 	const [movingRow, setMovingRow] = createSignal<DeviceListItem | null>(null)
+	const tenantFilters = (): ReturnType<typeof tenantContextFilters> =>
+		tenantContextFilters(parseId(filterTenant()) ?? undefined)
 	const list = useEntityList({
 		noun: 'noun.device',
 		sort: 'name' as DeviceSort,
@@ -102,7 +104,7 @@ export function DevicesPage(): JSX.Element {
 			past_eol: filterPastEol().length === 1 ? filterPastEol()[0] === 'true' : undefined,
 			status: selectedValues(DEVICE_STATUSES, filterStatus()),
 			module: selectedValues(MODULE_KEYS, filterModule()),
-			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
+			...tenantFilters(),
 		}),
 		fetch: fetch_device_list,
 		remove: delete_device,
@@ -110,21 +112,15 @@ export function DevicesPage(): JSX.Element {
 			row.kind === 'vm' ? delete_virtual_machine : delete_device,
 	})
 	// Rows carry their related names; these lookups feed the filters (and
-	// the role's `can_host_vms` for the row menu).
+	// the role's `can_host_vms` for the row menu). Rack and employee options
+	// follow the tenant.
 	const [roles] = createRows(fetch_device_roles, list.setError)
-	const [racks] = createRows(fetch_racks, list.setError)
-	const [employees] = createRows(fetch_all_employees, list.setError)
+	const [racks] = createRowsFor(tenantFilters, fetch_racks, list.setError)
+	const [employees] = createRowsFor(tenantFilters, fetch_all_employees, list.setError)
 	const roleById = createMemo(() => new Map((roles() ?? []).map((r) => [r.id, r])))
-	const roleFilterOptions = createMemo(() => {
-		const all = roles() ?? []
-		const paths = treePaths(all, deviceRoleLabel)
-		const icons = treeIcons(all)
-		return all.map((r) => ({
-			value: String(r.id),
-			label: paths.get(r.id) ?? deviceRoleLabel(r),
-			icon: deviceRoleIcon(icons.get(r.id)),
-		}))
-	})
+	const roleFilterOptions = createMemo(() =>
+		deviceRoleOptions(roles() ?? []).map((o) => ({ ...o, value: String(o.value) })),
+	)
 	// A name outside the requester's tenant scope comes back null: show the id.
 	const nameOr = (name: string | null, id: number | null): string =>
 		name ?? (id === null ? '—' : String(id))

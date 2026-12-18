@@ -237,7 +237,7 @@ export function AuditLogPage(): JSX.Element {
 		},
 		{
 			key: 'detail',
-			label: t('audit.detail'),
+			label: t('common.details'),
 			getValue: (e: AuditLogEntryJson): JSX.Element => (
 				<Show when={e.detail}>
 					{(d: () => AuditDetail): JSX.Element => <AuditDetailCell detail={d()} />}

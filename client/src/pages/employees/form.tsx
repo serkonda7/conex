@@ -35,7 +35,6 @@ import {
 	DescriptionField,
 	Field,
 	FormPage,
-	FormSection,
 	Hint,
 	MultiSelectField,
 	row_options,
@@ -43,7 +42,7 @@ import {
 	SuggestTextField,
 	ToggleField,
 } from '../../components/form'
-import { t, tp } from '../../i18n'
+import { t } from '../../i18n'
 import { contactScopeOptions, employeeSalutationOptions } from '../../i18n/labels'
 import {
 	type Cleared,
@@ -52,7 +51,7 @@ import {
 	text,
 	useEntityForm,
 } from '../../lib/form'
-import { createRows } from '../../lib/resource'
+import { createRows, createRowsFor } from '../../lib/resource'
 import { parseId, useFormReturnRoute } from '../../lib/router'
 import { can, sessionTenantIds } from '../../lib/session'
 import { newObjectTenantId } from '../../lib/tenant_context'
@@ -61,9 +60,12 @@ import { deskOptions } from '../locations/options'
 const blankEmail = (): EmployeeEmail => ({ address: '', scope: 'work' })
 const blankPhone = (): PhoneRow<EmployeePhone> => ({ number: '', type: 'phone', scope: 'work' })
 
-/** Every desk; module-level, as its identity keys the query cache. */
-const fetch_desks = (): Promise<Result<LocationListRow[], Error>> =>
-	fetch_all_pages((page) => fetch_locations({ type: ['desk'], ...page }))
+/** Desks of a tenant or tenant group; module-level, as its identity keys the query cache. */
+const fetch_desks = (filter: {
+	tenant?: number
+	tenant_group?: number
+}): Promise<Result<LocationListRow[], Error>> =>
+	fetch_all_pages((page) => fetch_locations({ type: ['desk'], ...filter, ...page }))
 
 /** Saved employee fields; the memberships go separately. */
 type EmployeeBody = Omit<
@@ -111,7 +113,6 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 	})
 	const [tenants] = createRows(fetch_tenants, form.setError)
 	const [titles] = createRows(fetch_employee_titles, form.setError)
-	const [deskRows] = createRows(fetch_desks, form.setError)
 	/** Tenants the employee ends up in (that the user can see): desks and contact tenants lie there. */
 	const memberTenants = (): number[] => {
 		const home = tenant()
@@ -125,13 +126,12 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 					.map((row) => row.id)
 			: [home]
 	}
-	const deskChoices = (): NonNullable<ReturnType<typeof deskRows>> =>
-		(deskRows() ?? []).filter((row) => memberTenants().includes(row.tenant_id))
+	const deskChoices = (): NonNullable<ReturnType<typeof deskRows>> => deskRows() ?? []
 	/** Desks to save: the picked ones, plus assigned ones the user cannot see (kept as they are). */
 	const savedDeskIds = (): number[] => {
-		const known = new Set((deskRows() ?? []).map((row) => row.id))
+		const visible = new Set((form.record()?.desks ?? []).map((desk) => desk.id))
 		const offered = new Set(deskChoices().map((row) => row.id))
-		const hidden = (form.record()?.desk_ids ?? []).filter((id) => !known.has(id))
+		const hidden = (form.record()?.desk_ids ?? []).filter((id) => !visible.has(id))
 		return [
 			...deskValues()
 				.map(Number)
@@ -180,6 +180,19 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 	/** `whole_group` to save: off once the home tenant has no group. */
 	const savedWholeGroup = (): boolean =>
 		choosesGroup() ? wholeGroup() : (form.record()?.whole_group ?? false)
+	/** Desk options: those of the member tenants (the home tenant, or its whole group). */
+	const [deskRows] = createRowsFor(
+		() => {
+			const home = tenant()
+			if (home === null) {
+				return null
+			}
+			const group = groupOf(home)
+			return savedWholeGroup() && group !== null ? { tenant_group: group } : { tenant: home }
+		},
+		fetch_desks,
+		form.setError,
+	)
 	/** Company mail domain of the tenant, from its primary mail address. */
 	const domainOf = (tenantId: number | null): string | null =>
 		emailDomain(tenants()?.find((row) => row.id === tenantId)?.emails ?? [])
@@ -245,7 +258,9 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 						? { tenant_id: tenantId, whole_group: savedWholeGroup() }
 						: {}),
 					// Not before the desks are known: the list replaces them.
-					...(deskRows.loading ? {} : { desk_ids: savedDeskIds() }),
+					...(deskRows() === undefined || deskRows.loading
+						? {}
+						: { desk_ids: savedDeskIds() }),
 					// Likewise the tenants, which the contact tenants are checked against.
 					...(tenants.loading ? {} : { contact_tenant_ids: savedContactTenants() }),
 				}),
@@ -275,7 +290,7 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 			onSubmit={handleSubmit}
 			flat
 		>
-			<FormSection title={t('employee.section.person')}>
+			<fieldset class="field-fieldset form-section" aria-label={t('employee.section.person')}>
 				<ToggleField
 					id={`${prefix}-active`}
 					label={t('common.status')}
@@ -333,8 +348,36 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 					onInput={setTitle}
 					suggestions={titles() ?? []}
 				/>
-			</FormSection>
-			<FormSection title={t('employee.section.contact')}>
+				<Show when={editsTenants()}>
+					<SelectField
+						id={`${prefix}-tenant`}
+						label={t('employee.homeTenant')}
+						value={homeTenant()}
+						onChange={setHomeTenant}
+						options={row_options(tenants() ?? [])}
+						required
+					/>
+				</Show>
+				<Show when={choosesGroup()}>
+					<CheckboxField
+						id={`${prefix}-whole-group`}
+						label={t('employee.wholeGroup', { group: groupName() ?? '' })}
+						checked={wholeGroup()}
+						onChange={setWholeGroup}
+					/>
+				</Show>
+				<EmployeeContactsField
+					id={`${prefix}-contact`}
+					tenants={(tenants() ?? []).filter((row) => memberTenants().includes(row.id))}
+					values={contactTenants()}
+					onChange={setContactTenants}
+					disabled={tenants.loading}
+				/>
+			</fieldset>
+			<fieldset
+				class="field-fieldset form-section"
+				aria-label={t('employee.section.contact')}
+			>
 				<ContactListField
 					id={`${prefix}-email`}
 					label={t('employee.emails')}
@@ -409,8 +452,11 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 						</>
 					)}
 				/>
-			</FormSection>
-			<FormSection title={t('employee.section.workplace')}>
+			</fieldset>
+			<fieldset
+				class="field-fieldset form-section"
+				aria-label={t('employee.section.workplace')}
+			>
 				<MultiSelectField
 					id={`${prefix}-desks`}
 					label={t('employee.desks')}
@@ -419,46 +465,15 @@ function EmployeeForm(props: { id?: number }): JSX.Element {
 					options={deskOptions(deskChoices())}
 					disabled={deskRows.loading}
 				/>
-			</FormSection>
-			<Show when={editsTenants() || choosesGroup() || memberTenants().length > 0}>
-				<FormSection title={t('employee.section.organization')}>
-					<Show when={editsTenants()}>
-						<SelectField
-							id={`${prefix}-tenant`}
-							label={tp('entity.tenant', 1)}
-							value={homeTenant()}
-							onChange={setHomeTenant}
-							options={row_options(tenants() ?? [])}
-							required
-						/>
-					</Show>
-					<Show when={choosesGroup()}>
-						<CheckboxField
-							id={`${prefix}-whole-group`}
-							label={t('employee.wholeGroup', { group: groupName() ?? '' })}
-							checked={wholeGroup()}
-							onChange={setWholeGroup}
-						/>
-					</Show>
-					<EmployeeContactsField
-						id={`${prefix}-contact`}
-						tenants={(tenants() ?? []).filter((row) =>
-							memberTenants().includes(row.id),
-						)}
-						values={contactTenants()}
-						onChange={setContactTenants}
-						disabled={tenants.loading}
-					/>
-				</FormSection>
-			</Show>
-			<FormSection title={t('employee.section.notes')}>
+			</fieldset>
+			<fieldset class="field-fieldset form-section" aria-label={t('employee.section.notes')}>
 				<DescriptionField
 					id={`${prefix}-description`}
 					value={description()}
 					onInput={setDescription}
 				/>
 				<CommentsField id={`${prefix}-comments`} value={comments()} onInput={setComments} />
-			</FormSection>
+			</fieldset>
 		</FormPage>
 	)
 }

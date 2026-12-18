@@ -22,7 +22,7 @@ import { BackupJobs } from '../../components/backup_jobs'
 import { InlineError } from '../../components/feedback'
 import { TextAreaField, TextField } from '../../components/form'
 import type { RowMenuAction } from '../../components/list_page'
-import { Modal } from '../../components/modal'
+import { Modal, ModalFormActions } from '../../components/modal'
 import { locale, t, tp } from '../../i18n'
 import { moduleFieldLabel, moduleLabel } from '../../i18n/labels'
 import { useAction } from '../../lib/resource'
@@ -347,24 +347,23 @@ function ModuleDialog(props: {
 						/>
 					)}
 				</For>
-				<div class="modal-actions">
-					<button type="submit" disabled={action.pending()}>
-						{action.pending() ? t('common.saving') : t('common.save')}
-					</button>
-					<button type="button" onClick={props.on_close}>
-						{t('common.cancel')}
-					</button>
-					<Show when={stored}>
-						<button
-							type="button"
-							class="btn-danger"
-							disabled={action.pending()}
-							onClick={() => void handleRemove()}
-						>
-							{t('module.remove')}
-						</button>
-					</Show>
-				</div>
+				<ModalFormActions
+					disabled={action.pending()}
+					submitLabel={action.pending() ? t('common.saving') : t('common.save')}
+					on_close={props.on_close}
+					deleteAction={
+						<Show when={stored}>
+							<button
+								type="button"
+								class="btn-danger"
+								disabled={action.pending()}
+								onClick={() => void handleRemove()}
+							>
+								{t('common.remove')}
+							</button>
+						</Show>
+					}
+				/>
 			</form>
 			<InlineError message={error()} alert />
 		</Modal>

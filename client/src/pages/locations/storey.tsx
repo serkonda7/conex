@@ -4,11 +4,11 @@
  * top-level floor), ordering the floors and stacking their floor plans.
  */
 
-import { Combobox } from '@serkonda7/solid-components'
 import { MAX_FLOOR_LEVEL, MIN_FLOOR_LEVEL } from 'shared/src/schemas'
 import type { InputEventAndTarget } from 'shared/src/types'
 import { type JSX, Show } from 'solid-js'
 import type { LocationType } from '../../api/tenancy'
+import { Combobox } from '../../components/combobox'
 import { Field } from '../../components/form'
 import { t } from '../../i18n'
 import { locationTypeOptions } from '../../i18n/labels'
@@ -41,8 +41,6 @@ export function LocationTypeField(props: {
 					onChange={(value: string): void => props.onType(value as LocationType)}
 					options={locationTypeOptions()}
 					required
-					searchLabel={t('common.search')}
-					noMatchesLabel={t('common.noMatchingObjects')}
 				/>
 				<Show when={canHaveStorey(props.type)}>
 					<label for={`${props.prefix}-storey`}>{t('location.storeyNr')}</label>

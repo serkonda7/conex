@@ -24,7 +24,9 @@ import {
 	TraceQuerySchema,
 } from 'shared/src/schemas'
 import {
+	changedRef,
 	checkCable,
+	checkRefs,
 	checkTenant,
 	checkUpdateTenant,
 	listTenantScope,
@@ -39,6 +41,7 @@ import {
 	addInterface,
 	createDevice,
 	deleteDevice,
+	getDevice,
 	getDeviceDetail,
 	getInterface,
 	listDevices,
@@ -94,7 +97,14 @@ export const devicesApp = new Hono()
 			if (tenant instanceof Response) {
 				return tenant
 			}
-			return sendCreated(c, await createDevice({ ...body, tenant_id: tenant }))
+			return (
+				(await checkRefs(c, {
+					site: body.site_id,
+					location: body.location_id,
+					rack: body.rack_id,
+					shelf: body.shelf_id,
+				})) ?? sendCreated(c, await createDevice({ ...body, tenant_id: tenant }))
+			)
 		},
 	)
 	// CSV transfer (registered before `/:id` so the literal paths win).
@@ -129,10 +139,20 @@ export const devicesApp = new Hono()
 		async (c) => {
 			const id = c.req.valid('param').id
 			const body = c.req.valid('json')
-			// A missing device skips the gate and answers 404 from `updateDevice`.
-			const current = await deviceTenant(id)
+			// A missing device skips the gates and answers 404 from `updateDevice`.
+			const current = await getDevice(id)
+			if (Result.isError(current)) {
+				return sendResult(c, await updateDevice(id, body))
+			}
+			const row = current.value
 			return (
-				(current === undefined ? null : checkUpdateTenant(c, current, body.tenant_id)) ??
+				checkUpdateTenant(c, row.tenant_id, body.tenant_id) ??
+				(await checkRefs(c, {
+					site: changedRef(body.site_id, row.site_id),
+					location: changedRef(body.location_id, row.location_id),
+					rack: changedRef(body.rack_id, row.rack_id),
+					shelf: changedRef(body.shelf_id, row.shelf_id),
+				})) ??
 				sendResult(c, await updateDevice(id, body))
 			)
 		},
@@ -180,9 +200,15 @@ export const devicesApp = new Hono()
 		vValidator('json', DeviceMoveSchema, onValidationError),
 		async (c) => {
 			const id = c.req.valid('param').id
+			const current = await getDevice(id)
+			if (Result.isError(current)) {
+				return sendResult(c, current)
+			}
+			const body = c.req.valid('json')
 			return (
-				checkTenant(c, await deviceTenant(id)) ??
-				sendResult(c, await moveDevice(id, c.req.valid('json')))
+				checkTenant(c, current.value.tenant_id) ??
+				(await checkRefs(c, { rack: changedRef(body.rack_id, current.value.rack_id) })) ??
+				sendResult(c, await moveDevice(id, body))
 			)
 		},
 	)

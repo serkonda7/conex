@@ -1,8 +1,7 @@
-import { Result } from 'better-result'
 import type { DeviceStatus } from 'shared/src/types'
 import { createEffect, createSignal, type JSX, on, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
-import { type DeviceRow, fetch_device } from '../../api/devices'
+import { type DeviceListDevice, type DeviceRow, fetch_device } from '../../api/devices'
 import { fetch_tenants } from '../../api/tenancy'
 import {
 	create_virtual_machine,
@@ -35,13 +34,13 @@ import { parseId, queryParam, useFormReturnRoute } from '../../lib/router'
 import { newObjectTenantId } from '../../lib/tenant_context'
 import { deviceRoleOptions } from '../device-roles/options'
 import { DeviceStatusField } from './add'
-import { useDeviceSearch } from './device_search'
+import { deviceLabel, deviceLoader } from './device_search'
 import { EmployeeAssignmentField } from './employee_assignment'
 
 /**
  * Host device of a VM: picked with the device search (limited to devices
- * whose role can host VMs, and to `tenantId` when given), cleared for a
- * cloud VM unless `required`.
+ * whose role can host VMs, and to `tenantId`; `null`: any tenant), cleared
+ * for a cloud VM unless `required`. The VM takes its host's tenant.
  */
 export function HostField(props: {
 	id: string
@@ -50,16 +49,9 @@ export function HostField(props: {
 	canHost: (device: DeviceRow) => boolean
 	onChange: (host: DeviceRow | null) => void
 	required?: boolean
-	tenantId?: number
+	tenantId: number | null
 }): JSX.Element {
 	const [selecting, setSelecting] = createSignal(false)
-	const deviceSearch = useDeviceSearch(undefined, () =>
-		props.tenantId === undefined ? {} : { tenant: props.tenantId },
-	)
-	const loadHosts = async (search: string): ReturnType<typeof deviceSearch.load> => {
-		const res = await deviceSearch.load(search)
-		return Result.isError(res) ? res : Result.ok(res.value.filter(props.canHost))
-	}
 	return (
 		<Field
 			label={t('vm.host')}
@@ -95,8 +87,10 @@ export function HostField(props: {
 			<Show when={selecting()}>
 				<ObjectSelector
 					label={t('vm.selectHostTitle')}
-					{...deviceSearch}
-					load={loadHosts}
+					placeholder={t('rack.searchDevices')}
+					load={deviceLoader({ tenant: props.tenantId ?? undefined }, props.canHost)}
+					get_label={deviceLabel}
+					get_detail={(device: DeviceListDevice) => device.device_type_model}
 					on_select={(device: DeviceRow) => {
 						setSelecting(false)
 						props.onChange(device)
@@ -278,6 +272,10 @@ function VirtualMachineForm(props: { id?: number }): JSX.Element {
 						)
 					}
 					onChange={handleHostChange}
+					// The VM's own tenant (the global selection for a new one).
+					tenantId={
+						form.editing ? (form.record()?.tenant_id ?? null) : newObjectTenantId()
+					}
 				/>
 				<Show when={form.editing && hostId() === null}>
 					<TenantSelectField

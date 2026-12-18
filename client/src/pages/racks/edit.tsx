@@ -12,7 +12,6 @@ import {
 } from '../../components/form'
 import { t, tp } from '../../i18n'
 import { type FormValues, id_value, submit_form, text, useEntityForm } from '../../lib/form'
-import { locationTypeIcon } from '../../lib/icons'
 import { createRecord, createRows, createRowsFor } from '../../lib/resource'
 import { parseId, useFormReturnRoute } from '../../lib/router'
 import { locationOptions as locationTreeOptions } from '../locations/options'
@@ -49,18 +48,15 @@ export function RackEditPage(props: { id: number }): JSX.Element {
 	const [currentLocation] = createRecord(() => parseId(locationId()), fetch_location)
 
 	// Keep a current location that falls outside the sibling list selectable
-	// so the combobox can still show it.
+	// so the combobox can still show it, placed under its parent when listed.
 	function locationOptions(): FormOption[] {
-		const options = locationTreeOptions(siblings() ?? [])
+		const rows = siblings() ?? []
 		const current = currentLocation()
-		if (current && locationId() !== '' && options.every((o) => o.value !== current.id)) {
-			options.push({
-				value: current.id,
-				label: current.name,
-				icon: locationTypeIcon(current.type),
-			})
-		}
-		return options
+		return locationTreeOptions(
+			current && locationId() !== '' && rows.every((r) => r.id !== current.id)
+				? [...rows, current]
+				: rows,
+		)
 	}
 
 	const backTo = useFormReturnRoute('/racks', props.id)

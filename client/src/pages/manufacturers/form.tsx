@@ -85,7 +85,7 @@ function ManufacturerForm(props: { id?: number }): JSX.Element {
 			/>
 			<TextField
 				id={`${prefix}-website`}
-				label={t('manufacturer.website')}
+				label={t('common.website')}
 				placeholder={t('manufacturer.websitePlaceholder')}
 				maxLength={200}
 				value={website()}

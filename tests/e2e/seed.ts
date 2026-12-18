@@ -351,4 +351,22 @@ if (tourSeen.isErr()) {
 	throw tourSeen.error
 }
 
+// Own user for the logout suite: one session per account, so logging out or in
+// as `e2e-user` would sign out the session every other test shares.
+const logoutUsername: string = 'e2e-logout'
+const logoutUser: { id: number } =
+	(await getUserByUsername(logoutUsername)) ??
+	(await createLocalUser(
+		logoutUsername,
+		await Bun.password.hash(password),
+		await fullAccessRoleId(),
+	))
+const logoutTourSeen: Awaited<ReturnType<typeof setTourVersion>> = await setTourVersion(
+	logoutUser.id,
+	1_000_000,
+)
+if (logoutTourSeen.isErr()) {
+	throw logoutTourSeen.error
+}
+
 await closeDb()

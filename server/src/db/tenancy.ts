@@ -1009,16 +1009,36 @@ export async function getSiteCounts(id: number): Promise<Result<SiteCounts, Erro
 	return Result.ok({ ...counts, ...deviceCounts(roleGroups, active) })
 }
 
-/** FK guards shared by site create/update. */
-async function checkSiteInput(input: {
-	tenant_id?: number | null
-	site_group_id?: number | null
-}): Promise<Result<undefined, Error>> {
+/**
+ * FK guards shared by site create/update (`current`: the site before the
+ * update). The site group must belong to the site's tenant; the pair is
+ * only checked when the input changes one of them.
+ */
+async function checkSiteInput(
+	input: { tenant_id?: number | null; site_group_id?: number | null },
+	current?: SiteRow,
+): Promise<Result<undefined, Error>> {
 	const tenant = await checkTenantExists(input.tenant_id)
 	if (Result.isError(tenant)) {
 		return tenant
 	}
-	return checkExists(site_groups, input.site_group_id, 'Site group not found')
+	const groupId =
+		input.site_group_id !== undefined ? input.site_group_id : (current?.site_group_id ?? null)
+	if (groupId === null || (input.site_group_id === undefined && input.tenant_id === undefined)) {
+		return Result.ok(undefined)
+	}
+	const [group] = await getDb()
+		.select({ tenant_id: site_groups.tenant_id })
+		.from(site_groups)
+		.where(eq(site_groups.id, groupId))
+	if (!group) {
+		return Result.err(new NotFoundError('Site group not found'))
+	}
+	const tenantId = input.tenant_id ?? current?.tenant_id ?? null
+	if (group.tenant_id !== null && group.tenant_id !== tenantId) {
+		return Result.err(new ConflictError('Site group belongs to another tenant than the site'))
+	}
+	return Result.ok(undefined)
 }
 
 /** `tenant_id` is resolved by the route; `null` means none was given. */
@@ -1060,7 +1080,7 @@ export async function updateSite(id: number, input: SiteUpdate): Promise<Result<
 	if (Result.isError(current)) {
 		return current
 	}
-	const valid = await checkSiteInput(input)
+	const valid = await checkSiteInput(input, current.value)
 	if (Result.isError(valid)) {
 		return valid
 	}
@@ -1296,6 +1316,20 @@ export async function updateSiteGroup(
 	if (Result.isError(tenantCheck)) {
 		return tenantCheck
 	}
+	// Sites only join groups of their own tenant.
+	if (
+		input.tenant_id !== undefined &&
+		input.tenant_id !== null &&
+		input.tenant_id !== current.value.tenant_id &&
+		(await exists(
+			sites,
+			and(eq(sites.site_group_id, id), ne(sites.tenant_id, input.tenant_id)),
+		))
+	) {
+		return Result.err(
+			new ConflictError('Site group still has sites of another tenant; remove them first'),
+		)
+	}
 	const patch = pickDefined(input, ['name', 'tenant_id', 'description', 'comments'])
 	if (!isPatchEmpty(patch)) {
 		const written = await tryWrite(() =>
@@ -1393,11 +1427,13 @@ export async function listLocations(params: LocationListParams): Promise<Page<Lo
 	const linked = withTreeLinks(ordered)
 	const offset = offsetOf(params)
 	const items = linked.slice(offset, offset + params.limit)
-	const paths = await ancestorPaths(items, matching, params.scopeTenantIds)
-	const linking = await linkingPlans(
-		items.filter((row) => row.floorplan_id === null).map((row) => row.id),
-		params.scopeTenantIds,
-	)
+	const [paths, linking] = await Promise.all([
+		ancestorPaths(items, matching, params.scopeTenantIds),
+		linkingPlans(
+			items.filter((row) => row.floorplan_id === null).map((row) => row.id),
+			params.scopeTenantIds,
+		),
+	])
 	const linkedPlan = (id: number): LocationListRow['linked_floorplan'] => {
 		const plan = linking.get(id)
 		return plan ? { id: plan.drawing_id, owner_name: plan.owner_name } : null

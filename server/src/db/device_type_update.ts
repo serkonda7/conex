@@ -21,6 +21,7 @@ import {
 } from 'shared/src/schemas'
 import * as v from 'valibot'
 import { device_roles, devices, manufacturers } from '../schema'
+import { parseYaml } from '../util/yaml'
 import { getDb, withTransaction } from './connection'
 import { createImportedStubs, matchKey } from './csv_transfer'
 import { ConflictError, ValidationError } from './errors'
@@ -244,13 +245,12 @@ export async function exportDeviceTypeYaml(
 
 /** The one definition in `text`; updates target one type, so a collection is refused. */
 function parseDefinition(text: string): Result<YamlEntry, Error> {
-	let parsed: unknown
-	try {
-		parsed = Bun.YAML.parse(text)
-	} catch (error) {
-		return Result.err(new ValidationError(`Invalid YAML: ${errOf(error).message}`))
+	const parsed = parseYaml(text)
+	if (Result.isError(parsed)) {
+		return parsed
 	}
-	const definition = Array.isArray(parsed) && parsed.length === 1 ? parsed[0] : parsed
+	const value = parsed.value
+	const definition = Array.isArray(value) && value.length === 1 ? value[0] : value
 	return isMapping(definition)
 		? Result.ok(definition)
 		: Result.err(new ValidationError('The YAML must contain exactly one device type'))

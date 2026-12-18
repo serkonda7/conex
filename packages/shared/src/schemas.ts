@@ -2101,15 +2101,28 @@ export type DeviceMove = v.InferOutput<typeof DeviceMoveSchema>
 export type InterfaceCreate = v.InferOutput<typeof InterfaceCreateSchema>
 export type InterfaceUpdate = v.InferOutput<typeof InterfaceUpdateSchema>
 
-/** Jack names also allow slashes and the separator used for generated names. */
+/** One character of a jack name: ASCII letters, digits and `_.+-`, plus `/` (generated names). */
+const JACK_NAME_CHAR = /^[A-Za-z0-9_.+/-]$/
+
+/** Longest jack name. */
+export const JACK_NAME_MAX_LENGTH = 100
+
+/** Distinct characters of `name` a jack name does not allow, in order of appearance. */
+export function invalidJackNameChars(name: string): string[] {
+	return [...new Set(Array.from(name).filter((ch) => !JACK_NAME_CHAR.test(ch)))]
+}
+
 const JackNameSchema = v.pipe(
 	v.string(),
 	v.trim(),
 	v.minLength(1),
-	v.maxLength(100),
-	v.regex(
-		/^[A-Za-z0-9_.+\x2f-]+$/,
-		'Must be letters, digits, dot, dash, underscore, slash, or plus',
+	v.maxLength(JACK_NAME_MAX_LENGTH),
+	v.check(
+		(name) => invalidJackNameChars(name).length === 0,
+		(issue) =>
+			`Not allowed: ${invalidJackNameChars(String(issue.input))
+				.map((ch) => JSON.stringify(ch))
+				.join(' ')}; use letters, digits, . - _ / +`,
 	),
 )
 
@@ -2245,6 +2258,8 @@ export const DeviceListQuerySchema = v.object({
 		v.pipe(CsvListSchema, v.array(DeviceStatusSchema), v.transform(emptyAsUndefined)),
 		undefined,
 	),
+	/** Only physical devices without employees, rack, location or floor plan placement. */
+	available: v.optional(looseBoolean(false), undefined),
 	/** Placed = U-mounted; unplaced = neither mounted nor rack-assigned. */
 	placed: v.optional(looseBoolean(false), undefined),
 	/** Devices only, VMs only, or both (omitted). */

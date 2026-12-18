@@ -61,9 +61,9 @@ export interface ShortcutGroup {
 /** The shortcuts besides the tool keys, which the editor adds from its tool lists. */
 export const EDITOR_SHORTCUTS: ShortcutGroup[] = [
 	{
-		title: 'drawnPlan.shortcutsEdit',
+		title: 'common.edit',
 		shortcuts: [
-			{ keys: [['ctrl', 'S']], label: 'drawnPlan.shortcutSave' },
+			{ keys: [['ctrl', 'S']], label: 'common.save' },
 			{ keys: [['ctrl', 'Z']], label: 'drawnPlan.shortcutUndo' },
 			{
 				keys: [
@@ -73,7 +73,7 @@ export const EDITOR_SHORTCUTS: ShortcutGroup[] = [
 				label: 'drawnPlan.shortcutRedo',
 			},
 			{ keys: [['ctrl', 'D']], label: 'drawnPlan.shortcutDuplicate' },
-			{ keys: [['del'], ['backspace']], label: 'drawnPlan.shortcutDelete' },
+			{ keys: [['del'], ['backspace']], label: 'common.delete' },
 			{ keys: [['R']], label: 'drawnPlan.rotate' },
 			{ keys: [['arrows']], label: 'drawnPlan.shortcutMove' },
 			{ keys: [['shift', 'arrows']], label: 'drawnPlan.shortcutMoveMeter' },
@@ -96,7 +96,7 @@ export const EDITOR_SHORTCUTS: ShortcutGroup[] = [
 			{ keys: [['alt']], label: 'drawnPlan.shortcutNoSnap' },
 			{ keys: [['digits', 'enter']], label: 'drawnPlan.shortcutLength' },
 			{ keys: [['enter'], ['doubleClick']], label: 'drawnPlan.shortcutFinish' },
-			{ keys: [['V']], label: 'drawnPlan.shortcutCancel' },
+			{ keys: [['V']], label: 'common.cancel' },
 		],
 	},
 	{

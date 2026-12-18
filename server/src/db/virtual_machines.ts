@@ -1,5 +1,5 @@
 import { Result } from 'better-result'
-import { and, asc, eq, getTableColumns, type SQL, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, type SQL, sql } from 'drizzle-orm'
 import type {
 	ModuleKey,
 	ObjectModules,
@@ -308,6 +308,25 @@ export async function listVmInterfaces(vmId: number): Promise<Result<VmInterface
 			.where(eq(vm_interfaces.vm_id, vmId))
 			.orderBy(asc(vm_interfaces.id)),
 	)
+}
+
+/** Ports of the `vmIds` with their addresses, per VM in creation order. */
+export async function listVmPorts(
+	vmIds: readonly number[],
+): Promise<Map<number, Pick<VmInterfaceJson, 'name' | 'ip_addresses'>[]>> {
+	if (vmIds.length === 0) {
+		return new Map()
+	}
+	const rows = await getDb()
+		.select({
+			vm_id: vm_interfaces.vm_id,
+			name: vm_interfaces.name,
+			ip_addresses: vm_interfaces.ip_addresses,
+		})
+		.from(vm_interfaces)
+		.where(inArray(vm_interfaces.vm_id, [...vmIds]))
+		.orderBy(asc(vm_interfaces.id))
+	return Map.groupBy(rows, (row) => row.vm_id)
 }
 
 export async function getVmInterface(

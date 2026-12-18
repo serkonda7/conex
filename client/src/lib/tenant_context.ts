@@ -10,8 +10,9 @@
  */
 import { Result } from 'better-result'
 import type { TenantContextJson } from 'shared/src/types'
-import { type Accessor, createEffect, createMemo, createSignal, on, untrack } from 'solid-js'
-import { fetch_tenant_context } from '../api/tenancy'
+import { type Accessor, createEffect, createSignal, on, untrack } from 'solid-js'
+import { fetch_sites, fetch_tenant_context, type SiteListItem } from '../api/tenancy'
+import { createRowsFor, type ErrorSink } from './resource'
 import { parseId } from './router'
 import { sessionTenantId } from './session'
 import { readStored, removeStored, writeStored } from './storage'
@@ -140,38 +141,36 @@ export function newObjectTenantId(): number | null {
 	return sessionTenantId() ?? contextTenantId()
 }
 
-/** Rows owned by `tenant` (null: all rows). */
-export function rowsOfTenant<T extends { tenant_id: number | null }>(
-	rows: T[],
-	tenant: number | null,
-): T[] {
-	return tenant === null ? rows : rows.filter((row) => row.tenant_id === tenant)
-}
-
 /**
  * Site options of a new object's site picker: the sites of the global tenant
- * selection. When that selection drops the picked site, `setSite` resets it;
- * when it leaves a single site and none is picked, `setSite` prefills that one.
+ * selection, filtered by the server. When that selection drops the picked
+ * site, `setSite` resets it; when it leaves a single site and none is
+ * picked, `setSite` prefills that one.
  */
-export function useNewObjectSites<T extends { id: number; tenant_id: number | null }>(
-	sites: Accessor<T[] | undefined>,
+export function useNewObjectSites(
 	siteId: Accessor<string>,
 	setSite: (value: string) => void,
-): Accessor<T[]> {
-	const siteOptions = createMemo(() => rowsOfTenant(sites() ?? [], newObjectTenantId()))
+	onError: ErrorSink,
+): Accessor<SiteListItem[] | undefined> {
+	const [sites] = createRowsFor(
+		() => ({ tenant: newObjectTenantId() ?? undefined }),
+		fetch_sites,
+		onError,
+	)
 	createEffect(() => {
 		const id = parseId(siteId())
-		if (id !== null && sites() !== undefined && !siteOptions().some((row) => row.id === id)) {
+		const rows = sites()
+		if (id !== null && rows !== undefined && !rows.some((row) => row.id === id)) {
 			setSite('')
 		}
 	})
 	// Tracks only the options, so clearing the prefilled site keeps it cleared.
 	createEffect(
-		on(siteOptions, (options) => {
-			if (options.length === 1 && untrack(siteId) === '') {
-				setSite(String(options[0].id))
+		on(sites, (rows) => {
+			if (rows?.length === 1 && untrack(siteId) === '') {
+				setSite(String(rows[0].id))
 			}
 		}),
 	)
-	return siteOptions
+	return sites
 }

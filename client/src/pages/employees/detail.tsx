@@ -3,7 +3,7 @@ import { primaryPhone } from 'shared/src/schemas'
 import { createSignal, For, type JSX, type Setter, Show } from 'solid-js'
 import { type DeviceListItem, fetch_device_list, fetch_devices } from '../../api/devices'
 import { delete_employee, fetch_employee } from '../../api/employees'
-import { fetch_tenant, fetch_tenants, type TenantRow } from '../../api/tenancy'
+import { fetch_location, fetch_tenant, fetch_tenants, type TenantRow } from '../../api/tenancy'
 import { fetch_users, type UserJson } from '../../api/users'
 import { EmployeeTenantList } from '../../components/contact_persons'
 import { EmailList, PhoneList } from '../../components/contacts'
@@ -28,6 +28,7 @@ import { can, sessionTenantIds } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
 import { deviceListHref } from '../devices/links'
 import { useEmployeePages } from '../integrations/cards'
+import { AssignDeviceButton } from './assign_device'
 import { EmployeeStatus } from './list'
 
 /**
@@ -36,7 +37,8 @@ import { EmployeeStatus } from './list'
  * devices, each with its device count linking to the device list; organization: tenants, marked where it is the
  * contact person); user managers see the conex login as a pill in the
  * subheading, or "Create account" in the ⋯ menu without one, then the
- * personal devices and the devices at each desk.
+ * personal devices and the devices at each desk; editors assign a device
+ * to the employee or place one at a desk from there.
  */
 export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -248,15 +250,26 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 							<span class="badge">{(devices() ?? []).length}</span>
 						</h3>
 					</div>
-					<RelatedPreview
-						rows={devices() ?? []}
-						loading={devices.loading}
-						all
-						columnLines
-						noun="noun.device"
-						emptyText={t('employee.noDevices')}
-						columns={deviceColumns}
-					/>
+					<Show when={!can('edit') || devices.loading || devices()?.length !== 0}>
+						<RelatedPreview
+							rows={devices() ?? []}
+							loading={devices.loading}
+							all
+							columnLines
+							noun="noun.device"
+							emptyText={t('employee.noDevices')}
+							columns={deviceColumns}
+						/>
+					</Show>
+					<Show when={can('edit') && employee()}>
+						{(row: () => { id: number; name: string }): JSX.Element => (
+							<AssignDeviceButton
+								target={{ kind: 'employee', id: row().id, name: row().name }}
+								tenantId={tenantId()}
+								setError={setError}
+							/>
+						)}
+					</Show>
 				</section>
 				<For each={employee()?.desks ?? []}>
 					{(desk: { id: number; name: string }): JSX.Element => (
@@ -320,6 +333,11 @@ function DeskDevicesSection(props: {
 	setError: Setter<string | null>
 }): JSX.Element {
 	const [devices] = createRowsFor(() => props.desk.id, fetch_desk_devices, props.setError)
+	const [location] = createRecord(
+		() => can('edit') && props.desk.id,
+		fetch_location,
+		props.setError,
+	)
 	return (
 		<section class="component-section flat-table" id={deskDevicesId(props.desk.id)}>
 			<div class="card-header">
@@ -329,15 +347,24 @@ function DeskDevicesSection(props: {
 					<span class="badge">{(devices() ?? []).length}</span>
 				</h3>
 			</div>
-			<RelatedPreview
-				rows={devices() ?? []}
-				loading={devices.loading}
-				all
-				columnLines
-				noun="noun.device"
-				emptyText={t('employee.noDeskDevices')}
-				columns={props.columns}
-			/>
+			<Show when={!can('edit') || devices.loading || devices()?.length !== 0}>
+				<RelatedPreview
+					rows={devices() ?? []}
+					loading={devices.loading}
+					all
+					columnLines
+					noun="noun.device"
+					emptyText={t('employee.noDeskDevices')}
+					columns={props.columns}
+				/>
+			</Show>
+			<Show when={can('edit')}>
+				<AssignDeviceButton
+					target={{ kind: 'desk', id: props.desk.id, name: props.desk.name }}
+					tenantId={location()?.tenant_id}
+					setError={props.setError}
+				/>
+			</Show>
 		</section>
 	)
 }

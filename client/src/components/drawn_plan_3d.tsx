@@ -885,14 +885,14 @@ export default function DrawnPlan3D(props: {
 					</div>
 					<Show when={outlet()}>
 						{(open: () => OpenOutlet): JSX.Element => (
-							<div class="drawn-plan-3d-popover">
-								<OutletPopover
-									placement={{ ...open().placement, x: open().x, y: open().y }}
-									on_close={(): void => {
-										setOutlet(null)
-									}}
-								/>
-							</div>
+							<OutletPopover
+								placement={open().placement}
+								x={open().x}
+								y={open().y}
+								on_close={(): void => {
+									setOutlet(null)
+								}}
+							/>
 						)}
 					</Show>
 				</div>

@@ -201,7 +201,7 @@ export function DangerZone(props: {
 				disabled={props.pending}
 				onClick={() => props.onRemove()}
 			>
-				{t('integration.remove')}
+				{t('common.remove')}
 			</button>
 		</section>
 	)

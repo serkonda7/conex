@@ -1,4 +1,3 @@
-import { Combobox } from '@serkonda7/solid-components'
 import { Result } from 'better-result'
 import { portsCompatible } from 'shared/src/ports'
 import type { PortSide } from 'shared/src/schemas'
@@ -7,21 +6,18 @@ import type { JSX } from 'solid-js'
 import { createMemo, createResource, createSignal, For, Show } from 'solid-js'
 import { create_cable, fetch_trace } from '../../api/cables'
 import {
-	type DeviceRow,
+	type DeviceListDevice,
 	fetch_devices,
 	fetch_interfaces,
 	type InterfaceJson,
 } from '../../api/devices'
-import { fetch_racks } from '../../api/racks'
-import { fetch_device_types } from '../../api/templates'
-import { fetch_locations } from '../../api/tenancy'
+import { Combobox } from '../../components/combobox'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import type { FormOption } from '../../components/form'
 import { Modal } from '../../components/modal'
 import { t } from '../../i18n'
 import { portKindLabel, portSideLabel } from '../../i18n/labels'
-import { useNameOf } from '../../lib/lookup'
-import { createRows, useAction } from '../../lib/resource'
+import { useAction } from '../../lib/resource'
 
 /** A peer port, whether the local port can be cabled to it, and when it is taken, the cable's other end. */
 interface PortOption {
@@ -96,7 +92,7 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 	// searches them client-side (pickers load the first 200 rows).
 	const [devices] = createResource(
 		() => local().id,
-		async (localId: number): Promise<DeviceRow[]> => {
+		async (localId: number): Promise<DeviceListDevice[]> => {
 			const res = await fetch_devices({ compatible_with: localId })
 			if (Result.isError(res)) {
 				setError(res.error.message)
@@ -105,24 +101,18 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 			return res.value.items
 		},
 	)
-	const [types] = createRows(fetch_device_types)
-	const typeName = useNameOf(types, (type) => type.model)
-	const [racks] = createRows(fetch_racks)
-	const rackName = useNameOf(racks)
-	const [locations] = createRows(fetch_locations)
-	const locationName = useNameOf(locations)
 	/** Rack with its U, else location: tells apart devices that share a name. */
-	const placeOf = (device: DeviceRow): string =>
-		device.rack_id !== null
-			? device.position_u !== null
-				? t('device.mountPosition', {
-						rack: rackName(device.rack_id),
-						u: device.position_u,
-					})
-				: rackName(device.rack_id)
-			: device.location_id !== null
-				? locationName(device.location_id)
-				: ''
+	const placeOf = (device: DeviceListDevice): string => {
+		if (device.rack_id !== null) {
+			const rack = device.rack_name ?? String(device.rack_id)
+			return device.position_u === null
+				? rack
+				: t('device.mountPosition', { rack, u: device.position_u })
+		}
+		return device.location_id === null
+			? ''
+			: (device.location_name ?? String(device.location_id))
+	}
 	/**
 	 * Device type with the existing cables to that device, then its rack or
 	 * location, each in its own detail column.
@@ -137,7 +127,7 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 				value: device.id,
 				label: device.name,
 				detail: [
-					[typeName(device.device_type_id), links].filter(Boolean).join(' · '),
+					[device.device_type_model, links].filter(Boolean).join(' · '),
 					placeOf(device),
 				],
 			}
@@ -361,8 +351,6 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 					onChange={pickDevice}
 					options={deviceOptions()}
 					placeholder={t('rack.searchDevices')}
-					searchLabel={t('common.search')}
-					noMatchesLabel={t('common.noMatchingObjects')}
 					autofocus
 				/>
 				<div class="connect-port-toolbar">
