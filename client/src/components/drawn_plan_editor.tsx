@@ -1478,7 +1478,12 @@ function linkOptions(
 			]
 }
 
-/** The location a desk or cable tray links to, picked from the owner's locations of any type. */
+/** Whether a desk or desk group may link to `location`. */
+function isDeskLocation(location: FloorplanLinkLocationJson): boolean {
+	return location.type === 'desk'
+}
+
+/** The location a desk or cable tray links to, picked from the owner's locations (all types unless `keep` narrows them). */
 function LocationField(props: {
 	/** Field label; "Location" without one. */
 	label?: string
@@ -1491,6 +1496,8 @@ function LocationField(props: {
 	on_add: (name: string) => void
 	/** Text of the pinned create entry. */
 	add_label: string
+	/** Which locations to offer; all without one. */
+	keep?: (location: FloorplanLinkLocationJson) => boolean
 }): JSX.Element {
 	const id = createUniqueId()
 	return (
@@ -1500,7 +1507,7 @@ function LocationField(props: {
 				id={id}
 				value={props.value === undefined ? '' : String(props.value)}
 				onChange={(raw: string) => props.on_commit(raw === '' ? undefined : Number(raw))}
-				options={linkOptions(props.locations, props.value, props.known)}
+				options={linkOptions(props.locations, props.value, props.known, props.keep)}
 				emptyLabel={t('drawnPlan.noLocation')}
 				onAdd={props.on_add}
 				addLabel={props.add_label}
@@ -6638,6 +6645,7 @@ export function DrawnPlanEditor(props: {
 								value={desk().location_id}
 								locations={linkLocations() ?? []}
 								known={knownLocations()}
+								keep={isDeskLocation}
 								on_commit={(location_id: number | undefined) => {
 									checkpoint()
 									patchDesk(desk().id, { location_id })
@@ -6686,6 +6694,7 @@ export function DrawnPlanEditor(props: {
 										value={group().location_ids[index] ?? undefined}
 										locations={linkLocations() ?? []}
 										known={knownLocations()}
+										keep={isDeskLocation}
 										on_commit={(id: number | undefined) =>
 											linkGroupDesk(group(), index, id)
 										}

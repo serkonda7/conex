@@ -4923,32 +4923,25 @@ tbody .plan-button:hover {
 
 /* Legend of the outlets' cabling colours, at the right end of the layer bar. */
 
-.floorplan-popover-port {
-	display: grid;
-	gap: 0.25rem;
-}
-
-.floorplan-popover-port + .floorplan-popover-port {
-	padding-top: 0.35rem;
-	border-top: 1px solid var(--border);
-}
-
-.floorplan-popover-port h4 {
-	margin: 0;
-	font-size: inherit;
+/* Layer of an open outlet popover over the plan, at screen size: above the
+   stage's markers and the overlay's rail and scale bar. Presses pass
+   through, except on the popover. */
+.floorplan-popover-layer,
+.zoom-overlay > .floorplan-popover-layer {
+	position: absolute;
+	inset: 0;
+	z-index: 3;
+	pointer-events: none;
 }
 
 .floorplan-popover {
 	position: absolute;
-	z-index: 2;
-	transform-origin: 0 0;
-	transform: scale(var(--inv-zoom)) translate(-50%, 1.1rem);
+	display: flex;
+	flex-direction: column;
+	min-width: 14rem;
+	max-width: min(30rem, calc(100% - 1rem));
 	cursor: auto;
-	display: grid;
-	gap: 0.35rem;
-	min-width: 16rem;
-	max-width: 26rem;
-	padding: 0.5rem 0.65rem;
+	pointer-events: auto;
 	background-color: var(--bg-raised);
 	border: 1px solid var(--border);
 	border-radius: 0.35rem;
@@ -4961,26 +4954,74 @@ tbody .plan-button:hover {
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.5rem;
+	padding: 0.3rem 0.3rem 0.3rem 0.6rem;
+	border-bottom: 1px solid var(--border);
 }
 
-.floorplan-popover-trace {
-	display: grid;
-	grid-template-columns: auto 1fr;
-	gap: 0.15rem 0.5rem;
-	margin: 0;
+.floorplan-popover-title {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	min-width: 0;
 }
 
-.floorplan-popover-trace dt {
+.floorplan-popover-title > * {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.floorplan-popover-title > a {
 	color: var(--text-muted);
 }
 
-.floorplan-popover-trace dd {
-	margin: 0;
+/* Scrolls on its own when the ports do not fit; the page stays put. */
+.floorplan-popover-body {
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
 }
 
-.floorplan-popover-actions {
-	display: flex;
-	gap: 0.4rem;
+.floorplan-popover-body > .app-inline-error,
+.floorplan-popover-body > .skeleton {
+	margin: 0.4rem 0.6rem;
+}
+
+.floorplan-popover-ports {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.floorplan-popover-ports th,
+.floorplan-popover-ports td {
+	padding: 0.25rem 0.6rem;
+	text-align: left;
+	vertical-align: top;
+}
+
+.floorplan-popover-ports thead th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	font-weight: 500;
+	color: var(--text-muted);
+	background-color: var(--bg-raised);
+	border-bottom: 1px solid var(--border);
+}
+
+.floorplan-popover-ports tbody tr + tr > * {
+	border-top: 1px solid var(--border);
+}
+
+.floorplan-popover-ports tbody th {
+	width: 1%;
+	white-space: nowrap;
+	font-weight: 600;
+}
+
+.floorplan-popover-ports .icon-btn-connect {
+	margin: -0.25rem 0;
+	padding: 0.25rem;
 }
 
 .floorplan-sequence-layer {
@@ -7677,17 +7718,6 @@ a.rack-shelf-plate:hover {
 /* A marker or label a wall hides from the camera. */
 .drawn-plan-3d-labels > .drawn-plan-3d-hidden {
 	opacity: 0.3;
-}
-
-.drawn-plan-3d-popover {
-	position: absolute;
-	inset: 0;
-	z-index: 2;
-	pointer-events: none;
-}
-
-.drawn-plan-3d-popover > .floorplan-popover {
-	pointer-events: auto;
 }
 
 .drawn-plan-3d-cube {
