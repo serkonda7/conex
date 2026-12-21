@@ -46,7 +46,7 @@ import { tenantContext, tenantContextFilters } from '../../lib/tenant_context'
 import { deviceRoleOptions } from '../device-roles/options'
 import { EmployeeLinks } from './employee_assignment'
 import { deviceListHref } from './links'
-import { displayValue } from './modules'
+import { displayValue, softwareSummary } from './modules'
 import { MoveTenantDialog } from './move_tenant_dialog'
 import { DeviceStatusBadge } from './status'
 
@@ -267,6 +267,12 @@ export function DevicesPage(): JSX.Element {
 			label: t('device.serial'),
 			sortable: true,
 			getValue: (d: DeviceListItem): string => (d.kind === 'device' && d.serial) || '—',
+		},
+		{
+			key: 'software',
+			label: t('module.software'),
+			getValue: (d: DeviceListItem): string =>
+				softwareSummary(d.modules.software?.applications),
 		},
 		// A column per listed module field (`backup.size_gb`, `rental.end_date`).
 		...LIST_FIELD_REFS.flatMap((ref: string): DataTableColumn<DeviceListItem>[] => {

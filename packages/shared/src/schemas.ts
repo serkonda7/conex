@@ -713,7 +713,7 @@ export function backupState(
 ): Pick<TerraTarget, 'size_gb' | 'file_modified' | 'uploaded_at'> {
 	const size = data?.size_gb
 	const report = data?.report
-	const stored = typeof report === 'object' ? report : null
+	const stored = typeof report === 'object' && !Array.isArray(report) ? report : null
 	return {
 		size_gb: typeof size === 'number' ? size : null,
 		file_modified: stored?.file_modified ?? null,

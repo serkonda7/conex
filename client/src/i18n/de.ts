@@ -2406,6 +2406,11 @@ export const de: Messages = {
 	'module.rental.endDate': 'Ende (geplanter Austausch)',
 	'module.rental.column.endDate': 'Mietende',
 	// Wiederherstellungsplan (Geräte- und VM-Seite)
+	'module.software': 'Installierte Software',
+	'module.software.applications': 'Anwendungen',
+	'module.software.name': 'Softwarename',
+	'module.software.version': 'Version (optional)',
+	'module.software.add': 'Anwendung hinzufügen',
 	'module.restore': 'Wiederherstellungsplan',
 	'module.restore.order': 'Reihenfolge',
 	'module.restore.rto': 'RTO (Minuten)',

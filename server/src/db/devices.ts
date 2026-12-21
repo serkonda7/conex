@@ -91,6 +91,7 @@ import {
 import {
 	hasModule,
 	type ModuleOwner,
+	matchesSoftware,
 	moduleFieldValue,
 	modulesOf,
 	removeObjectModule,
@@ -473,6 +474,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 								devices.device_id,
 								devices.serial,
 							]),
+							matchesSoftware('device', sql`${devices}."id"`, params.search),
 							// `= ANY(ARRAY(…))`, not `IN (…)`: the type subquery runs once and
 							// the arm stays an index condition, so the trigram indexes on the
 							// device columns combine in one BitmapOr. An `IN` subquery in an OR
@@ -560,7 +562,10 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		: sql`false`
 	const vmWhere = listsVms
 		? and(
-				searchCondition(params.search, [virtual_machines.name]),
+				or(
+					searchCondition(params.search, [virtual_machines.name]),
+					matchesSoftware('vm', sql`${virtual_machines}."id"`, params.search),
+				),
 				params.host ? eq(virtual_machines.host_device_id, params.host) : undefined,
 				params.hosts
 					? inArray(virtual_machines.host_device_id, [...params.hosts])

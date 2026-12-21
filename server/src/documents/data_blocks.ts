@@ -210,7 +210,7 @@ const hasBackup = (system: System): boolean => system.item.modules.backup !== un
 
 function reportOf(system: System): BackupReport | null {
 	const report = system.item.modules.backup?.report
-	return typeof report === 'object' ? report : null
+	return typeof report === 'object' && !Array.isArray(report) ? report : null
 }
 
 /** A number as dialed: extensions are completed with the tenant's main number. */

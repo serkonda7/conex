@@ -929,6 +929,7 @@ export function aiVariantLabel(value: string): string {
 const MODULE_KEYS_I18N: Record<ModuleKey, MessageKey> = {
 	backup: 'module.backup',
 	rental: 'module.rental',
+	software: 'module.software',
 	restore: 'module.restore',
 }
 
@@ -943,6 +944,7 @@ const MODULE_FIELD_KEYS: Record<ModuleKey, Record<string, MessageKey>> = {
 		term_months: 'module.rental.termMonths',
 		end_date: 'module.rental.endDate',
 	},
+	software: { applications: 'module.software.applications' },
 	restore: {
 		restore_order: 'module.restore.order',
 		rto_minutes: 'module.restore.rto',

@@ -4256,6 +4256,19 @@ del.diff-removed {
 	padding: 0.1rem;
 }
 
+.software-entry {
+	display: grid;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
+	align-items: end;
+	gap: 0.5rem;
+}
+
+@media (max-width: 540px) {
+	.software-entry {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
 .module-sheet dd.module-multiline {
 	white-space: pre-wrap;
 }

@@ -250,7 +250,14 @@ describe.skipIf(!baseUrl)('tenant scope of the API', () => {
 	})
 
 	test('lists hold only the own tenant', async () => {
+		for (const id of [ids.device.a, ids.device.b]) {
+			const saved = await call(globalCookie, 'PUT', `/devices/${id}/modules/software`, {
+				applications: [{ name: 'Scope Editor', version: '4.2' }, { name: 'Viewer' }],
+			})
+			expect(saved.status).toBe(200)
+		}
 		for (const url of [
+			'/devices?search=editor%204.2&module=software',
 			'/devices',
 			'/sites',
 			'/locations',
