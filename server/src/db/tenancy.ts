@@ -56,6 +56,7 @@ import {
 	tenants,
 	user_tenants,
 	virtual_machines,
+	wireless_networks,
 } from '../schema'
 import {
 	buildChildrenMap,
@@ -856,6 +857,11 @@ export async function deleteTenant(
 			'Tenant still has virtual machines; move or delete them first',
 		],
 		[
+			wireless_networks,
+			eq(wireless_networks.tenant_id, id),
+			'Tenant still has wireless networks; delete them first',
+		],
+		[
 			employees,
 			eq(employees.tenant_id, id),
 			'Tenant still has employees; move them to another tenant or delete them first',
@@ -1093,6 +1099,15 @@ export async function updateSite(id: number, input: SiteUpdate): Promise<Result<
 			new ConflictError('Site still has desks with employees; unassign them first'),
 		)
 	}
+	if (
+		input.tenant_id !== undefined &&
+		input.tenant_id !== current.value.tenant_id &&
+		(await exists(wireless_networks, eq(wireless_networks.site_id, id)))
+	) {
+		return Result.err(
+			new ConflictError('Site still has wireless networks; move or delete them first'),
+		)
+	}
 	const patch = pickDefined(input, [
 		'name',
 		'tenant_id',
@@ -1227,6 +1242,11 @@ export async function deleteSite(
 			interfaces,
 			unplacedOutletsAt(inArray(interfaces.location_id, ids(siteLocations))),
 			'Site still has outlets in its locations; move them to another location first',
+		],
+		[
+			wireless_networks,
+			eq(wireless_networks.site_id, id),
+			'Site still has wireless networks; move or delete them first',
 		],
 	])
 	if (Result.isError(blocked)) {

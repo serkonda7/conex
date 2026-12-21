@@ -40,6 +40,7 @@ import {
 	IconUser,
 	IconUserCog,
 	IconUsers,
+	IconWifi,
 } from '@tabler/icons-solidjs'
 import type { Permission, SessionUser } from 'shared/src/types'
 import { type Component, lazy } from 'solid-js'
@@ -294,6 +295,18 @@ const TicketDetailPage = lazyPage(() =>
 const UserAddPage = lazyPage(() => import('../pages/users/add').then((m) => m.UserAddPage))
 const UserEditPage = lazyPage(() => import('../pages/users/edit').then((m) => m.UserEditPage))
 const UsersPage = lazyPage(() => import('../pages/users/list').then((m) => m.UsersPage))
+const WirelessNetworkAddPage = lazyPage(() =>
+	import('../pages/wireless_networks/form').then((m) => m.WirelessNetworkAddPage),
+)
+const WirelessNetworkDetailPage = lazyPage(() =>
+	import('../pages/wireless_networks/detail').then((m) => m.WirelessNetworkDetailPage),
+)
+const WirelessNetworkEditPage = lazyPage(() =>
+	import('../pages/wireless_networks/form').then((m) => m.WirelessNetworkEditPage),
+)
+const WirelessNetworksPage = lazyPage(() =>
+	import('../pages/wireless_networks/list').then((m) => m.WirelessNetworksPage),
+)
 
 export interface Section {
 	/** Leading URL segment(s) (`/devices/…`, `/devices/vm/…`). */
@@ -413,6 +426,16 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconPlugConnected,
 		hideAddInNav: true,
 		list: OutletsPage,
+	},
+	{
+		path: 'wireless-networks',
+		noun: (n: number): string => tp('entity.wirelessNetwork', n),
+		permission: 'view',
+		icon: IconWifi,
+		list: WirelessNetworksPage,
+		add: WirelessNetworkAddPage,
+		detail: WirelessNetworkDetailPage,
+		edit: WirelessNetworkEditPage,
 	},
 	{
 		// Virtual machines are listed in the devices table.

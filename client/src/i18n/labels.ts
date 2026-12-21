@@ -57,6 +57,13 @@ import {
 	RACK_FORM_FACTORS,
 	SUMMABLE_FIELD_REFS,
 	type TemplateSyncField,
+	WIRELESS_BAND_LABELS,
+	WIRELESS_BANDS,
+	WIRELESS_SECURITIES,
+	WIRELESS_SECURITY_LABELS,
+	type WirelessBand,
+	type WirelessRole,
+	type WirelessSecurity,
 } from 'shared/src/schemas'
 import type { RackFormFactor } from '../api/templates'
 import type { FormOption } from '../components/form'
@@ -218,6 +225,38 @@ function detailedLabel(label: string): Pick<FormOption, 'label' | 'detail'> {
 /** Option of a port kind. */
 export function portKindOption(value: string): FormOption {
 	return { value, icon: portKindIcon(value), ...detailedLabel(portKindLabel(value)) }
+}
+
+/** Wi-Fi security mode (`wpa2-personal`, …): a technical name, untranslated. */
+export function wirelessSecurityLabel(value: string): string {
+	return Object.hasOwn(WIRELESS_SECURITY_LABELS, value)
+		? WIRELESS_SECURITY_LABELS[value as WirelessSecurity]
+		: value
+}
+
+export function wirelessSecurityOptions(): { value: WirelessSecurity; label: string }[] {
+	return WIRELESS_SECURITIES.map((value) => ({ value, label: wirelessSecurityLabel(value) }))
+}
+
+/** Wi-Fi band (`5ghz`): a technical name, untranslated. */
+export function wirelessBandLabel(value: string): string {
+	return Object.hasOwn(WIRELESS_BAND_LABELS, value)
+		? WIRELESS_BAND_LABELS[value as WirelessBand]
+		: value
+}
+
+export function wirelessBandOptions(): { value: WirelessBand; label: string }[] {
+	return WIRELESS_BANDS.map((value) => ({ value, label: wirelessBandLabel(value) }))
+}
+
+const WIRELESS_ROLE_KEYS: Record<WirelessRole, MessageKey> = {
+	ap: 'wireless.role.ap',
+	client: 'wireless.role.client',
+}
+
+/** How a port takes part in a wireless network (`ap` / `client`). */
+export function wirelessRoleLabel(value: string): string {
+	return lookup(WIRELESS_ROLE_KEYS, value)
 }
 
 const POE_MODE_KEYS: Record<PoeMode, MessageKey> = {
@@ -519,6 +558,7 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	priority: 'entity.priority.one',
 	service_level: 'entity.serviceLevel.one',
 	managed_bundle: 'entity.managedBundle.one',
+	wireless_network: 'entity.wirelessNetwork.one',
 }
 
 /** Changelog object type (`device`, `rack_type`, …). */

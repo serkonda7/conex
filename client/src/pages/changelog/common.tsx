@@ -33,6 +33,7 @@ const OBJECT_ROUTES: Partial<Record<ChangeObjectType, string>> = {
 	service_level: 'service-levels',
 	managed_bundle: 'managed-bundles',
 	floorplan_drawing: 'floorplans',
+	wireless_network: 'wireless-networks',
 }
 
 /** Object name at the time of the change, linked while the object can still exist. */

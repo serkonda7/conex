@@ -463,6 +463,13 @@
       "when": 1797611277044,
       "tag": "0065_drop_manufacturer_support_url",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797857368305,
+      "tag": "0066_wireless_networks",
+      "breakpoints": true
     }
   ]
 }

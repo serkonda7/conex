@@ -860,6 +860,170 @@ export const RackListQuerySchema = v.object({
 
 export type RackListQuery = v.InferOutput<typeof RackListQuerySchema>
 
+// ---------------------------------------------------------------------------
+// Wireless networks (SSIDs)
+// ---------------------------------------------------------------------------
+
+/** Wi-Fi security modes; `owe` is Enhanced Open. Technical names, untranslated. */
+export const WIRELESS_SECURITIES = [
+	'open',
+	'owe',
+	'wpa2-personal',
+	'wpa2-wpa3-personal',
+	'wpa3-personal',
+	'wpa2-enterprise',
+	'wpa3-enterprise',
+] as const
+
+export const WirelessSecuritySchema = v.picklist(WIRELESS_SECURITIES)
+
+export type WirelessSecurity = v.InferOutput<typeof WirelessSecuritySchema>
+
+/** Display names of the security modes (technical, so untranslated). */
+export const WIRELESS_SECURITY_LABELS: Record<WirelessSecurity, string> = {
+	open: 'Open',
+	owe: 'Enhanced Open (OWE)',
+	'wpa2-personal': 'WPA2-Personal',
+	'wpa2-wpa3-personal': 'WPA2/WPA3-Personal',
+	'wpa3-personal': 'WPA3-Personal',
+	'wpa2-enterprise': 'WPA2-Enterprise',
+	'wpa3-enterprise': 'WPA3-Enterprise',
+}
+
+export const WIRELESS_BANDS = ['2.4ghz', '5ghz', '6ghz'] as const
+
+export const WirelessBandSchema = v.picklist(WIRELESS_BANDS)
+
+export type WirelessBand = v.InferOutput<typeof WirelessBandSchema>
+
+/** Display names of the bands (technical, so untranslated). */
+export const WIRELESS_BAND_LABELS: Record<WirelessBand, string> = {
+	'2.4ghz': '2.4 GHz',
+	'5ghz': '5 GHz',
+	'6ghz': '6 GHz',
+}
+
+/** How a Wi-Fi port takes part in a network: it broadcasts it (`ap`) or joins it (`client`). */
+export const WIRELESS_ROLES = ['ap', 'client'] as const
+
+export const WirelessRoleSchema = v.picklist(WIRELESS_ROLES)
+
+export type WirelessRole = v.InferOutput<typeof WirelessRoleSchema>
+
+/** An SSID: 1 to 32 bytes (UTF-8). */
+const SsidSchema = v.pipe(
+	v.string(),
+	v.trim(),
+	v.minLength(1, 'SSID is required'),
+	v.check((ssid) => new TextEncoder().encode(ssid).length <= 32, 'An SSID has at most 32 bytes'),
+)
+
+const VlanSchema = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(4094))
+
+const WirelessBandsSchema = v.pipe(
+	v.array(WirelessBandSchema),
+	v.check((bands) => new Set(bands).size === bands.length, 'Bands must be unique'),
+)
+
+export const WirelessNetworkCreateSchema = v.strictObject({
+	/** The SSID. */
+	name: SsidSchema,
+	// Required; omitted only by users limited to a single tenant (server fills it).
+	tenant_id: v.optional(IdSchema, undefined),
+	/** Only ports of devices at this site may take part; null: any site of the tenant. */
+	site_id: NullableIdSchema,
+	security: v.optional(WirelessSecuritySchema, 'wpa2-personal'),
+	bands: v.optional(WirelessBandsSchema, []),
+	vlan: v.optional(v.nullable(VlanSchema), null),
+	hidden: v.optional(v.boolean(), false),
+	guest: v.optional(v.boolean(), false),
+	description: DescriptionSchema,
+	comments: CommentsSchema,
+})
+
+/** The tenant is fixed after create: the members belong to it. */
+export const WirelessNetworkUpdateSchema = v.strictObject({
+	name: v.optional(SsidSchema, undefined),
+	site_id: NullableIdSchema,
+	security: v.optional(WirelessSecuritySchema, undefined),
+	bands: v.optional(WirelessBandsSchema, undefined),
+	vlan: v.optional(v.nullable(VlanSchema), undefined),
+	hidden: v.optional(v.boolean(), undefined),
+	guest: v.optional(v.boolean(), undefined),
+	description: NullableDescriptionSchema,
+	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
+})
+
+export type WirelessNetworkCreate = v.InferOutput<typeof WirelessNetworkCreateSchema>
+export type WirelessNetworkUpdate = v.InferOutput<typeof WirelessNetworkUpdateSchema>
+
+export const WirelessNetworkListQuerySchema = v.object({
+	...ListQueryEntries,
+	site: OptionalIdListEntry,
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(
+		v.picklist(['name', 'site', 'security', 'vlan', 'tenant', 'aps', 'clients']),
+		'name',
+	),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type WirelessNetworkListQuery = v.InferOutput<typeof WirelessNetworkListQuerySchema>
+
+/** A Wi-Fi port's part in one network. */
+export const WirelessMembershipSchema = v.strictObject({
+	wireless_network_id: IdSchema,
+	role: WirelessRoleSchema,
+})
+
+export type WirelessMembership = v.InferOutput<typeof WirelessMembershipSchema>
+
+/** All networks of a Wi-Fi port: it broadcasts any number and joins at most one. */
+export const WirelessMembershipsSchema = v.pipe(
+	v.array(WirelessMembershipSchema),
+	v.maxLength(64),
+	v.check(
+		(rows) =>
+			new Set(rows.map((r) => `${r.wireless_network_id}:${r.role}`)).size === rows.length,
+		'Each network and role only once',
+	),
+	v.check(
+		(rows) => rows.filter((r) => r.role === 'client').length <= 1,
+		'A port joins at most one network',
+	),
+)
+
+/** Another device in a network of a port, on the opposite role. */
+export interface WirelessPeerJson {
+	device_id: number
+	device_name: string
+}
+
+/**
+ * A network a port takes part in, with the devices on the other side: the
+ * access points for a client, the clients for an access point.
+ */
+export interface WirelessLinkJson {
+	wireless_network_id: number
+	name: string
+	role: WirelessRole
+	peers: WirelessPeerJson[]
+}
+
+/** A port in a wireless network, as the network's detail page lists it. */
+export interface WirelessMemberJson {
+	/** The port. */
+	id: number
+	interface_name: string
+	device_id: number
+	device_name: string
+	role: WirelessRole
+	mac: string | null
+	ip_mode: IpMode | null
+	ip_addresses: string[]
+}
+
 // Elevation response (server-built, read by the client elevation view).
 
 /** Device sitting on a shelf (consumes no U of its own). */
@@ -2049,6 +2213,8 @@ export const InterfaceUpdateSchema = v.pipe(
 			),
 			undefined,
 		),
+		// Wi-Fi ports only: replaces the networks the port broadcasts or joins.
+		wireless: v.optional(WirelessMembershipsSchema, undefined),
 	}),
 	v.check((body) => hasValidIpPatch(body), IP_CONFIG_MESSAGE),
 	v.check((body) => body.wan !== false || !body.wan_provider, 'Only WAN ports name a provider'),
@@ -4002,6 +4168,7 @@ export const CHANGE_OBJECT_TYPES = [
 	'document_text',
 	'restore_plan',
 	'document_template',
+	'wireless_network',
 ] as const
 
 export const ChangeObjectTypeSchema = v.picklist(CHANGE_OBJECT_TYPES)

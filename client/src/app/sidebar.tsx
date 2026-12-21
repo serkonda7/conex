@@ -60,7 +60,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
 	{
 		label: 'entity.device.other',
 		tour: 'tour.nav.devices',
-		paths: ['racks', 'devices', 'outlets'],
+		paths: ['racks', 'devices', 'outlets', 'wireless-networks'],
 	},
 	{
 		label: 'app.navGroup.catalog',

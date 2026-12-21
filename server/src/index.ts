@@ -49,6 +49,7 @@ import { tenantGroupsApp } from './routes/tenant_groups'
 import { tenantsApp } from './routes/tenants'
 import { usersApp } from './routes/users'
 import { virtualMachinesApp } from './routes/virtual_machines'
+import { wirelessNetworksApp } from './routes/wireless_networks'
 import { SESSION_SWEEP_INTERVAL_MS, sweepExpired } from './sessions'
 import { initStorage } from './storage'
 import { jsonError } from './util/http'
@@ -112,6 +113,7 @@ export function createApp() {
 			.route('/interfaces', interfacesApp)
 			.route('/outlets', outletsApp)
 			.route('/cables', cablesApp)
+			.route('/wireless-networks', wirelessNetworksApp)
 			.route('/search', searchApp)
 			// Public (no session) and therefore ahead of `integrationsApp`'s auth.
 			.route('/integrations/m365/consent', m365ConsentApp)

@@ -48,6 +48,9 @@ import {
 	type ServiceWindow,
 	type TenantEmail,
 	type TenantPhone,
+	WIRELESS_BANDS,
+	WIRELESS_ROLES,
+	WIRELESS_SECURITIES,
 } from 'shared/src/schemas'
 
 /**
@@ -1204,6 +1207,71 @@ export const cables = pgTable(
 		index('cables_status_idx').on(table.status),
 		trigramIndex('cables_label_trgm_idx', table.label),
 		trigramIndex('cables_kind_trgm_idx', table.kind),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// Wireless networks (SSIDs) of a tenant, optionally limited to one site. Wi-Fi
+// ports take part as access point (broadcast, any number of networks) or as
+// client (joins at most one). A membership needs the port's device in the
+// network's tenant (and site, when set) and a Wi-Fi port kind; rows that stop
+// matching are pruned (`pruneWirelessMemberships`). Memberships go with
+// their port or network. Point-to-point radio links stay cables.
+// ---------------------------------------------------------------------------
+
+export const wireless_networks = pgTable(
+	'wireless_networks',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
+		site_id: integer('site_id').references(() => sites.id),
+		// The SSID.
+		name: text('name').notNull(),
+		security: text('security', { enum: WIRELESS_SECURITIES })
+			.notNull()
+			.default('wpa2-personal'),
+		bands: text('bands', { enum: WIRELESS_BANDS }).array().notNull().default(sql`'{}'::text[]`),
+		vlan: integer('vlan'),
+		hidden: boolean('hidden').notNull().default(false),
+		guest: boolean('guest').notNull().default(false),
+		description: text('description'),
+		comments: text('comments'),
+	},
+	(table) => [
+		index('wireless_networks_tenant_id_idx').on(table.tenant_id),
+		index('wireless_networks_site_id_idx').on(table.site_id),
+		index('wireless_networks_name_idx').on(table.name),
+		// One SSID per tenant and site (or tenant-wide).
+		unique('wireless_networks_tenant_site_name_unique')
+			.on(table.tenant_id, table.site_id, table.name)
+			.nullsNotDistinct(),
+		check(
+			'wireless_networks_vlan_check',
+			sql`${table.vlan} IS NULL OR ${table.vlan} BETWEEN 1 AND 4094`,
+		),
+	],
+)
+
+export const wireless_memberships = pgTable(
+	'wireless_memberships',
+	{
+		interface_id: integer('interface_id')
+			.notNull()
+			.references(() => interfaces.id, { onDelete: 'cascade' }),
+		wireless_network_id: integer('wireless_network_id')
+			.notNull()
+			.references(() => wireless_networks.id, { onDelete: 'cascade' }),
+		role: text('role', { enum: WIRELESS_ROLES }).notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.interface_id, table.wireless_network_id, table.role] }),
+		index('wireless_memberships_network_idx').on(table.wireless_network_id),
+		// A port joins at most one network.
+		uniqueIndex('wireless_memberships_client_idx')
+			.on(table.interface_id)
+			.where(sql`${table.role} = 'client'`),
 	],
 )
 

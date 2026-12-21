@@ -17,7 +17,7 @@ import {
 	sql,
 } from 'drizzle-orm'
 import { alias, unionAll } from 'drizzle-orm/pg-core'
-import { passThroughGroup, portKindsCompatible } from 'shared/src/ports'
+import { passThroughGroup, portKindsCompatible, WIFI_KINDS } from 'shared/src/ports'
 import type {
 	DeviceCreate,
 	DeviceListKind,
@@ -34,6 +34,7 @@ import type {
 	OutletListQuery,
 	PoeType,
 	PortSide,
+	WirelessLinkJson,
 } from 'shared/src/schemas'
 import { expandStub, expandStubs } from 'shared/src/schemas'
 import {
@@ -104,6 +105,13 @@ import {
 	retenantHostedVms,
 	type VirtualMachineRow,
 } from './virtual_machines'
+import {
+	checkMemberships,
+	membershipsOf,
+	pruneWirelessMemberships,
+	wirelessLinksOf,
+	writeMemberships,
+} from './wireless_networks'
 
 /** The columns of a `devices` row. */
 type DeviceColumns = typeof devices.$inferSelect
@@ -157,9 +165,13 @@ export type InterfaceRow = typeof interfaces.$inferSelect
 /** Wire shape of an interface: the row as stored (`connected` is flipped by cables). */
 export type InterfaceJson = InterfaceRow
 
-/** A port of a device's port list, with the PoE type of its device-type stub. */
+/**
+ * A port of a device's port list, with the PoE type of its device-type stub
+ * and, for Wi-Fi ports, the wireless networks it takes part in.
+ */
 export interface DevicePortJson extends InterfaceJson {
 	poe_type: PoeType | null
+	wireless: WirelessLinkJson[]
 }
 
 // ---------------------------------------------------------------------------
@@ -1294,6 +1306,13 @@ export async function updateDevice(
 						await retenantHostedVms(id, patch.tenant_id)
 					}
 					if (
+						(patch.tenant_id !== undefined && patch.tenant_id !== node.tenant_id) ||
+						(patch.site_id !== undefined && patch.site_id !== node.site_id)
+					) {
+						// Wireless networks belong to a tenant and maybe a site.
+						await pruneWirelessMemberships()
+					}
+					if (
 						(patch.site_id !== undefined && patch.site_id !== node.site_id) ||
 						(patch.location_id !== undefined && patch.location_id !== node.location_id)
 					) {
@@ -1361,6 +1380,9 @@ export async function moveDevice(id: number, input: DeviceMove): Promise<Result<
 				(patch.location_id !== undefined && patch.location_id !== node.location_id)
 			) {
 				await prunePlacements()
+			}
+			if (patch.site_id !== undefined && patch.site_id !== node.site_id) {
+				await pruneWirelessMemberships()
 			}
 		}),
 	)
@@ -1569,11 +1591,16 @@ export async function listInterfaces(deviceId: number): Promise<Result<DevicePor
 			// (lexicographic name order would put eth10 before eth2).
 			.orderBy(asc(interfaces.id)),
 	])
+	const wireless = await wirelessLinksOf(
+		deviceId,
+		rows.filter((row) => WIFI_KINDS.has(row.kind)).map((row) => row.id),
+	)
 	return Result.ok(
 		rows.map((row) => ({
 			...row,
 			// Ports match their template on `template_name ?? name`.
 			poe_type: poeTypes.get(templateKey(row.side, row.template_name ?? row.name)) ?? null,
+			wireless: wireless.get(row.id) ?? [],
 		})),
 	)
 }
@@ -1904,6 +1931,23 @@ export async function updateInterface(
 	if (Result.isError(wan)) {
 		return wan
 	}
+	const kindChanged = input.kind !== undefined && input.kind !== iface.kind
+	const wireless = input.wireless
+	if (wireless !== undefined) {
+		const device = await getDevice(deviceId)
+		if (Result.isError(device)) {
+			return device
+		}
+		const valid = await checkMemberships(
+			{ kind: input.kind ?? iface.kind, side: iface.side },
+			device.value,
+			wireless,
+		)
+		if (Result.isError(valid)) {
+			return valid
+		}
+	}
+	const wirelessBefore = wireless === undefined ? null : await membershipsOf(ifaceId)
 	const relocated = input.location_id !== undefined && input.location_id !== iface.location_id
 	if (relocated) {
 		const location = await checkOutletLocation(deviceId, iface, input.location_id ?? null)
@@ -1929,14 +1973,25 @@ export async function updateInterface(
 		}
 		patch.template_name = link.value
 	}
-	if (!isPatchEmpty(patch)) {
+	if (!isPatchEmpty(patch) || wireless !== undefined) {
 		const written = await tryWrite(
 			() =>
 				withTransaction(async () => {
-					await getDb().update(interfaces).set(patch).where(eq(interfaces.id, ifaceId))
+					if (!isPatchEmpty(patch)) {
+						await getDb()
+							.update(interfaces)
+							.set(patch)
+							.where(eq(interfaces.id, ifaceId))
+					}
 					if (relocated) {
 						// The ports of a jack share its location.
 						await relocateJackSiblings(iface, input.location_id ?? null)
+					}
+					if (wireless !== undefined) {
+						await writeMemberships(ifaceId, wireless)
+					} else if (kindChanged) {
+						// A port that is no Wi-Fi port anymore leaves its networks.
+						await pruneWirelessMemberships()
 					}
 				}),
 			REAR_SLOT_OR_NAME_TAKEN,
@@ -1945,7 +2000,18 @@ export async function updateInterface(
 			return written
 		}
 	}
-	return await logUpdate('interface', current.value, await getInterface(deviceId, ifaceId))
+	const after = await getInterface(deviceId, ifaceId)
+	if (wirelessBefore === null || Result.isError(after)) {
+		return await logUpdate('interface', current.value, after)
+	}
+	// Membership changes show in the port's change entry.
+	await logUpdates('interface', [
+		[
+			{ ...current.value, wireless: wirelessBefore },
+			{ ...after.value, wireless: await membershipsOf(ifaceId) },
+		],
+	])
+	return after
 }
 
 /** The outlet lies on a floor plan, by itself or through its jack. */

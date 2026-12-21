@@ -691,6 +691,11 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							show_enabled={!isOtherPort(iface)}
 							link={linksByIface().get(iface.id)}
 							endToEnd={endToEndOf(iface.id)}
+							wireless={
+								(ifaces() ?? []).find((i) => i.id === iface.id)?.wireless ?? []
+							}
+							tenant_id={tenantId() ?? null}
+							site_id={siteId() ?? null}
 							on_saved={() => setEditingIface(null)}
 							on_next={next ? () => setEditingIface(next) : undefined}
 							on_close={() => setEditingIface(null)}

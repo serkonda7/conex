@@ -106,6 +106,7 @@ async function tenantOf(
 		case 'rack':
 		case 'device':
 		case 'virtual_machine':
+		case 'wireless_network':
 			return ref('tenant_id')
 		case 'floorplan_drawing':
 			return cached(`owner:${ref('site_id')}:${ref('location_id')}:null`, () =>

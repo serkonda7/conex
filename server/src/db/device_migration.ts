@@ -24,6 +24,7 @@ import { findOne, isPatchEmpty, tryWrite } from './list'
 import { rackHeightOf, rackSpansOf } from './racks'
 import { getDeviceType } from './templates'
 import { type VirtualMachineRow, virtualMachineColumns } from './virtual_machines'
+import { pruneWirelessMemberships } from './wireless_networks'
 
 type DeviceColumns = typeof devices.$inferSelect
 
@@ -407,6 +408,10 @@ export async function migrateDevice(
 			}
 			if (input.placement) {
 				await prunePlacements()
+			}
+			if (input.placement || input.assignment) {
+				// Another tenant or site can take ports out of their wireless networks.
+				await pruneWirelessMemberships()
 			}
 		}),
 	)

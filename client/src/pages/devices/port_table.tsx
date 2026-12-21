@@ -208,7 +208,7 @@ export function DevicePortTable(props: {
 				}
 				return (
 					<Show
-						when={props.links.get(row.id) || row.enabled}
+						when={props.links.get(row.id) || row.enabled || row.wireless.length > 0}
 						fallback={<span class="text-muted">—</span>}
 					>
 						<span class="panel-port-cell">
@@ -216,6 +216,7 @@ export function DevicePortTable(props: {
 								link={props.links.get(row.id)}
 								endToEnd={props.endToEnd(row.id)}
 								iface={row}
+								wireless={row.wireless}
 							/>
 							<CableButtons
 								iface={row}
