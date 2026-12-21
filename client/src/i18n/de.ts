@@ -1294,6 +1294,7 @@ export const de: Messages = {
 	'vm.loadingOne': 'Virtuelle Maschine wird geladen…',
 	'vm.notFound': 'Virtuelle Maschine nicht gefunden.',
 	'vm.details': 'Details der virtuellen Maschine',
+	'vm.section.virtualization': 'Virtualisierung',
 	'vm.addVm': 'VM hinzufügen',
 	'vm.networkPorts': 'Netzwerkanschlüsse',
 	'vm.noNetworkPorts': 'Noch keine Netzwerkanschlüsse.',
@@ -2440,7 +2441,7 @@ export const de: Messages = {
 	'module.rental.endDate': 'Ende (geplanter Austausch)',
 	'module.rental.column.endDate': 'Mietende',
 	// Wiederherstellungsplan (Geräte- und VM-Seite)
-	'module.software': 'Installierte Software',
+	'module.software': 'Software',
 	'module.software.applications': 'Anwendungen',
 	'module.software.name': 'Softwarename',
 	'module.software.version': 'Version (optional)',

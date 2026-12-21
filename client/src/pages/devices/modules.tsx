@@ -1,7 +1,7 @@
 /**
  * Modules (`shared/src/modules.ts`) on the device and VM detail pages: a
- * sheet with a section per attached module, ⋯ menu items that attach one,
- * and the dialog that edits or removes one.
+ * sheet with a section per attached module, a header dropdown that attaches
+ * one, and the dialog that edits or removes one.
  */
 import { IconPencil, IconPuzzle } from '@tabler/icons-solidjs'
 import {
@@ -21,6 +21,7 @@ import {
 import { type Accessor, createSignal, For, Index, type JSX, Show } from 'solid-js'
 import { remove_object_module, set_object_module } from '../../api/modules'
 import { BackupJobs } from '../../components/backup_jobs'
+import type { DetailDropdown } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
 import { TextAreaField, TextField } from '../../components/form'
 import type { RowMenuAction } from '../../components/list_page'
@@ -45,23 +46,25 @@ function attachedOf(object: ModuleObject): ModuleKey[] {
 }
 
 /**
- * ⋯ menu items that attach a module the object does not have yet (edit
- * permission only).
+ * Detail header dropdown that attaches a module the object does not have
+ * yet (edit permission only; hidden without actions).
  */
-export function moduleMenuActions(
+export function moduleDropdown(
 	object: ModuleObject | null | undefined,
 	onAdd: (key: ModuleKey) => void,
-): RowMenuAction[] {
-	if (!object || !can('edit')) {
-		return []
-	}
-	return MODULE_KEYS.filter(
-		(key) => moduleAppliesTo(key, object.target) && object.modules[key] === undefined,
-	).map((key) => ({
-		label: t('module.addAction', { module: moduleLabel(key) }),
-		icon: IconPuzzle,
-		onSelect: () => onAdd(key),
-	}))
+): DetailDropdown {
+	const actions: RowMenuAction[] =
+		object && can('edit')
+			? MODULE_KEYS.filter(
+					(key) =>
+						moduleAppliesTo(key, object.target) && object.modules[key] === undefined,
+				).map((key) => ({
+					label: t('module.addAction', { module: moduleLabel(key) }),
+					icon: IconPuzzle,
+					onSelect: () => onAdd(key),
+				}))
+			: []
+	return { key: 'modules', label: t('module.sheet'), icon: IconPuzzle, actions }
 }
 
 export function softwareSummary(value: ModuleValue | undefined, separator = ', '): string {

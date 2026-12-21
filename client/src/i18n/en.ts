@@ -1282,6 +1282,7 @@ export const en = {
 	'vm.loadingOne': 'Loading virtual machine…',
 	'vm.notFound': 'Virtual machine not found.',
 	'vm.details': 'Virtual machine details',
+	'vm.section.virtualization': 'Virtualization',
 	'vm.addVm': 'Add VM',
 	'vm.networkPorts': 'Network ports',
 	'vm.noNetworkPorts': 'No network ports yet.',

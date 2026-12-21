@@ -1,5 +1,5 @@
 import type { ModuleKey } from 'shared/src/types'
-import { type Accessor, createSignal, type JSX, Show } from 'solid-js'
+import { createSignal, type JSX, Show } from 'solid-js'
 import { fetch_device_role } from '../../api/device_roles'
 import { fetch_device } from '../../api/devices'
 import { fetch_employee } from '../../api/employees'
@@ -7,34 +7,39 @@ import { fetch_tenant } from '../../api/tenancy'
 import {
 	delete_virtual_machine,
 	fetch_virtual_machine,
+	fetch_vm_interfaces,
 	type VirtualMachineRow,
 } from '../../api/virtual_machines'
 import {
-	DetailCard,
 	DetailHeader,
 	DetailShell,
 	DetailSubtitle,
-	ForeignKeyLink,
 	RecordLink,
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
-import { IconLabel } from '../../components/icon_label'
-import { t, tp } from '../../i18n'
+import { t } from '../../i18n'
 import { deviceRoleLabel } from '../../i18n/labels'
-import { deviceRoleIcon } from '../../lib/icons'
-import { createRecord } from '../../lib/resource'
+import { createRecord, createRowsFor } from '../../lib/resource'
 import { can, canGlobal } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
-import { type ModuleObject, ModuleSheet, moduleMenuActions } from './modules'
+import {
+	createDeviceTrail,
+	PlacementFields,
+	PortCountField,
+	RoleField,
+	StatusBadgeOf,
+	TenantField,
+} from './detail_fields'
+import { type ModuleObject, ModuleSheet, moduleDropdown } from './modules'
 import { MoveTenantDialog, moveTenantAction } from './move_tenant_dialog'
-import { DeviceStatusBadge } from './status'
 import { VmNetworkPorts } from './vm_network_ports'
 
 /**
- * /devices/vm/:id — virtual machine detail: role, host (or cloud), tenant
- * and assigned employee. The host device heads the breadcrumbs; only a
- * hostless VM can be moved to another tenant (a hosted one follows its host).
+ * /devices/vm/:id — virtual machine detail, laid out like the device page:
+ * role and host (or cloud), the host's placement, tenant, assigned employee
+ * and network ports. The host's trail heads the breadcrumbs; only a hostless
+ * VM can be moved to another tenant (a hosted one follows its host).
  */
 export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -42,7 +47,8 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 	const [editingModule, setEditingModule] = createSignal<ModuleKey | null>(null)
 	const id = (): number => props.id
 
-	const [vm, { refetch }] = createRecord(id, fetch_virtual_machine, setError)
+	const [vm] = createRecord(id, fetch_virtual_machine, setError)
+	const [ports] = createRowsFor(id, fetch_vm_interfaces, setError)
 	const roleId = (): number | undefined => vm()?.device_role_id
 	const hostId = (): number | null | undefined => vm()?.host_device_id
 	const tenantId = (): number | null | undefined => vm()?.tenant_id
@@ -51,6 +57,7 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 	const [host] = createRecord(hostId, fetch_device, setError)
 	const [tenant] = createRecord(tenantId, fetch_tenant, setError)
 	const [employee] = createRecord(employeeId, fetch_employee, setError)
+	const hostTrail = createDeviceTrail(host)
 	const moduleObject = (): ModuleObject | undefined => {
 		const row = vm()
 		return row ? { target: 'vm', id: row.id, name: row.name, modules: row.modules } : undefined
@@ -70,59 +77,72 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 		<div>
 			<DetailShell
 				name={vm()?.name}
-				crumbs={recordCrumb(host(), '/devices')}
+				crumbs={[...(hostTrail() ?? []), ...recordCrumb(host(), '/devices')]}
 				record={vm}
 				loadingText={t('vm.loadingOne')}
 				emptyText={t('vm.notFound')}
 			>
 				<DetailHeader
 					name={vm()?.name}
-					extra={
-						<Show when={vm()}>
-							{(row: Accessor<VirtualMachineRow>): JSX.Element => (
-								<DeviceStatusBadge status={row().status} />
-							)}
-						</Show>
-					}
+					extra={<StatusBadgeOf row={vm()} />}
 					editHref={`/devices/vm/${props.id}/edit`}
 					cloneHref={`/devices/vm/add?clone=${props.id}`}
+					cloneInMenu
+					dropdowns={[moduleDropdown(moduleObject(), setEditingModule)]}
 					onDelete={handleDelete}
-					menuActions={[
-						...(canGlobal('edit') && hostId() === null
+					menuActions={
+						canGlobal('edit') && hostId() === null
 							? [moveTenantAction(() => setMovingTenant(true))]
-							: []),
-						...moduleMenuActions(moduleObject(), setEditingModule),
-					]}
+							: []
+					}
 				/>
 				<DetailSubtitle description={vm()?.description} />
 
-				<DetailCard label={t('vm.details')}>
-					<dt>{tp('entity.deviceRole', 1)}</dt>
-					<dd>
-						<IconLabel icon={deviceRoleIcon(role()?.icon)}>
-							<ForeignKeyLink
+				<section class="spec-sheet" aria-label={t('vm.details')}>
+					<section>
+						<h4>{t('vm.section.virtualization')}</h4>
+						<dl>
+							<RoleField
 								id={roleId()}
 								loading={role.loading}
 								name={deviceRoleLabel(role())}
-								href={`/device-roles/${roleId() ?? ''}`}
+								icon={role()?.icon}
 							/>
-						</IconLabel>
-					</dd>
-					<dt>{t('vm.host')}</dt>
-					<dd>
-						<Show when={hostId() !== null} fallback={t('deviceRoleIcon.cloud')}>
-							<RecordLink id={hostId()} record={host} base="/devices" />
-						</Show>
-					</dd>
-					<dt>{tp('entity.tenant', 1)}</dt>
-					<dd>
-						<RecordLink id={tenantId()} record={tenant} base="/tenants" />
-					</dd>
-					<dt>{t('device.assignedEmployee')}</dt>
-					<dd>
-						<RecordLink id={employeeId()} record={employee} base="/employees" />
-					</dd>
-				</DetailCard>
+							<dt>{t('vm.host')}</dt>
+							<dd>
+								<Show when={hostId() !== null} fallback={t('deviceRoleIcon.cloud')}>
+									<RecordLink id={hostId()} record={host} base="/devices" />
+								</Show>
+							</dd>
+						</dl>
+					</section>
+					<Show when={hostId() != null}>
+						<section>
+							<h4>{t('device.locationSection')}</h4>
+							<dl>
+								<PlacementFields device={host()} loading={host.loading} />
+							</dl>
+						</section>
+					</Show>
+					<section>
+						<h4>{t('device.assignmentSection')}</h4>
+						<dl>
+							<TenantField
+								id={tenantId()}
+								loading={tenant.loading}
+								name={tenant()?.name}
+							/>
+							<dt>{t('device.assignedEmployee')}</dt>
+							<dd>
+								<RecordLink id={employeeId()} record={employee} base="/employees" />
+							</dd>
+							<PortCountField
+								target="vm-network-ports"
+								count={(ports() ?? []).length}
+							/>
+						</dl>
+					</section>
+				</section>
 				<ModuleSheet
 					object={moduleObject()}
 					editing={editingModule()}
@@ -138,10 +158,7 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 				{(row: () => VirtualMachineRow): JSX.Element => (
 					<MoveTenantDialog
 						row={{ kind: 'vm', ...row() }}
-						on_moved={() => {
-							setMovingTenant(false)
-							void refetch()
-						}}
+						on_moved={() => setMovingTenant(false)}
 						on_close={() => setMovingTenant(false)}
 					/>
 				)}
