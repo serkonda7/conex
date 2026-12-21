@@ -470,6 +470,13 @@
       "when": 1797857368305,
       "tag": "0066_wireless_networks",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797859222940,
+      "tag": "0067_builtin_device_filters",
+      "breakpoints": true
     }
   ]
 }

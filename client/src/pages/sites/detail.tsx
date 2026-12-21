@@ -31,6 +31,7 @@ import { ExportButton, PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
 import { createDerived, createRecord, createRowsFor } from '../../lib/resource'
 import { siteGroupTrail } from '../../lib/trails'
+import { type DeviceRoleGroup, deviceGroupHref } from '../devices/links'
 import { useSitePages } from '../integrations/cards'
 import { SiteTree } from './overview'
 
@@ -83,9 +84,9 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 	const images = createOwnerImages({ site_id: props.id }, setError)
 	const externalPages = useSitePages(id, tenantId)
 
-	/** The site's active devices of these roles (the list adds their child roles). */
-	const devicesHref = (roles: number[]): string =>
-		`/devices?site=${props.id}&kind=device&status=active&role=${roles.join(',')}`
+	/** The site's active devices of a role group. */
+	const devicesHref = (roleGroup: DeviceRoleGroup, roles: number[]): string =>
+		deviceGroupHref(`site=${props.id}&kind=device`, roleGroup, roles)
 	const stats = (): DetailStat[] => {
 		const c = counts()
 		if (!c) {
@@ -104,28 +105,28 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 				count: c.pcs,
 				noun: 'tenant.pcs',
 				icon: IconDeviceDesktop,
-				href: devicesHref(c.device_roles.pc),
+				href: devicesHref('pc', c.device_roles.pc),
 			},
 			{
 				key: 'servers',
 				count: c.servers,
 				noun: 'site.servers',
 				icon: IconServer,
-				href: devicesHref(c.device_roles.server),
+				href: devicesHref('server', c.device_roles.server),
 			},
 			{
 				key: 'network-devices',
 				count: c.network_devices,
 				noun: 'tenant.networkComponents',
 				icon: IconNetwork,
-				href: devicesHref(c.device_roles.network),
+				href: devicesHref('network', c.device_roles.network),
 			},
 			{
 				key: 'other-devices',
 				count: c.other_devices,
 				noun: 'tenant.otherDevices',
 				icon: IconDevices,
-				href: devicesHref(c.device_roles.other),
+				href: devicesHref('other', c.device_roles.other),
 			},
 			{
 				key: 'locations',

@@ -69,6 +69,7 @@ import { can } from '../../lib/session'
 import { setTenantContext } from '../../lib/tenant_context'
 import { formatRelative } from '../../lib/time'
 import { ChangeActionBadge, ChangedObjectLink, changeUser } from '../changelog/common'
+import { type DeviceRoleGroup, deviceGroupHref } from '../devices/links'
 import {
 	type ExternalPage,
 	type TenantIntegration,
@@ -149,9 +150,9 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 		listRoute: '/tenants',
 	})
 
-	/** The tenant's active devices and VMs of these roles (the list adds their child roles). */
-	const devicesHref = (roles: number[]): string =>
-		`/devices?tenant=${props.id}&status=active&role=${roles.join(',')}`
+	/** The tenant's active devices and VMs of a role group. */
+	const devicesHref = (roleGroup: DeviceRoleGroup, roles: number[]): string =>
+		deviceGroupHref(`tenant=${props.id}`, roleGroup, roles)
 	const stats = (): DetailStat[] => {
 		const counts = tenant()?.counts
 		if (!counts) {
@@ -170,28 +171,28 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 				count: counts.pcs,
 				noun: 'tenant.pcs',
 				icon: IconDeviceDesktop,
-				href: devicesHref(counts.device_roles.pc),
+				href: devicesHref('pc', counts.device_roles.pc),
 			},
 			{
 				key: 'servers',
 				count: counts.servers,
 				noun: 'tenant.serversVms',
 				icon: IconServer,
-				href: devicesHref(counts.device_roles.server),
+				href: devicesHref('server', counts.device_roles.server),
 			},
 			{
 				key: 'network-devices',
 				count: counts.network_devices,
 				noun: 'tenant.networkComponents',
 				icon: IconNetwork,
-				href: devicesHref(counts.device_roles.network),
+				href: devicesHref('network', counts.device_roles.network),
 			},
 			{
 				key: 'other-devices',
 				count: counts.other_devices,
 				noun: 'tenant.otherDevices',
 				icon: IconDevices,
-				href: devicesHref(counts.device_roles.other),
+				href: devicesHref('other', counts.device_roles.other),
 			},
 			{
 				key: 'employees',

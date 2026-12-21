@@ -19,11 +19,20 @@ import {
 	type DataTableSavedLayout,
 	type FilterTableFilter,
 	type FilterTableProps,
+	type FilterTableValue,
 	type FilterTableValues,
 } from '@serkonda7/solid-components'
-import { createSignal, type JSX, mergeProps, Show, splitProps } from 'solid-js'
+import {
+	createEffect,
+	createSignal,
+	type JSX,
+	mergeProps,
+	Show,
+	splitProps,
+	untrack,
+} from 'solid-js'
 import { t } from '../i18n'
-import { useRoutePath } from '../lib/router'
+import { queryParam, replaceQuery, useRoutePath } from '../lib/router'
 import { use_saved_filters } from '../lib/saved_filters'
 import { use_saved_layouts } from '../lib/saved_layouts'
 import { InlineError } from './feedback'
@@ -159,12 +168,36 @@ export function DataTable<TRow>(
 	)
 }
 
+/** Query param naming a saved filter to apply (`/devices?filter=PCs`). */
+export const SAVED_FILTER_PARAM = 'filter'
+
+/** A filter value as one query value: list items joined by `,`. */
+function queryValue(value: FilterTableValue | undefined): string {
+	return Array.isArray(value) ? value.join(',') : (value ?? '').trim()
+}
+
+/** Whether two filter sets apply the same filters (list order and blanks ignored). */
+function sameFilterValues(a: FilterTableValues, b: FilterTableValues): boolean {
+	const set = (v: FilterTableValue | undefined): Set<string> =>
+		new Set((Array.isArray(v) ? v : [v ?? '']).map((x) => x.trim()).filter(Boolean))
+	const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+	return [...keys].every((key) => {
+		const x = set(a[key])
+		const y = set(b[key])
+		return x.size === y.size && [...x].every((v) => y.has(v))
+	})
+}
+
 /**
  * `savedFiltersKey` turns on saved filters, stored on the server under that
  * table key and shared by all users; a failed load or save shows below the table.
  * It also keeps the applied filters in localStorage under
  * `conex:filters:<key>`, restored on the next visit unless the page was opened
- * with a query (a deep link such as `/sites?tenant=<id>` sets its own filters).
+ * with a query (a deep link such as `/sites?tenant=<id>` sets its own filters),
+ * and mirrors them into the URL query, one param per filter key (lists joined
+ * by `,`), so the page must seed its filters from those params. A saved filter
+ * the applied filters match is named by `?filter=<name>`; opening such a link
+ * applies that saved filter (and its layout) once the saved filters loaded.
  * `savedLayoutsKey` works as on {@link DataTable}. `fixedColumn` names a column
  * that stays first whatever the layout; it must also lead `columns`.
  */
@@ -182,7 +215,9 @@ export function FilterTable<TRow>(
 	])
 	const saved = local.savedFiltersKey ? use_saved_filters(local.savedFiltersKey) : undefined
 	const layouts = local.savedLayoutsKey ? use_saved_layouts(local.savedLayoutsKey) : undefined
-	const deepLink = useRoutePath().split('#')[0]?.includes('?') ?? false
+	const routePath = useRoutePath()
+	const deepLink = routePath.split('#')[0]?.includes('?') ?? false
+	const [linkedLayout, setLinkedLayout] = createSignal<DataTableLayout>()
 	const merged = mergeProps(
 		{ resizableColumns: true },
 		tableLabels(),
@@ -215,12 +250,22 @@ export function FilterTable<TRow>(
 					onSavedFiltersChange: saved.onSavedFiltersChange,
 					filterStorageKey: `conex:filters:${local.savedFiltersKey}`,
 					restoreFilters: !deepLink,
+					layout: linkedLayout,
 				}
 			: {},
 		savedLayoutProps(layouts),
 		local.fixedColumn ? fixedColumnProps(local.fixedColumn, layouts) : {},
 		tableProps,
 	)
+	if (saved) {
+		useFilterUrl(
+			merged,
+			saved,
+			layouts,
+			queryParam(SAVED_FILTER_PARAM, routePath),
+			setLinkedLayout,
+		)
+	}
 	return (
 		<>
 			<BaseFilterTable {...merged} />
@@ -228,6 +273,60 @@ export function FilterTable<TRow>(
 			{layouts && <InlineError message={layouts.error()} />}
 		</>
 	)
+}
+
+/**
+ * Applies the saved filter `linked` names once the saved filters (and
+ * layouts) loaded, then keeps the URL query in step with the applied filters.
+ */
+function useFilterUrl<TRow>(
+	table: FilterTableProps<TRow>,
+	saved: ReturnType<typeof use_saved_filters>,
+	layouts: ReturnType<typeof use_saved_layouts> | undefined,
+	linked: string,
+	setLayout: (layout: DataTableLayout) => void,
+): void {
+	const [pending, setPending] = createSignal(linked !== '')
+	const values = (): FilterTableValues => {
+		const v = table.filterValues
+		return (typeof v === 'function' ? v() : v) ?? {}
+	}
+
+	createEffect(() => {
+		if (!pending() || !saved.loaded() || (layouts !== undefined && !layouts.loaded())) {
+			return
+		}
+		setPending(false)
+		const filter = untrack(saved.savedFilters).find((f) => f.name === linked)
+		if (!filter) {
+			return
+		}
+		untrack(() => table.onFilterValuesChange?.(filter.values))
+		const all = untrack(() => {
+			const l = table.savedLayouts
+			return (typeof l === 'function' ? l() : l) ?? []
+		})
+		const layout = all.find((l) => l.name === filter.layout)?.layout
+		if (layout) {
+			setLayout({ ...layout })
+		}
+	})
+
+	createEffect(() => {
+		const current = values()
+		const params: Record<string, string> = {}
+		for (const f of table.filters) {
+			params[f.key] = queryValue(current[f.key])
+		}
+		// A link keeps its name until its saved filter is applied.
+		const matching = Object.values(params).some(Boolean)
+			? saved.savedFilters().filter((f) => sameFilterValues(f.values, current))
+			: []
+		params[SAVED_FILTER_PARAM] = pending()
+			? linked
+			: ((matching.find((f) => f.name === linked) ?? matching[0])?.name ?? '')
+		replaceQuery(params)
+	})
 }
 
 /**

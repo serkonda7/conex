@@ -11,6 +11,7 @@ import {
 	isNull,
 	lt,
 	ne,
+	notInArray,
 	or,
 	type SQL,
 	type SQLWrapper,
@@ -458,6 +459,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 	const db = getDb()
 	// A role matches its descendant roles too (nested roles).
 	const roleIds = params.role ? await deviceRoleSubtrees(params.role) : undefined
+	const notRoleIds = params.role_not ? await deviceRoleSubtrees(params.role_not) : undefined
 	const deviceOnly =
 		params.site !== undefined ||
 		params.location !== undefined ||
@@ -519,6 +521,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 				params.location ? eq(devices.location_id, params.location) : undefined,
 				params.rack ? inArray(devices.rack_id, params.rack) : undefined,
 				roleIds ? inArray(devices.device_role_id, roleIds) : undefined,
+				notRoleIds ? notInArray(devices.device_role_id, notRoleIds) : undefined,
 				params.device_type ? eq(devices.device_type_id, params.device_type) : undefined,
 				params.manufacturer
 					? inArray(
@@ -583,6 +586,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 					? inArray(virtual_machines.host_device_id, [...params.hosts])
 					: undefined,
 				roleIds ? inArray(virtual_machines.device_role_id, roleIds) : undefined,
+				notRoleIds ? notInArray(virtual_machines.device_role_id, notRoleIds) : undefined,
 				params.employee
 					? inArray(virtual_machines.employee_id, params.employee)
 					: undefined,

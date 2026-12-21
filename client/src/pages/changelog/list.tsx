@@ -1,5 +1,5 @@
 import { IconInfoCircle } from '@tabler/icons-solidjs'
-import type { ChangeAction, ChangeObjectType } from 'shared/src/schemas'
+import { CHANGE_ACTIONS, CHANGE_OBJECT_TYPES } from 'shared/src/schemas'
 import { type Accessor, createSignal, type JSX, Show } from 'solid-js'
 import { type ChangelogSort, fetch_changelog, type ObjectChangeJson } from '../../api/changelog'
 import { type DataTableColumn, FilterTable } from '../../components/data_table'
@@ -8,8 +8,10 @@ import { IconLabel } from '../../components/icon_label'
 import {
 	emptyListText,
 	ListLoading,
+	selectedValues,
 	useListFilters,
 	useQueryFilter,
+	useQueryFilterList,
 	useSort,
 } from '../../components/list_page'
 import { t, tp } from '../../i18n'
@@ -35,8 +37,8 @@ export function ChangelogPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [filterTenant] = useQueryFilter('tenant')
 	const [search, setSearch] = createSignal('')
-	const [action, setAction] = createSignal<ChangeAction[]>([])
-	const [objectType, setObjectType] = createSignal<ChangeObjectType[]>([])
+	const [action, setAction] = useQueryFilterList('action')
+	const [objectType, setObjectType] = useQueryFilterList('object_type')
 	const filters = useListFilters<ObjectChangeJson>({
 		search,
 		setSearch,
@@ -46,18 +48,14 @@ export function ChangelogPage(): JSX.Element {
 				label: t('changelog.action'),
 				options: changeActionOptions(),
 				value: action,
-				onChange: (value: string[]): void => {
-					setAction(value as ChangeAction[])
-				},
+				onChange: setAction,
 			},
 			{
 				key: 'object_type',
 				label: t('common.type'),
 				options: changeObjectOptions(),
 				value: objectType,
-				onChange: (value: string[]): void => {
-					setObjectType(value as ChangeObjectType[])
-				},
+				onChange: setObjectType,
 			},
 		],
 	})
@@ -85,8 +83,8 @@ export function ChangelogPage(): JSX.Element {
 	const changes = usePagedList({
 		query: () => ({
 			search: search(),
-			action: action().length > 0 ? action() : undefined,
-			object_type: objectType().length > 0 ? objectType() : undefined,
+			action: selectedValues(CHANGE_ACTIONS, action()),
+			object_type: selectedValues(CHANGE_OBJECT_TYPES, objectType()),
 			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
 			sort: sort(),
 			order: order(),

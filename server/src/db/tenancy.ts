@@ -144,7 +144,7 @@ export interface TenantCounts {
 	pcs: number
 	/** Devices of the built-in `server` role and its child roles. */
 	servers: number
-	/** Devices of the built-in `switch` and `ap` roles and their child roles. */
+	/** Devices of the built-in `switch`, `ap`, `firewall` and `modem` roles and their child roles. */
 	network_devices: number
 	/** Devices of every other role. */
 	other_devices: number
@@ -545,7 +545,7 @@ async function deviceRoleGroups(): Promise<DeviceRoleGroups> {
 	}
 	const pc = subtree('pc')
 	const server = subtree('server')
-	const network = [...new Set([...subtree('switch'), ...subtree('ap')])]
+	const network = [...new Set(['switch', 'ap', 'firewall', 'modem'].flatMap(subtree))]
 	const split = new Set([...pc, ...server, ...network])
 	const other = roles.map((r) => r.id).filter((roleId) => !split.has(roleId))
 	return { pc, server, network, other }

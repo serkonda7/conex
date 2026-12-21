@@ -1,3 +1,4 @@
+import { parseFilterTableSelect } from '@serkonda7/solid-components'
 import { IconArrowsExchange, IconCloudPlus } from '@tabler/icons-solidjs'
 import {
 	DEVICE_STATUSES,
@@ -26,6 +27,7 @@ import {
 	idOptions,
 	idsOf,
 	type RowMenuAction,
+	selectedValues,
 	useEntityList,
 	useQueryFilter,
 	useQueryFilterList,
@@ -50,25 +52,16 @@ import { displayValue, softwareSummary } from './modules'
 import { MoveTenantDialog } from './move_tenant_dialog'
 import { DeviceStatusBadge } from './status'
 
-/** Ignore unknown filter values and omit empty selections from the query. */
-function selectedValues<T extends string>(
-	options: readonly T[],
-	values: string[],
-): T[] | undefined {
-	const selected = options.filter((option) => values.includes(option))
-	return selected.length ? selected : undefined
-}
-
 /**
  * /devices — NetBox-style device list of devices and virtual machines:
- * search, sortable columns, kind / status / rack / role / EOL / tenant filters (tenant,
- * role, device type and location deep-linkable via `?tenant=<id>`, `?role=<id>`,
- * `?device_type=<id>` and `?location=<id>`), and icon actions with clone, move to another tenant
+ * search, sortable columns, kind / status / rack / role / EOL / tenant filters (kept in the
+ * query, e.g. `?role=<id>,!<id>` where `!` excludes; `?tenant=<id>`, `?device_type=<id>`,
+ * `?site=<id>` and `?location=<id>` narrow the list beyond them), and icon actions with clone, move to another tenant
  * and delete in a row menu. Ids collide across the two kinds, so rows are
  * keyed `device-<id>` / `vm-<id>`.
  */
 export function DevicesPage(): JSX.Element {
-	const [filterRack, setFilterRack] = createSignal<string[]>([])
+	const [filterRack, setFilterRack] = useQueryFilterList('rack')
 	const [filterRole, setFilterRole] = useQueryFilterList('role')
 	const [filterTenant] = useQueryFilter('tenant')
 	const [filterType] = useQueryFilter('device_type')
@@ -82,6 +75,8 @@ export function DevicesPage(): JSX.Element {
 	const [filterStatus, setFilterStatus] = useQueryFilterList('status')
 	const [filterModule, setFilterModule] = useQueryFilterList('module')
 	const [movingRow, setMovingRow] = createSignal<DeviceListItem | null>(null)
+	const roleSelect = (): ReturnType<typeof parseFilterTableSelect> =>
+		parseFilterTableSelect(filterRole())
 	const tenantFilters = (): ReturnType<typeof tenantContextFilters> =>
 		tenantContextFilters(parseId(filterTenant()) ?? undefined)
 	const list = useEntityList({
@@ -93,7 +88,8 @@ export function DevicesPage(): JSX.Element {
 				| DeviceListKind
 				| undefined,
 			rack: idsOf(filterRack()),
-			role: idsOf(filterRole()),
+			role: idsOf(roleSelect().include),
+			role_not: idsOf(roleSelect().exclude),
 			device_type: parseId(filterType()) ?? undefined,
 			manufacturer: parseId(filterManufacturer()) ?? undefined,
 			site: parseId(filterSite()) ?? undefined,
@@ -343,6 +339,7 @@ export function DevicesPage(): JSX.Element {
 						options: roleFilterOptions(),
 						value: filterRole,
 						onChange: setFilterRole,
+						exclude: true,
 					},
 					{
 						key: 'past_eol',

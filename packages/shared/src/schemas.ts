@@ -2406,6 +2406,8 @@ export const DeviceListQuerySchema = v.object({
 	location: OptionalIdEntry,
 	rack: OptionalIdListEntry,
 	role: OptionalIdListEntry,
+	/** Devices and VMs of none of these roles (nor their child roles). */
+	role_not: OptionalIdListEntry,
 	device_type: OptionalIdEntry,
 	/** Devices whose type comes from this manufacturer (hides VMs). */
 	manufacturer: OptionalIdEntry,
