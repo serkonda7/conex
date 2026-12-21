@@ -38,7 +38,7 @@
     "generate": "openapi-ts -i ./openapi/1.1.1436.json -o ./src/generated",
     "coverage": "bun ../../scripts/api-coverage.ts octoja agent --shared postAuthLogin,postAuthLogout,postAuthRefresh",
     "docs": "bun run scripts/generate-docs.ts",
-    "build": "tsc -p tsconfig.build.json && bun ../../scripts/build-api.ts",
+    "build": "bun ../../scripts/build-api.ts",
     "prepack": "bun run generate && bun run build",
     "pack": "bun ../../scripts/pack-api.ts octoja-api.tgz"
   },
