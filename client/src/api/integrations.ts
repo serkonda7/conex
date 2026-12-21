@@ -37,6 +37,7 @@ import type {
 	TicketFileJson,
 	TicketListJson,
 	TicketTargetsJson,
+	VmIntegrationStatus,
 } from 'shared/src/types'
 import { t } from '../i18n'
 import { invalidate_queries } from '../lib/query'
@@ -307,6 +308,16 @@ export async function fetch_device_integration(
 		param: { provider, id: String(deviceId) },
 	})
 	return to_result<DeviceIntegrationStatus>(res, t('integration.statusFailed'))
+}
+
+export async function fetch_vm_integration(
+	provider: IntegrationProvider,
+	vmId: number,
+): Promise<Result<VmIntegrationStatus, Error>> {
+	const res = await client.integrations[':provider']['vm-status'][':id'].$get({
+		param: { provider, id: String(vmId) },
+	})
+	return to_result<VmIntegrationStatus>(res, t('integration.statusFailed'))
 }
 
 export async function fetch_employee_integration(

@@ -5560,6 +5560,15 @@ export interface DeviceIntegrationStatus {
 	candidates: ExternalDeviceJson[]
 }
 
+/** Pages of a linked virtual machine (an external device) in the provider's web UI. */
+export interface VmIntegrationStatus {
+	link: ExternalLinkJson | null
+	/** Page of the linked VM in the provider's web UI; null without link or deep link. */
+	url: string | null
+	/** Remote desktop page of the linked VM; null without support. */
+	remote_url: string | null
+}
+
 /** Integration card on the employee detail page. */
 export interface EmployeeIntegrationStatus {
 	link: ExternalLinkJson | null

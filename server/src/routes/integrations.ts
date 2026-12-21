@@ -86,7 +86,13 @@ import {
 } from '../integrations/links'
 import { connectTenant, consentLink } from '../integrations/m365/consent'
 import { deleteM365Tenant, listM365Tenants } from '../integrations/m365/tenants'
-import { buildReport, deviceStatus, employeeStatus, tenantStatus } from '../integrations/report'
+import {
+	buildReport,
+	deviceStatus,
+	employeeStatus,
+	tenantStatus,
+	vmStatus,
+} from '../integrations/report'
 import { readDevice, readEmployee, readTenant, readTenants } from '../integrations/snapshot'
 import {
 	createIntegration,
@@ -798,6 +804,20 @@ export const integrationsApp = new Hono()
 				return tenant
 			}
 			return c.json(await deviceStatus(provider, id))
+		},
+	)
+	.get(
+		'/:provider/vm-status/:id',
+		requirePermissionMiddleware('view'),
+		vValidator('param', IntegrationEntityParamsSchema, onValidationError),
+		requireConfiguredMiddleware,
+		async (c) => {
+			const { provider, id } = c.req.valid('param')
+			const tenant = await loadDeviceTenant(c, id, 'virtual_machine')
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			return c.json(await vmStatus(provider, id))
 		},
 	)
 	.get(

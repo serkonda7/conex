@@ -23,6 +23,7 @@ import { deviceRoleLabel } from '../../i18n/labels'
 import { createRecord, createRowsFor } from '../../lib/resource'
 import { can, canGlobal } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
+import { useVmPages } from '../integrations/cards'
 import {
 	createDeviceTrail,
 	PlacementFields,
@@ -46,6 +47,7 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 	const [movingTenant, setMovingTenant] = createSignal(false)
 	const [editingModule, setEditingModule] = createSignal<ModuleKey | null>(null)
 	const id = (): number => props.id
+	const externalPages = useVmPages(id)
 
 	const [vm] = createRecord(id, fetch_virtual_machine, setError)
 	const [ports] = createRowsFor(id, fetch_vm_interfaces, setError)
@@ -96,7 +98,7 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 							: []
 					}
 				/>
-				<DetailSubtitle description={vm()?.description} />
+				<DetailSubtitle description={vm()?.description} externalPages={externalPages()} />
 
 				<section class="spec-sheet" aria-label={t('vm.details')}>
 					<section>

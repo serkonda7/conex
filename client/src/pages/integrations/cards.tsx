@@ -1,11 +1,16 @@
 /** Tenant integration status for the tenant page's "Needs attention" list. */
 import { Result } from 'better-result'
-import type { FindingKind, TenantIntegrationStatus } from 'shared/src/schemas'
+import {
+	type FindingKind,
+	supportsVmMatching,
+	type TenantIntegrationStatus,
+} from 'shared/src/schemas'
 import {
 	fetch_device_integration,
 	fetch_employee_integration,
 	fetch_integrations,
 	fetch_tenant_integration,
+	fetch_vm_integration,
 	type IntegrationJson,
 	type IntegrationProvider,
 } from '../../api/integrations'
@@ -83,16 +88,16 @@ export function useSitePages(
 	)
 }
 
-/** Pages of a linked device or employee in the web UIs of integrations that sync them. */
+/** Pages of a linked record in the web UIs of the integrations `syncs` accepts. */
 function useRecordPages(
-	entity: 'devices' | 'employees',
+	syncs: (integration: IntegrationJson) => boolean,
 	id: () => number,
 	fetchPage: (provider: IntegrationProvider, id: number) => Promise<ExternalPage | null>,
 ): QueryResource<ExternalPage[]> {
 	const integrations = useIntegrations()
 	return createDerived(
 		() => {
-			const list = integrations().filter((i) => i.capabilities[entity])
+			const list = integrations().filter(syncs)
 			return list.length === 0 ? null : { id: id(), providers: list.map((i) => i.provider) }
 		},
 		async (q): Promise<ExternalPage[]> =>
@@ -107,25 +112,47 @@ function useRecordPages(
 	)
 }
 
+/** Device or VM integration status as its external page; null without link or URL. */
+function pageOf(
+	provider: IntegrationProvider,
+	res: Result<{ url: string | null; remote_url: string | null }, Error>,
+): ExternalPage | null {
+	if (Result.isError(res) || res.value.url === null) {
+		return null
+	}
+	return { provider, url: res.value.url, remote_url: res.value.remote_url }
+}
+
 /** Pages of the device in the integrations' web UIs. */
 export function useDevicePages(deviceId: () => number): QueryResource<ExternalPage[]> {
-	return useRecordPages('devices', deviceId, async (provider, id) => {
-		const res = await fetch_device_integration(provider, id)
-		if (Result.isError(res) || res.value.url === null) {
-			return null
-		}
-		return { provider, url: res.value.url, remote_url: res.value.remote_url }
-	})
+	return useRecordPages(
+		(i) => i.capabilities.devices,
+		deviceId,
+		async (provider, id) => pageOf(provider, await fetch_device_integration(provider, id)),
+	)
+}
+
+/** Pages of the virtual machine in the web UIs of integrations that match VMs. */
+export function useVmPages(vmId: () => number): QueryResource<ExternalPage[]> {
+	return useRecordPages(
+		(i) => i.capabilities.devices && supportsVmMatching(i.provider),
+		vmId,
+		async (provider, id) => pageOf(provider, await fetch_vm_integration(provider, id)),
+	)
 }
 
 /** Pages of the employee in the integrations' web UIs. */
 export function useEmployeePages(employeeId: () => number): QueryResource<ExternalPage[]> {
-	return useRecordPages('employees', employeeId, async (provider, id) => {
-		const res = await fetch_employee_integration(provider, id)
-		return Result.isError(res) || res.value.url === null
-			? null
-			: { provider, url: res.value.url }
-	})
+	return useRecordPages(
+		(i) => i.capabilities.employees,
+		employeeId,
+		async (provider, id) => {
+			const res = await fetch_employee_integration(provider, id)
+			return Result.isError(res) || res.value.url === null
+				? null
+				: { provider, url: res.value.url }
+		},
+	)
 }
 
 /** Consistency report of the provider, narrowed to the tenant (and a finding kind). */

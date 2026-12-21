@@ -41,6 +41,7 @@ import type {
 	IntegrationProvider as ProviderId,
 	TenantEmail,
 	TenantIntegrationStatus,
+	VmIntegrationStatus,
 } from 'shared/src/schemas'
 import {
 	DEVICE_COMPARE_FIELDS,
@@ -1233,6 +1234,16 @@ export async function deviceStatus(
 				: [],
 		external_tenants,
 		candidates,
+	}
+}
+
+/** Link of a virtual machine and its pages in the provider's web UI. */
+export async function vmStatus(provider: ProviderId, vmId: number): Promise<VmIntegrationStatus> {
+	const link = await linkOf(provider, 'virtual_machine', vmId)
+	return {
+		link: link ? linkJson(link) : null,
+		url: link ? await recordUrl(provider, 'device', link.external_id) : null,
+		remote_url: link ? await remoteUrl(provider, link.external_id) : null,
 	}
 }
 
