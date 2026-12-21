@@ -30,8 +30,8 @@ auch wenn dieser fehlgeschlagen ist. Im Modus `offline` entfällt das. Über
 | Geräte-ID | Geräte-ID                 |
 | Priorität | Tag (gleiche Bezeichnung) |
 
-Name, Seriennummer, Hersteller, Modell und Aktivstatus werden einzeln miteinander
-verglichen. Weicht die Geräte-ID eines verknüpften Geräts von der TANSS-ID ab
+Name, Seriennummer und Aktivstatus werden einzeln miteinander verglichen;
+Hersteller und Modell nicht. Weicht die Geräte-ID eines verknüpften Geräts von der TANSS-ID ab
 oder fehlt sie in conex, meldet der Bericht eine Abweichung; die TANSS-ID kann
 von dort übernommen werden.
 
@@ -146,7 +146,7 @@ abgeglichen.
 | Befund                         | Bedeutung                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Gerät existiert nicht mehr** | Das verknüpfte Gerät wurde bei der letzten Synchronisierung nicht gefunden.                                                                                                                                                                                                                                                                                                                             |
-| **Abweichung**                 | Ein Befund je abweichendem Merkmal: Mandant (das Gerät gehört zu einer anderen Firma als sein Mandant; bei UniFi Standort: zu einer anderen Konsole als sein Standort), Status (in einem System aktiv, im anderen nicht; ein in conex außer Betrieb genommenes Gerät zählt als inaktiv) oder Name, Seriennummer, Inventarnummer, Hersteller oder Modell (leere Werte werden nicht verglichen; bei UniFi zählen eine in conex fehlende Seriennummer oder Artikelnummer als Abweichung, sofern der externe Wert vorhanden ist; die Seriennummer kann übernommen werden). Name, Hersteller und Modell können in TANSS mit dem conex-Wert überschrieben werden, in UniFi nur der Name; der Hersteller muss in TANSS bereits existieren. |
+| **Abweichung**                 | Ein Befund je abweichendem Merkmal: Mandant (das Gerät gehört zu einer anderen Firma als sein Mandant; bei UniFi Standort: zu einer anderen Konsole als sein Standort), Status (in einem System aktiv, im anderen nicht; ein in conex außer Betrieb genommenes Gerät zählt als inaktiv) oder Name, Seriennummer, Inventarnummer, bei UniFi auch Hersteller oder Modell (leere Werte werden nicht verglichen; bei UniFi zählen eine in conex fehlende Seriennummer oder Artikelnummer als Abweichung, sofern der externe Wert vorhanden ist; die Seriennummer kann übernommen werden). Der Name kann in TANSS und UniFi mit dem conex-Wert überschrieben werden. |
 
 #### Mitarbeiter
 

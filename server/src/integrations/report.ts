@@ -160,6 +160,10 @@ function remoteValue(device: ExternalDevice, field: DeviceCompareField): string 
 	return device[field]
 }
 
+/** Device type fields; TANSS and octoja name manufacturers and models too freely to compare. */
+const TYPE_FIELDS: ReadonlySet<DeviceCompareField> = new Set(['manufacturer', 'model'])
+const TYPE_UNCOMPARED_PROVIDERS: ReadonlySet<ProviderId> = new Set(['tanss', 'octoja'])
+
 /** UniFi model names may use spaces where the article number uses hyphens. */
 function normalizeUnifiModel(raw: string | null): string | null {
 	const key = (normalizeName(raw) ?? '').replace(/[\s-]/g, '')
@@ -255,7 +259,9 @@ function compareScalarFields(
 	pull: readonly DeviceCompareField[],
 	ports: LocalPortState[],
 ): FieldComparison[] {
-	const fields: FieldComparison[] = DEVICE_COMPARE_FIELDS.map((field) => {
+	const fields: FieldComparison[] = DEVICE_COMPARE_FIELDS.filter(
+		(field) => !(TYPE_FIELDS.has(field) && TYPE_UNCOMPARED_PROVIDERS.has(provider)),
+	).map((field) => {
 		const unifiModel = provider === 'unifi' && field === 'model'
 		const r = remoteValue(remote, field)
 		const normalize = unifiModel ? normalizeUnifiModel : NORMALIZERS[field]
