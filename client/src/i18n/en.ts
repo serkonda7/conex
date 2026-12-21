@@ -2396,7 +2396,6 @@ export const en = {
 	'module.software': 'Installed software',
 	'module.software.applications': 'Applications',
 	'module.software.name': 'Software name',
-	'module.software.version': 'Version (optional)',
 	'module.software.add': 'Add application',
 	'module.restore': 'Restore plan',
 	'module.restore.order': 'Restore order',

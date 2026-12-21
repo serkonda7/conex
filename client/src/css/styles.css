@@ -4256,17 +4256,29 @@ del.diff-removed {
 	padding: 0.1rem;
 }
 
-.software-entry {
+.software-list {
 	display: grid;
-	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
-	align-items: end;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.5rem;
 }
 
-@media (max-width: 540px) {
-	.software-entry {
-		grid-template-columns: minmax(0, 1fr);
-	}
+.software-list > button {
+	justify-self: start;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.software-entry {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.software-entry input {
+	min-width: 0;
+	width: 100%;
 }
 
 .module-sheet dd.module-multiline {

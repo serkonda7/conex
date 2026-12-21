@@ -3,7 +3,7 @@
  * sheet with a section per attached module, a header dropdown that attaches
  * one, and the dialog that edits or removes one.
  */
-import { IconPencil, IconPuzzle } from '@tabler/icons-solidjs'
+import { IconPencil, IconPlus, IconPuzzle, IconX } from '@tabler/icons-solidjs'
 import {
 	type BackupReport,
 	MAX_SOFTWARE_ENTRIES,
@@ -68,9 +68,7 @@ export function moduleDropdown(
 }
 
 export function softwareSummary(value: ModuleValue | undefined, separator = ', '): string {
-	return Array.isArray(value)
-		? value.map(({ name, version }) => (version ? `${name} ${version}` : name)).join(separator)
-		: '—'
+	return Array.isArray(value) ? value.map(({ name }) => name).join(separator) : '—'
 }
 
 /** A stored value as shown in the sheet and the device list; `—` when empty. */
@@ -311,6 +309,9 @@ function ModuleDialog(props: {
 	const applications = stored?.applications
 	const original = Array.isArray(applications) ? applications : [blank()]
 	const [entries, setEntries] = createSignal(original)
+	function focusEntry(index: number): void {
+		document.querySelector<HTMLInputElement>(`#software-name-${index}`)?.focus()
+	}
 	function change(index: number, patch: Partial<SoftwareEntry>): void {
 		setEntries((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
 	}
@@ -366,51 +367,59 @@ function ModuleDialog(props: {
 		>
 			<form class="form-stacked" onSubmit={(e: SubmitEvent) => void handleSave(e)}>
 				<Show when={props.module === 'software'}>
-					<Index each={entries()}>
-						{(entry: Accessor<SoftwareEntry>, index: number) => (
-							<div class="software-entry">
-								<TextField
-									id={`software-name-${index}`}
-									label={t('module.software.name')}
-									required
-									pattern=".*\S.*"
-									autofocus={index === 0}
-									maxLength={200}
-									value={entry().name}
-									onInput={(name: string) => change(index, { name })}
-								/>
-								<TextField
-									id={`software-version-${index}`}
-									label={t('module.software.version')}
-									maxLength={100}
-									value={entry().version}
-									onInput={(version: string) => change(index, { version })}
-								/>
-								<Show when={entries().length > 1}>
-									<button
-										type="button"
-										class="btn-outline"
-										aria-label={t('common.removeValue', {
-											value: entry().name || t('module.software.name'),
-										})}
-										onClick={() =>
-											setEntries((rows) => rows.filter((_, i) => i !== index))
-										}
-									>
-										{t('common.remove')}
-									</button>
-								</Show>
-							</div>
-						)}
-					</Index>
-					<button
-						type="button"
-						class="btn-outline"
-						disabled={entries().length >= MAX_SOFTWARE_ENTRIES}
-						onClick={() => setEntries((rows) => [...rows, blank()])}
-					>
-						{t('module.software.add')}
-					</button>
+					<div class="software-list">
+						<strong>{t('module.software.applications')}</strong>
+						<Index each={entries()}>
+							{(entry: Accessor<SoftwareEntry>, index: number) => (
+								<div class="software-entry">
+									<input
+										id={`software-name-${index}`}
+										aria-label={`${t('module.software.name')} ${index + 1}`}
+										placeholder={t('module.software.name')}
+										required
+										pattern=".*\S.*"
+										autofocus={index === 0}
+										maxLength={200}
+										value={entry().name}
+										onInput={(
+											event: InputEvent & { currentTarget: HTMLInputElement },
+										) => change(index, { name: event.currentTarget.value })}
+									/>
+									<Show when={entries().length > 1}>
+										<button
+											type="button"
+											class="icon-btn"
+											aria-label={t('common.removeValue', {
+												value:
+													entry().name ||
+													`${t('module.software.name')} ${index + 1}`,
+											})}
+											onClick={() => {
+												setEntries((rows) =>
+													rows.filter((_, i) => i !== index),
+												)
+												focusEntry(Math.min(index, entries().length - 1))
+											}}
+										>
+											<IconX size={18} />
+										</button>
+									</Show>
+								</div>
+							)}
+						</Index>
+						<button
+							type="button"
+							class="btn-outline"
+							disabled={entries().length >= MAX_SOFTWARE_ENTRIES}
+							onClick={() => {
+								setEntries((rows) => [...rows, blank()])
+								focusEntry(entries().length - 1)
+							}}
+						>
+							<IconPlus size={16} />
+							{t('module.software.add')}
+						</button>
+					</div>
 				</Show>
 				<For each={fields}>
 					{(field: ModuleField, index: Accessor<number>) => (
