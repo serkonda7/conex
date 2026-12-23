@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "bun run --watch src/index.ts",
     "build": "bun build ./src/index.ts --outdir ./dist --target bun",
-    "compile": "bun build ./src/index.ts --compile --outfile ./dist/backend.bin",
+    "compile": "bun compile ./src/index.ts --outfile ./dist/backend.bin",
     "check": "bun check",
     "db:generate": "drizzle-kit generate"
   },

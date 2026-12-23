@@ -24,6 +24,9 @@ jobs:
       - run: bun run check
       - run: bun run test
       - run: bun run build
+      # AOT executables as in the release images; needs the API clients' types from the build.
+      - run: bun run --cwd server compile
+      - run: bun run --cwd packages/plugins/agfeo-ldap compile
 
   e2e:
     runs-on: ubuntu-latest
