@@ -6,7 +6,8 @@
  * is passed by its label (TANSS: the tag of the same name). Listing: the open
  * tickets of a linked tenant, cached per company for `TICKET_CACHE_SECONDS`.
  * Detail and file download: one ticket of the tenant's company, uncached; a
- * ticket of another company is reported as not found.
+ * ticket of another company is reported as not found. Comments and files can
+ * be added to such a ticket.
  */
 import { Result } from 'better-result'
 import { and, asc, type Column, eq, inArray, type SQL } from 'drizzle-orm'
@@ -15,6 +16,8 @@ import type {
 	ExternalTicketJson,
 	OpenTicketJson,
 	IntegrationProvider as ProviderId,
+	TicketCommentCreate,
+	TicketCommentCreated,
 	TicketCreate,
 	TicketCreated,
 	TicketDetailJson,
@@ -43,6 +46,7 @@ import {
 	enabledProviderFor,
 	enabledProviderMethod,
 	externalTenantUrl,
+	externalTicketUrl,
 	getIntegrationRow,
 	providerMethod,
 	webBaseUrl,
@@ -381,7 +385,7 @@ async function tenantTicket(
 	return ticket
 }
 
-/** One ticket of a tenant, open or closed, with its customer-visible files. */
+/** One ticket of a tenant, open or closed, with its customer-visible files and comments. */
 export async function getTicket(
 	provider: ProviderId,
 	tenantId: number,
@@ -391,9 +395,47 @@ export async function getTicket(
 	if (Result.isError(ticket)) {
 		return ticket
 	}
+	const row = await getIntegrationRow(provider)
+	if (Result.isError(row)) {
+		return row
+	}
 	const { external_tenant_id: _company, ...detail } = ticket.value
-	const [withPriority] = await withPriorities([detail])
-	return Result.ok({ ...detail, priority: withPriority?.priority ?? null })
+	const { content, remitter, assignment, files, comments, ...listed } = detail
+	const [open] = await openTickets(provider, [listed])
+	if (!open) {
+		return Result.err(new NotFoundError('Ticket not found'))
+	}
+	return Result.ok({
+		...open,
+		url: externalTicketUrl(provider, row.value, ticketId),
+		content,
+		remitter,
+		assignment,
+		files,
+		comments,
+	})
+}
+
+/** Adds a comment, files or both to a tenant's ticket; `title` is the ticket's. */
+export async function commentTicket(
+	provider: ProviderId,
+	tenantId: number,
+	ticketId: number,
+	author: string,
+	input: TicketCommentCreate,
+): Promise<Result<TicketCommentCreated & { title: string }, Error>> {
+	const ticket = await tenantTicket(provider, tenantId, ticketId)
+	if (Result.isError(ticket)) {
+		return ticket
+	}
+	const method = await enabledProviderMethod(provider, 'commentTicket', 'tickets')
+	if (Result.isError(method)) {
+		return method
+	}
+	const res = await method.value(ticketId, { author, ...input })
+	// The open-tickets list shows and sorts by the last change.
+	ticketCache.delete(ticketCacheKey(provider, ticket.value.external_tenant_id))
+	return res.map((created) => ({ ...created, title: ticket.value.title }))
 }
 
 /** File of a tenant's ticket; only files `getTicket` lists can be fetched. */

@@ -31,6 +31,8 @@ import type {
 	M365TenantJson,
 	SyncRunJson,
 	TenantIntegrationStatus,
+	TicketCommentCreate,
+	TicketCommentCreated,
 	TicketCreate,
 	TicketCreated,
 	TicketDetailJson,
@@ -188,6 +190,21 @@ export async function fetch_ticket(
 		query: to_query({ tenant }),
 	})
 	return to_result<TicketDetailJson>(res, t('ticket.loadFailed'))
+}
+
+/** Adds a comment, files or both to a ticket of `tenant`. */
+export async function comment_ticket(
+	provider: IntegrationProvider,
+	ticket: number,
+	input: TicketCommentCreate,
+	tenant?: number,
+): Promise<Result<TicketCommentCreated, Error>> {
+	const res = await client.integrations[':provider'].tickets[':ticket'].comments.$post({
+		param: { provider, ticket: String(ticket) },
+		query: to_query({ tenant }),
+		form: { content: input.content, files: input.files },
+	})
+	return to_result<TicketCommentCreated>(res, t('ticket.commentFailed'))
 }
 
 /** Download URL of a ticket file (same-origin, the session cookie authorizes it). */

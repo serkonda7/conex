@@ -17,6 +17,8 @@ import {
 	type IntegrationCapabilities,
 	IntegrationProviderSchema,
 	type IntegrationProvider as ProviderId,
+	type TicketCommentCreated,
+	type TicketCommentJson,
 	type TicketCreated,
 	type TicketFileJson,
 } from 'shared/src/schemas'
@@ -39,6 +41,7 @@ import type {
 	ExternalTicketRecord,
 	IntegrationConfig,
 	IntegrationProvider,
+	TicketCommentInput,
 	TicketInput,
 } from './types'
 
@@ -139,12 +142,18 @@ export const SnapshotSchema = v.object({
 
 export type Snapshot = v.InferOutput<typeof SnapshotSchema>
 
+interface MockTicketBody {
+	content: string
+	files: { file: File; created_at: number }[]
+	comments: TicketCommentJson[]
+}
+
 /** One loaded snapshot plus the counters of its in-memory writes. */
 interface MockState {
 	snapshot: Snapshot
 	nextTicketId: number
-	/** Description and files of tickets created in this process (snapshots have none). */
-	ticketBodies: Map<number, { content: string; files: File[] }>
+	/** Description, files and comments added in this process (snapshots have none). */
+	ticketBodies: Map<number, MockTicketBody>
 	nextDevice: number
 	nextEmployee: number
 }
@@ -294,7 +303,11 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 					ticket,
 				]
 				state.snapshot.tickets = tickets
-				state.ticketBodies.set(id, { content: input.content, files: input.files ?? [] })
+				state.ticketBodies.set(id, {
+					content: input.content,
+					files: (input.files ?? []).map((file) => ({ file, created_at: nowSeconds() })),
+					comments: [],
+				})
 				return { id, warnings: [] }
 			})
 		instance.getTicket = async (
@@ -310,31 +323,74 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 					const body = state.value.ticketBodies.get(ticketId)
 					return Result.ok({
 						...ticket,
+						external_device_id: ticket.external_device_id ?? null,
+						external_employee_id: ticket.external_employee_id ?? null,
 						external_tenant_id: tenant,
 						content: body?.content || null,
 						remitter: null,
 						assignment: null,
 						files: (body?.files ?? []).map(
-							(file, index): TicketFileJson => ({
+							({ file, created_at }, index): TicketFileJson => ({
 								id: index + 1,
 								kind: 'document',
 								name: file.name,
 								mime_type: file.type || null,
 								description: null,
-								created_at: ticket.created_at,
+								created_at,
 							}),
 						),
+						comments: body?.comments ?? [],
 					})
 				}
 			}
 			return Result.err(new Error(`Ticket ${ticketId} does not exist`))
 		}
+		instance.commentTicket = async (
+			ticketId: number,
+			input: TicketCommentInput,
+		): Promise<Result<TicketCommentCreated, Error>> =>
+			loadSnapshot(provider).map((state) => {
+				const now = nowSeconds()
+				const body = state.ticketBodies.get(ticketId) ?? {
+					content: '',
+					files: [],
+					comments: [],
+				}
+				state.ticketBodies.set(ticketId, {
+					content: body.content,
+					files: [
+						...body.files,
+						...input.files.map((file) => ({ file, created_at: now })),
+					],
+					comments:
+						input.content === ''
+							? body.comments
+							: [
+									...body.comments,
+									{
+										id: body.comments.length + 1,
+										author: input.author,
+										title: null,
+										content: input.content,
+										created_at: now,
+									},
+								],
+				})
+				for (const list of Object.values(state.snapshot.tickets ?? {})) {
+					for (const ticket of list) {
+						if (ticket.id === ticketId) {
+							ticket.modified_at = now
+						}
+					}
+				}
+				return { warnings: [] }
+			})
 		instance.downloadTicketFile = async (
 			ticketId: number,
 			file: TicketFileJson,
 		): Promise<Result<Blob, Error>> =>
 			loadSnapshot(provider).andThen((state) => {
-				const content = state.ticketBodies.get(ticketId)?.files[file.id - 1]
+				const content = state.ticketBodies.get(ticketId)?.files[file.id - 1]?.file
 				return content
 					? Result.ok(content)
 					: Result.err(new Error(`File ${file.id} of ticket ${ticketId} does not exist`))

@@ -9210,17 +9210,96 @@ span.bundle-rule-op {
 	gap: 0.25rem 0.75rem;
 }
 
-/* Ticket detail: description as sent, files one per row. */
+/* Ticket detail: description and comments left, details and files right; stacks when narrow. */
+.ticket-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+	gap: 0 1rem;
+	align-items: start;
+}
+
+@media (max-width: 64rem) {
+	.ticket-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.ticket-facts {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0.3rem 0.75rem;
+	margin: 0;
+}
+
+.ticket-facts dt {
+	color: var(--text-secondary);
+}
+
+.ticket-facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.ticket-comments {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+
+.ticket-comment-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.75rem;
+	margin-bottom: 0.35rem;
+}
+
+.ticket-comment-title {
+	margin: 0 0 0.25rem;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+/* Labels above the controls at any width, unlike a plain `.form-stacked`. */
+.app-content .ticket-comment-form .field {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.app-content .ticket-comment-form .field > label {
+	padding: 0;
+	text-align: left;
+}
+
+.app-content .ticket-comment-form .field-control {
+	grid-column: 1;
+}
+
+.app-content .ticket-comment-form .form-actions {
+	margin: 0;
+	justify-content: flex-start;
+}
+
+/* Description and comments keep their line breaks. */
 .ticket-content {
 	margin: 0;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
 
-.ticket-file-downloads {
+.ticket-downloads {
 	display: flex;
 	flex-direction: column;
-	gap: 0.35rem;
+	gap: 0.5rem;
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+
+.ticket-downloads li {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	overflow-wrap: anywhere;
 }
 
 /* Server status page: slowest routes. */

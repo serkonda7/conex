@@ -8,13 +8,14 @@ import type {
 	ExternalTicketJson,
 	IntegrationCapabilities,
 	IntegrationProvider as ProviderId,
+	TicketCommentCreated,
 	TicketCreated,
 	TicketDetailJson,
 	TicketFileJson,
 } from 'shared/src/schemas'
 import type { IntegrationSecrets } from './secrets'
 
-export type { TicketCreated, TicketWarning } from 'shared/src/schemas'
+export type { TicketCommentCreated, TicketCreated, TicketWarning } from 'shared/src/schemas'
 export type {
 	ExternalDeviceJson as ExternalDevice,
 	ExternalEmployeeJson as ExternalEmployee,
@@ -36,10 +37,11 @@ export type ExternalTicketRecord = ExternalTicket & {
 	closed_at: number | null
 }
 
-/** One ticket with its customer-visible files; `external_tenant_id` is its company. */
-export type ExternalTicketDetail = Omit<TicketDetailJson, 'priority'> & {
-	external_tenant_id: string
-}
+/** One ticket with its customer-visible files and comments; `external_tenant_id` is its company. */
+export type ExternalTicketDetail = ExternalOpenTicket &
+	Pick<TicketDetailJson, 'content' | 'remitter' | 'assignment' | 'files' | 'comments'> & {
+		external_tenant_id: string
+	}
 
 /**
  * One external system mapped onto normalized records, so linking, matching
@@ -68,10 +70,15 @@ export interface IntegrationProvider {
 	/** All tickets of one external tenant, done ones included; absent without a ticket system. */
 	listTicketHistory?(externalTenantId: string): Promise<Result<ExternalTicketRecord[], Error>>
 	/**
-	 * One ticket of any company, open or closed, without internal files; the
+	 * One ticket of any company, open or closed, without internal files and comments; the
 	 * caller checks `external_tenant_id`. Absent without a ticket system.
 	 */
 	getTicket?(ticketId: number): Promise<Result<ExternalTicketDetail, Error>>
+	/** Adds a customer-visible comment and files to a ticket; absent without a ticket system. */
+	commentTicket?(
+		ticketId: number,
+		input: TicketCommentInput,
+	): Promise<Result<TicketCommentCreated, Error>>
 	/** Content of one file listed by `getTicket`; absent without a ticket system. */
 	downloadTicketFile?(ticketId: number, file: TicketFileJson): Promise<Result<Blob, Error>>
 	/** Tags that tickets can carry (priorities map to them by label); absent without tags. */
@@ -143,6 +150,8 @@ export interface ProviderDefinition<P extends ProviderId = ProviderId> {
 	 * not at hand). Absent: no deep link.
 	 */
 	tenantUrl?(baseUrl: string, externalTenantId: string, tenant: ExternalTenantJson | null): string
+	/** Page of a ticket in the provider's web UI; absent: no deep link. */
+	ticketUrl?(baseUrl: string, ticketId: number): string
 	/** Page of a linked external device in the provider's web UI; absent or null: no deep link. */
 	deviceUrl?(baseUrl: string, externalId: string): string | null
 	/** Remote desktop page of a linked external device in the provider's web UI; absent or null: none. */
@@ -205,6 +214,15 @@ export interface TicketInput {
 	priority?: string
 	/** Attached after the ticket is created. */
 	files?: File[]
+}
+
+/** Comment, files or both for an existing ticket. */
+export interface TicketCommentInput {
+	/** Name of the conex user; the external system records the integration's account. */
+	author: string
+	/** Empty adds the files alone. */
+	content: string
+	files: File[]
 }
 
 /** Ticket tag of the external system. */

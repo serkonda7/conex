@@ -1,4 +1,8 @@
 # Changelog
+## Unreleased
+
+- `TanssClient.tickets`: `history` (comments, supports and mails) and `comment`
+
 ## 0.8.0
 _2026-12-15_
 

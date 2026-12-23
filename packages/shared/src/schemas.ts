@@ -2963,7 +2963,8 @@ export interface ApiTokenCreatedJson extends ApiTokenJson {
  * (`AuditUserDetail` with the roles). `role.*`: a role was created, deleted,
  * renamed or had its permissions changed (`AuditRoleDetail`).
  * `integration.ticket_create`: a ticket was opened in an external system
- * (`AuditTicketDetail`).
+ * (`AuditTicketDetail`). `integration.ticket_comment`: a comment or files
+ * were added to one (`AuditTicketDetail`).
  */
 export const AUDIT_EVENTS = [
 	'login.success',
@@ -2979,6 +2980,7 @@ export const AUDIT_EVENTS = [
 	'integration.device_create',
 	'integration.device_update',
 	'integration.ticket_create',
+	'integration.ticket_comment',
 ] as const
 
 export const AuditEventSchema = v.picklist(AUDIT_EVENTS)
@@ -3042,7 +3044,7 @@ export interface AuditRoleDetail {
 	removed?: Permission[]
 }
 
-/** Ticket opened by `integration.ticket_create`; names as of its creation. */
+/** Ticket an `integration.ticket_*` event opened or added to; names as they were then. */
 export interface AuditTicketDetail {
 	provider: IntegrationProvider
 	/** Ticket id in the external system. */
@@ -5019,13 +5021,27 @@ export const LinkBoardQuerySchema = v.object({
 /** Upload limit per ticket file. */
 export const TICKET_FILE_MAX_BYTES = 10 * 1024 * 1024
 
-/** Files per new ticket. */
+/** Files per new ticket or comment. */
 export const TICKET_FILES_MAX = 10
 
 const TicketFileSchema = v.pipe(
 	v.file(),
 	v.maxSize(TICKET_FILE_MAX_BYTES, 'File is larger than 10 MB'),
 )
+
+/** File parts of a multipart ticket form; none by default. */
+const TicketFilesEntry = v.optional(
+	v.pipe(
+		// One file arrives as a single value, several as an array.
+		v.union([TicketFileSchema, v.array(TicketFileSchema)]),
+		v.transform((files) => (Array.isArray(files) ? files : [files])),
+		v.maxLength(TICKET_FILES_MAX, `At most ${TICKET_FILES_MAX} files`),
+	),
+	[],
+)
+
+/** Characters of a ticket description or comment. */
+export const TICKET_CONTENT_MAX = 10000
 
 /**
  * New ticket in the external system for a linked tenant (company), optionally
@@ -5040,19 +5056,30 @@ export const TicketCreateSchema = v.strictObject({
 	employee_id: v.optional(IdSchema, undefined),
 	priority_id: v.optional(IdSchema, undefined),
 	title: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
-	content: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(10000)), ''),
-	files: v.optional(
-		v.pipe(
-			// One file arrives as a single value, several as an array.
-			v.union([TicketFileSchema, v.array(TicketFileSchema)]),
-			v.transform((files) => (Array.isArray(files) ? files : [files])),
-			v.maxLength(TICKET_FILES_MAX, `At most ${TICKET_FILES_MAX} files`),
-		),
-		[],
-	),
+	content: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(TICKET_CONTENT_MAX)), ''),
+	files: TicketFilesEntry,
 })
 
 export type TicketCreate = v.InferOutput<typeof TicketCreateSchema>
+
+/** Addition to an external ticket: a comment, files or both. Multipart like `TicketCreateSchema`. */
+export const TicketCommentCreateSchema = v.pipe(
+	v.strictObject({
+		content: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(TICKET_CONTENT_MAX)), ''),
+		files: TicketFilesEntry,
+	}),
+	v.check(
+		(input) => input.content !== '' || input.files.length > 0,
+		'A comment or a file is required',
+	),
+)
+
+export type TicketCommentCreate = v.InferOutput<typeof TicketCommentCreateSchema>
+
+/** What was added to the ticket; `warnings` name files that were not stored. */
+export interface TicketCommentCreated {
+	warnings: TicketWarning[]
+}
 
 /**
  * Part of a ticket that could not be added after the ticket itself was
@@ -5139,17 +5166,32 @@ export interface TicketFileJson {
 	created_at: number | null
 }
 
+/** Comment on a ticket that customers may see (internal ones are left out). */
+export interface TicketCommentJson {
+	id: number
+	/** conex user or external employee who wrote it; null when unknown. */
+	author: string | null
+	title: string | null
+	content: string | null
+	/** Unix seconds. */
+	created_at: number | null
+}
+
 /**
  * One ticket of a tenant, open or closed; 404 when it belongs to another
  * company. Not cached: each request reads the external system.
  */
-export interface TicketDetailJson extends ExternalTicketJson {
+export interface TicketDetailJson extends OpenTicketJson {
+	/** Page of the ticket in the external system; null when unsupported. */
+	url: string | null
 	content: string | null
 	/** Contact person who reported the ticket. */
 	remitter: string | null
 	/** Device (or employee) the ticket is about, by name. */
 	assignment: string | null
 	files: TicketFileJson[]
+	/** Oldest first. */
+	comments: TicketCommentJson[]
 }
 
 /** Device that can go on a new ticket. */

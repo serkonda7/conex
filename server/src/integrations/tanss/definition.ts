@@ -36,6 +36,9 @@ export const tanssDefinition: ProviderDefinition<'tanss'> = {
 	tenantUrl(baseUrl: string, externalTenantId: string): string {
 		return `${baseUrl}/index.php?section=internFirma&initFirma=1&neueFirma=${encodeURIComponent(externalTenantId)}`
 	},
+	ticketUrl(baseUrl: string, ticketId: number): string {
+		return `${baseUrl}/index.php?section=bug&sub=view&bugID=${ticketId}`
+	},
 	deviceUrl(baseUrl: string, externalId: string): string | null {
 		const [kind, id] = externalId.split(':', 2)
 		if (kind !== 'pc' || id === undefined) {

@@ -48,6 +48,7 @@ const AUDIT_EVENT_BADGE: Record<AuditEvent, string> = {
 	'integration.device_create': 'badge-planned',
 	'integration.device_update': 'badge-planned',
 	'integration.ticket_create': 'badge-planned',
+	'integration.ticket_comment': 'badge-planned',
 }
 
 /** Device a `integration.*` event wrote, with what changed externally. */
@@ -71,7 +72,7 @@ function DeviceDetail(props: { detail: AuditDeviceDetail }): JSX.Element {
 	)
 }
 
-/** Ticket opened externally: its title, external id, tenant and device. */
+/** Ticket opened or commented on externally: its title, external id, tenant and device. */
 function TicketDetail(props: { detail: AuditTicketDetail }): JSX.Element {
 	const d = (): AuditTicketDetail => props.detail
 	return (
@@ -177,7 +178,7 @@ function AuditDetailCell(props: { detail: AuditDetail }): JSX.Element {
 /**
  * /audit-log — admin-only, read-only list of login attempts, password
  * changes, role assignments and role edits, and devices written to and
- * tickets opened in external systems, with their source address. Sortable by every column, newest first
+ * tickets opened or commented on in external systems, with their source address. Sortable by every column, newest first
  * by default; searchable by username or IP and filterable by event.
  */
 export function AuditLogPage(): JSX.Element {

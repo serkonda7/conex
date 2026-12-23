@@ -41,6 +41,8 @@ import {
 	TerraUploadSchema,
 	TICKET_FILE_MAX_BYTES,
 	TICKET_FILES_MAX,
+	type TicketCommentCreated,
+	TicketCommentCreateSchema,
 	TicketCreateSchema,
 	TicketFileParamsSchema,
 	TicketListQuerySchema,
@@ -106,6 +108,7 @@ import {
 import { getSyncRun, startSync } from '../integrations/sync'
 import { lastTerraImport, previewTerra } from '../integrations/terra'
 import {
+	commentTicket,
 	createTicket,
 	downloadTicketFile,
 	getTicket,
@@ -122,7 +125,7 @@ import {
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
-import { devices, sites, tenants } from '../schema'
+import { devices, employees, sites, tenants } from '../schema'
 import { auditRequest } from '../util/audit'
 import { peer_ip } from '../util/client_ip'
 import { contentDisposition, jsonError } from '../util/http'
@@ -203,12 +206,13 @@ async function auditDeviceWrite(
 }
 
 /**
- * Audit log entry for a ticket opened in an external system; `ip` is read
+ * Audit log entry for a ticket opened or commented on in an external system; `ip` is read
  * before the provider call (see `auditDeviceWrite`).
  */
-async function auditTicketCreate(
+async function auditTicket(
 	c: Context,
 	ip: string,
+	event: 'integration.ticket_create' | 'integration.ticket_comment',
 	detail: Omit<AuditTicketDetail, 'tenant_name' | 'device_name'>,
 ): Promise<void> {
 	const db = getDb()
@@ -227,7 +231,7 @@ async function auditTicketCreate(
 	await auditRequest(
 		c,
 		{
-			event: 'integration.ticket_create',
+			event,
 			username: actor.username,
 			user_id: actor.id,
 			detail: {
@@ -238,6 +242,19 @@ async function auditTicketCreate(
 		},
 		ip,
 	)
+}
+
+/** Name a ticket comment is signed with: the requester's employee, else the username. */
+async function commentAuthor(c: Context): Promise<string> {
+	const user = requestUser(c)
+	const [employee] =
+		user.employee_id === null
+			? []
+			: await getDb()
+					.select({ name: employees.name })
+					.from(employees)
+					.where(eq(employees.id, user.employee_id))
+	return employee?.name || user.username
 }
 
 /** Tenant of a device in the requester's scope, or the 404/403 response. */
@@ -403,8 +420,8 @@ async function scopeCompany(
  * tenant scope.
  * External company lists are global-only: scoped users must not see other
  * customers. `tickets.create` opens tickets for tenants in scope and lists
- * their open tickets, shows one with its files and lists the devices and
- * employees a ticket can name.
+ * their open tickets, shows one with its files and comments, adds to it and
+ * lists the devices and employees a ticket can name.
  * `integrations.write` may also create conex devices in the external system,
  * overwrite external device fields with conex values and (with `edit`)
  * import external employees into conex.
@@ -595,7 +612,7 @@ export const integrationsApp = new Hono()
 			const ip = peer_ip(c)
 			const res = await createTicket(provider, input)
 			if (Result.isOk(res)) {
-				await auditTicketCreate(c, ip, {
+				await auditTicket(c, ip, 'integration.ticket_create', {
 					provider,
 					ticket_id: res.value.id,
 					title: input.title,
@@ -644,6 +661,40 @@ export const integrationsApp = new Hono()
 			}
 			const { provider, ticket } = c.req.valid('param')
 			return sendResult(c, await getTicket(provider, tenant, ticket))
+		},
+	)
+	.post(
+		'/:provider/tickets/:ticket/comments',
+		requirePermissionMiddleware('tickets.create'),
+		vValidator('param', TicketParamsSchema, onValidationError),
+		vValidator('query', TicketListQuerySchema, onValidationError),
+		ticketUploadLimit,
+		vValidator('form', TicketCommentCreateSchema, onValidationError),
+		async (c) => {
+			const tenant = ticketTenant(c, c.req.valid('query').tenant)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			const { provider, ticket } = c.req.valid('param')
+			const ip = peer_ip(c)
+			const res = await commentTicket(
+				provider,
+				tenant,
+				ticket,
+				await commentAuthor(c),
+				c.req.valid('form'),
+			)
+			if (Result.isError(res)) {
+				return sendResult(c, res)
+			}
+			const { title, warnings } = res.value
+			await auditTicket(c, ip, 'integration.ticket_comment', {
+				provider,
+				ticket_id: ticket,
+				title,
+				tenant_id: tenant,
+			})
+			return sendCreated(c, Result.ok<TicketCommentCreated>({ warnings }))
 		},
 	)
 	.get(

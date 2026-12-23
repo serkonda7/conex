@@ -150,6 +150,16 @@ export function externalTenantUrl(
 	return base !== null && tenantUrl ? tenantUrl(base, externalTenantId, tenant) : null
 }
 
+/** Page of a ticket in the provider's web UI; null when unsupported. */
+export function externalTicketUrl(
+	provider: ProviderId,
+	row: IntegrationRow,
+	ticketId: number,
+): string | null {
+	const base = webBaseUrl(row)
+	return base === null ? null : (providerDefinition(provider).ticketUrl?.(base, ticketId) ?? null)
+}
+
 /** Page of a linked external device or employee in the provider's web UI; null when unsupported. */
 export function externalRecordUrl(
 	provider: ProviderId,
@@ -511,6 +521,7 @@ type OptionalMethod =
 	| 'listTickets'
 	| 'listTicketHistory'
 	| 'getTicket'
+	| 'commentTicket'
 	| 'downloadTicketFile'
 	| 'listTags'
 
