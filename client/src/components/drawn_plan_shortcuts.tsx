@@ -137,6 +137,24 @@ export const VIEW_3D_SHORTCUTS: ShortcutGroup = {
 	],
 }
 
+/** The shortcuts of the 3D view while walking. */
+export const WALK_SHORTCUTS: ShortcutGroup = {
+	title: 'drawnPlan.walk',
+	shortcuts: [
+		{
+			keys: [
+				['W', 'A', 'S', 'D'],
+				['↑', '↓'],
+			],
+			label: 'drawnPlan.shortcutWalk',
+		},
+		{ keys: [['shift']], label: 'drawnPlan.shortcutRun' },
+		{ keys: [['←', '→']], label: 'drawnPlan.shortcutRotate' },
+		{ keys: [['click']], label: 'drawnPlan.shortcutLook' },
+		{ keys: [['Esc']], label: 'drawnPlan.shortcutLeaveWalk' },
+	],
+}
+
 type MouseButton = 'left' | 'right' | 'middle'
 
 /** How a gesture shows: the button pressed and what it does with it. */

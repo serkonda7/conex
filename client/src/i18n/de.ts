@@ -1699,6 +1699,10 @@ export const de: Messages = {
 	'drawnPlan.keyRightDrag': 'Ziehen mit rechter Maustaste',
 	'drawnPlan.shortcutRotate': 'Drehen',
 	'drawnPlan.shortcutTilt': 'Neigen',
+	'drawnPlan.shortcutWalk': 'Gehen',
+	'drawnPlan.shortcutRun': 'Rennen',
+	'drawnPlan.shortcutLook': 'Umsehen',
+	'drawnPlan.shortcutLeaveWalk': 'Mauszeiger freigeben, dann verlassen',
 	'drawnPlan.shortcutPanZoomed': 'Verschieben',
 	'drawnPlan.keyMiddleDrag': 'Ziehen mit mittlerer Maustaste',
 	'drawnPlan.keyScroll': 'Mausrad',
@@ -1849,6 +1853,10 @@ export const de: Messages = {
 	'drawnPlan.cubeLeft': 'Links',
 	'drawnPlan.cubeRight': 'Rechts',
 	'drawnPlan.resetView': 'Ansicht zurücksetzen',
+	'drawnPlan.walk': 'Begehen',
+	'drawnPlan.walkHint':
+		'WASD zum Gehen, Umschalt zum Rennen. Klicken zum Umsehen, Esc zum Verlassen.',
+	'drawnPlan.walkFailed': 'Begehung konnte nicht geladen werden. Seite neu laden.',
 	'drawnPlan.noWebgl': 'Die 3D-Ansicht braucht WebGL, das dieser Browser nicht bietet.',
 
 	// elevation

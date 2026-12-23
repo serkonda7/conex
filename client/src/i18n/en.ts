@@ -1680,6 +1680,10 @@ export const en = {
 	'drawnPlan.keyRightDrag': 'Right-drag',
 	'drawnPlan.shortcutRotate': 'Rotate',
 	'drawnPlan.shortcutTilt': 'Tilt',
+	'drawnPlan.shortcutWalk': 'Walk',
+	'drawnPlan.shortcutRun': 'Run',
+	'drawnPlan.shortcutLook': 'Look around',
+	'drawnPlan.shortcutLeaveWalk': 'Free pointer, then leave',
 	'drawnPlan.shortcutPanZoomed': 'Pan (zoomed in)',
 	'drawnPlan.keyMiddleDrag': 'Middle mouse drag',
 	'drawnPlan.keyScroll': 'Scroll',
@@ -1826,6 +1830,9 @@ export const en = {
 	'drawnPlan.cubeLeft': 'Left',
 	'drawnPlan.cubeRight': 'Right',
 	'drawnPlan.resetView': 'Reset the view',
+	'drawnPlan.walk': 'Walk through',
+	'drawnPlan.walkHint': 'WASD to walk, Shift to run. Click to look around, Esc to leave.',
+	'drawnPlan.walkFailed': 'Could not load the walk mode. Reload the page.',
 	'drawnPlan.noWebgl': 'The 3D view needs WebGL, which this browser does not offer.',
 
 	// elevation

@@ -7845,6 +7845,27 @@ a.rack-shelf-plate:hover {
 	opacity: 0.3;
 }
 
+/* While walking, what is behind a wall or far away is gone, not dimmed. */
+.drawn-plan-3d-walking .drawn-plan-3d-labels > .drawn-plan-3d-hidden {
+	visibility: hidden;
+}
+
+.drawn-plan-3d-walking .drawn-plan-3d-cube {
+	display: none;
+}
+
+.drawn-plan-3d-walk.active {
+	border-color: var(--link);
+	color: var(--link);
+}
+
+/* Walking needs a keyboard. */
+@media (hover: none) and (pointer: coarse) {
+	.drawn-plan-3d-walk {
+		display: none;
+	}
+}
+
 .drawn-plan-3d-cube {
 	--cube-size: 3.25rem;
 	position: absolute;
