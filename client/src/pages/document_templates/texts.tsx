@@ -6,6 +6,7 @@
  * without global edit.
  */
 import { IconCheck, IconFileImport } from '@tabler/icons-solidjs'
+import { Result } from 'better-result'
 import {
 	DOCUMENT_TEXT_MAX_LENGTH,
 	type DocumentDataBlock,
@@ -14,7 +15,17 @@ import {
 	type SectionTextStatus,
 	sectionTextStatus,
 } from 'shared/src/documents'
-import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from 'solid-js'
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	type JSX,
+	on,
+	onCleanup,
+	Show,
+} from 'solid-js'
+import { has_status } from '../../api/client'
 import {
 	type DocumentTextRow,
 	fetch_document_texts,
@@ -26,8 +37,14 @@ import { IconLabel } from '../../components/icon_label'
 import { Markdown } from '../../components/markdown'
 import { t, tp } from '../../i18n'
 import { createRowsFor, useAction } from '../../lib/resource'
+import { useLeaveGuard } from '../../lib/router'
 import { canGlobal, sessionTenantId } from '../../lib/session'
-import { contextTenantRows, newObjectTenantId, setTenantContext } from '../../lib/tenant_context'
+import {
+	contextTenantRows,
+	newObjectTenantId,
+	switchTenantContext,
+	useTenantSwitchGuard,
+} from '../../lib/tenant_context'
 import { formatDay } from '../../lib/time'
 import { BLOCK_LABELS, sectionNumbers } from './common'
 
@@ -110,26 +127,67 @@ function SectionText(props: {
 	row: DocumentTextRow | undefined
 	editable: boolean
 	setError: (message: string | null) => void
-	on_saved: () => Promise<void>
+	/** Loads the stored texts again. */
+	reload: () => Promise<void>
+	/** Unsaved-work checks of the shown sections. */
+	drafts: Set<() => boolean>
 }): JSX.Element {
 	const stored = (): string => props.row?.body ?? ''
+	/** The stored body the draft started from. */
+	const [base, setBase] = createSignal(stored())
 	const [draft, setDraft] = createSignal(stored())
-	// Another save or reload replaces the saved body; the draft follows it.
-	createEffect(on(stored, (body: string) => setDraft(body), { defer: true }))
+	const dirty = (): boolean => draft() !== base()
+	/** Someone else saved the section while the draft was open. */
+	const conflict = (): boolean => dirty() && stored() !== base()
+	function show(body: string): void {
+		setBase(body)
+		setDraft(body)
+	}
+	// Another save or reload replaces the stored body; only an unchanged draft follows it.
+	createEffect(
+		on(
+			stored,
+			(body: string) => {
+				if (!dirty() || draft() === body) {
+					show(body)
+				}
+			},
+			{ defer: true },
+		),
+	)
+	props.drafts.add(dirty)
+	onCleanup(() => props.drafts.delete(dirty))
 	const action = useAction(props.setError)
-	const dirty = (): boolean => draft() !== stored()
 	const status = createMemo(
 		(): SectionTextStatus => sectionTextStatus(draft(), props.row?.reviewed_at ?? null),
 	)
 	const fieldId = `document-text-${props.templateId}-${props.section.key}`
 
 	async function handleSave(): Promise<void> {
-		const saved = await action.run(() =>
-			save_document_text(props.tenantId, props.templateId, props.section.key, draft()),
-		)
-		if (saved) {
-			await props.on_saved()
-		}
+		const sent = draft()
+		await action.run(async (): Promise<Result<unknown, Error>> => {
+			const res = await save_document_text(
+				props.tenantId,
+				props.templateId,
+				props.section.key,
+				sent,
+				base(),
+			)
+			if (Result.isError(res)) {
+				if (!has_status(res.error, 409)) {
+					return res
+				}
+				// The reloaded text differs from `base`, which shows the conflict.
+			} else {
+				const body = res.value?.body ?? ''
+				if (draft() === sent) {
+					setDraft(body)
+				}
+				setBase(body)
+			}
+			await props.reload()
+			return Result.ok(null)
+		})
 	}
 
 	async function handleReview(): Promise<void> {
@@ -137,7 +195,7 @@ function SectionText(props: {
 			review_document_text(props.tenantId, props.templateId, props.section.key),
 		)
 		if (reviewed) {
-			await props.on_saved()
+			await props.reload()
 		}
 	}
 
@@ -173,11 +231,28 @@ function SectionText(props: {
 					}
 				/>
 			</Field>
+			<Show when={conflict()}>
+				<div class="form-warning" role="alert">
+					<p>{t('docText.conflict')}</p>
+					<details>
+						<summary>{t('docText.storedText')}</summary>
+						<pre class="document-text-stored">{stored() || '—'}</pre>
+					</details>
+					<div class="form-actions">
+						<button type="button" onClick={() => setBase(stored())}>
+							{t('docText.keepDraft')}
+						</button>
+						<button type="button" onClick={() => show(stored())}>
+							{t('docText.useStored')}
+						</button>
+					</div>
+				</div>
+			</Show>
 			<Show when={props.editable}>
 				<div class="form-actions">
 					<button
 						type="button"
-						disabled={!dirty() || action.pending()}
+						disabled={!dirty() || conflict() || action.pending()}
 						onClick={() => void handleSave()}
 					>
 						{action.pending() ? t('common.saving') : t('common.save')}
@@ -259,6 +334,10 @@ function TemplateSections(props: {
 		(templateId: number) => fetch_document_texts(props.tenantId, templateId),
 		props.setError,
 	)
+	const drafts = new Set<() => boolean>()
+	const unsaved = (): boolean => [...drafts].some((dirty) => dirty())
+	useLeaveGuard(unsaved, () => t('common.confirmDiscard'))
+	useTenantSwitchGuard(() => !unsaved() || window.confirm(t('common.confirmDiscard')))
 	const rowOf = (key: string): DocumentTextRow | undefined =>
 		(texts() ?? []).find((row: DocumentTextRow) => row.section === key)
 	const numbers = (): string[] => sectionNumbers(props.template.sections)
@@ -299,7 +378,8 @@ function TemplateSections(props: {
 								// Like other tenant edits: global users only.
 								editable={canGlobal('edit')}
 								setError={props.setError}
-								on_saved={() => refetch()}
+								reload={refetch}
+								drafts={drafts}
 							/>
 						</Show>
 					)}
@@ -326,7 +406,7 @@ export function CustomerTexts(props: {
 					value={tenantId() === null ? '' : String(tenantId())}
 					emptyLabel={t('docText.pickTenant')}
 					onChange={(value: string) =>
-						setTenantContext(
+						switchTenantContext(
 							value === '' ? { kind: 'all' } : { kind: 'tenant', id: Number(value) },
 						)
 					}

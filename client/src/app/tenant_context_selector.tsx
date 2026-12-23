@@ -19,7 +19,7 @@ import {
 	contextTenantRows,
 	homePath,
 	refreshTenantContext,
-	setTenantContext,
+	switchTenantContext,
 	type TenantContext,
 	tenantContext,
 } from '../lib/tenant_context'
@@ -145,8 +145,11 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 	}
 
 	function choose(option: ContextOption): void {
-		setTenantContext(option.context)
+		const switched = switchTenantContext(option.context)
 		close()
+		if (!switched) {
+			return
+		}
 		// On the dashboard, show the dashboard of the new selection.
 		const target = dashboardSwitchTarget(path(), homePath())
 		if (target !== null) {

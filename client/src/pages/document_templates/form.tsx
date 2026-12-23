@@ -1,4 +1,5 @@
 import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '@tabler/icons-solidjs'
+import { Result } from 'better-result'
 import {
 	DOCUMENT_DATA_BLOCKS,
 	DOCUMENT_SECTION_HELP_MAX_LENGTH,
@@ -11,6 +12,7 @@ import {
 	newSectionKey,
 	unknownTokens,
 } from 'shared/src/documents'
+import type { DocumentTemplateCreate, DocumentTemplateUpdate } from 'shared/src/types'
 import { createSignal, For, Index, type JSX, Show } from 'solid-js'
 import {
 	create_document_template,
@@ -33,7 +35,7 @@ import {
 import { IconLabel } from '../../components/icon_label'
 import { t } from '../../i18n'
 import { type FormValues, submit_entity_form, text, useEntityForm } from '../../lib/form'
-import { queryParam, useFormReturnRoute } from '../../lib/router'
+import { queryParam, useFormReturnRoute, useLeaveGuard } from '../../lib/router'
 import {
 	BLOCK_HINTS,
 	BLOCK_LABELS,
@@ -210,6 +212,22 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 	const [numbered, setNumbered] = createSignal(true)
 	const [sections, setSections] = createSignal<DocumentTemplateSection[]>([blankSection([])])
 
+	const fields = (): string =>
+		JSON.stringify([name(), description(), cover(), toc(), numbered(), sections()])
+	/** The fields as last loaded, saved or reset. */
+	let pristine = fields()
+	useLeaveGuard(
+		() => fields() !== pristine,
+		() => t('common.confirmDiscard'),
+	)
+	/** Saved fields may be left without asking. */
+	function settle<T>(res: Result<T, Error>): Result<T, Error> {
+		if (Result.isOk(res)) {
+			pristine = fields()
+		}
+		return res
+	}
+
 	const form = useEntityForm({
 		id: props.id,
 		load: fetch_document_template,
@@ -220,6 +238,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 			setToc(row.toc)
 			setNumbered(row.numbered)
 			setSections(row.sections)
+			pristine = fields()
 		},
 	})
 	const prefix = form.editing ? 'doc-template-edit' : 'doc-template'
@@ -232,6 +251,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 		setToc(true)
 		setNumbered(true)
 		setSections([blankSection([])])
+		pristine = fields()
 	}
 
 	function update(index: number, patch: Partial<DocumentTemplateSection>): void {
@@ -291,8 +311,10 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 					help: section.text === 'tenant' ? section.help.trim() : '',
 				})),
 			}),
-			create: create_document_template,
-			update: update_document_template,
+			create: async (body: DocumentTemplateCreate) =>
+				settle(await create_document_template(body)),
+			update: async (id: number, patch: DocumentTemplateUpdate) =>
+				settle(await update_document_template(id, patch)),
 			navigateTo: backTo(),
 			reset,
 		})

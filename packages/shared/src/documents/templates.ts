@@ -99,10 +99,40 @@ export function openFieldCount(text: string): number {
 	return [...text.matchAll(OPEN_FIELD_PATTERN)].length
 }
 
-/** `text` with its known placeholders filled in; unknown ones stay. */
+/**
+ * `value` for insertion into Markdown, so it prints as written. Web and mail
+ * addresses stay linked: a bare web address is no markup, nor is an `_` inside
+ * a word. HTML entities also work within network paths, unlike backslashes.
+ */
+function escapeMarkdown(value: string): string {
+	if (/^(?:https?:\/\/|www\.)[^\s<]+$/i.test(value)) {
+		return value
+	}
+	const entity = (char: string): string => `&#${char.charCodeAt(0)};`
+	return (
+		value
+			.replace(/[\\`*[\]<>&~|]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, entity)
+			// Headings, lists and rules start a line.
+			.replace(/^[-+#=]/, entity)
+			.replace(/^(\d{1,9})([.)])/, (_, digits: string, mark: string) => digits + entity(mark))
+	)
+}
+
+/** Backtick code (group 1: its fence), where entities stay literal, or a placeholder (group 2). */
+const CODE_OR_TOKEN_PATTERN = /(?<![\\`])(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|\{\{\s*([^{}\s]+)\s*\}\}/g
+
+/** Markdown `text` with its known placeholders filled in as plain text; unknown ones stay. */
 export function resolveTokens(text: string, values: Record<DocumentToken, string>): string {
-	return text.replace(TOKEN_PATTERN, (written: string, name: string) =>
-		isToken(name) ? values[name] : written,
+	return text.replace(
+		CODE_OR_TOKEN_PATTERN,
+		(written: string, fence: string | undefined, name: string | undefined) => {
+			if (fence !== undefined) {
+				return written.replace(TOKEN_PATTERN, (token: string, inner: string) =>
+					isToken(inner) ? values[inner] : token,
+				)
+			}
+			return name !== undefined && isToken(name) ? escapeMarkdown(values[name]) : written
+		},
 	)
 }
 

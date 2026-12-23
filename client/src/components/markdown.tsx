@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify'
-import { marked } from 'marked'
+import { Marked, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked'
 import { OPEN_FIELD_PATTERN } from 'shared/src/documents/templates'
 import { createMemo, type JSX, Show } from 'solid-js'
 
@@ -28,6 +28,48 @@ const ALLOWED_TAGS: string[] = [
 	'th',
 	'td',
 ]
+
+/**
+ * `\\server\share` as typed. Ends at whitespace and characters Windows
+ * forbids in names; highlighted fill-in fields are part of the path.
+ */
+const PLAIN_PATH =
+	/^\\\\(?=[\p{L}\p{N}.?{&]|<mark>)(?:<mark>[^<]*<\/mark>|[^\s\\*<>|"`])+(?:\\(?:<mark>[^<]*<\/mark>|[^\s\\*<>|"`])*)*/u
+/** The same path with its backslashes escaped: `\\\\server\\share`. */
+const ESCAPED_PATH = /^\\{4}(?!\\)(?:<mark>[^<]*<\/mark>|\\\S|[^\s\\*<>|"`])+/u
+/** What a typed path can follow; not the drive of an escaped `C:\\dir\\file`. */
+const PATH_BOUNDARY = /(?:^|[\s("'„“»«=,;/–]|(?:[^\p{L}\p{N}]|[\p{L}\p{N}]{2}):)$/u
+
+/**
+ * Network paths print with both leading backslashes and every separator.
+ * Markdown alone reads `\\` as an escaped `\` and drops the one in `\_dir`.
+ */
+const networkPath: TokenizerAndRendererExtension = {
+	name: 'networkPath',
+	level: 'inline',
+	start: (src: string): number | undefined => {
+		const at = src.indexOf('\\\\')
+		return at === -1 ? undefined : at
+	},
+	tokenizer: (src: string, before: Token[]): Tokens.Generic | undefined => {
+		const escaped = ESCAPED_PATH.exec(src)?.[0]
+		if (escaped !== undefined) {
+			const html = escaped.replace(/\\([!-/:-@[-`{-~])/g, (_, char: string) =>
+				char === '<' ? '&lt;' : char === '&' ? '&amp;' : char,
+			)
+			return { type: 'networkPath', raw: escaped, html }
+		}
+		const plain = PLAIN_PATH.exec(src)?.[0]
+		if (plain === undefined || !PATH_BOUNDARY.test(before.at(-1)?.raw ?? '')) {
+			return undefined
+		}
+		return { type: 'networkPath', raw: plain, html: plain }
+	},
+	// Sanitized with the rest of the output.
+	renderer: (token: Tokens.Generic): string => String(token.html),
+}
+
+const markdown = new Marked({ extensions: [networkPath] })
 
 // In-app and `mailto:`/`tel:` links stay plain (decision 0001).
 const NON_EXTERNAL_HREF = /^(\/(?!\/)|(mailto|tel):)/i
@@ -60,8 +102,8 @@ export function Markdown(props: {
 			? trimmed.replace(OPEN_FIELD_PATTERN, '<mark>$1</mark>')
 			: trimmed
 		const raw = props.inline
-			? marked.parseInline(text.replace(/\s+/g, ' '), { async: false, gfm: true })
-			: marked.parse(text, { async: false, breaks: true, gfm: true })
+			? markdown.parseInline(text.replace(/\s+/g, ' '), { async: false, gfm: true })
+			: markdown.parse(text, { async: false, breaks: true, gfm: true })
 		return DOMPurify.sanitize(raw, {
 			ALLOWED_TAGS: props.openFields ? [...ALLOWED_TAGS, 'mark'] : ALLOWED_TAGS,
 			ALLOWED_ATTR: ['href', 'title'],

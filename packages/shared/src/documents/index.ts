@@ -72,6 +72,8 @@ export type SiteDocOptions = v.InferOutput<typeof SiteDocOptionsSchema>
 export const DOCUMENT_TEXT_MAX_LENGTH = 50_000
 export const DocumentTextBodySchema = v.object({
 	body: v.pipe(v.string(), v.maxLength(DOCUMENT_TEXT_MAX_LENGTH)),
+	/** The stored body the edit started from (empty: none); refused with 409 once it changed. */
+	base: v.pipe(v.string(), v.maxLength(DOCUMENT_TEXT_MAX_LENGTH)),
 })
 export type DocumentTextBody = v.InferOutput<typeof DocumentTextBodySchema>
 

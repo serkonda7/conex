@@ -6460,6 +6460,7 @@ a.rack-shelf-plate:hover {
 /* Changelog before/after table: changed values tinted red (old) / green (new). */
 .app-content .changelog-diff td {
 	vertical-align: top;
+	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
 
@@ -9626,6 +9627,11 @@ dialog.tour::backdrop {
 
 .document-text-status:empty {
 	display: none;
+}
+
+.document-text-stored {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 .document-text-fixed-body {

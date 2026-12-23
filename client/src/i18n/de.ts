@@ -2670,6 +2670,11 @@ export const de: Messages = {
 	'docText.markdown': 'Markdown',
 	'docText.loadFailed': 'Dokumenttexte konnten nicht geladen werden',
 	'docText.saveFailed': 'Text konnte nicht gespeichert werden',
+	'docText.conflict':
+		'Der Text wurde inzwischen geändert. Der eigene Entwurf ist nicht gespeichert.',
+	'docText.storedText': 'Gespeicherter Text',
+	'docText.keepDraft': 'Eigenen Entwurf behalten',
+	'docText.useStored': 'Gespeicherten Text übernehmen',
 	'docText.insertTemplate': 'Vorlagentext einfügen',
 	'docText.confirmReplace': 'Text durch den Vorlagentext ersetzen?',
 	'docText.markReviewed': 'Als geprüft markieren',
