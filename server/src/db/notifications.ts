@@ -213,6 +213,8 @@ function notificationJson(row: NotificationRow): NotificationJson {
 export interface NotificationListParams extends ListParams, TenantFilterParams {
 	state?: NotificationState
 	kind?: NotificationKind[]
+	/** Only notifications of one of these tenants. */
+	tenants?: number[]
 	sort: NotificationListQuery['sort']
 	order: 'asc' | 'desc'
 }
@@ -226,6 +228,7 @@ export async function listNotifications(
 		searchCondition(params.search, [sql`${notifications.subjects}::text`]),
 		params.state ? eq(notifications.state, params.state) : undefined,
 		params.kind ? inArray(notifications.kind, params.kind) : undefined,
+		params.tenants ? inArray(notifications.tenant_id, params.tenants) : undefined,
 		...tenantConditions(notifications.tenant_id, params),
 	)
 	const orderColumn = {

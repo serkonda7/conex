@@ -4,13 +4,20 @@ import {
 	type NotificationJson,
 	type NotificationSort,
 } from '../../api/notifications'
-import { DataTable, type DataTableColumn } from '../../components/data_table'
+import { type DataTableColumn, FilterTable } from '../../components/data_table'
 import { Empty, InlineError } from '../../components/feedback'
-import { ListLoading, useQueryFilter, useSort } from '../../components/list_page'
+import {
+	emptyListText,
+	idOptions,
+	idsOf,
+	ListLoading,
+	useListFilters,
+	useQueryFilterList,
+	useSort,
+} from '../../components/list_page'
 import { t, tp } from '../../i18n'
 import { usePagedList } from '../../lib/paged_list'
-import { parseId } from '../../lib/router'
-import { tenantContextFilters } from '../../lib/tenant_context'
+import { contextTenantRows } from '../../lib/tenant_context'
 import { formatRelative, formatTime } from '../../lib/time'
 import {
 	NotificationStateBadge,
@@ -21,13 +28,28 @@ import {
 
 /**
  * /notifications — the queue of background results to verify (e.g. objects a
- * sync linked on its own), open ones first by default and narrowed by the
- * tenant context. Each entry opens its details; marking it done settles it
- * for everyone who sees it.
+ * sync linked on its own), open ones first by default. Ignores the tenant
+ * context, like the bell's count, so nothing to verify is missed; the tenant
+ * filter (or `?tenant=<id>`) narrows it. Each entry opens its details; marking
+ * it done settles it for everyone who sees it.
  */
 export function NotificationsPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const [filterTenant] = useQueryFilter('tenant')
+	const [search, setSearch] = createSignal('')
+	const [tenant, setTenant] = useQueryFilterList('tenant')
+	const filters = useListFilters<NotificationJson>({
+		search,
+		setSearch,
+		filters: () => [
+			{
+				key: 'tenant',
+				label: t('entity.tenant.one'),
+				options: idOptions(contextTenantRows()),
+				value: tenant,
+				onChange: setTenant,
+			},
+		],
+	})
 
 	const { sort, order, handleSort, clearSort } = useSort<NotificationSort>(
 		'notifications',
@@ -37,7 +59,8 @@ export function NotificationsPage(): JSX.Element {
 
 	const notifications = usePagedList({
 		query: () => ({
-			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
+			search: search(),
+			tenant: idsOf(tenant()),
 			sort: sort(),
 			order: order(),
 		}),
@@ -88,14 +111,27 @@ export function NotificationsPage(): JSX.Element {
 		},
 	]
 
+	const emptyText = (): string =>
+		emptyListText({
+			noun: tp('noun.notification', 2),
+			search: search(),
+			filtered: filters.filtered(),
+			empty: t('notifications.empty'),
+		})
+
 	return (
 		<div>
 			<div class="page-header">
 				<h2>{tp('entity.notification', 2)}</h2>
 			</div>
 
-			<DataTable
+			<FilterTable
 				rows={notifications.rows}
+				filters={filters.filters()}
+				filterValues={filters.filterValues}
+				onFilterValuesChange={filters.onFilterValuesChange}
+				manualFiltering
+				quickSearchLabel={t('list.searchLabel', { noun: tp('noun.notification', 2) })}
 				getRowId={(n: NotificationJson): number => n.id}
 				columns={columns}
 				sortKey={sort}
@@ -108,7 +144,7 @@ export function NotificationsPage(): JSX.Element {
 				loadingContent={
 					<ListLoading rows={notifications.rows()} noun={tp('noun.notification', 2)} />
 				}
-				emptyContent={<Empty message={t('notifications.empty')} />}
+				emptyContent={<Empty message={emptyText()} />}
 			/>
 
 			<InlineError message={error()} />

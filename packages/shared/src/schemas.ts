@@ -4369,7 +4369,7 @@ export const NotificationListQuerySchema = v.object({
 		v.pipe(CsvListSchema, v.array(NotificationKindSchema), v.transform(emptyAsUndefined)),
 		undefined,
 	),
-	tenant: OptionalIdEntry,
+	tenant: OptionalIdListEntry,
 	tenant_group: OptionalIdEntry,
 	sort: v.optional(v.picklist(['created_at', 'kind', 'state']), 'created_at'),
 	order: v.optional(v.picklist(['asc', 'desc']), 'desc'),
