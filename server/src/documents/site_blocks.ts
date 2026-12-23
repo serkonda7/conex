@@ -20,13 +20,15 @@ import { getElevation, listRackDevices, listRacks, type RackRow } from '../db/ra
 import { getSite, type LocationListRow, listLocations, type SiteRow } from '../db/tenancy'
 import { listVmPorts } from '../db/virtual_machines'
 import { type PanelPort, panelPorts } from './builders/panel_ports'
-import { deviceTables, NONE } from './builders/rack_sheet'
+import { deviceTables, NONE } from './rack_blocks'
 import type { BuildContext } from './registry'
 
 /** Above this a site is beyond what a printed document can hold. */
 const ALL = 100_000
 const MAX_CHANGES = 500
 const MAX_PLAN_HEIGHT_MM = 210
+/** Tallest a drawing gets on a landscape page, below its headings. */
+const LANDSCAPE_HEIGHT_MM = 135
 const DAY_S = 24 * 60 * 60
 
 type DeviceItem = Extract<
@@ -39,6 +41,8 @@ type VmItem = Extract<Awaited<ReturnType<typeof listDevices>>['items'][number], 
 export interface SiteData {
 	site: SiteRow
 	options: Pick<TemplateDocOptions, 'elevations' | 'days'>
+	/** Printed on landscape pages. */
+	landscape: boolean
 	scope: readonly number[] | undefined
 	/** The requester may see the changelog. */
 	changes: boolean
@@ -166,7 +170,7 @@ async function floorPlans(data: SiteData): Promise<Result<Block[], Error>> {
 					type: 'floorplan',
 					name: drawing.value.owner_name,
 					drawing: drawing.value,
-					max_height_mm: MAX_PLAN_HEIGHT_MM,
+					max_height_mm: data.landscape ? LANDSCAPE_HEIGHT_MM : MAX_PLAN_HEIGHT_MM,
 				},
 			]),
 		)
@@ -197,6 +201,7 @@ async function rackSection(
 				name: rack.name,
 				faces: data.options.elevations === 'front' ? ['front'] : ['front', 'rear'],
 				elevation: elevation.value,
+				...(data.landscape ? { max_height_mm: LANDSCAPE_HEIGHT_MM } : {}),
 			},
 			...deviceTables(devices, data.scope, 3),
 		],
@@ -479,7 +484,7 @@ export async function buildSiteBlock(
 export async function loadSiteData(
 	siteId: number,
 	tenantId: number,
-	options: SiteData['options'],
+	{ options, landscape }: Pick<SiteData, 'options' | 'landscape'>,
 	{ scope, changes }: BuildContext,
 	now: Date,
 ): Promise<Result<SiteData, Error>> {
@@ -516,6 +521,7 @@ export async function loadSiteData(
 	return Result.ok({
 		site,
 		options,
+		landscape,
 		scope,
 		changes,
 		now,

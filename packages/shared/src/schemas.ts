@@ -35,6 +35,7 @@ import {
 	DOCUMENT_TEXT_MAX_LENGTH,
 	DOCUMENT_TEXT_MODES,
 	type DocumentTemplateSection,
+	objectKinds,
 	SECTION_KEY_PATTERN,
 	TemplateDocOptionsSchema,
 } from './documents'
@@ -795,6 +796,10 @@ const DocumentTemplateSectionsSchema = v.pipe(
 		(sections) => sections[0] === undefined || sections[0].level === 1,
 		'The first section must be a chapter',
 	),
+	v.check(
+		(sections) => objectKinds(sections).length <= 1,
+		'Blocks about racks, rooms and patch panels cannot be mixed',
+	),
 )
 
 /** A customer document technicians define (`/document-templates`). */
@@ -809,6 +814,8 @@ export const DocumentTemplateCreateSchema = v.strictObject({
 	numbered: v.optional(v.boolean(), true),
 	/** Every chapter starts on a new page. */
 	page_breaks: v.optional(v.boolean(), false),
+	/** Landscape pages; portrait when drawings and tables do not fit side by side. */
+	landscape: v.optional(v.boolean(), false),
 	sections: v.optional(DocumentTemplateSectionsSchema, []),
 })
 
@@ -819,6 +826,7 @@ export const DocumentTemplateUpdateSchema = v.strictObject({
 	toc: v.optional(v.boolean(), undefined),
 	numbered: v.optional(v.boolean(), undefined),
 	page_breaks: v.optional(v.boolean(), undefined),
+	landscape: v.optional(v.boolean(), undefined),
 	sections: v.optional(DocumentTemplateSectionsSchema, undefined),
 })
 

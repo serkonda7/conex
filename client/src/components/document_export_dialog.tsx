@@ -1,19 +1,22 @@
 /**
  * Export of a document template: asks for what its data blocks need (site,
- * month, …) and opens the print page in a new tab, or downloads the PDF.
+ * rack, month, …) and opens the print page in a new tab, or downloads the PDF.
  */
 import { IconPrinter } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import {
 	CHANGES_DEFAULT_DAYS,
+	type DocumentObjectKind,
 	type DocumentTemplateNeeds,
 	type DocumentTemplateSection,
 	ELEVATION_OPTIONS,
 	templateNeeds,
 } from 'shared/src/documents'
 import { createMemo, createSignal, type JSX, onMount, Show } from 'solid-js'
+import { fetch_all_document_templates } from '../api/document_templates'
 import { download_document_pdf, fetch_pdf_available } from '../api/documents'
 import { type MessageKey, t } from '../i18n'
+import { createRowsFor } from '../lib/resource'
 import { can } from '../lib/session'
 import type { DetailDropdown } from './detail_page'
 import { DocumentTargetFields, useDocumentTarget } from './document_target'
@@ -56,6 +59,8 @@ interface DocumentExportDialogProps {
 	tenantId?: number
 	/** The documented site, for templates about one; picked in the dialog without. */
 	siteId?: number
+	/** The documented rack, room or patch panel, for templates about one; picked in the dialog without. */
+	objectId?: number
 	/** Name of the documented object, for the title. */
 	subject?: string
 	on_close: () => void
@@ -64,16 +69,63 @@ interface DocumentExportDialogProps {
 /** The options of the export, or straight to the print page when it has none. */
 export function DocumentExportDialog(props: DocumentExportDialogProps): JSX.Element {
 	const needs = templateNeeds(props.template.sections)
-	if (props.tenantId === undefined || needs.site || needs.period) {
+	const picksObject = needs.object !== null && props.objectId === undefined
+	if (props.tenantId === undefined || needs.site || needs.period || picksObject) {
 		return <OptionsDialog {...props} needs={needs} />
 	}
 	onMount(() => {
 		if (props.tenantId !== undefined) {
-			openPrintPage('template_doc', props.tenantId, { template: String(props.template.id) })
+			openPrintPage('template_doc', props.tenantId, {
+				template: String(props.template.id),
+				...(props.objectId === undefined ? {} : { object: String(props.objectId) }),
+			})
 		}
 		props.on_close()
 	})
 	return null
+}
+
+// Module-level loader: its identity keys the query cache.
+const fetch_templates = (
+	_kind: DocumentObjectKind,
+): ReturnType<typeof fetch_all_document_templates> => fetch_all_document_templates()
+
+/** The "Export" menu of a rack, room or patch panel with the templates about its kind. */
+export function useObjectExport(opts: {
+	/** Null while the page's object is none of them. */
+	kind: () => DocumentObjectKind | null
+	id: number
+	/** The object's tenant, else that of its site; no menu without. */
+	tenantId: () => number | null | undefined
+	name: () => string | undefined
+}): { dropdowns: () => DetailDropdown[]; Dialog: () => JSX.Element } {
+	const [printing, setPrinting] = createSignal<ExportTemplate | null>(null)
+	const [templates] = createRowsFor(opts.kind, fetch_templates)
+	const printable = (): ExportTemplate[] => {
+		const kind = opts.kind()
+		return kind === null
+			? []
+			: (templates() ?? []).filter(
+					(template: ExportTemplate) => templateNeeds(template.sections).object === kind,
+				)
+	}
+	return {
+		dropdowns: () =>
+			typeof opts.tenantId() === 'number' ? [exportDropdown(printable(), setPrinting)] : [],
+		Dialog: () => (
+			<Show when={printing()} keyed>
+				{(template: ExportTemplate) => (
+					<DocumentExportDialog
+						template={template}
+						tenantId={opts.tenantId() ?? undefined}
+						objectId={opts.id}
+						subject={opts.name()}
+						on_close={() => setPrinting(null)}
+					/>
+				)}
+			</Show>
+		),
+	}
 }
 
 function OptionsDialog(
@@ -88,6 +140,7 @@ function OptionsDialog(
 		needs: () => props.needs,
 		tenantId: props.tenantId,
 		siteId: props.siteId,
+		objectId: props.objectId,
 		onError: setError,
 	})
 

@@ -86,6 +86,7 @@ export async function createDocumentTemplate(
 						toc: input.toc,
 						numbered: input.numbered,
 						page_breaks: input.page_breaks,
+						landscape: input.landscape,
 						sections: input.sections,
 					})
 					.returning({ id: document_templates.id }),
@@ -119,6 +120,7 @@ export async function updateDocumentTemplate(
 		'toc',
 		'numbered',
 		'page_breaks',
+		'landscape',
 		'sections',
 	])
 	if (!isPatchEmpty(patch)) {

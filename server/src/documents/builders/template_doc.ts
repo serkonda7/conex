@@ -12,6 +12,7 @@ import {
 	type DocumentModel,
 	type DocumentTemplateSection,
 	type DocumentToken,
+	isObjectBlock,
 	openFieldCount,
 	resolveTokens,
 	reviewDueAt,
@@ -27,9 +28,10 @@ import { getEmployee } from '../../db/employees'
 import { inScope } from '../../db/list'
 import { getTenant, type TenantDetail } from '../../db/tenancy'
 import { buildDataBlock, formatDate, issue, key, loadTenantData, version } from '../data_blocks'
+import { besideBlocks } from '../object_blocks'
+import { NONE } from '../rack_blocks'
 import type { BuildContext } from '../registry'
 import { periodLabel } from '../report_blocks'
-import { NONE } from './rack_sheet'
 
 /** A section with its content, before empty ones are dropped and the rest numbered. */
 interface Built {
@@ -41,7 +43,7 @@ interface Built {
 /** The template to print; `id` 0 while it is not stored. */
 type TemplateSource = Pick<
 	DocumentTemplateRow,
-	'id' | 'name' | 'cover' | 'toc' | 'numbered' | 'page_breaks' | 'sections'
+	'id' | 'name' | 'cover' | 'toc' | 'numbered' | 'page_breaks' | 'landscape' | 'sections'
 >
 
 /** A customer's text for a section. */
@@ -77,11 +79,16 @@ function selectChapters(
 
 /** Headings generated below a sub-chapter go one level deeper. */
 function nested(blocks: Block[]): Block[] {
-	return blocks.map((block) =>
-		block.type === 'section'
-			? { ...block, level: 3 as const, toc: false, blocks: nested(block.blocks) }
-			: block,
-	)
+	return blocks.map((block) => {
+		switch (block.type) {
+			case 'section':
+				return { ...block, level: 3, toc: false, blocks: nested(block.blocks) }
+			case 'columns':
+				return { ...block, columns: block.columns.map(nested) }
+			default:
+				return block
+		}
+	})
 }
 
 export async function buildTemplateDoc(
@@ -170,7 +177,7 @@ async function buildDocument(
 	const sections = selectChapters(template.sections, options.chapters)
 	const now = new Date()
 	const author = await authorName(context.user)
-	const data = await loadTenantData(tenant, template.id, sections, options, {
+	const data = await loadTenantData(tenant, template, sections, options, {
 		context,
 		author,
 		now,
@@ -178,7 +185,7 @@ async function buildDocument(
 	if (Result.isError(data)) {
 		return data
 	}
-	const { site, needs } = data.value
+	const { site, object, needs } = data.value
 	const values: Record<DocumentToken, string> = {
 		...tenantTokenValues(tenant, NONE),
 		'document.title': template.name,
@@ -232,7 +239,14 @@ async function buildDocument(
 			}
 			blocks.push({ type: 'markdown', text: resolveTokens(body, values) })
 		}
+		// Object blocks side by side take the place of the first one.
+		let beside = object?.beside ? besideBlocks(section.blocks, object) : null
 		for (const block of section.blocks) {
+			if (beside !== null && isObjectBlock(block)) {
+				blocks.push(...beside)
+				beside = []
+				continue
+			}
 			const output = await buildDataBlock(block, data.value)
 			if (Result.isError(output)) {
 				return output
@@ -285,17 +299,18 @@ async function buildDocument(
 	)
 
 	const title = template.name
-	const subject = site?.site.name ?? tenant.name
+	const siteName = object ? object.names.site : (site?.site.name ?? null)
+	const subject = object?.name ?? siteName ?? tenant.name
 	const month = needs.period ? periodLabel(options.period) : null
 	return Result.ok({
 		kind: 'template_doc',
 		title,
 		subject: [subject, month].filter(Boolean).join(' – '),
 		generated_at: now.getTime(),
-		orientation: 'portrait',
+		orientation: data.value.landscape ? 'landscape' : 'portrait',
 		header: {
 			tenant_name: tenant.name,
-			site_name: site?.site.name ?? null,
+			site_name: siteName,
 			tenant_id: tenant.id,
 		},
 		blocks: [
@@ -311,9 +326,9 @@ async function buildDocument(
 									label: key('document.customerNumber'),
 									value: values['tenant.customer_number'],
 								},
-								...(site
-									? [{ label: key('entity.site.one'), value: site.site.name }]
-									: []),
+								...(siteName === null
+									? []
+									: [{ label: key('entity.site.one'), value: siteName }]),
 								...(month === null
 									? []
 									: [{ label: key('document.reportPeriod'), value: month }]),

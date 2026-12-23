@@ -8,7 +8,7 @@ import { SECTION_KEY_PATTERN } from './templates'
 
 export * from './templates'
 
-export const DOCUMENT_KINDS = ['rack_sheet', 'room_sheet', 'panel_sheet', 'template_doc'] as const
+export const DOCUMENT_KINDS = ['template_doc'] as const
 export const DocumentKindSchema = v.picklist(DOCUMENT_KINDS)
 export type DocumentKind = v.InferOutput<typeof DocumentKindSchema>
 
@@ -57,6 +57,8 @@ const IdOptionSchema = v.pipe(v.string(), v.regex(/^[1-9]\d{0,9}$/), v.transform
 export const TemplateDocOptionsSchema = v.object({
 	...DocumentOptionsSchema.entries,
 	template: IdOptionSchema,
+	/** The documented rack, room or patch panel (device), as the template's blocks say. */
+	object: v.optional(IdOptionSchema),
 	/** The documented site of the tenant. */
 	site: v.optional(IdOptionSchema),
 	/** Comma separated section keys of the chapters to print; all without. */
@@ -98,8 +100,6 @@ export const DocumentPreviewParamsSchema = v.object({ id: IdOptionSchema })
  */
 export const DOCUMENT_MESSAGE_KEYS = [
 	'entity.rack.one',
-	'document.roomSheet',
-	'document.panelSheet',
 	'document.partOf',
 	'document.noFloorPlan',
 	'document.outlets',
@@ -117,7 +117,6 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'entity.site.one',
 	'entity.tenant.one',
 	'entity.deviceRole.one',
-	'document.rackSheet',
 	'document.elevation',
 	'document.devices',
 	'document.noDevices',

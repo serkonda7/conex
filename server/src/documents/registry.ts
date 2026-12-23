@@ -4,15 +4,10 @@ import {
 	type DocumentKind,
 	type DocumentModel,
 	type DocumentOptions,
-	DocumentOptionsSchema,
 	TemplateDocOptionsSchema,
 } from 'shared/src/documents'
 import type * as v from 'valibot'
-import { deviceTenant, locationTenant, rackTenant } from '../db/owners'
 import type { CurrentUser, Permission } from '../types'
-import { buildPanelSheet } from './builders/panel_sheet'
-import { buildRackSheet } from './builders/rack_sheet'
-import { buildRoomSheet } from './builders/room_sheet'
 import { buildTemplateDoc } from './builders/template_doc'
 
 export interface BuildContext {
@@ -47,24 +42,6 @@ export interface DocumentDefinition {
 }
 
 export const DOCUMENTS: Record<DocumentKind, DocumentDefinition> = {
-	rack_sheet: {
-		options: DocumentOptionsSchema,
-		permission: 'view',
-		tenant: rackTenant,
-		build: buildRackSheet,
-	},
-	room_sheet: {
-		options: DocumentOptionsSchema,
-		permission: 'view',
-		tenant: locationTenant,
-		build: buildRoomSheet,
-	},
-	panel_sheet: {
-		options: DocumentOptionsSchema,
-		permission: 'view',
-		tenant: deviceTenant,
-		build: buildPanelSheet,
-	},
 	template_doc: {
 		options: TemplateDocOptionsSchema,
 		permission: 'view',

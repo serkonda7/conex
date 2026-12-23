@@ -16,7 +16,7 @@ import {
 	type InterfaceJson,
 } from '../../api/devices'
 import { type FloorplanOutletJson, fetch_outlets } from '../../api/floorplan_drawings'
-import { fetch_locations } from '../../api/tenancy'
+import { fetch_locations, fetch_site } from '../../api/tenancy'
 import { type DataTableColumn, nameColumn } from '../../components/data_table'
 import {
 	DetailHeader,
@@ -26,9 +26,9 @@ import {
 	RelatedPreview,
 	useDetailDelete,
 } from '../../components/detail_page'
+import { useObjectExport } from '../../components/document_export_dialog'
 import { Empty, InlineError } from '../../components/feedback'
 import { FloorplanLinks, OutletLinks } from '../../components/floorplan_links'
-import { PrintButton } from '../../components/print_button'
 import { t, tp } from '../../i18n'
 import { deviceRoleLabel } from '../../i18n/labels'
 import { floorplanHref } from '../../lib/floorplan_link'
@@ -172,6 +172,18 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	/** Ports outside the patch-panel table, grouped by class. */
 	const ports = createMemo(() => (ifaces() ?? []).filter((i) => !isPanelPort(i)))
 	const panelPorts = createMemo(() => (ifaces() ?? []).filter(isPanelPort))
+	// Only a panel without a tenant of its own needs that of its site.
+	const [panelSite] = createRecord(
+		() => (panelPorts().length > 0 && tenantId() === null ? siteId() : null),
+		fetch_site,
+		setError,
+	)
+	const sheets = useObjectExport({
+		kind: () => (panelPorts().length > 0 ? 'panel' : null),
+		id: props.id,
+		tenantId: () => tenantId() ?? panelSite()?.tenant_id,
+		name: () => device()?.name,
+	})
 	const [jacks] = createRowsFor(() => panelPorts().length > 0 && props.id, fetch_jacks, setError)
 	const jackNames = createMemo(() => new Map((jacks() ?? []).map((jack) => [jack.id, jack.name])))
 	/** Current state of a port of the row being edited (its cable may change meanwhile). */
@@ -316,26 +328,24 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					cloneHref={`/devices/add?clone=${props.id}`}
 					cloneInMenu
 					viewActions={
-						<>
-							<Show when={device()?.device_id}>
-								<button
-									type="button"
-									class="icon-btn device-qr-btn"
-									title={t('device.qrCode')}
-									aria-label={t('device.qrCode')}
-									onClick={(): void => {
-										setShowingQr(true)
-									}}
-								>
-									<IconQrcode size={24} />
-								</button>
-							</Show>
-							<Show when={panelPorts().length > 0}>
-								<PrintButton kind="panel_sheet" id={props.id} />
-							</Show>
-						</>
+						<Show when={device()?.device_id}>
+							<button
+								type="button"
+								class="icon-btn device-qr-btn"
+								title={t('device.qrCode')}
+								aria-label={t('device.qrCode')}
+								onClick={(): void => {
+									setShowingQr(true)
+								}}
+							>
+								<IconQrcode size={24} />
+							</button>
+						</Show>
 					}
-					dropdowns={[moduleDropdown(moduleObject(), setEditingModule)]}
+					dropdowns={[
+						...sheets.dropdowns(),
+						moduleDropdown(moduleObject(), setEditingModule),
+					]}
 					onDelete={handleDelete}
 					menuActions={[
 						...(can('edit')
@@ -351,6 +361,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							: []),
 					]}
 				/>
+				<sheets.Dialog />
 				<DetailSubtitle
 					description={device()?.description}
 					externalPages={externalPages()}

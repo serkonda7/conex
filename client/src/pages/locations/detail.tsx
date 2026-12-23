@@ -22,11 +22,11 @@ import {
 	DetailStats,
 	useDetailDelete,
 } from '../../components/detail_page'
+import { useObjectExport } from '../../components/document_export_dialog'
 import { useCreateDrawing } from '../../components/drawn_plan_link'
 import { InlineError } from '../../components/feedback'
 import { LocationName } from '../../components/location_name'
 import { PlanButton, storeyTopDown, treeIndent } from '../../components/plan_tree'
-import { PrintButton } from '../../components/print_button'
 import { t } from '../../i18n'
 import { locationTypeLabel } from '../../i18n/labels'
 import { locationTypeIcon } from '../../lib/icons'
@@ -126,6 +126,12 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 	const [location] = createRecord(id, fetch_location, setError)
 	const siteId = (): number | undefined => location()?.site_id
 	const parentId = (): number | null | undefined => location()?.parent_id
+	const sheets = useObjectExport({
+		kind: () => (location()?.type === 'room' ? 'room' : null),
+		id: props.id,
+		tenantId: () => location()?.tenant_id,
+		name: () => location()?.name,
+	})
 	const [site] = createRecord(siteId, fetch_site, setError)
 	const trail = createDerived(
 		() => ({ site: site(), parent: parentId() ?? null }),
@@ -216,12 +222,9 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 					name={location()?.name}
 					editHref={`/locations/${props.id}/edit`}
 					onDelete={handleDelete}
-					viewActions={
-						<Show when={location()?.type === 'room'}>
-							<PrintButton kind="room_sheet" id={props.id} />
-						</Show>
-					}
+					dropdowns={sheets.dropdowns()}
 				/>
+				<sheets.Dialog />
 				<div class="detail-subheading">
 					<span>
 						<Pill

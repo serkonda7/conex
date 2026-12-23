@@ -27,7 +27,7 @@ import { failedSyncRuns, getIntegrationRow } from '../integrations/store'
 import { type TenantBackup, tenantBackups } from '../integrations/terra'
 import { listTicketHistory } from '../integrations/tickets'
 import type { ExternalTicketRecord } from '../integrations/types'
-import { NONE } from './builders/rack_sheet'
+import { NONE } from './rack_blocks'
 import type { BuildContext } from './registry'
 
 const TICKET_PROVIDER = 'tanss'

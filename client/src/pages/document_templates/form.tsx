@@ -16,9 +16,12 @@ import {
 	DOCUMENT_TEXT_MAX_LENGTH,
 	DOCUMENT_TEXT_MODES,
 	type DocumentDataBlock,
+	type DocumentObjectKind,
 	type DocumentTemplateSection,
 	type DocumentTextMode,
 	newSectionKey,
+	objectKindOf,
+	templateNeeds,
 	unknownTokens,
 } from 'shared/src/documents'
 import type { DocumentTemplateCreate, DocumentTemplateUpdate } from 'shared/src/types'
@@ -102,6 +105,8 @@ function Tool(props: {
  */
 function SectionEditor(props: {
 	section: DocumentTemplateSection
+	/** What the template is about: blocks about other objects are not offered. */
+	object: DocumentObjectKind | null
 	number: string
 	index: number
 	count: number
@@ -116,6 +121,10 @@ function SectionEditor(props: {
 }): JSX.Element {
 	const prefix = (): string => `doc-template-section-${props.section.key}`
 	const unknown = (): string[] => unknownTokens(props.section.template)
+	const offered = (block: DocumentDataBlock): boolean => {
+		const kind = objectKindOf(block)
+		return kind === null || props.object === null || kind === props.object
+	}
 	const full = (): boolean => props.count >= DOCUMENT_TEMPLATE_MAX_SECTIONS
 	/** Moving the section in the page drops the focus of its button. */
 	function move(button: HTMLButtonElement, by: -1 | 1): void {
@@ -282,10 +291,12 @@ function SectionEditor(props: {
 					onChange={(values: string[]) =>
 						props.update({ blocks: values as DocumentDataBlock[] })
 					}
-					options={DOCUMENT_DATA_BLOCKS.map((block: DocumentDataBlock) => ({
-						value: block,
-						label: t(BLOCK_LABELS[block]),
-					}))}
+					options={DOCUMENT_DATA_BLOCKS.filter(offered).map(
+						(block: DocumentDataBlock) => ({
+							value: block,
+							label: t(BLOCK_LABELS[block]),
+						}),
+					)}
 					hint={
 						<Show
 							when={props.section.blocks.length > 0}
@@ -319,6 +330,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 	const [toc, setToc] = createSignal(true)
 	const [numbered, setNumbered] = createSignal(true)
 	const [pageBreaks, setPageBreaks] = createSignal(false)
+	const [landscape, setLandscape] = createSignal(false)
 	const [sections, setSections] = createSignal<DocumentTemplateSection[]>([blankSection([])])
 
 	const fields = (): string =>
@@ -329,6 +341,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 			toc(),
 			numbered(),
 			pageBreaks(),
+			landscape(),
 			sections(),
 		])
 	/** The fields as last loaded, saved or reset. */
@@ -355,6 +368,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 			setToc(row.toc)
 			setNumbered(row.numbered)
 			setPageBreaks(row.page_breaks)
+			setLandscape(row.landscape)
 			setSections(row.sections)
 			setOpened(new Set<string>())
 			setRemoved(null)
@@ -371,6 +385,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 		setToc(true)
 		setNumbered(true)
 		setPageBreaks(false)
+		setLandscape(false)
 		const first = blankSection([])
 		setSections([first])
 		setOpened(new Set([first.key]))
@@ -477,12 +492,13 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 	/** The document as sent to the server. */
 	const documentBody = (): Pick<
 		Required<DocumentTemplateCreate>,
-		'cover' | 'toc' | 'numbered' | 'page_breaks' | 'sections'
+		'cover' | 'toc' | 'numbered' | 'page_breaks' | 'landscape' | 'sections'
 	> => ({
 		cover: cover(),
 		toc: toc(),
 		numbered: numbered(),
 		page_breaks: pageBreaks(),
+		landscape: landscape(),
 		sections: sections().map((section: DocumentTemplateSection) => ({
 			...section,
 			heading: section.heading.trim(),
@@ -618,6 +634,13 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 				checked={pageBreaks()}
 				onChange={setPageBreaks}
 			/>
+			<CheckboxField
+				id={`${prefix}-landscape`}
+				label={t('docTemplate.landscape')}
+				checked={landscape()}
+				onChange={setLandscape}
+				title={t('docTemplate.landscapeHint')}
+			/>
 			<FormSection title={t('docTemplate.sections')}>
 				<Hint>
 					{t('docTemplate.exportedPerHint', { subject: exportedPer(sections()) })}
@@ -633,6 +656,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 						return (
 							<SectionEditor
 								section={section()}
+								object={templateNeeds(sections()).object}
 								number={numbers()[index()] ?? ''}
 								index={index()}
 								count={keys().length}

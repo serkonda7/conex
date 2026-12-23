@@ -28,6 +28,17 @@ export const DOCUMENT_DATA_BLOCKS = [
 	'site_cabling',
 	'site_vms',
 	'site_changes',
+	'rack_info',
+	'rack_elevation',
+	'rack_devices',
+	'room_info',
+	'room_plan',
+	'room_racks',
+	'room_outlets',
+	'room_devices',
+	'room_desks',
+	'panel_info',
+	'panel_ports',
 	'report_summary',
 	'report_tickets',
 	'report_backup',
@@ -47,9 +58,31 @@ export const isSiteBlock = (block: DocumentDataBlock): block is SiteDataBlock =>
 export const isReportBlock = (block: DocumentDataBlock): block is ReportDataBlock =>
 	block.startsWith('report_')
 
+/** Objects a template can be about, besides the tenant and its sites. */
+export const DOCUMENT_OBJECT_KINDS = ['rack', 'room', 'panel'] as const
+export type DocumentObjectKind = (typeof DOCUMENT_OBJECT_KINDS)[number]
+/** Blocks about one rack, room or patch panel; a template with any of them is exported per object. */
+export type ObjectDataBlock = Extract<DocumentDataBlock, `${DocumentObjectKind}_${string}`>
+
+/** The kind of object a block is about, if any. */
+export const objectKindOf = (block: DocumentDataBlock): DocumentObjectKind | null =>
+	DOCUMENT_OBJECT_KINDS.find((kind) => block.startsWith(`${kind}_`)) ?? null
+export const isObjectBlock = (block: DocumentDataBlock): block is ObjectDataBlock =>
+	objectKindOf(block) !== null
+
+/** The kinds of objects the sections have blocks about; a template has at most one. */
+export function objectKinds(
+	sections: readonly Pick<DocumentTemplateSection, 'blocks'>[],
+): DocumentObjectKind[] {
+	const kinds = new Set(sections.flatMap((section) => section.blocks.map(objectKindOf)))
+	return DOCUMENT_OBJECT_KINDS.filter((kind) => kinds.has(kind))
+}
+
 /** What an export of a template asks for, given by its data blocks. */
 export interface DocumentTemplateNeeds {
-	/** The documented site of the tenant. */
+	/** The documented rack, room or patch panel. */
+	object: DocumentObjectKind | null
+	/** The documented site of the tenant; that of the object needs no asking. */
 	site: boolean
 	/** The month reported about. */
 	period: boolean
@@ -63,8 +96,10 @@ export function templateNeeds(
 	sections: readonly Pick<DocumentTemplateSection, 'blocks'>[],
 ): DocumentTemplateNeeds {
 	const blocks = sections.flatMap((section) => section.blocks)
+	const object = objectKinds(sections)[0] ?? null
 	return {
-		site: blocks.some(isSiteBlock),
+		object,
+		site: object === null && blocks.some(isSiteBlock),
 		period: blocks.some(isReportBlock),
 		elevations: blocks.includes('site_rooms'),
 		days: blocks.includes('site_changes'),

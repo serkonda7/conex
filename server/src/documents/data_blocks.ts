@@ -14,6 +14,7 @@ import {
 	type DocumentTemplateNeeds,
 	type DocumentTemplateSection,
 	type DocumentText,
+	isObjectBlock,
 	isReportBlock,
 	isSiteBlock,
 	type ReportDataBlock,
@@ -29,7 +30,8 @@ import { documentTextRevisions } from '../db/document_texts'
 import { ValidationError } from '../db/errors'
 import { getServiceLevel, listPriorities } from '../db/service_catalog'
 import type { TenantDetail } from '../db/tenancy'
-import { NONE } from './builders/rack_sheet'
+import { loadObjectData, type ObjectData, spansColumns } from './object_blocks'
+import { NONE } from './rack_blocks'
 import type { BuildContext } from './registry'
 import { buildReportBlocks } from './report_blocks'
 import { buildSiteBlock, loadSiteData, type SiteData } from './site_blocks'
@@ -85,7 +87,11 @@ export interface TenantData {
 	needs: DocumentTemplateNeeds
 	author: string
 	now: Date
-	/** The documented site; null without a block about one. */
+	/** The documented rack, room or patch panel; null without a block about one. */
+	object: ObjectData | null
+	/** Printed on landscape pages. */
+	landscape: boolean
+	/** The documented site, that of the object if there is one; null without a block about one. */
 	site: SiteData | null
 	/** The built report blocks. */
 	report: Map<ReportDataBlock, Block[]>
@@ -107,19 +113,40 @@ const CONTACT_BLOCKS: ReadonlySet<DocumentDataBlock> = new Set(['contacts', 'esc
 /** Loads what the blocks of `sections` need. */
 export async function loadTenantData(
 	tenant: TenantDetail,
-	templateId: number,
+	template: { id: number; landscape: boolean },
 	sections: readonly DocumentTemplateSection[],
 	options: TemplateDocOptions,
 	{ context, author, now }: Pick<TenantData, 'context' | 'author' | 'now'>,
 ): Promise<Result<TenantData, Error>> {
 	const used = new Set(sections.flatMap((section) => section.blocks))
 	const needs = templateNeeds(sections)
+	let object: ObjectData | null = null
+	let landscape = template.landscape
+	if (needs.object !== null) {
+		if (options.object === undefined) {
+			return Result.err(new ValidationError(`This document needs a ${needs.object}`))
+		}
+		const beside = landscape && sections.some((section) => spansColumns(section.blocks))
+		const loaded = await loadObjectData(needs.object, options.object, tenant.id, {
+			used: new Set([...used].filter(isObjectBlock)),
+			beside,
+			elevations: options.elevations,
+			scope: context.scope,
+		})
+		if (Result.isError(loaded)) {
+			return loaded
+		}
+		object = loaded.value
+		// Too long for one page beside the drawings: portrait pages hold more rows.
+		landscape &&= !beside || object.beside
+	}
 	let site: SiteData | null = null
-	if (needs.site) {
-		if (options.site === undefined) {
+	if ([...used].some(isSiteBlock)) {
+		const siteId = object ? object.siteId : options.site
+		if (siteId === undefined || siteId === null) {
 			return Result.err(new ValidationError('This document needs a site'))
 		}
-		const loaded = await loadSiteData(options.site, tenant.id, options, context, now)
+		const loaded = await loadSiteData(siteId, tenant.id, { options, landscape }, context, now)
 		if (Result.isError(loaded)) {
 			return loaded
 		}
@@ -164,7 +191,7 @@ export async function loadTenantData(
 		)
 	return Result.ok({
 		tenant,
-		templateId,
+		templateId: template.id,
 		headings: new Map(sections.map((section) => [section.key, section.heading])),
 		chapters: sections.flatMap((section) => (section.level === 1 ? [section.heading] : [])),
 		context,
@@ -172,6 +199,8 @@ export async function loadTenantData(
 		needs,
 		author,
 		now,
+		object,
+		landscape,
 		site,
 		report: report.value,
 		systems,
@@ -741,6 +770,9 @@ export async function buildDataBlock(
 ): Promise<Result<DataBlockOutput, Error>> {
 	if (isReportBlock(block)) {
 		return Result.ok({ blocks: data.report.get(block) ?? [], issues: [] })
+	}
+	if (isObjectBlock(block)) {
+		return Result.ok({ blocks: data.object?.blocks.get(block) ?? [], issues: [] })
 	}
 	if (isSiteBlock(block)) {
 		const blocks = data.site ? await buildSiteBlock(block, data.site) : Result.ok([])

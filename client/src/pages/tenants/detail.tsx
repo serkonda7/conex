@@ -119,12 +119,12 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 	const integrations = useTenantIntegrations(id)
 	const [printing, setPrinting] = createSignal<ExportTemplate | null>(null)
 	const [templates] = createRows(fetch_all_document_templates)
-	/** Templates about a site only when the tenant has one. */
+	/** Templates about a site only when the tenant has one; those about an object are on its page. */
 	const printable = (): ExportTemplate[] =>
-		(templates() ?? []).filter(
-			(template: ExportTemplate) =>
-				!templateNeeds(template.sections).site || (sites() ?? []).length > 0,
-		)
+		(templates() ?? []).filter((template: ExportTemplate) => {
+			const needs = templateNeeds(template.sections)
+			return needs.object === null && (!needs.site || (sites() ?? []).length > 0)
+		})
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.tenant',

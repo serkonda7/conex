@@ -51,7 +51,7 @@ export function DocumentPreview(props: {
 	const target = useDocumentTarget({
 		needs: createMemo(() => templateNeeds(props.sections)),
 		tenantId: props.tenantId,
-		firstSite: true,
+		first: true,
 		onError: setError,
 	})
 	/** What to preview, as JSON: only a different one updates the pages. */

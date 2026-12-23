@@ -120,6 +120,8 @@ export function DocumentTemplateDetailPage(props: { id: number }): JSX.Element {
 					<dd>{yesNo(template()?.numbered)}</dd>
 					<dt>{t('docTemplate.pageBreaks')}</dt>
 					<dd>{yesNo(template()?.page_breaks)}</dd>
+					<dt>{t('docTemplate.landscape')}</dt>
+					<dd>{yesNo(template()?.landscape)}</dd>
 				</DetailCard>
 
 				<Show when={template()}>

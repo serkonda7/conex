@@ -12,6 +12,7 @@ import {
 	templateNeeds,
 } from 'shared/src/documents'
 import { For, type JSX } from 'solid-js'
+import { OBJECT_KIND_LABELS } from '../../components/document_target'
 import type { MessageKey } from '../../i18n'
 import { t, tp } from '../../i18n'
 
@@ -33,6 +34,17 @@ export const BLOCK_LABELS: Record<DocumentDataBlock, MessageKey> = {
 	site_cabling: 'docTemplate.block.site_cabling',
 	site_vms: 'docTemplate.block.site_vms',
 	site_changes: 'docTemplate.block.site_changes',
+	rack_info: 'docTemplate.block.rack_info',
+	rack_elevation: 'docTemplate.block.rack_elevation',
+	rack_devices: 'docTemplate.block.rack_devices',
+	room_info: 'docTemplate.block.room_info',
+	room_plan: 'docTemplate.block.room_plan',
+	room_racks: 'docTemplate.block.room_racks',
+	room_outlets: 'docTemplate.block.room_outlets',
+	room_devices: 'docTemplate.block.room_devices',
+	room_desks: 'docTemplate.block.room_desks',
+	panel_info: 'docTemplate.block.panel_info',
+	panel_ports: 'docTemplate.block.panel_ports',
 	report_summary: 'docTemplate.block.report_summary',
 	report_tickets: 'docTemplate.block.report_tickets',
 	report_backup: 'docTemplate.block.report_backup',
@@ -60,6 +72,17 @@ export const BLOCK_HINTS: Record<DocumentDataBlock, MessageKey> = {
 	site_cabling: 'docTemplate.blockHint.site_cabling',
 	site_vms: 'docTemplate.blockHint.site_vms',
 	site_changes: 'docTemplate.blockHint.site_changes',
+	rack_info: 'docTemplate.blockHint.rack_info',
+	rack_elevation: 'docTemplate.blockHint.rack_elevation',
+	rack_devices: 'docTemplate.blockHint.rack_devices',
+	room_info: 'docTemplate.blockHint.room_info',
+	room_plan: 'docTemplate.blockHint.room_plan',
+	room_racks: 'docTemplate.blockHint.room_racks',
+	room_outlets: 'docTemplate.blockHint.room_outlets',
+	room_devices: 'docTemplate.blockHint.room_devices',
+	room_desks: 'docTemplate.blockHint.room_desks',
+	panel_info: 'docTemplate.blockHint.panel_info',
+	panel_ports: 'docTemplate.blockHint.panel_ports',
 	report_summary: 'docTemplate.blockHint.report_summary',
 	report_tickets: 'docTemplate.blockHint.report_tickets',
 	report_backup: 'docTemplate.blockHint.report_backup',
@@ -127,11 +150,13 @@ export function BlockReference(): JSX.Element {
 	)
 }
 
-/** What one export of a template covers: `Site`, `Tenant, Month`, … */
+/** What one export of a template covers: `Site`, `Rack`, `Tenant, Month`, … */
 export function exportedPer(sections: readonly DocumentTemplateSection[]): string {
 	const needs = templateNeeds(sections)
 	return [
-		tp(needs.site ? 'entity.site' : 'entity.tenant', 1),
+		needs.object
+			? t(OBJECT_KIND_LABELS[needs.object])
+			: tp(needs.site ? 'entity.site' : 'entity.tenant', 1),
 		...(needs.period ? [t('print.month')] : []),
 	].join(', ')
 }

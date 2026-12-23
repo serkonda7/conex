@@ -1,24 +1,23 @@
 /**
- * One-page overview of a room: its section of the floor plan, outlets with
- * their targets, racks, devices and desks.
+ * The data blocks about one room (`room_*`): its section of the floor plan,
+ * racks, outlets with their targets, devices and desks.
  */
 import { Result } from 'better-result'
 import type {
 	Block,
 	DocumentMessageKey,
-	DocumentModel,
-	DocumentOptions,
 	DocumentText,
 	FloorplanView,
+	ObjectDataBlock,
 	PanelPortCell,
 } from 'shared/src/documents'
 import type { FloorplanDrawingJson } from 'shared/src/schemas'
-import { listDeskEmployees } from '../../db/desks'
-import { ValidationError } from '../../db/errors'
-import { getDrawing, getDrawingWithTenant } from '../../db/floorplan_drawings'
-import { ownerLocations, plansLinking } from '../../db/floorplan_markers'
-import { inScope } from '../../db/list'
-import { getElevation } from '../../db/racks'
+import { listDeskEmployees } from '../db/desks'
+import { ValidationError } from '../db/errors'
+import { getDrawing, getDrawingWithTenant } from '../db/floorplan_drawings'
+import { ownerLocations, plansLinking } from '../db/floorplan_markers'
+import { inScope } from '../db/list'
+import { getElevation } from '../db/racks'
 import {
 	listRoomDesks,
 	listRoomDevices,
@@ -26,16 +25,20 @@ import {
 	listRoomRacks,
 	locationNamesOf,
 	type RoomDeviceRow,
-} from '../../db/rooms'
-import { getLocation } from '../../db/tenancy'
-import type { BuildContext } from '../registry'
-import { panelPorts } from './panel_ports'
-import { managementIp, NONE, surroundings } from './rack_sheet'
+} from '../db/rooms'
+import { getLocation } from '../db/tenancy'
+import { panelPorts } from './builders/panel_ports'
+import type { ObjectData, ObjectRequest } from './object_blocks'
+import { managementIp, NONE, surroundings } from './rack_blocks'
 
 /** Table rows that still fit on one landscape page beside the drawings. */
 const MAX_ROWS_ONE_PAGE = 30
 /** Most racks whose elevations fit beside the floor plan. */
 const MAX_RACKS_ONE_PAGE = 4
+/** Tallest a drawing gets, below the title, a heading and the room's details. */
+const DRAWING_HEIGHT_MM = 135
+/** Unit rows of an elevation when two rows of racks share a page. */
+const TWO_ROWS_HEIGHT_MM = 60
 /** Floor shown around the room, cm. */
 const VIEW_MARGIN = 40
 
@@ -182,11 +185,10 @@ function pairs(blocks: Block[]): Block[] {
 	return rows
 }
 
-export async function buildRoomSheet(
+export async function loadRoom(
 	id: number,
-	_options: DocumentOptions,
-	{ scope }: BuildContext,
-): Promise<Result<DocumentModel, Error>> {
+	{ used, beside, scope }: ObjectRequest,
+): Promise<Result<ObjectData, Error>> {
 	const found = await getLocation(id)
 	if (Result.isError(found)) {
 		return found
@@ -225,94 +227,106 @@ export async function buildRoomSheet(
 	)
 	const employees = await Promise.all(desks.map((desk) => listDeskEmployees(desk.id)))
 
+	const rows =
+		(used.has('room_outlets') ? outlets.value.length : 0) +
+		(used.has('room_devices') ? devices.length : 0) +
+		(used.has('room_desks') ? desks.length : 0)
 	const onePage =
-		outlets.value.length + devices.length + desks.length <= MAX_ROWS_ONE_PAGE &&
-		racks.length <= MAX_RACKS_ONE_PAGE
-	const elevations = await rackBlocks(racks, onePage && racks.length > 2 ? 70 : 140)
+		beside &&
+		rows <= MAX_ROWS_ONE_PAGE &&
+		(!used.has('room_racks') || racks.length <= MAX_RACKS_ONE_PAGE)
+	const elevations = await rackBlocks(
+		racks,
+		onePage && racks.length > 2 ? TWO_ROWS_HEIGHT_MM : DRAWING_HEIGHT_MM,
+	)
 	if (Result.isError(elevations)) {
 		return elevations
 	}
-
-	const facts: Block = {
-		type: 'key_values',
-		items: [
-			{ label: { key: 'entity.tenant.one' }, value: names.tenant ?? NONE },
-			{ label: { key: 'entity.site.one' }, value: names.site ?? NONE },
-			{
-				label: { key: 'document.partOf' },
-				value: parents.get(room.parent_id ?? 0) ?? NONE,
-			},
-		],
-	}
-	const drawing: Block = plan.value
-		? {
-				type: 'floorplan',
-				name: plan.value.owner_name,
-				drawing: plan.value,
-				view: roomView(plan.value, id),
-				max_height_mm: onePage ? 140 : 160,
-			}
-		: { type: 'notice', tone: 'info', text: { key: 'document.noFloorPlan' } }
 	const visible = (device: RoomDeviceRow): boolean => inScope(device.tenant_id, scope)
-	const tables: Block[] = [
-		...table(
-			'document.outlets',
-			['document.outlet', 'document.switchPort', 'document.connectedDevice'],
-			outlets.value.map(({ panel, cell }) => [
-				cell.jack === null
-					? `${panel} ${cell.rear.name}`
-					: `${panel} ${cell.jack} (${cell.rear.name})`,
-				cell.switch_port ?? NONE,
-				cell.rear.end ?? cell.rear.peer ?? NONE,
-			]),
-		),
-		...table(
-			'document.devices',
-			['common.name', 'entity.deviceRole.one', 'document.position', 'document.managementIp'],
-			devices.map((device) => [
-				device.name,
-				visible(device) ? device.role_name : NONE,
-				mount(device, visibleRacks),
-				visible(device) ? managementIp(device) : NONE,
-			]),
-		),
-		...table(
-			'document.desks',
-			['document.desk', 'document.employees'],
-			desks.map((desk, index) => [
-				desk.name,
-				employees[index]?.map((employee) => employee.name).join(', ') || NONE,
-			]),
-		),
-	]
-
-	let content: Block[]
-	if (!onePage) {
-		content = [facts, drawing, ...pairs(elevations.value), ...tables]
-	} else if (elevations.value.length === 0) {
-		content = [{ type: 'columns', columns: [[facts, drawing], tables] }]
-	} else {
-		const single = elevations.value.length === 1
-		content = [
-			{
-				type: 'columns',
-				widths: [4, single ? 2 : 4, 5],
-				columns: [
-					[facts, drawing],
-					single ? elevations.value : pairs(elevations.value),
-					tables,
-				],
-			},
-		]
-	}
+	// Beside the plan a single elevation takes its whole, narrower column.
+	const single = onePage && racks.length === 1
 
 	return Result.ok({
-		kind: 'room_sheet',
-		title: { key: 'document.roomSheet' },
-		subject: room.name,
-		generated_at: Date.now(),
-		orientation: onePage ? 'landscape' : 'portrait',
-		header: { tenant_name: names.tenant, site_name: names.site },
-		blocks: content,
+		name: room.name,
+		siteId: room.site_id,
+		names,
+		beside: onePage,
+		widths: [4, single ? 2 : 4, 5],
+		blocks: new Map<ObjectDataBlock, Block[]>([
+			[
+				'room_info',
+				[
+					{
+						type: 'key_values',
+						items: [
+							{ label: { key: 'entity.tenant.one' }, value: names.tenant ?? NONE },
+							{ label: { key: 'entity.site.one' }, value: names.site ?? NONE },
+							{
+								label: { key: 'document.partOf' },
+								value: parents.get(room.parent_id ?? 0) ?? NONE,
+							},
+						],
+					},
+				],
+			],
+			[
+				'room_plan',
+				[
+					plan.value
+						? {
+								type: 'floorplan',
+								name: plan.value.owner_name,
+								drawing: plan.value,
+								view: roomView(plan.value, id),
+								max_height_mm: DRAWING_HEIGHT_MM,
+							}
+						: { type: 'notice', tone: 'info', text: { key: 'document.noFloorPlan' } },
+				],
+			],
+			['room_racks', single ? elevations.value : pairs(elevations.value)],
+			[
+				'room_outlets',
+				table(
+					'document.outlets',
+					['document.outlet', 'document.switchPort', 'document.connectedDevice'],
+					outlets.value.map(({ panel, cell }) => [
+						cell.jack === null
+							? `${panel} ${cell.rear.name}`
+							: `${panel} ${cell.jack} (${cell.rear.name})`,
+						cell.switch_port ?? NONE,
+						cell.rear.end ?? cell.rear.peer ?? NONE,
+					]),
+				),
+			],
+			[
+				'room_devices',
+				table(
+					'document.devices',
+					[
+						'common.name',
+						'entity.deviceRole.one',
+						'document.position',
+						'document.managementIp',
+					],
+					devices.map((device) => [
+						device.name,
+						visible(device) ? device.role_name : NONE,
+						mount(device, visibleRacks),
+						visible(device) ? managementIp(device) : NONE,
+					]),
+				),
+			],
+			[
+				'room_desks',
+				table(
+					'document.desks',
+					['document.desk', 'document.employees'],
+					desks.map((desk, index) => [
+						desk.name,
+						employees[index]?.map((employee) => employee.name).join(', ') || NONE,
+					]),
+				),
+			],
+		]),
 	})
 }
