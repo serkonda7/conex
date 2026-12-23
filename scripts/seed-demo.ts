@@ -63,8 +63,9 @@ await getSqlClient().unsafe(`
 		shelves, racks, rack_types, locations, sites, site_groups, device_type_interfaces, device_types,
 		manufacturers, sessions, auth_states, users, tenants, tenant_groups, employee_tenants, employees,
 		integrations, integration_device_roles, sync_runs, external_links, object_changes, audit_log, floorplan_drawings, floorplan_drawing_placements, virtual_machines, device_employees,
-		employee_desks, panel_jacks, tenant_bundles, user_tenants, calendar_sync_mappings, billing_inputs,
-		billing_periods, billing_counts, billing_items
+		employee_desks, panel_jacks, tenant_bundles, user_tenants, calendar_sync_mappings,
+		billing_periods, billing_counts, billing_items, api_tokens, clusters, document_texts, global_settings,
+		notifications, object_modules, tenant_contacts, vm_interfaces, wireless_networks, wireless_memberships
 	RESTART IDENTITY
 `)
 // The truncated attachments leave their files behind; the sweep removes them.
