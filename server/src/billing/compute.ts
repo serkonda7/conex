@@ -227,7 +227,7 @@ async function compute(): Promise<BillingData> {
 				exception('no_tenant', { ...ref, bundle_id: bundle.id })
 				continue
 			}
-			if (o.kind === 'vm' && o.host_device_id === null) {
+			if (o.hostless) {
 				exception('hostless_vm', { ...ref, tenant_id: o.tenant_id, bundle_id: bundle.id })
 				continue
 			}

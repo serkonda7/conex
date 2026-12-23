@@ -765,6 +765,32 @@ export const tenant_bundles = pgTable(
 // transaction.
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Clusters: devices (nodes) that run VMs as one host, e.g. HCI systems such as
+// terraXaler. A device is a node of at most one cluster; VMs of a cluster
+// belong to it as a whole, not to a node (they move between nodes). Nodes and
+// VMs share the cluster's tenant (composite FKs), which is fixed.
+// ---------------------------------------------------------------------------
+
+export const clusters = pgTable(
+	'clusters',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
+		name: text('name').notNull(),
+		description: text('description'),
+		comments: text('comments'),
+	},
+	(table) => [
+		// Target of the composite FKs of `devices` and `virtual_machines`.
+		unique('clusters_id_tenant_id_unique').on(table.id, table.tenant_id),
+		unique('clusters_tenant_name_unique').on(table.tenant_id, table.name),
+		index('clusters_name_idx').on(table.name),
+	],
+)
+
 export const devices = pgTable(
 	'devices',
 	{
@@ -795,6 +821,8 @@ export const devices = pgTable(
 		// Six digits (see `DEVICE_ID_PATTERN`), assigned in conex.
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
+		// Cluster the device is a node of; its VMs then run on the cluster.
+		cluster_id: integer('cluster_id'),
 		// Assigned contacts live in `device_employees`, modules in `object_modules`.
 		description: text('description'),
 	},
@@ -808,6 +836,12 @@ export const devices = pgTable(
 		index('devices_rack_id_idx').on(table.rack_id),
 		index('devices_shelf_id_idx').on(table.shelf_id),
 		index('devices_tenant_id_idx').on(table.tenant_id),
+		index('devices_cluster_id_idx').on(table.cluster_id),
+		foreignKey({
+			name: 'devices_cluster_tenant_fk',
+			columns: [table.cluster_id, table.tenant_id],
+			foreignColumns: [clusters.id, clusters.tenant_id],
+		}),
 		index('devices_status_idx').on(table.status),
 		index('devices_name_idx').on(table.name),
 		// Device list and global search: name, device id, serial.
@@ -817,6 +851,11 @@ export const devices = pgTable(
 		check(
 			'devices_device_id_format',
 			sql`${table.device_id} ~ '^[0-9]{6}$' AND ${table.device_id} <> '000000'`,
+		),
+		// The composite FK is not checked for a null tenant.
+		check(
+			'devices_cluster_requires_tenant',
+			sql`${table.cluster_id} IS NULL OR ${table.tenant_id} IS NOT NULL`,
 		),
 	],
 )
@@ -898,8 +937,9 @@ export const virtual_machines = pgTable(
 	'virtual_machines',
 	{
 		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
-		// Null = hostless (cloud / IaaS).
+		// Runs on a device or on a cluster; both null = hostless (cloud / IaaS).
 		host_device_id: integer('host_device_id').references(() => devices.id),
+		cluster_id: integer('cluster_id'),
 		device_role_id: integer('device_role_id')
 			.notNull()
 			.references(() => device_roles.id),
@@ -919,14 +959,33 @@ export const virtual_machines = pgTable(
 		trigramIndex('virtual_machines_name_trgm_idx', table.name),
 		// Leads with `host_device_id`, so it also serves lookups by host.
 		uniqueIndex('virtual_machines_host_name_idx').on(table.host_device_id, table.name),
+		uniqueIndex('virtual_machines_cluster_name_idx').on(table.cluster_id, table.name),
 		// Hostless VMs: name unique per tenant. Two partial indexes because
 		// NULL tenants never collide in a plain unique index.
 		uniqueIndex('virtual_machines_hostless_tenant_name_idx')
 			.on(table.tenant_id, table.name)
-			.where(sql`${table.host_device_id} IS NULL AND ${table.tenant_id} IS NOT NULL`),
+			.where(
+				sql`${table.host_device_id} IS NULL AND ${table.cluster_id} IS NULL AND ${table.tenant_id} IS NOT NULL`,
+			),
 		uniqueIndex('virtual_machines_hostless_untenanted_name_idx')
 			.on(table.name)
-			.where(sql`${table.host_device_id} IS NULL AND ${table.tenant_id} IS NULL`),
+			.where(
+				sql`${table.host_device_id} IS NULL AND ${table.cluster_id} IS NULL AND ${table.tenant_id} IS NULL`,
+			),
+		foreignKey({
+			name: 'virtual_machines_cluster_tenant_fk',
+			columns: [table.cluster_id, table.tenant_id],
+			foreignColumns: [clusters.id, clusters.tenant_id],
+		}),
+		// The composite FK is not checked for a null tenant.
+		check(
+			'virtual_machines_cluster_requires_tenant',
+			sql`${table.cluster_id} IS NULL OR ${table.tenant_id} IS NOT NULL`,
+		),
+		check(
+			'virtual_machines_one_host',
+			sql`${table.host_device_id} IS NULL OR ${table.cluster_id} IS NULL`,
+		),
 		foreignKey({
 			name: 'virtual_machines_employee_tenant_fk',
 			columns: [table.employee_id, table.tenant_id],

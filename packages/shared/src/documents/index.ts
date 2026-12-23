@@ -151,6 +151,8 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.frontPeer',
 	'document.rearPeer',
 	'document.host',
+	'document.clusterNodes',
+	'entity.cluster.other',
 	'document.changes',
 	'document.noChanges',
 	'document.changesTruncated',

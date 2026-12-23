@@ -40,7 +40,10 @@ export interface RuleObject extends BundleRuleSubject {
 	name: string
 	/** Devices only. */
 	device_type_id: number | null
-	/** Of the device, or of the host device of a VM; null for employees. */
+	/**
+	 * Of the device, or of a VM's host device or cluster (null when its nodes
+	 * are at several sites); null for employees.
+	 */
 	site_id: number | null
 	/** Devices and VMs: their status; employees: `active` / `inactive`. */
 	status: string
@@ -48,8 +51,8 @@ export interface RuleObject extends BundleRuleSubject {
 	tenant_id: number | null
 	/** Null for employees. */
 	device_role_id: number | null
-	/** VMs only: null = hostless. */
-	host_device_id: number | null
+	/** VMs only: runs on no device and no cluster. */
+	hostless: boolean
 	/** Attached modules with their data; null for employees. */
 	module_data: ObjectModules | null
 }
@@ -125,8 +128,12 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				status: virtual_machines.status,
 				tenant_id: virtual_machines.tenant_id,
 				device_role_id: virtual_machines.device_role_id,
-				host_device_id: virtual_machines.host_device_id,
-				site_id: devices.site_id,
+				hostless: sql<boolean>`${virtual_machines.host_device_id} is null and ${virtual_machines.cluster_id} is null`,
+				site_id: sql<number | null>`coalesce(${devices.site_id}, (
+					select case when count(distinct "node"."site_id") = 1 then min("node"."site_id") end
+					from ${devices} as "node"
+					where "node"."cluster_id" = ${virtual_machines.cluster_id}
+				))`,
 				module_data: modulesOf('vm', sql`${virtual_machines}."id"`),
 			})
 			.from(virtual_machines)
@@ -152,7 +159,7 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 				role_ids: roleIds(d.device_role_id),
 				modules: moduleKeys(d.module_data),
 				m365_linked: null,
-				host_device_id: null,
+				hostless: false,
 			}),
 		),
 		...vmRows.map(
@@ -219,7 +226,7 @@ async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> 
 			device_type_id: null,
 			manufacturer_id: null,
 			site_id: null,
-			host_device_id: null,
+			hostless: false,
 			modules: null,
 			module_data: null,
 			m365_linked: linked.has(e.id),

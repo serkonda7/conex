@@ -7,7 +7,7 @@
  * to it (devices of a site only against its console's). Inactive devices and external employees are ignored by default
  * (hidden unless toggled on, never suggested); linked ones stay visible as linked.
  */
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import type {
 	LinkBoard,
 	LinkBoardExternal,
@@ -18,6 +18,7 @@ import { primaryEmail, supportsVmMatching } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { memberOf } from '../db/employees'
 import {
+	clusters,
 	devices,
 	employees,
 	sites,
@@ -262,10 +263,11 @@ async function localVms(
 			id: virtual_machines.id,
 			name: virtual_machines.name,
 			status: virtual_machines.status,
-			host: devices.name,
+			host: sql<string | null>`coalesce(${devices.name}, ${clusters.name})`,
 		})
 		.from(virtual_machines)
 		.leftJoin(devices, eq(devices.id, virtual_machines.host_device_id))
+		.leftJoin(clusters, eq(clusters.id, virtual_machines.cluster_id))
 		.where(eq(virtual_machines.tenant_id, tenantId))
 	const ports = await getDb()
 		.select({ id: vm_interfaces.vm_id, mac: vm_interfaces.mac })

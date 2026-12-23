@@ -17,6 +17,7 @@ import { billingApp } from './routes/billing'
 import { cablesApp } from './routes/cables'
 import { calendarSyncApp } from './routes/calendar_sync'
 import { changelogApp } from './routes/changelog'
+import { clustersApp } from './routes/clusters'
 import { deviceRolesApp } from './routes/device_roles'
 import { deviceTypesApp } from './routes/device_types'
 import { devicesApp } from './routes/devices'
@@ -114,6 +115,7 @@ export function createApp() {
 			.route('/outlets', outletsApp)
 			.route('/cables', cablesApp)
 			.route('/wireless-networks', wirelessNetworksApp)
+			.route('/clusters', clustersApp)
 			.route('/search', searchApp)
 			// Public (no session) and therefore ahead of `integrationsApp`'s auth.
 			.route('/integrations/m365/consent', m365ConsentApp)

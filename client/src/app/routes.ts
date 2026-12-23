@@ -37,6 +37,7 @@ import {
 	IconStopwatch,
 	IconTag,
 	IconTemplate,
+	IconTopologyRing3,
 	IconUser,
 	IconUserCog,
 	IconUsers,
@@ -298,6 +299,16 @@ const TicketDetailPage = lazyPage(() =>
 const UserAddPage = lazyPage(() => import('../pages/users/add').then((m) => m.UserAddPage))
 const UserEditPage = lazyPage(() => import('../pages/users/edit').then((m) => m.UserEditPage))
 const UsersPage = lazyPage(() => import('../pages/users/list').then((m) => m.UsersPage))
+const ClusterAddPage = lazyPage(() =>
+	import('../pages/clusters/form').then((m) => m.ClusterAddPage),
+)
+const ClusterDetailPage = lazyPage(() =>
+	import('../pages/clusters/detail').then((m) => m.ClusterDetailPage),
+)
+const ClusterEditPage = lazyPage(() =>
+	import('../pages/clusters/form').then((m) => m.ClusterEditPage),
+)
+const ClustersPage = lazyPage(() => import('../pages/clusters/list').then((m) => m.ClustersPage))
 const WirelessNetworkAddPage = lazyPage(() =>
 	import('../pages/wireless_networks/form').then((m) => m.WirelessNetworkAddPage),
 )
@@ -449,6 +460,16 @@ export const SECTIONS: readonly Section[] = [
 		add: WirelessNetworkAddPage,
 		detail: WirelessNetworkDetailPage,
 		edit: WirelessNetworkEditPage,
+	},
+	{
+		path: 'clusters',
+		noun: (n: number): string => tp('entity.cluster', n),
+		permission: 'view',
+		icon: IconTopologyRing3,
+		list: ClustersPage,
+		add: ClusterAddPage,
+		detail: ClusterDetailPage,
+		edit: ClusterEditPage,
 	},
 	{
 		// Virtual machines are listed in the devices table.

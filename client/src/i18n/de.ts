@@ -157,6 +157,8 @@ export const de: Messages = {
 	'entity.device.other': 'Geräte',
 	'entity.virtualMachine.one': 'Virtuelle Maschine',
 	'entity.virtualMachine.other': 'Virtuelle Maschinen',
+	'entity.cluster.one': 'Cluster',
+	'entity.cluster.other': 'Cluster',
 	'entity.dashboard': 'Dashboard',
 	'entity.integration.one': 'Integration',
 	'entity.integration.other': 'Integrationen',
@@ -215,6 +217,8 @@ export const de: Messages = {
 	'noun.device.other': 'Geräte',
 	'noun.virtualMachine.one': 'Virtuelle Maschine',
 	'noun.virtualMachine.other': 'Virtuelle Maschinen',
+	'noun.cluster.one': 'Cluster',
+	'noun.cluster.other': 'Cluster',
 	'noun.interface.one': 'Anschluss',
 	'noun.interface.other': 'Anschlüsse',
 	'noun.vmInterface.one': 'virtueller Netzwerkanschluss',
@@ -1143,6 +1147,7 @@ export const de: Messages = {
 	'device.migrate.employees.other': '{count} Mitarbeiter',
 	'device.migrate.vms.one': '{count} virtuelle Maschine',
 	'device.migrate.vms.other': '{count} virtuelle Maschinen',
+	'device.migrate.cluster': 'Platz im Cluster {name}',
 	'device.migrate.name': 'Name {name}',
 	'device.migrate.status': 'Status dieses Geräts danach',
 	'device.migrate.keepStatus': 'Status beibehalten',
@@ -1287,7 +1292,7 @@ export const de: Messages = {
 	'vm.host': 'Host',
 	'vm.noHost': 'Kein Host (Cloud)',
 	'vm.selectHost': 'Host auswählen',
-	'vm.selectHostTitle': 'Host-Gerät auswählen',
+	'vm.selectHostTitle': 'Host oder Cluster auswählen',
 	'vm.clearHost': 'Host entfernen',
 	'vm.hostHint': 'Leer: Cloud-VM mit eigener Firma.',
 	'vm.namePlaceholder': 'vm-web-01',
@@ -1306,6 +1311,19 @@ export const de: Messages = {
 	'vm.emptyOnHost': 'Auf diesem Gerät laufen keine virtuellen Maschinen.',
 	'vm.moveTenantTitle': 'Virtuelle Maschine {name} verschieben',
 	'vm.moveTenantHint': 'Beim Verschieben wird die Zuweisung entfernt.',
+
+	// cluster
+	'cluster.empty': 'Noch keine Cluster vorhanden. Fügen Sie oben den ersten hinzu.',
+	'cluster.addTitle': 'Neuen Cluster hinzufügen',
+	'cluster.editTitle': 'Cluster bearbeiten',
+	'cluster.loadingOne': 'Cluster wird geladen…',
+	'cluster.notFound': 'Cluster nicht gefunden.',
+	'cluster.details': 'Details des Clusters',
+	'cluster.namePlaceholder': 'HCI-01',
+	'cluster.nodes': 'Knoten',
+	'cluster.nodesHint': 'VMs auf diesen Geräten wechseln zum Cluster.',
+	'cluster.noNodes': 'Noch keine Knoten. Beim Bearbeiten hinzufügen.',
+	'cluster.noVms': 'Auf diesem Cluster laufen keine virtuellen Maschinen.',
 
 	// interface
 
@@ -2527,6 +2545,7 @@ export const de: Messages = {
 	'document.frontPeer': 'Vorderseite (Patchung)',
 	'document.rearPeer': 'Rückseite (Installation)',
 	'document.host': 'Host',
+	'document.clusterNodes': 'Knoten',
 	'document.changes': 'Änderungen der letzten {days} Tage',
 	'document.noChanges': 'Keine Änderungen im Zeitraum.',
 	'document.changesTruncated': 'Nur die letzten {count} Änderungen sind aufgeführt.',
@@ -2835,7 +2854,8 @@ export const de: Messages = {
 		'Alle Geräte je Rolle mit Seriennummer, IP-Adressen, Status und Paket',
 	'docTemplate.blockHint.site_cabling':
 		'Dosen mit Raum und Switch-Port, Belegung der Patchfelder',
-	'docTemplate.blockHint.site_vms': 'VMs auf Hosts des Standorts; entfällt ohne VMs',
+	'docTemplate.blockHint.site_vms':
+		'VMs auf Hosts und Clustern des Standorts; entfällt ohne beides',
 	'docTemplate.blockHint.site_changes':
 		'Änderungen der letzten Tage (braucht das Recht Änderungsprotokoll)',
 	'docTemplate.blockHint.rack_info': 'Kunde, Standort, Bereich, Typ und Höhe des Racks',

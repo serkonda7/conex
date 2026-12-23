@@ -37,6 +37,7 @@ import {
 } from 'shared/src/schemas'
 import {
 	api_tokens,
+	clusters,
 	device_roles,
 	devices,
 	employee_tenants,
@@ -861,6 +862,7 @@ export async function deleteTenant(
 			eq(wireless_networks.tenant_id, id),
 			'Tenant still has wireless networks; delete them first',
 		],
+		[clusters, eq(clusters.tenant_id, id), 'Tenant still has clusters; delete them first'],
 		[
 			employees,
 			eq(employees.tenant_id, id),

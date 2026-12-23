@@ -1,5 +1,6 @@
 import type { ModuleKey } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
+import { fetch_cluster } from '../../api/clusters'
 import { fetch_device_role } from '../../api/device_roles'
 import { fetch_device } from '../../api/devices'
 import { fetch_employee } from '../../api/employees'
@@ -18,7 +19,7 @@ import {
 	useDetailDelete,
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
-import { t } from '../../i18n'
+import { t, tp } from '../../i18n'
 import { deviceRoleLabel } from '../../i18n/labels'
 import { createRecord, createRowsFor } from '../../lib/resource'
 import { can, canGlobal } from '../../lib/session'
@@ -38,7 +39,7 @@ import { VmNetworkPorts } from './vm_network_ports'
 
 /**
  * /devices/vm/:id — virtual machine detail, laid out like the device page:
- * role and host (or cloud), the host's placement, tenant, assigned employee
+ * role and host (device, cluster or cloud), the host's placement, tenant, assigned employee
  * and network ports. The host's trail heads the breadcrumbs; only a hostless
  * VM can be moved to another tenant (a hosted one follows its host).
  */
@@ -53,10 +54,12 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 	const [ports] = createRowsFor(id, fetch_vm_interfaces, setError)
 	const roleId = (): number | undefined => vm()?.device_role_id
 	const hostId = (): number | null | undefined => vm()?.host_device_id
+	const clusterId = (): number | null | undefined => vm()?.cluster_id
 	const tenantId = (): number | null | undefined => vm()?.tenant_id
 	const employeeId = (): number | null | undefined => vm()?.employee_id
 	const [role] = createRecord(roleId, fetch_device_role, setError)
 	const [host] = createRecord(hostId, fetch_device, setError)
+	const [cluster] = createRecord(clusterId, fetch_cluster, setError)
 	const [tenant] = createRecord(tenantId, fetch_tenant, setError)
 	const [employee] = createRecord(employeeId, fetch_employee, setError)
 	const hostTrail = createDeviceTrail(host)
@@ -79,7 +82,11 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 		<div>
 			<DetailShell
 				name={vm()?.name}
-				crumbs={[...(hostTrail() ?? []), ...recordCrumb(host(), '/devices')]}
+				crumbs={[
+					...(hostTrail() ?? []),
+					...recordCrumb(host(), '/devices'),
+					...recordCrumb(cluster(), '/clusters'),
+				]}
 				record={vm}
 				loadingText={t('vm.loadingOne')}
 				emptyText={t('vm.notFound')}
@@ -93,7 +100,7 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 					dropdowns={[moduleDropdown(moduleObject(), setEditingModule)]}
 					onDelete={handleDelete}
 					menuActions={
-						canGlobal('edit') && hostId() === null
+						canGlobal('edit') && hostId() === null && clusterId() === null
 							? [moveTenantAction(() => setMovingTenant(true))]
 							: []
 					}
@@ -110,12 +117,35 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 								name={deviceRoleLabel(role())}
 								icon={role()?.icon}
 							/>
-							<dt>{t('vm.host')}</dt>
-							<dd>
-								<Show when={hostId() !== null} fallback={t('deviceRoleIcon.cloud')}>
-									<RecordLink id={hostId()} record={host} base="/devices" />
-								</Show>
-							</dd>
+							<Show
+								when={clusterId() != null}
+								fallback={
+									<>
+										<dt>{t('vm.host')}</dt>
+										<dd>
+											<Show
+												when={hostId() !== null}
+												fallback={t('deviceRoleIcon.cloud')}
+											>
+												<RecordLink
+													id={hostId()}
+													record={host}
+													base="/devices"
+												/>
+											</Show>
+										</dd>
+									</>
+								}
+							>
+								<dt>{tp('entity.cluster', 1)}</dt>
+								<dd>
+									<RecordLink
+										id={clusterId()}
+										record={cluster}
+										base="/clusters"
+									/>
+								</dd>
+							</Show>
 						</dl>
 					</section>
 					<Show when={hostId() != null}>

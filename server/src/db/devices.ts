@@ -39,6 +39,7 @@ import type {
 } from 'shared/src/schemas'
 import { expandStub, expandStubs } from 'shared/src/schemas'
 import {
+	clusters,
 	device_employees,
 	device_roles,
 	device_type_interfaces,
@@ -331,7 +332,7 @@ function duplicateDeviceError(_err: unknown): Error {
 
 type DeviceListParams = Omit<DeviceListQuery, 'tenant' | 'tenant_group'> &
 	TenantFilterParams & {
-		/** Only VMs on one of these hosts (server-side callers). */
+		/** Only VMs on one of these devices or on a cluster of theirs (server-side callers). */
 		hosts?: readonly number[]
 	}
 
@@ -371,6 +372,7 @@ export type DeviceListItem =
 			floorplan_name: string | null
 	  } & DeviceListNames &
 			DeviceRow)
+	/** `host_name`: of the host device or the cluster. */
 	| ({ kind: 'vm'; host_name: string | null } & DeviceListNames & VirtualMachineRow)
 
 const nullInt = (name: string): SQL.Aliased<number | null> =>
@@ -455,7 +457,7 @@ async function compatiblePortCondition(interfaceId: number): Promise<SQL | undef
  * together. Rack, device type, manufacturer, site and placed filters only apply to
  * devices and the host filter only to VMs, so setting one hides the other
  * kind. Sort keys are computed per branch (VMs sort by host name on
- * `mount` and have no type). The total counts both tables on their filters
+ * `mount` and have no type). `cluster` lists both: its nodes and its VMs. The total counts both tables on their filters
  * alone, without the union and its joins, so each filter must only need
  * columns of its own table (related ones through subqueries).
  */
@@ -522,6 +524,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 							sql`not exists (select 1 from ${floorplan_drawing_placements} as "fp" where "fp"."device_id" = ${devices}."id")`,
 						)
 					: undefined,
+				params.cluster ? eq(devices.cluster_id, params.cluster) : undefined,
 				params.site ? eq(devices.site_id, params.site) : undefined,
 				params.location ? eq(devices.location_id, params.location) : undefined,
 				params.rack ? inArray(devices.rack_id, params.rack) : undefined,
@@ -587,8 +590,18 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 					matchesSoftware('vm', sql`${virtual_machines}."id"`, params.search),
 				),
 				params.host ? eq(virtual_machines.host_device_id, params.host) : undefined,
+				params.cluster ? eq(virtual_machines.cluster_id, params.cluster) : undefined,
 				params.hosts
-					? inArray(virtual_machines.host_device_id, [...params.hosts])
+					? or(
+							inArray(virtual_machines.host_device_id, [...params.hosts]),
+							inArray(
+								virtual_machines.cluster_id,
+								db
+									.select({ id: devices.cluster_id })
+									.from(devices)
+									.where(inArray(devices.id, [...params.hosts])),
+							),
+						)
 					: undefined,
 				roleIds ? inArray(virtual_machines.device_role_id, roleIds) : undefined,
 				notRoleIds ? notInArray(virtual_machines.device_role_id, notRoleIds) : undefined,
@@ -637,6 +650,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			serial: devices.serial,
 			device_id: devices.device_id,
 			host_device_id: nullInt('host_device_id'),
+			cluster_id: devices.cluster_id,
 			sort_role: sql<string>`${device_roles.name}`.as('sort_role'),
 			sort_type: sql<string | null>`${device_types.model}`.as('sort_type'),
 			sort_mount: sql<string | null>`${racks.name}`.as('sort_mount'),
@@ -716,9 +730,12 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			serial: nullText('serial'),
 			device_id: nullText('device_id'),
 			host_device_id: virtual_machines.host_device_id,
+			cluster_id: virtual_machines.cluster_id,
 			sort_role: sql<string>`${device_roles.name}`.as('sort_role'),
 			sort_type: nullText('sort_type'),
-			sort_mount: sql<string | null>`${hosts.name}`.as('sort_mount'),
+			sort_mount: sql<string | null>`coalesce(${hosts.name}, ${clusters.name})`.as(
+				'sort_mount',
+			),
 			sort_employee:
 				params.sort === 'employee'
 					? sql<
@@ -742,6 +759,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		.from(virtual_machines)
 		.innerJoin(device_roles, eq(device_roles.id, virtual_machines.device_role_id))
 		.leftJoin(hosts, eq(hosts.id, virtual_machines.host_device_id))
+		.leftJoin(clusters, eq(clusters.id, virtual_machines.cluster_id))
 		.leftJoin(tenants, eq(tenants.id, virtual_machines.tenant_id))
 		.where(vmWhere)
 	const rows = db.$with('device_list').as(unionAll(deviceBranch, vmBranch))
@@ -868,6 +886,7 @@ function toListItem(row: DeviceListRow, outOfSync: Set<number>): DeviceListItem 
 		status: row.status,
 		device_role_id: row.device_role_id,
 		tenant_id: row.tenant_id,
+		cluster_id: row.cluster_id,
 		modules: row.modules,
 		description: row.description,
 		device_role_name: row.sort_role,
@@ -976,6 +995,17 @@ export async function getDevice(id: number): Promise<Result<DeviceRow, Error>> {
 	return row ? Result.ok(row) : Result.err(new NotFoundError('Device not found'))
 }
 
+/** Rows of the existing devices among `ids`, by id. */
+export async function listDeviceRows(ids: readonly number[]): Promise<DeviceRow[]> {
+	return ids.length === 0
+		? []
+		: await getDb()
+				.select(deviceColumns)
+				.from(devices)
+				.where(inArray(devices.id, [...ids]))
+				.orderBy(asc(devices.id))
+}
+
 /** Id and tenant of the device holding `deviceId` (six digits). */
 export async function getDeviceByDeviceId(
 	deviceId: string,
@@ -1001,6 +1031,7 @@ export type DeviceDetail = DeviceRow &
 		device_role_can_host_vms: number
 		device_type_model: string
 		device_type_eol_date: string | null
+		cluster_name: string | null
 		site_name: string | null
 		location_name: string | null
 		rack_name: string | null
@@ -1033,6 +1064,8 @@ export async function getDeviceDetail(
 			device_role_can_host_vms: wireFlag(device_roles.can_host_vms),
 			device_type_model: device_types.model,
 			device_type_eol_date: device_types.eol_date,
+			// Not scoped: a node shares its cluster's tenant (composite FK).
+			cluster_name: sql<string | null>`${clusters.name}`.as('cluster_name'),
 			site_name: scopedName(sites.name, scopeCondition(sites.tenant_id, scope), 'site_name'),
 			location_name: scopedName(
 				locations.name,
@@ -1060,6 +1093,7 @@ export async function getDeviceDetail(
 		.leftJoin(racks, eq(racks.id, devices.rack_id))
 		.leftJoin(shelves, eq(shelves.id, devices.shelf_id))
 		.leftJoin(desk, eq(desk.id, deskIdOf(sql`${devices}."location_id"`, scope)))
+		.leftJoin(clusters, eq(clusters.id, devices.cluster_id))
 		.leftJoin(shelfRacks, eq(shelfRacks.id, shelves.rack_id))
 		.leftJoin(tenants, eq(tenants.id, devices.tenant_id))
 		.where(eq(devices.id, id))
@@ -1184,6 +1218,7 @@ export async function createDevice(rawInput: DeviceCreate): Promise<Result<Devic
 		serial: input.serial ?? null,
 		device_id: input.device_id ?? null,
 		tenant_id: input.tenant_id ?? null,
+		cluster_id: null,
 		description: input.description ?? null,
 	}
 	// Expansion lists rear ports before the front ports that map onto them:
@@ -1306,6 +1341,14 @@ export async function updateDevice(
 	}
 	if (deviceLocationId !== node.location_id) {
 		patch.location_id = deviceLocationId
+	}
+	// A cluster belongs to one tenant: a node that leaves it leaves the cluster.
+	if (
+		node.cluster_id !== null &&
+		patch.tenant_id !== undefined &&
+		patch.tenant_id !== node.tenant_id
+	) {
+		patch.cluster_id = null
 	}
 	const employeeIds = input.employee_ids
 	if (!isPatchEmpty(patch) || employeeIds !== undefined) {

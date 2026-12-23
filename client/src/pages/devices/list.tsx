@@ -181,6 +181,9 @@ export function DevicesPage(): JSX.Element {
 			sortable: true,
 			getValue: (d: DeviceListItem): JSX.Element => {
 				if (d.kind === 'vm') {
+					if (d.cluster_id !== null) {
+						return <a href={`/clusters/${d.cluster_id}`}>{d.host_name}</a>
+					}
 					return d.host_device_id === null ? (
 						<span>{t('deviceRoleIcon.cloud')}</span>
 					) : (
@@ -402,12 +405,18 @@ export function DevicesPage(): JSX.Element {
 							label: t('vm.addVm'),
 							icon: IconCloudPlus,
 							onSelect: (): void => {
-								navigate(`/devices/vm/add?host=${d.id}`)
+								navigate(
+									d.cluster_id === null
+										? `/devices/vm/add?host=${d.id}`
+										: `/devices/vm/add?cluster=${d.cluster_id}`,
+								)
 							},
 						})
 					}
 					// A hosted VM follows its host's tenant.
-					if (canGlobal('edit') && !(d.kind === 'vm' && d.host_device_id !== null)) {
+					const hosted =
+						d.kind === 'vm' && (d.host_device_id !== null || d.cluster_id !== null)
+					if (canGlobal('edit') && !hosted) {
 						actions.push({
 							label: t('device.moveTenant'),
 							icon: IconArrowsExchange,

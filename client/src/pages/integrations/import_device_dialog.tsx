@@ -1,7 +1,7 @@
 import type { ExternalDeviceImport } from 'shared/src/schemas'
 import type { JSX } from 'solid-js'
 import { createSignal, Show } from 'solid-js'
-import { type DeviceRow, fetch_device } from '../../api/devices'
+import type { DeviceRow } from '../../api/devices'
 import {
 	type IntegrationProvider,
 	import_external_device,
@@ -12,9 +12,9 @@ import { Hint, NameField, SelectField } from '../../components/form'
 import { Modal, ModalFormActions } from '../../components/modal'
 import { t, tp } from '../../i18n'
 import { providerLabel } from '../../i18n/labels'
-import { createRecord, useAction } from '../../lib/resource'
+import { useAction } from '../../lib/resource'
 import { parseId } from '../../lib/router'
-import { HostField } from '../devices/vm_form'
+import { HostField, type VmHost } from '../devices/vm_form'
 import { createTypeRoleChoice } from './import_type_role'
 
 type ImportKind = 'device' | 'vm'
@@ -33,7 +33,7 @@ export interface ImportDeviceDialogProps {
  * picked here: the type is preselected when one matches the external model,
  * the role follows the type's default. Serial, device ID and status come
  * from the external device (server side). As a virtual machine it needs a
- * host device of the tenant instead of a type.
+ * host device or cluster of the tenant instead of a type.
  */
 export function ImportDeviceDialog(props: ImportDeviceDialogProps): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -43,15 +43,14 @@ export function ImportDeviceDialog(props: ImportDeviceDialogProps): JSX.Element 
 		setError,
 	)
 	const [kind, setKind] = createSignal<ImportKind>('device')
-	const [hostId, setHostId] = createSignal<number | null>(null)
-	const [host] = createRecord(hostId, fetch_device, setError)
+	const [host, setHost] = createSignal<VmHost | null>(null)
 	const save = useAction(setError)
 
 	async function handleSave(e: SubmitEvent): Promise<void> {
 		e.preventDefault()
 		const deviceTypeId = parseId(typeId())
 		const deviceRoleId = parseId(roleId())
-		const hostDeviceId = hostId()
+		const vmHost = host()
 		if (!ready() || deviceRoleId === null) {
 			return
 		}
@@ -63,9 +62,14 @@ export function ImportDeviceDialog(props: ImportDeviceDialogProps): JSX.Element 
 		}
 		const input: ExternalDeviceImport | null =
 			kind() === 'vm'
-				? hostDeviceId === null
+				? vmHost === null
 					? null
-					: { ...base, kind: 'vm', host_device_id: hostDeviceId }
+					: {
+							...base,
+							kind: 'vm',
+							host_device_id: vmHost.kind === 'device' ? vmHost.id : null,
+							cluster_id: vmHost.kind === 'cluster' ? vmHost.id : null,
+						}
 				: deviceTypeId === null
 					? null
 					: { ...base, kind: 'device', device_type_id: deviceTypeId }
@@ -81,7 +85,7 @@ export function ImportDeviceDialog(props: ImportDeviceDialogProps): JSX.Element 
 	const ready = (): boolean =>
 		roleId() !== '' &&
 		name().trim() !== '' &&
-		(kind() === 'vm' ? hostId() !== null : typeId() !== '')
+		(kind() === 'vm' ? host() !== null : typeId() !== '')
 
 	const canHost = (device: DeviceRow): boolean =>
 		device.tenant_id === props.tenant_id &&
@@ -121,10 +125,10 @@ export function ImportDeviceDialog(props: ImportDeviceDialogProps): JSX.Element 
 				<Show when={kind() === 'vm'} fallback={<TypeField />}>
 					<HostField
 						id="import-device-host"
-						host={host()}
-						hostId={hostId()}
+						hostName={host()?.name}
+						hasHost={host() !== null}
 						canHost={canHost}
-						onChange={(device: DeviceRow | null) => setHostId(device?.id ?? null)}
+						onChange={setHost}
 						required
 						tenantId={props.tenant_id}
 					/>

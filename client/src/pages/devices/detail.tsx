@@ -75,8 +75,9 @@ const isOtherPort = (iface: InterfaceJson): boolean =>
 const isPanelPort = (iface: InterfaceJson): boolean => iface.side !== null
 
 // Module-level loaders: their identity keys the query cache.
-const fetch_hosted_vms = (host: number): ReturnType<typeof fetch_device_list> =>
-	fetch_device_list({ host, kind: 'vm' })
+const fetch_hosted_vms = (
+	on: { host: number } | { cluster: number },
+): ReturnType<typeof fetch_device_list> => fetch_device_list({ ...on, kind: 'vm' })
 const fetch_device_trace = (id: number): ReturnType<typeof fetch_trace> => fetch_trace(id, 4)
 const fetch_panel_locations = ({
 	site,
@@ -89,7 +90,7 @@ const fetch_panel_locations = ({
 /**
  * /devices/:id — detail with network and other interfaces, plus the per-port
  * cable connect/disconnect and edit dialogs, and the virtual machines the
- * device hosts.
+ * device hosts (for a node: those of its cluster).
  */
 export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -106,7 +107,18 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 
 	const [device] = createRecord(id, fetch_device, setError)
 	const [ifaces] = createRowsFor(id, fetch_interfaces, setError)
-	const [vms] = createRowsFor(id, fetch_hosted_vms, setError)
+	const clusterId = (): number | null | undefined => device()?.cluster_id
+	const [vms] = createRowsFor(
+		() => {
+			const cluster = clusterId()
+			if (cluster === undefined) {
+				return null
+			}
+			return cluster === null ? { host: props.id } : { cluster }
+		},
+		fetch_hosted_vms,
+		setError,
+	)
 	const [trace] = createRecord(id, fetch_device_trace, setError)
 	const [outlets] = createRowsFor(id, fetch_outlets, setError)
 	const typeId = (): number | undefined => device()?.device_type_id
@@ -420,6 +432,14 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 								loading={device.loading}
 								name={device()?.tenant_name}
 							/>
+							<Show when={clusterId() != null}>
+								<dt>{tp('entity.cluster', 1)}</dt>
+								<dd>
+									<a href={`/clusters/${clusterId()}`}>
+										{device()?.cluster_name}
+									</a>
+								</dd>
+							</Show>
 							<dt>{t('device.assignedEmployees')}</dt>
 							<dd>
 								<Show
@@ -532,7 +552,13 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							<Show when={can('edit')}>
 								<button
 									type="button"
-									onClick={() => navigate(`/devices/vm/add?host=${props.id}`)}
+									onClick={() =>
+										navigate(
+											clusterId() == null
+												? `/devices/vm/add?host=${props.id}`
+												: `/devices/vm/add?cluster=${clusterId()}`,
+										)
+									}
 								>
 									{t('vm.addVm')}
 								</button>
@@ -544,7 +570,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							all
 							columnLines
 							noun="noun.virtualMachine"
-							emptyText={t('vm.emptyOnHost')}
+							emptyText={t(clusterId() == null ? 'vm.emptyOnHost' : 'cluster.noVms')}
 							columns={[
 								nameColumn<DeviceListItem>(t('common.name'), '/devices/vm'),
 								{

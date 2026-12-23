@@ -560,6 +560,7 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	service_level: 'entity.serviceLevel.one',
 	managed_bundle: 'entity.managedBundle.one',
 	wireless_network: 'entity.wirelessNetwork.one',
+	cluster: 'entity.cluster.one',
 }
 
 /** Changelog object type (`device`, `rack_type`, …). */

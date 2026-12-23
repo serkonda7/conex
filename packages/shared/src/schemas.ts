@@ -2178,7 +2178,7 @@ export const DeviceSwapSchema = v.strictObject({
  * (`from`) onto a free port of the replacement (`to`); cables of unlisted
  * ports stay. `placement` takes over site, location, rack mount or shelf and
  * the floor-plan markers; `assignment` the tenant and the employees; `vms`
- * the hosted virtual machines; `name` the name. `status` is the old device's
+ * the hosted virtual machines, for a node its place in the cluster; `name` the name. `status` is the old device's
  * new status; omitted keeps it.
  */
 export const DeviceMigrateSchema = v.strictObject({
@@ -2387,13 +2387,58 @@ export interface PanelJackJson {
 }
 
 // ---------------------------------------------------------------------------
-// Virtual machines (on a host device, or hostless: cloud / IaaS). A hosted
-// VM carries its host's tenant, so `tenant_id` is only accepted for
-// hostless VMs (enforced in the service layer).
+// Clusters: devices that run VMs as one host (e.g. an HCI system)
+// ---------------------------------------------------------------------------
+
+/** Nodes of a cluster, without duplicates (order is irrelevant). */
+const ClusterNodeIdsSchema = v.pipe(
+	v.array(IdSchema),
+	v.maxLength(100),
+	v.check((ids) => new Set(ids).size === ids.length, 'Nodes must be unique'),
+)
+
+export const ClusterCreateSchema = v.strictObject({
+	name: NameSchema,
+	// Required; omitted only by users limited to a single tenant (server fills it).
+	tenant_id: v.optional(IdSchema, undefined),
+	/** Devices of the tenant; the VMs they host move onto the cluster. */
+	node_ids: v.optional(ClusterNodeIdsSchema, []),
+	description: DescriptionSchema,
+	comments: CommentsSchema,
+})
+
+/** The tenant is fixed after create: nodes and VMs belong to it. */
+export const ClusterUpdateSchema = v.strictObject({
+	name: v.optional(NameSchema, undefined),
+	/** Replaces the nodes; the cluster keeps its VMs. Omitted keeps them. */
+	node_ids: v.optional(ClusterNodeIdsSchema, undefined),
+	description: NullableDescriptionSchema,
+	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
+})
+
+export type ClusterCreate = v.InferOutput<typeof ClusterCreateSchema>
+export type ClusterUpdate = v.InferOutput<typeof ClusterUpdateSchema>
+
+export const ClusterListQuerySchema = v.object({
+	...ListQueryEntries,
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(v.picklist(['name', 'vms', 'tenant', 'description']), 'name'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type ClusterListQuery = v.InferOutput<typeof ClusterListQuerySchema>
+
+// ---------------------------------------------------------------------------
+// Virtual machines (on a host device or a cluster, or hostless: cloud / IaaS).
+// A hosted VM carries its host's tenant, so `tenant_id` is only accepted for
+// hostless VMs (enforced in the service layer). Setting one kind of host in
+// an update clears the other.
 // ---------------------------------------------------------------------------
 
 export const VirtualMachineCreateSchema = v.strictObject({
 	host_device_id: NullableIdSchema,
+	cluster_id: NullableIdSchema,
 	device_role_id: IdSchema,
 	name: NameSchema,
 	status: v.optional(DeviceStatusSchema, 'active'),
@@ -2404,6 +2449,7 @@ export const VirtualMachineCreateSchema = v.strictObject({
 
 export const VirtualMachineUpdateSchema = v.strictObject({
 	host_device_id: NullableIdSchema,
+	cluster_id: NullableIdSchema,
 	device_role_id: v.optional(IdSchema, undefined),
 	name: v.optional(NameSchema, undefined),
 	status: v.optional(DeviceStatusSchema, undefined),
@@ -2490,6 +2536,8 @@ export const DeviceListQuerySchema = v.object({
 	kind: v.optional(DeviceListKindSchema, undefined),
 	/** VMs running on this host device (hides devices). */
 	host: OptionalIdEntry,
+	/** Nodes of this cluster and the VMs running on it. */
+	cluster: OptionalIdEntry,
 	/** Devices with a port that can be cabled to this interface (hides VMs). */
 	compatible_with: OptionalIdEntry,
 	/** Devices whose type is at least 1 U high, i.e. can be U-mounted (hides VMs). */
@@ -4236,6 +4284,7 @@ export const CHANGE_OBJECT_TYPES = [
 	'restore_plan',
 	'document_template',
 	'wireless_network',
+	'cluster',
 ] as const
 
 export const ChangeObjectTypeSchema = v.picklist(CHANGE_OBJECT_TYPES)
@@ -4957,7 +5006,7 @@ export const ExternalDeviceCreateSchema = v.strictObject({
 
 /**
  * Creates a conex device (`kind: 'device'`) or a virtual machine on a host
- * device of the tenant (`kind: 'vm'`) from an external device of an external
+ * device or cluster (exactly one) of the tenant (`kind: 'vm'`) from an external device of an external
  * tenant linked to it (resolves `device_missing_in_conex`) and links the two.
  * Status (and for devices serial and device ID) come from the external device.
  */
@@ -4970,14 +5019,21 @@ export const ExternalDeviceImportSchema = v.variant('kind', [
 		device_type_id: IdSchema,
 		device_role_id: IdSchema,
 	}),
-	v.strictObject({
-		kind: v.literal('vm'),
-		tenant_id: IdSchema,
-		external_id: ExternalIdSchema,
-		name: NameSchema,
-		host_device_id: IdSchema,
-		device_role_id: IdSchema,
-	}),
+	v.pipe(
+		v.strictObject({
+			kind: v.literal('vm'),
+			tenant_id: IdSchema,
+			external_id: ExternalIdSchema,
+			name: NameSchema,
+			host_device_id: NullableIdSchema,
+			cluster_id: NullableIdSchema,
+			device_role_id: IdSchema,
+		}),
+		v.check(
+			(vm) => (vm.host_device_id == null) !== (vm.cluster_id == null),
+			'Provide either host_device_id or cluster_id',
+		),
+	),
 ])
 
 /**

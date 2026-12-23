@@ -15,6 +15,7 @@ import {
 import { checkBounds, checkOverlap, faceOf } from '../services/occupancy'
 import type { CableRow } from './cables'
 import { type Change, logChanges, updateChanges } from './changelog'
+import { planNodes } from './clusters'
 import { getDb, withTransaction } from './connection'
 import { type DeviceRow, getDevice, type InterfaceRow } from './devices'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
@@ -221,17 +222,40 @@ async function planPlacement(
 	return Result.isError(overlap) ? overlap : Result.ok(placement)
 }
 
-/** Checks that the replacement can host the old device's VMs; returns them. */
-async function planVms(
-	source: DeviceRow,
-	target: DeviceRow,
-): Promise<Result<VirtualMachineRow[], Error>> {
+/** VMs that change their host, and the host they get. */
+interface VmMove {
+	vms: VirtualMachineRow[]
+	host: Pick<VirtualMachineRow, 'host_device_id' | 'cluster_id'>
+}
+
+/**
+ * Checks that the replacement can host the old device's VMs and returns the
+ * move. Where the old device is a node, the replacement takes its place in the
+ * cluster instead: the cluster keeps its VMs and gets the replacement's own.
+ */
+async function planVms(source: DeviceRow, target: DeviceRow): Promise<Result<VmMove, Error>> {
+	if (source.cluster_id !== null && source.tenant_id !== null) {
+		const cluster = { id: source.cluster_id, tenant_id: source.tenant_id }
+		const plan = await planNodes(cluster, [target.id])
+		return plan.map(({ vms }) => ({
+			vms,
+			host: { host_device_id: null, cluster_id: cluster.id },
+		}))
+	}
+	const host = { host_device_id: target.id, cluster_id: null }
 	const hosted = await getDb()
 		.select(virtualMachineColumns)
 		.from(virtual_machines)
 		.where(eq(virtual_machines.host_device_id, source.id))
 	if (hosted.length === 0) {
-		return Result.ok([])
+		return Result.ok({ vms: [], host })
+	}
+	if (target.cluster_id !== null) {
+		return Result.err(
+			new ConflictError(
+				'The new device belongs to a cluster; move the virtual machines to the cluster instead',
+			),
+		)
 	}
 	const role = await findOne(device_roles, eq(device_roles.id, target.device_role_id))
 	if (!role?.can_host_vms) {
@@ -257,7 +281,7 @@ async function planVms(
 			),
 		)
 	}
-	return Result.ok(hosted)
+	return Result.ok({ vms: hosted, host })
 }
 
 /**
@@ -321,7 +345,7 @@ const UNRACKED: Partial<DeviceColumns> = {
  * Migrates a device to its replacement (e.g. a new switch or PC) in one
  * transaction, as chosen in `input`: cables move port by port, then
  * placement (the old device leaves its rack, its floor-plan markers go
- * along), employees, hosted VMs and the name; the old device takes the
+ * along), employees, hosted VMs (or the place in a cluster) and the name; the old device takes the
  * new `status`. The replacement must belong to the old device's tenant, as
  * cables, racks and VMs never cross tenants.
  */
@@ -361,9 +385,14 @@ export async function migrateDevice(
 		Object.assign(targetPatch, placement.value)
 		Object.assign(sourcePatch, UNRACKED)
 	}
-	const vms = input.vms ? await planVms(source, target) : Result.ok([])
-	if (Result.isError(vms)) {
-		return vms
+	const vmMove = input.vms ? await planVms(source, target) : Result.ok(null)
+	if (Result.isError(vmMove)) {
+		return vmMove
+	}
+	const { vms, host } = vmMove.value ?? { vms: [], host: null }
+	if (host?.cluster_id != null) {
+		targetPatch.cluster_id = host.cluster_id
+		sourcePatch.cluster_id = null
 	}
 	if (input.name) {
 		targetPatch.name = source.name
@@ -397,11 +426,16 @@ export async function migrateDevice(
 					)
 				}
 			}
-			if (vms.value.length > 0) {
+			if (host !== null && vms.length > 0) {
 				await db
 					.update(virtual_machines)
-					.set({ host_device_id: target.id })
-					.where(eq(virtual_machines.host_device_id, source.id))
+					.set(host)
+					.where(
+						inArray(
+							virtual_machines.id,
+							vms.map((vm) => vm.id),
+						),
+					)
 			}
 			if (input.placement) {
 				await moveFloorplanMarkers(source.id, target.id)
@@ -443,10 +477,7 @@ export async function migrateDevice(
 		]),
 		...updateChanges(
 			'virtual_machine',
-			vms.value.map((vm): [VirtualMachineRow, VirtualMachineRow] => [
-				vm,
-				{ ...vm, host_device_id: target.id },
-			]),
+			vms.map((vm): [VirtualMachineRow, VirtualMachineRow] => [vm, { ...vm, ...host }]),
 		),
 	]
 	await logChanges(changes)

@@ -155,6 +155,8 @@ export const en = {
 	'entity.device.other': 'Devices',
 	'entity.virtualMachine.one': 'Virtual machine',
 	'entity.virtualMachine.other': 'Virtual machines',
+	'entity.cluster.one': 'Cluster',
+	'entity.cluster.other': 'Clusters',
 	'entity.dashboard': 'Dashboard',
 	'entity.integration.one': 'Integration',
 	'entity.integration.other': 'Integrations',
@@ -213,6 +215,8 @@ export const en = {
 	'noun.device.other': 'devices',
 	'noun.virtualMachine.one': 'virtual machine',
 	'noun.virtualMachine.other': 'virtual machines',
+	'noun.cluster.one': 'cluster',
+	'noun.cluster.other': 'clusters',
 	'noun.interface.one': 'interface',
 	'noun.interface.other': 'interfaces',
 	'noun.vmInterface.one': 'virtual network port',
@@ -1132,6 +1136,7 @@ export const en = {
 	'device.migrate.employees.other': '{count} employees',
 	'device.migrate.vms.one': '{count} virtual machine',
 	'device.migrate.vms.other': '{count} virtual machines',
+	'device.migrate.cluster': 'Place in cluster {name}',
 	'device.migrate.name': 'Name {name}',
 	'device.migrate.status': 'Status of this device afterwards',
 	'device.migrate.keepStatus': 'Keep status',
@@ -1275,7 +1280,7 @@ export const en = {
 	'vm.host': 'Host',
 	'vm.noHost': 'No host (cloud)',
 	'vm.selectHost': 'Select host',
-	'vm.selectHostTitle': 'Select host device',
+	'vm.selectHostTitle': 'Select host or cluster',
 	'vm.clearHost': 'Remove host',
 	'vm.hostHint': 'Empty: cloud VM with its own tenant.',
 	'vm.namePlaceholder': 'vm-web-01',
@@ -1294,6 +1299,19 @@ export const en = {
 	'vm.emptyOnHost': 'No virtual machines run on this device.',
 	'vm.moveTenantTitle': 'Move virtual machine {name}',
 	'vm.moveTenantHint': 'Moving clears the assignment.',
+
+	// cluster
+	'cluster.empty': 'No clusters yet. Add the first one above.',
+	'cluster.addTitle': 'Add a new cluster',
+	'cluster.editTitle': 'Edit cluster',
+	'cluster.loadingOne': 'Loading cluster…',
+	'cluster.notFound': 'Cluster not found.',
+	'cluster.details': 'Cluster details',
+	'cluster.namePlaceholder': 'HCI-01',
+	'cluster.nodes': 'Nodes',
+	'cluster.nodesHint': 'VMs on these devices move to the cluster.',
+	'cluster.noNodes': 'No nodes yet. Add them when editing.',
+	'cluster.noVms': 'No virtual machines run on this cluster.',
 
 	// interface
 
@@ -2479,6 +2497,7 @@ export const en = {
 	'document.frontPeer': 'Front (patching)',
 	'document.rearPeer': 'Rear (installation)',
 	'document.host': 'Host',
+	'document.clusterNodes': 'Nodes',
 	'document.changes': 'Changes in the last {days} days',
 	'document.noChanges': 'No changes in this period.',
 	'document.changesTruncated': 'Only the latest {count} changes are listed.',
@@ -2779,7 +2798,8 @@ export const en = {
 		'All devices per role with serial, IP addresses, status and bundle',
 	'docTemplate.blockHint.site_cabling':
 		'Outlets with room and switch port, patch panel assignments',
-	'docTemplate.blockHint.site_vms': 'VMs on hosts of the site; left out without VMs',
+	'docTemplate.blockHint.site_vms':
+		'VMs on hosts and clusters of the site; left out without either',
 	'docTemplate.blockHint.site_changes':
 		'Changes of the last days (needs the change log permission)',
 	'docTemplate.blockHint.rack_info': 'Tenant, site, location, type and height of the rack',

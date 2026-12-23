@@ -9,6 +9,7 @@ import { asc, eq, inArray } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import {
 	type cables,
+	clusters,
 	devices,
 	employee_tenants,
 	employees,
@@ -94,6 +95,11 @@ export function deviceTenant(deviceId: number): Promise<Tenant> {
 /** Tenant of a virtual machine, or `undefined` when it is missing. */
 export function vmTenant(vmId: number): Promise<Tenant> {
 	return tenantIdOf(virtual_machines, vmId)
+}
+
+/** Tenant of a cluster, or `undefined` when it is missing. */
+export function clusterTenant(clusterId: number): Promise<Tenant> {
+	return tenantIdOf(clusters, clusterId)
 }
 
 /**

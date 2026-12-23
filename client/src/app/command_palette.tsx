@@ -181,6 +181,7 @@ function resultGroups(res: GlobalSearchResponse): PaletteGroup[] {
 			})),
 		),
 		group('vms', 'entity.virtualMachine', '/devices/vm', res.virtual_machines.items),
+		group('clusters', 'entity.cluster', '/clusters', res.clusters.items),
 		group('racks', 'entity.rack', '/racks', res.racks.items),
 		group('sites', 'entity.site', '/sites', res.sites.items),
 		group('tenants', 'entity.tenant', '/tenants', res.tenants.items),

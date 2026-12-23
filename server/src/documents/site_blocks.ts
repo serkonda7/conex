@@ -13,6 +13,7 @@ import {
 } from 'shared/src/documents'
 import { contractedBundlesOfObjects } from '../db/bundle_rules'
 import { listSiteChanges } from '../db/changelog'
+import { type ClusterListRow, clustersOfDevices } from '../db/clusters'
 import { listDevicePorts, listDevices } from '../db/devices'
 import { NotFoundError } from '../db/errors'
 import { getDrawing, listDrawings } from '../db/floorplan_drawings'
@@ -51,6 +52,8 @@ export interface SiteData {
 	racks: RackRow[]
 	devices: DeviceItem[]
 	vms: VmItem[]
+	/** Clusters with a node at the site. */
+	clusters: ClusterListRow[]
 	bundles: Map<string, string[]>
 }
 
@@ -383,10 +386,28 @@ async function cablingSection(data: SiteData): Promise<Result<Block[], Error>> {
 	return Result.ok(blocks)
 }
 
-/** Nothing without VMs. */
+/** The clusters with all their nodes, also ones at other sites. */
+function clusterTable({ clusters }: SiteData): Block[] {
+	return clusters.length === 0
+		? []
+		: [
+				subsection({ key: 'entity.cluster.other' }, [
+					table(
+						['common.name', 'document.clusterNodes', 'document.description'],
+						clusters.map((cluster) => [
+							cluster.name,
+							text(cluster.nodes.map((node) => node.name).join(', ')),
+							text(cluster.description),
+						]),
+					),
+				]),
+			]
+}
+
+/** The VMs, then the clusters; nothing without either. */
 async function vmsSection(data: SiteData): Promise<Block[]> {
 	if (data.vms.length === 0) {
-		return []
+		return clusterTable(data)
 	}
 	const ports = await listVmPorts(data.vms.map((vm) => vm.id))
 	const rows: DocumentText[][] = [...data.vms]
@@ -411,6 +432,7 @@ async function vmsSection(data: SiteData): Promise<Block[]> {
 			],
 			rows,
 		),
+		...clusterTable(data),
 	]
 }
 
@@ -428,6 +450,7 @@ async function changesSection(data: SiteData): Promise<Block[]> {
 			rack: data.racks.map((rack) => rack.id),
 			device: data.devices.map((device) => device.id),
 			virtual_machine: data.vms.map((vm) => vm.id),
+			cluster: data.clusters.map((cluster) => cluster.id),
 		},
 		limit: MAX_CHANGES + 1,
 		scopeTenantIds: data.scope,
@@ -504,8 +527,10 @@ export async function loadSiteData(
 		contractedBundlesOfObjects(tenantId),
 	])
 	const siteDevices = devices.items.filter((item): item is DeviceItem => item.kind === 'device')
-	// VMs have no site of their own: those hosted on the site's devices.
+	// VMs have no site of their own: those hosted on the site's devices or
+	// on clusters with a node among them.
 	const hosts = new Set(siteDevices.map((device) => device.id))
+	const clusters = await clustersOfDevices([...hosts])
 	const vms =
 		hosts.size === 0
 			? []
@@ -529,6 +554,7 @@ export async function loadSiteData(
 		racks: racks.items,
 		devices: siteDevices,
 		vms,
+		clusters,
 		bundles,
 	})
 }
