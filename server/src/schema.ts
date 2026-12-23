@@ -980,6 +980,7 @@ export const document_templates = pgTable('document_templates', {
 	cover: boolean('cover').notNull().default(true),
 	toc: boolean('toc').notNull().default(true),
 	numbered: boolean('numbered').notNull().default(true),
+	page_breaks: boolean('page_breaks').notNull().default(false),
 	sections: jsonb('sections')
 		.$type<DocumentTemplateSection[]>()
 		.notNull()

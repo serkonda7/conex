@@ -26,7 +26,7 @@ import { useCreateDrawing } from '../../components/drawn_plan_link'
 import { InlineError } from '../../components/feedback'
 import { LocationName } from '../../components/location_name'
 import { PlanButton, storeyTopDown, treeIndent } from '../../components/plan_tree'
-import { ExportButton, PrintDialog } from '../../components/print_dialog'
+import { PrintButton } from '../../components/print_button'
 import { t } from '../../i18n'
 import { locationTypeLabel } from '../../i18n/labels'
 import { locationTypeIcon } from '../../lib/icons'
@@ -122,7 +122,6 @@ function LocationTree(props: {
  */
 export function LocationDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const [printing, setPrinting] = createSignal(false)
 	const id = (): number => props.id
 	const [location] = createRecord(id, fetch_location, setError)
 	const siteId = (): number | undefined => location()?.site_id
@@ -219,18 +218,10 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 					onDelete={handleDelete}
 					viewActions={
 						<Show when={location()?.type === 'room'}>
-							<ExportButton onClick={() => setPrinting(true)} />
+							<PrintButton kind="room_sheet" id={props.id} />
 						</Show>
 					}
 				/>
-				<Show when={printing()}>
-					<PrintDialog
-						kind="room_sheet"
-						id={props.id}
-						name={location()?.name ?? ''}
-						on_close={() => setPrinting(false)}
-					/>
-				</Show>
 				<div class="detail-subheading">
 					<span>
 						<Pill

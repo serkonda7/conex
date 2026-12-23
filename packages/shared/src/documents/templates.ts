@@ -20,8 +20,56 @@ export const DOCUMENT_DATA_BLOCKS = [
 	'service_levels',
 	'revisions',
 	'signatures',
+	'export_info',
+	'site_info',
+	'site_locations',
+	'site_rooms',
+	'site_inventory',
+	'site_cabling',
+	'site_vms',
+	'site_changes',
+	'report_summary',
+	'report_tickets',
+	'report_backup',
+	'report_billing',
+	'report_changes',
+	'report_sync',
 ] as const
 export type DocumentDataBlock = (typeof DOCUMENT_DATA_BLOCKS)[number]
+
+/** Blocks about one site; a template with any of them is exported per site. */
+export type SiteDataBlock = Extract<DocumentDataBlock, `site_${string}`>
+/** Blocks about one month; a template with any of them is exported per month. */
+export type ReportDataBlock = Extract<DocumentDataBlock, `report_${string}`>
+
+export const isSiteBlock = (block: DocumentDataBlock): block is SiteDataBlock =>
+	block.startsWith('site_')
+export const isReportBlock = (block: DocumentDataBlock): block is ReportDataBlock =>
+	block.startsWith('report_')
+
+/** What an export of a template asks for, given by its data blocks. */
+export interface DocumentTemplateNeeds {
+	/** The documented site of the tenant. */
+	site: boolean
+	/** The month reported about. */
+	period: boolean
+	/** Faces of the rack elevations. */
+	elevations: boolean
+	/** Days of the change list. */
+	days: boolean
+}
+
+export function templateNeeds(
+	sections: readonly Pick<DocumentTemplateSection, 'blocks'>[],
+): DocumentTemplateNeeds {
+	const blocks = sections.flatMap((section) => section.blocks)
+	return {
+		site: blocks.some(isSiteBlock),
+		period: blocks.some(isReportBlock),
+		elevations: blocks.includes('site_rooms'),
+		days: blocks.includes('site_changes'),
+	}
+}
 
 /**
  * Where a section's text comes from:

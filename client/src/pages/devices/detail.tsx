@@ -28,7 +28,7 @@ import {
 } from '../../components/detail_page'
 import { Empty, InlineError } from '../../components/feedback'
 import { FloorplanLinks, OutletLinks } from '../../components/floorplan_links'
-import { ExportButton, PrintDialog } from '../../components/print_dialog'
+import { PrintButton } from '../../components/print_button'
 import { t, tp } from '../../i18n'
 import { deviceRoleLabel } from '../../i18n/labels'
 import { floorplanHref } from '../../lib/floorplan_link'
@@ -100,7 +100,6 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const [movingTenant, setMovingTenant] = createSignal(false)
 	const [migrating, setMigrating] = createSignal(false)
 	const [showingQr, setShowingQr] = createSignal(false)
-	const [printing, setPrinting] = createSignal(false)
 	const [editingModule, setEditingModule] = createSignal<ModuleKey | null>(null)
 	const id = (): number => props.id
 	const externalPages = useDevicePages(id)
@@ -332,7 +331,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 								</button>
 							</Show>
 							<Show when={panelPorts().length > 0}>
-								<ExportButton onClick={() => setPrinting(true)} />
+								<PrintButton kind="panel_sheet" id={props.id} />
 							</Show>
 						</>
 					}
@@ -352,14 +351,6 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							: []),
 					]}
 				/>
-				<Show when={printing()}>
-					<PrintDialog
-						kind="panel_sheet"
-						id={props.id}
-						name={device()?.name ?? ''}
-						on_close={() => setPrinting(false)}
-					/>
-				</Show>
 				<DetailSubtitle
 					description={device()?.description}
 					externalPages={externalPages()}

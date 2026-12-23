@@ -6,7 +6,9 @@ import {
 	IconServer,
 	IconStack3,
 } from '@tabler/icons-solidjs'
+import { templateNeeds } from 'shared/src/documents'
 import { createSignal, type JSX, Show } from 'solid-js'
+import { fetch_all_document_templates } from '../../api/document_templates'
 import { fetch_drawings } from '../../api/floorplan_drawings'
 import {
 	delete_site,
@@ -26,10 +28,14 @@ import {
 	SpecSheetComments,
 	useDetailDelete,
 } from '../../components/detail_page'
+import {
+	DocumentExportDialog,
+	type ExportTemplate,
+	exportDropdown,
+} from '../../components/document_export_dialog'
 import { InlineError } from '../../components/feedback'
-import { ExportButton, PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
-import { createDerived, createRecord, createRowsFor } from '../../lib/resource'
+import { createDerived, createRecord, createRows, createRowsFor } from '../../lib/resource'
 import { siteGroupTrail } from '../../lib/trails'
 import { type DeviceRoleGroup, deviceGroupHref } from '../devices/links'
 import { useSitePages } from '../integrations/cards'
@@ -61,7 +67,7 @@ function SiteAddress(props: {
  */
 export function SiteDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const [printing, setPrinting] = createSignal(false)
+	const [printing, setPrinting] = createSignal<ExportTemplate | null>(null)
 	const id = (): number => props.id
 	const [site] = createRecord(id, fetch_site, setError)
 	const [counts] = createRecord(id, fetch_site_counts, setError)
@@ -80,6 +86,12 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 		(key: number) => fetch_drawings({ site: key, sort: 'owner', limit: 200 }),
 		setError,
 	)
+
+	const [templates] = createRows(fetch_all_document_templates)
+	const printable = (): ExportTemplate[] =>
+		(templates() ?? []).filter(
+			(template: ExportTemplate) => templateNeeds(template.sections).site,
+		)
 
 	const images = createOwnerImages({ site_id: props.id }, setError)
 	const externalPages = useSitePages(id, tenantId)
@@ -160,15 +172,20 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 					name={site()?.name}
 					editHref={`/sites/${props.id}/edit`}
 					onDelete={handleDelete}
-					viewActions={<ExportButton onClick={() => setPrinting(true)} />}
+					dropdowns={
+						tenantId() === undefined ? [] : [exportDropdown(printable(), setPrinting)]
+					}
 				/>
-				<Show when={printing()}>
-					<PrintDialog
-						kind="site_doc"
-						id={props.id}
-						name={site()?.name ?? ''}
-						on_close={() => setPrinting(false)}
-					/>
+				<Show when={printing()} keyed>
+					{(template: ExportTemplate) => (
+						<DocumentExportDialog
+							template={template}
+							tenantId={site()?.tenant_id}
+							siteId={props.id}
+							subject={site()?.name}
+							on_close={() => setPrinting(null)}
+						/>
+					)}
 				</Show>
 				<DetailSubtitle description={site()?.description} externalPages={externalPages()} />
 				<DetailStats label={t('site.related')} stats={stats()} />

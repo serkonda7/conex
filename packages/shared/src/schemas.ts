@@ -806,6 +806,8 @@ export const DocumentTemplateCreateSchema = v.strictObject({
 	toc: v.optional(v.boolean(), true),
 	/** Chapters numbered 1, 1.1, … in headings and contents. */
 	numbered: v.optional(v.boolean(), true),
+	/** Every chapter starts on a new page. */
+	page_breaks: v.optional(v.boolean(), false),
 	sections: v.optional(DocumentTemplateSectionsSchema, []),
 })
 
@@ -815,6 +817,7 @@ export const DocumentTemplateUpdateSchema = v.strictObject({
 	cover: v.optional(v.boolean(), undefined),
 	toc: v.optional(v.boolean(), undefined),
 	numbered: v.optional(v.boolean(), undefined),
+	page_breaks: v.optional(v.boolean(), undefined),
 	sections: v.optional(DocumentTemplateSectionsSchema, undefined),
 })
 

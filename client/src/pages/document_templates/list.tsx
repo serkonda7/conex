@@ -8,6 +8,7 @@ import {
 import { descriptionColumn } from '../../components/data_table'
 import { EntityListPage, useEntityList } from '../../components/list_page'
 import { t, tp } from '../../i18n'
+import { exportedPer } from './common'
 
 /**
  * /document-templates — the customer documents technicians define: search,
@@ -34,6 +35,11 @@ export function DocumentTemplatesPage(): JSX.Element {
 					getValue: (r: DocumentTemplateListRow): JSX.Element => (
 						<a href={`/document-templates/${r.id}`}>{r.name}</a>
 					),
+				},
+				{
+					key: 'exported-per',
+					label: t('docTemplate.exportedPer'),
+					getValue: (r: DocumentTemplateListRow): string => exportedPer(r.sections),
 				},
 				{
 					key: 'sections',

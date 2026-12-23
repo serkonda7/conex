@@ -43,6 +43,7 @@ import {
 	save_document_text,
 } from '../../api/document_texts'
 import { fetch_tenant } from '../../api/tenancy'
+import { DocumentExportDialog } from '../../components/document_export_dialog'
 import { Loading } from '../../components/feedback'
 import { SelectField } from '../../components/form'
 import { IconLabel } from '../../components/icon_label'
@@ -598,6 +599,7 @@ function TemplateSections(props: {
 	const fillable = (): boolean =>
 		sections().some(({ handle }) => handle.status().missing || handle.status().open > 0)
 	const [saving, setSaving] = createSignal(false)
+	const [exporting, setExporting] = createSignal(false)
 	useLeaveGuard(unsaved, () => t('common.confirmDiscard'))
 	useTenantSwitchGuard(() => !unsaved() || window.confirm(t('common.confirmDiscard')))
 
@@ -679,16 +681,18 @@ function TemplateSections(props: {
 							<button
 								type="button"
 								title={t('docText.openDocumentHint')}
-								onClick={() =>
-									window.open(
-										`/print/template_doc/${props.tenantId}?template=${props.template.id}`,
-										'_blank',
-										'noopener',
-									)
-								}
+								onClick={() => setExporting(true)}
 							>
 								<IconLabel icon={IconEye}>{t('docText.openDocument')}</IconLabel>
 							</button>
+							<Show when={exporting()}>
+								<DocumentExportDialog
+									template={props.template}
+									tenantId={props.tenantId}
+									subject={tenant()?.name}
+									on_close={() => setExporting(false)}
+								/>
+							</Show>
 						</div>
 						<Outline
 							sections={props.template.sections}

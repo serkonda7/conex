@@ -5,18 +5,14 @@ import {
 	type DocumentModel,
 	type DocumentOptions,
 	DocumentOptionsSchema,
-	MspReportOptionsSchema,
-	SiteDocOptionsSchema,
 	TemplateDocOptionsSchema,
 } from 'shared/src/documents'
 import type * as v from 'valibot'
-import { deviceTenant, locationTenant, rackTenant, siteTenant } from '../db/owners'
+import { deviceTenant, locationTenant, rackTenant } from '../db/owners'
 import type { CurrentUser, Permission } from '../types'
-import { buildMspReport } from './builders/msp_report'
 import { buildPanelSheet } from './builders/panel_sheet'
 import { buildRackSheet } from './builders/rack_sheet'
 import { buildRoomSheet } from './builders/room_sheet'
-import { buildSiteDoc } from './builders/site_doc'
 import { buildTemplateDoc } from './builders/template_doc'
 
 export interface BuildContext {
@@ -55,12 +51,6 @@ export const DOCUMENTS: Record<DocumentKind, DocumentDefinition> = {
 		tenant: rackTenant,
 		build: buildRackSheet,
 	},
-	site_doc: {
-		options: SiteDocOptionsSchema,
-		permission: 'view',
-		tenant: siteTenant,
-		build: buildSiteDoc,
-	},
 	room_sheet: {
 		options: DocumentOptionsSchema,
 		permission: 'view',
@@ -72,13 +62,6 @@ export const DOCUMENTS: Record<DocumentKind, DocumentDefinition> = {
 		permission: 'view',
 		tenant: deviceTenant,
 		build: buildPanelSheet,
-	},
-	msp_report: {
-		options: MspReportOptionsSchema,
-		permission: 'view',
-		// The documented object is the tenant itself.
-		tenant: async (id: number): Promise<number> => id,
-		build: buildMspReport,
 	},
 	template_doc: {
 		options: TemplateDocOptionsSchema,

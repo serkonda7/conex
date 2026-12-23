@@ -50,6 +50,7 @@ import {
 	BLOCK_HINTS,
 	BLOCK_LABELS,
 	BlockReference,
+	exportedPer,
 	sectionNumbers,
 	TEXT_MODE_LABELS,
 	TokenReference,
@@ -311,10 +312,19 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 	const [cover, setCover] = createSignal(true)
 	const [toc, setToc] = createSignal(true)
 	const [numbered, setNumbered] = createSignal(true)
+	const [pageBreaks, setPageBreaks] = createSignal(false)
 	const [sections, setSections] = createSignal<DocumentTemplateSection[]>([blankSection([])])
 
 	const fields = (): string =>
-		JSON.stringify([name(), description(), cover(), toc(), numbered(), sections()])
+		JSON.stringify([
+			name(),
+			description(),
+			cover(),
+			toc(),
+			numbered(),
+			pageBreaks(),
+			sections(),
+		])
 	/** The fields as last loaded, saved or reset. */
 	let pristine = fields()
 	useLeaveGuard(
@@ -338,6 +348,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 			setCover(row.cover)
 			setToc(row.toc)
 			setNumbered(row.numbered)
+			setPageBreaks(row.page_breaks)
 			setSections(row.sections)
 			setOpened(new Set<string>())
 			setRemoved(null)
@@ -353,6 +364,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 		setCover(true)
 		setToc(true)
 		setNumbered(true)
+		setPageBreaks(false)
 		const first = blankSection([])
 		setSections([first])
 		setOpened(new Set([first.key]))
@@ -463,6 +475,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 				cover: cover(),
 				toc: toc(),
 				numbered: numbered(),
+				page_breaks: pageBreaks(),
 				sections: sections().map((section: DocumentTemplateSection) => ({
 					...section,
 					heading: section.heading.trim(),
@@ -542,7 +555,16 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 				checked={numbered()}
 				onChange={setNumbered}
 			/>
+			<CheckboxField
+				id={`${prefix}-page-breaks`}
+				label={t('docTemplate.pageBreaks')}
+				checked={pageBreaks()}
+				onChange={setPageBreaks}
+			/>
 			<FormSection title={t('docTemplate.sections')}>
+				<Hint>
+					{t('docTemplate.exportedPerHint', { subject: exportedPer(sections()) })}
+				</Hint>
 				<For each={keys()}>
 					{(key: string, index: () => number) => {
 						const section = createMemo(

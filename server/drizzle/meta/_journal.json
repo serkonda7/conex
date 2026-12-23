@@ -491,6 +491,13 @@
       "when": 1798032657491,
       "tag": "0069_tickets_manage",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1798035116690,
+      "tag": "0070_documents_as_templates",
+      "breakpoints": true
     }
   ]
 }
