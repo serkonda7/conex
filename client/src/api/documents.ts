@@ -1,8 +1,9 @@
 /** Documents API: the models the print pages render. */
 import { Result } from 'better-result'
 import type { DocumentKind, DocumentModel } from 'shared/src/documents'
+import type { DocumentPreviewInput } from 'shared/src/schemas'
 import { t } from '../i18n'
-import { client, to_result } from './client'
+import { by_id, client, to_result } from './client'
 
 export async function fetch_document(
 	kind: DocumentKind,
@@ -15,6 +16,25 @@ export async function fetch_document(
 		query,
 	})
 	return to_result<DocumentModel>(res, t('api.loadDocumentFailed'))
+}
+
+/** The document of a template for `tenantId`, built from unsaved work. */
+export async function preview_document(
+	tenantId: number,
+	input: DocumentPreviewInput,
+): Promise<Result<DocumentModel, Error>> {
+	// Runs in the background while the user types: a lost connection is no rejection.
+	const sent = await Result.tryPromise({
+		try: async () =>
+			await client.documents.template_doc[':id'].preview.$post({
+				...by_id(tenantId),
+				json: input,
+			}),
+		catch: () => new Error(t('api.loadDocumentFailed')),
+	})
+	return Result.isError(sent)
+		? sent
+		: to_result<DocumentModel>(sent.value, t('api.loadDocumentFailed'))
 }
 
 /** Whether the server is set up to create PDFs. */

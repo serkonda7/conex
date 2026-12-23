@@ -13,7 +13,7 @@
 import * as v from 'valibot'
 import { CalendarDateSchema } from './device_type/schema'
 
-export const MODULE_KEYS = ['backup', 'rental', 'restore'] as const
+export const MODULE_KEYS = ['backup', 'rental', 'restore', 'software'] as const
 
 export type ModuleKey = (typeof MODULE_KEYS)[number]
 
@@ -23,6 +23,13 @@ export const ModuleKeySchema = v.picklist(MODULE_KEYS)
 export const MODULE_TARGETS = ['device', 'vm'] as const
 
 export type ModuleTarget = (typeof MODULE_TARGETS)[number]
+
+export const MAX_SOFTWARE_ENTRIES = 200
+const SoftwareEntrySchema = v.strictObject({
+	name: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(200)),
+	version: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), ''),
+})
+export type SoftwareEntry = v.InferOutput<typeof SoftwareEntrySchema>
 
 const reportText = v.pipe(v.string(), v.maxLength(500))
 const reportTime = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(253402300799))
@@ -63,6 +70,7 @@ export const MODULE_FIELD_KINDS = [
 	'number',
 	'integer',
 	'backup_report',
+	'software_list',
 ] as const
 
 export type ModuleFieldKind = (typeof MODULE_FIELD_KINDS)[number]
@@ -79,8 +87,8 @@ export interface ModuleField {
 	summable?: true
 }
 
-/** A field value; every field is optional and stored as null when empty. */
-export type ModuleValue = string | number | BackupReport | null
+/** A field value; scalar fields are optional and stored as null when empty. */
+export type ModuleValue = string | number | BackupReport | SoftwareEntry[] | null
 
 /** Stored data of one attached module: a value per field of its definition. */
 export type ModuleData = Record<string, ModuleValue>
@@ -106,6 +114,10 @@ export const MODULES: Record<ModuleKey, ModuleDefinition> = {
 			{ key: 'size_gb', kind: 'number', summable: true },
 			{ key: 'report', kind: 'backup_report' },
 		],
+	},
+	software: {
+		targets: ['device', 'vm'],
+		fields: [{ key: 'applications', kind: 'software_list' }],
 	},
 	// Rented hardware: start and term; the end is its planned replacement.
 	rental: {
@@ -195,6 +207,12 @@ function fieldSchema(kind: ModuleFieldKind): v.GenericSchema<unknown, ModuleValu
 			v.transform((s: string) => (s === '' ? null : s)),
 		)
 	switch (kind) {
+		case 'software_list':
+			return v.pipe(
+				v.array(SoftwareEntrySchema),
+				v.minLength(1),
+				v.maxLength(MAX_SOFTWARE_ENTRIES),
+			)
 		case 'backup_report':
 			return BackupReportSchema
 		case 'text':
@@ -213,7 +231,7 @@ function fieldSchema(kind: ModuleFieldKind): v.GenericSchema<unknown, ModuleValu
 const dataSchemas = new Map<ModuleKey, v.GenericSchema<unknown, ModuleData>>()
 
 /**
- * Schema of a module's data: every field optional (missing or null = empty),
+ * Schema of a module's data: scalar fields optional (missing or null = empty),
  * unknown keys rejected, then the module's `derive` fills its derived fields
  * (any value sent for them is replaced). The output holds every field; data
  * stored before a field was added lacks it (read as null).
@@ -227,7 +245,9 @@ export function moduleDataSchema(key: ModuleKey): v.GenericSchema<unknown, Modul
 	const entries = Object.fromEntries(
 		definition.fields.map((field) => [
 			field.key,
-			v.optional(v.nullable(fieldSchema(field.kind)), null),
+			field.kind === 'software_list'
+				? fieldSchema(field.kind)
+				: v.optional(v.nullable(fieldSchema(field.kind)), null),
 		]),
 	)
 	const derive = definition.derive ?? ((data: ModuleData): ModuleData => data)

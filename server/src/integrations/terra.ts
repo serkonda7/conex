@@ -221,7 +221,7 @@ export async function tenantBackups(tenantId: number): Promise<Result<TenantBack
 				const report = (row.data as ModuleData).report
 				out.push({
 					name: row.name,
-					report: typeof report === 'object' ? report : null,
+					report: typeof report === 'object' && !Array.isArray(report) ? report : null,
 				})
 			}
 		}

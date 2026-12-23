@@ -40,7 +40,12 @@ import { useDetailDelete } from './detail_page'
 import { type Point, polygonCenter } from './drawn_plan_geometry'
 import { MovePlanDialog, movePlanAction } from './drawn_plan_move'
 import { FloorsPanel, type LayerCounts, layerVisible, ViewPanel } from './drawn_plan_panels'
-import { PLAN_SHORTCUTS, ShortcutsDialog, VIEW_3D_SHORTCUTS } from './drawn_plan_shortcuts'
+import {
+	PLAN_SHORTCUTS,
+	ShortcutsDialog,
+	VIEW_3D_SHORTCUTS,
+	WALK_SHORTCUTS,
+} from './drawn_plan_shortcuts'
 import { createFloorStack, type FloorStack, UnderlayLayer } from './drawn_plan_stack'
 import {
 	DeskGroupLayer,
@@ -500,7 +505,7 @@ function DrawnPlanViewer(props: {
 			</div>
 			<Show when={props.shortcuts}>
 				<ShortcutsDialog
-					groups={[shown3d() ? VIEW_3D_SHORTCUTS : PLAN_SHORTCUTS]}
+					groups={shown3d() ? [VIEW_3D_SHORTCUTS, WALK_SHORTCUTS] : [PLAN_SHORTCUTS]}
 					on_close={() => props.on_shortcuts(false)}
 				/>
 			</Show>

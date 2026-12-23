@@ -13,61 +13,14 @@ import {
 	DetailSubtitle,
 	useDetailDelete,
 } from '../../components/detail_page'
+import { DocumentExportDialog } from '../../components/document_export_dialog'
 import { InlineError } from '../../components/feedback'
-import { SelectField } from '../../components/form'
 import { IconLabel } from '../../components/icon_label'
 import { Markdown } from '../../components/markdown'
-import { Modal, ModalFormActions } from '../../components/modal'
-import { t, tp } from '../../i18n'
+import { t } from '../../i18n'
 import { createRecord } from '../../lib/resource'
-import { contextTenantRows, newObjectTenantId } from '../../lib/tenant_context'
-import { BLOCK_HINTS, BLOCK_LABELS, sectionNumbers, TEXT_MODE_LABELS } from './common'
+import { BLOCK_HINTS, BLOCK_LABELS, exportedPer, sectionNumbers, TEXT_MODE_LABELS } from './common'
 import { CustomerTexts } from './texts'
-
-/** Opens the template's document for a tenant picked here (the top-bar tenant first). */
-function PreviewDialog(props: { templateId: number; on_close: () => void }): JSX.Element {
-	const [tenant, setTenant] = createSignal(
-		newObjectTenantId() === null ? '' : String(newObjectTenantId()),
-	)
-	return (
-		<Modal title={t('docTemplate.preview')} on_close={props.on_close}>
-			<form
-				class="form-stacked"
-				onSubmit={(e: SubmitEvent) => {
-					e.preventDefault()
-					if (tenant() === '') {
-						return
-					}
-					window.open(
-						`/print/template_doc/${tenant()}?template=${props.templateId}`,
-						'_blank',
-						'noopener',
-					)
-					props.on_close()
-				}}
-			>
-				<SelectField
-					id="doc-template-preview-tenant"
-					label={tp('entity.tenant', 1)}
-					value={tenant()}
-					onChange={setTenant}
-					required
-					autofocus
-					emptyLabel={t('docText.pickTenant')}
-					options={contextTenantRows().map((row) => ({
-						value: String(row.id),
-						label: row.name,
-					}))}
-				/>
-				<ModalFormActions
-					disabled={tenant() === ''}
-					submitLabel={t('print.open')}
-					on_close={props.on_close}
-				/>
-			</form>
-		</Modal>
-	)
-}
 
 /** One section of the outline: where its text comes from and what it shows. */
 function OutlineSection(props: { section: DocumentTemplateSection; number: string }): JSX.Element {
@@ -109,7 +62,8 @@ function OutlineSection(props: { section: DocumentTemplateSection; number: strin
 
 /**
  * /document-templates/:id — a template as the document it builds: options,
- * then the sections in order with their text source and data blocks.
+ * the customers' texts, then the sections in order with their text source and
+ * data blocks.
  */
 export function DocumentTemplateDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -146,18 +100,35 @@ export function DocumentTemplateDetailPage(props: { id: number }): JSX.Element {
 					}
 				/>
 				<DetailSubtitle description={template()?.description} />
-				<Show when={previewing()}>
-					<PreviewDialog templateId={props.id} on_close={() => setPreviewing(false)} />
+				<Show when={previewing() && template()} keyed>
+					{(row: DocumentTemplateRow) => (
+						<DocumentExportDialog
+							template={row}
+							on_close={() => setPreviewing(false)}
+						/>
+					)}
 				</Show>
 
 				<DetailCard label={t('docTemplate.options')}>
+					<dt>{t('docTemplate.exportedPer')}</dt>
+					<dd>{exportedPer(template()?.sections ?? [])}</dd>
 					<dt>{t('docTemplate.cover')}</dt>
 					<dd>{yesNo(template()?.cover)}</dd>
 					<dt>{t('docTemplate.toc')}</dt>
 					<dd>{yesNo(template()?.toc)}</dd>
 					<dt>{t('docTemplate.numbered')}</dt>
 					<dd>{yesNo(template()?.numbered)}</dd>
+					<dt>{t('docTemplate.pageBreaks')}</dt>
+					<dd>{yesNo(template()?.page_breaks)}</dd>
+					<dt>{t('docTemplate.landscape')}</dt>
+					<dd>{yesNo(template()?.landscape)}</dd>
 				</DetailCard>
+
+				<Show when={template()}>
+					{(row: () => DocumentTemplateRow) => (
+						<CustomerTexts template={row()} setError={setError} />
+					)}
+				</Show>
 
 				<section class="card" aria-label={t('docTemplate.outline')}>
 					<h3>{t('docTemplate.outline')}</h3>
@@ -181,12 +152,6 @@ export function DocumentTemplateDetailPage(props: { id: number }): JSX.Element {
 						</ol>
 					</Show>
 				</section>
-
-				<Show when={template()}>
-					{(row: () => DocumentTemplateRow) => (
-						<CustomerTexts template={row()} setError={setError} />
-					)}
-				</Show>
 			</DetailShell>
 
 			<InlineError message={error()} />

@@ -6,7 +6,9 @@ import {
 	IconServer,
 	IconStack3,
 } from '@tabler/icons-solidjs'
+import { templateNeeds } from 'shared/src/documents'
 import { createSignal, type JSX, Show } from 'solid-js'
+import { fetch_all_document_templates } from '../../api/document_templates'
 import { fetch_drawings } from '../../api/floorplan_drawings'
 import {
 	delete_site,
@@ -26,11 +28,16 @@ import {
 	SpecSheetComments,
 	useDetailDelete,
 } from '../../components/detail_page'
+import {
+	DocumentExportDialog,
+	type ExportTemplate,
+	exportDropdown,
+} from '../../components/document_export_dialog'
 import { InlineError } from '../../components/feedback'
-import { ExportButton, PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
-import { createDerived, createRecord, createRowsFor } from '../../lib/resource'
+import { createDerived, createRecord, createRows, createRowsFor } from '../../lib/resource'
 import { siteGroupTrail } from '../../lib/trails'
+import { type DeviceRoleGroup, deviceGroupHref } from '../devices/links'
 import { useSitePages } from '../integrations/cards'
 import { SiteTree } from './overview'
 
@@ -60,7 +67,7 @@ function SiteAddress(props: {
  */
 export function SiteDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const [printing, setPrinting] = createSignal(false)
+	const [printing, setPrinting] = createSignal<ExportTemplate | null>(null)
 	const id = (): number => props.id
 	const [site] = createRecord(id, fetch_site, setError)
 	const [counts] = createRecord(id, fetch_site_counts, setError)
@@ -80,12 +87,18 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 		setError,
 	)
 
+	const [templates] = createRows(fetch_all_document_templates)
+	const printable = (): ExportTemplate[] =>
+		(templates() ?? []).filter(
+			(template: ExportTemplate) => templateNeeds(template.sections).site,
+		)
+
 	const images = createOwnerImages({ site_id: props.id }, setError)
 	const externalPages = useSitePages(id, tenantId)
 
-	/** The site's active devices of these roles (the list adds their child roles). */
-	const devicesHref = (roles: number[]): string =>
-		`/devices?site=${props.id}&kind=device&status=active&role=${roles.join(',')}`
+	/** The site's active devices of a role group. */
+	const devicesHref = (roleGroup: DeviceRoleGroup, roles: number[]): string =>
+		deviceGroupHref(`site=${props.id}&kind=device`, roleGroup, roles)
 	const stats = (): DetailStat[] => {
 		const c = counts()
 		if (!c) {
@@ -104,28 +117,28 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 				count: c.pcs,
 				noun: 'tenant.pcs',
 				icon: IconDeviceDesktop,
-				href: devicesHref(c.device_roles.pc),
+				href: devicesHref('pc', c.device_roles.pc),
 			},
 			{
 				key: 'servers',
 				count: c.servers,
 				noun: 'site.servers',
 				icon: IconServer,
-				href: devicesHref(c.device_roles.server),
+				href: devicesHref('server', c.device_roles.server),
 			},
 			{
 				key: 'network-devices',
 				count: c.network_devices,
 				noun: 'tenant.networkComponents',
 				icon: IconNetwork,
-				href: devicesHref(c.device_roles.network),
+				href: devicesHref('network', c.device_roles.network),
 			},
 			{
 				key: 'other-devices',
 				count: c.other_devices,
 				noun: 'tenant.otherDevices',
 				icon: IconDevices,
-				href: devicesHref(c.device_roles.other),
+				href: devicesHref('other', c.device_roles.other),
 			},
 			{
 				key: 'locations',
@@ -159,15 +172,20 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 					name={site()?.name}
 					editHref={`/sites/${props.id}/edit`}
 					onDelete={handleDelete}
-					viewActions={<ExportButton onClick={() => setPrinting(true)} />}
+					dropdowns={
+						tenantId() === undefined ? [] : [exportDropdown(printable(), setPrinting)]
+					}
 				/>
-				<Show when={printing()}>
-					<PrintDialog
-						kind="site_doc"
-						id={props.id}
-						name={site()?.name ?? ''}
-						on_close={() => setPrinting(false)}
-					/>
+				<Show when={printing()} keyed>
+					{(template: ExportTemplate) => (
+						<DocumentExportDialog
+							template={template}
+							tenantId={site()?.tenant_id}
+							siteId={props.id}
+							subject={site()?.name}
+							on_close={() => setPrinting(null)}
+						/>
+					)}
 				</Show>
 				<DetailSubtitle description={site()?.description} externalPages={externalPages()} />
 				<DetailStats label={t('site.related')} stats={stats()} />

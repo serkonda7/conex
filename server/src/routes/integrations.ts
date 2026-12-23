@@ -36,17 +36,21 @@ import {
 	M365ConnectSchema,
 	M365ConsentLinkQuerySchema,
 	M365TenantParamsSchema,
+	NeighborImportSchema,
 	type IntegrationProvider as ProviderId,
 	supportsVmMatching,
 	TerraUploadSchema,
 	TICKET_FILE_MAX_BYTES,
 	TICKET_FILES_MAX,
+	type TicketCommentCreated,
+	TicketCommentCreateSchema,
 	TicketCreateSchema,
 	TicketFileParamsSchema,
 	TicketListQuerySchema,
 	TicketParamsSchema,
 } from 'shared/src/schemas'
 import {
+	can,
 	checkListTenantParam,
 	checkTenant,
 	checkTenants,
@@ -70,6 +74,7 @@ import { createExternalEmployee } from '../integrations/create_employee'
 import { setDeviceRoleIds } from '../integrations/device_scope'
 import { importExternalDevice } from '../integrations/import_device'
 import { importExternalEmployees } from '../integrations/import_employees'
+import { importNeighbor } from '../integrations/import_neighbor'
 import {
 	acceptMismatch,
 	deleteLink,
@@ -86,7 +91,13 @@ import {
 } from '../integrations/links'
 import { connectTenant, consentLink } from '../integrations/m365/consent'
 import { deleteM365Tenant, listM365Tenants } from '../integrations/m365/tenants'
-import { buildReport, deviceStatus, employeeStatus, tenantStatus } from '../integrations/report'
+import {
+	buildReport,
+	deviceStatus,
+	employeeStatus,
+	tenantStatus,
+	vmStatus,
+} from '../integrations/report'
 import { readDevice, readEmployee, readTenant, readTenants } from '../integrations/snapshot'
 import {
 	createIntegration,
@@ -100,6 +111,7 @@ import {
 import { getSyncRun, startSync } from '../integrations/sync'
 import { lastTerraImport, previewTerra } from '../integrations/terra'
 import {
+	commentTicket,
 	createTicket,
 	downloadTicketFile,
 	getTicket,
@@ -116,7 +128,7 @@ import {
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
-import { devices, sites, tenants } from '../schema'
+import { devices, employees, sites, tenants } from '../schema'
 import { auditRequest } from '../util/audit'
 import { peer_ip } from '../util/client_ip'
 import { contentDisposition, jsonError } from '../util/http'
@@ -197,12 +209,13 @@ async function auditDeviceWrite(
 }
 
 /**
- * Audit log entry for a ticket opened in an external system; `ip` is read
+ * Audit log entry for a ticket opened or commented on in an external system; `ip` is read
  * before the provider call (see `auditDeviceWrite`).
  */
-async function auditTicketCreate(
+async function auditTicket(
 	c: Context,
 	ip: string,
+	event: 'integration.ticket_create' | 'integration.ticket_comment',
 	detail: Omit<AuditTicketDetail, 'tenant_name' | 'device_name'>,
 ): Promise<void> {
 	const db = getDb()
@@ -221,7 +234,7 @@ async function auditTicketCreate(
 	await auditRequest(
 		c,
 		{
-			event: 'integration.ticket_create',
+			event,
 			username: actor.username,
 			user_id: actor.id,
 			detail: {
@@ -232,6 +245,19 @@ async function auditTicketCreate(
 		},
 		ip,
 	)
+}
+
+/** Name a ticket comment is signed with: the requester's employee, else the username. */
+async function commentAuthor(c: Context): Promise<string> {
+	const user = requestUser(c)
+	const [employee] =
+		user.employee_id === null
+			? []
+			: await getDb()
+					.select({ name: employees.name })
+					.from(employees)
+					.where(eq(employees.id, user.employee_id))
+	return employee?.name || user.username
 }
 
 /** Tenant of a device in the requester's scope, or the 404/403 response. */
@@ -396,9 +422,10 @@ async function scopeCompany(
  * like tenants themselves; device and employee links follow the object's
  * tenant scope.
  * External company lists are global-only: scoped users must not see other
- * customers. `tickets.create` opens tickets for tenants in scope and lists
- * their open tickets, shows one with its files and lists the devices and
- * employees a ticket can name.
+ * customers. `tickets.write` opens tickets for tenants in scope and lists
+ * their open tickets, shows one with its files and comments, adds to it and
+ * lists the devices and employees a ticket can name; `tickets.manage` also
+ * sees the internal comments of a ticket.
  * `integrations.write` may also create conex devices in the external system,
  * overwrite external device fields with conex values and (with `edit`)
  * import external employees into conex.
@@ -575,7 +602,7 @@ export const integrationsApp = new Hono()
 	)
 	.post(
 		'/:provider/tickets',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		ticketUploadLimit,
 		vValidator('form', TicketCreateSchema, onValidationError),
@@ -589,7 +616,7 @@ export const integrationsApp = new Hono()
 			const ip = peer_ip(c)
 			const res = await createTicket(provider, input)
 			if (Result.isOk(res)) {
-				await auditTicketCreate(c, ip, {
+				await auditTicket(c, ip, 'integration.ticket_create', {
 					provider,
 					ticket_id: res.value.id,
 					title: input.title,
@@ -602,7 +629,7 @@ export const integrationsApp = new Hono()
 	)
 	.get(
 		'/:provider/tickets',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
@@ -615,7 +642,7 @@ export const integrationsApp = new Hono()
 	)
 	.get(
 		'/:provider/tickets/targets',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
@@ -628,7 +655,7 @@ export const integrationsApp = new Hono()
 	)
 	.get(
 		'/:provider/tickets/:ticket',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', TicketParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
@@ -637,12 +664,47 @@ export const integrationsApp = new Hono()
 				return tenant
 			}
 			const { provider, ticket } = c.req.valid('param')
-			return sendResult(c, await getTicket(provider, tenant, ticket))
+			const internal = can(requestUser(c), 'tickets.manage')
+			return sendResult(c, await getTicket(provider, tenant, ticket, internal))
+		},
+	)
+	.post(
+		'/:provider/tickets/:ticket/comments',
+		requirePermissionMiddleware('tickets.write'),
+		vValidator('param', TicketParamsSchema, onValidationError),
+		vValidator('query', TicketListQuerySchema, onValidationError),
+		ticketUploadLimit,
+		vValidator('form', TicketCommentCreateSchema, onValidationError),
+		async (c) => {
+			const tenant = ticketTenant(c, c.req.valid('query').tenant)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			const { provider, ticket } = c.req.valid('param')
+			const ip = peer_ip(c)
+			const res = await commentTicket(
+				provider,
+				tenant,
+				ticket,
+				await commentAuthor(c),
+				c.req.valid('form'),
+			)
+			if (Result.isError(res)) {
+				return sendResult(c, res)
+			}
+			const { title, warnings } = res.value
+			await auditTicket(c, ip, 'integration.ticket_comment', {
+				provider,
+				ticket_id: ticket,
+				title,
+				tenant_id: tenant,
+			})
+			return sendCreated(c, Result.ok<TicketCommentCreated>({ warnings }))
 		},
 	)
 	.get(
 		'/:provider/tickets/:ticket/files/:kind/:file',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', TicketFileParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
@@ -798,6 +860,20 @@ export const integrationsApp = new Hono()
 				return tenant
 			}
 			return c.json(await deviceStatus(provider, id))
+		},
+	)
+	.get(
+		'/:provider/vm-status/:id',
+		requirePermissionMiddleware('view'),
+		vValidator('param', IntegrationEntityParamsSchema, onValidationError),
+		requireConfiguredMiddleware,
+		async (c) => {
+			const { provider, id } = c.req.valid('param')
+			const tenant = await loadDeviceTenant(c, id, 'virtual_machine')
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			return c.json(await vmStatus(provider, id))
 		},
 	)
 	.get(
@@ -1077,6 +1153,23 @@ export const integrationsApp = new Hono()
 				return denied
 			}
 			return sendCreated(c, await importExternalDevice(provider, input, requestUser(c).id))
+		},
+	)
+	.post(
+		'/unifi/devices/import-neighbor',
+		vValidator('json', NeighborImportSchema, onValidationError),
+		async (c) => {
+			const input = c.req.valid('json')
+			const denied =
+				requirePermission(c, 'integrations.write') ?? requirePermission(c, 'edit')
+			if (denied) {
+				return denied
+			}
+			const tenant = await loadDeviceTenant(c, input.device_id)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			return sendCreated(c, await importNeighbor(input, requestUser(c).id))
 		},
 	)
 	.put(

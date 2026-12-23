@@ -11,19 +11,30 @@ import {
 	type DocumentDataBlock,
 	type DocumentIssue,
 	type DocumentMessageKey,
+	type DocumentTemplateNeeds,
 	type DocumentTemplateSection,
 	type DocumentText,
+	isObjectBlock,
+	isReportBlock,
+	isSiteBlock,
+	type ReportDataBlock,
 	type TableBlock,
+	type TemplateDocOptions,
+	templateNeeds,
 } from 'shared/src/documents'
 import { extensionDisplay } from 'shared/src/phone'
 import { type BackupReport, primaryPhone, type ServiceWindow, WEEKDAYS } from 'shared/src/schemas'
 import { type TenantContactPersonJson, tenantContactPersonsOf } from '../db/contacts'
 import { type DeviceListItem, listDevices } from '../db/devices'
 import { documentTextRevisions } from '../db/document_texts'
+import { ValidationError } from '../db/errors'
 import { getServiceLevel, listPriorities } from '../db/service_catalog'
 import type { TenantDetail } from '../db/tenancy'
-import { NONE } from './builders/rack_sheet'
+import { loadObjectData, type ObjectData, spansColumns } from './object_blocks'
+import { NONE } from './rack_blocks'
 import type { BuildContext } from './registry'
+import { buildReportBlocks } from './report_blocks'
+import { buildSiteBlock, loadSiteData, type SiteData } from './site_blocks'
 
 /** Above this a tenant is beyond what a printed document can hold. */
 const ALL = 100_000
@@ -69,7 +80,21 @@ export interface TenantData {
 	templateId: number
 	/** Section keys to headings, for the revision history. */
 	headings: Map<string, string>
+	/** Headings of the printed chapters. */
+	chapters: string[]
 	context: BuildContext
+	options: TemplateDocOptions
+	needs: DocumentTemplateNeeds
+	author: string
+	now: Date
+	/** The documented rack, room or patch panel; null without a block about one. */
+	object: ObjectData | null
+	/** Printed on landscape pages. */
+	landscape: boolean
+	/** The documented site, that of the object if there is one; null without a block about one. */
+	site: SiteData | null
+	/** The built report blocks. */
+	report: Map<ReportDataBlock, Block[]>
 	/** All devices and VMs of the tenant that are not decommissioned, by name. */
 	systems: System[]
 	/** Systems with a restore plan, in restore order (those without an order last). */
@@ -88,11 +113,55 @@ const CONTACT_BLOCKS: ReadonlySet<DocumentDataBlock> = new Set(['contacts', 'esc
 /** Loads what the blocks of `sections` need. */
 export async function loadTenantData(
 	tenant: TenantDetail,
-	templateId: number,
+	template: { id: number; landscape: boolean },
 	sections: readonly DocumentTemplateSection[],
-	context: BuildContext,
-): Promise<TenantData> {
+	options: TemplateDocOptions,
+	{ context, author, now }: Pick<TenantData, 'context' | 'author' | 'now'>,
+): Promise<Result<TenantData, Error>> {
 	const used = new Set(sections.flatMap((section) => section.blocks))
+	const needs = templateNeeds(sections)
+	let object: ObjectData | null = null
+	let landscape = template.landscape
+	if (needs.object !== null) {
+		if (options.object === undefined) {
+			return Result.err(new ValidationError(`This document needs a ${needs.object}`))
+		}
+		const beside = landscape && sections.some((section) => spansColumns(section.blocks))
+		const loaded = await loadObjectData(needs.object, options.object, tenant.id, {
+			used: new Set([...used].filter(isObjectBlock)),
+			beside,
+			elevations: options.elevations,
+			scope: context.scope,
+		})
+		if (Result.isError(loaded)) {
+			return loaded
+		}
+		object = loaded.value
+		// Too long for one page beside the drawings: portrait pages hold more rows.
+		landscape &&= !beside || object.beside
+	}
+	let site: SiteData | null = null
+	if ([...used].some(isSiteBlock)) {
+		const siteId = object ? object.siteId : options.site
+		if (siteId === undefined || siteId === null) {
+			return Result.err(new ValidationError('This document needs a site'))
+		}
+		const loaded = await loadSiteData(siteId, tenant.id, { options, landscape }, context, now)
+		if (Result.isError(loaded)) {
+			return loaded
+		}
+		site = loaded.value
+	}
+	const report = await buildReportBlocks(
+		[...used].filter(isReportBlock),
+		tenant,
+		options.period,
+		context,
+		now,
+	)
+	if (Result.isError(report)) {
+		return report
+	}
 	const needsSystems = [...used].some((block) => SYSTEM_BLOCKS.has(block))
 	const needsContacts = [...used].some((block) => CONTACT_BLOCKS.has(block))
 	const [list, contactPersons] = await Promise.all([
@@ -120,15 +189,24 @@ export async function loadTenantData(
 				(a.plan.restore_order ?? Number.MAX_SAFE_INTEGER) -
 				(b.plan.restore_order ?? Number.MAX_SAFE_INTEGER),
 		)
-	return {
+	return Result.ok({
 		tenant,
-		templateId,
+		templateId: template.id,
 		headings: new Map(sections.map((section) => [section.key, section.heading])),
+		chapters: sections.flatMap((section) => (section.level === 1 ? [section.heading] : [])),
 		context,
+		options,
+		needs,
+		author,
+		now,
+		object,
+		landscape,
+		site,
+		report: report.value,
 		systems,
 		planned,
 		contacts: contactPersons.filter((contact) => contact.active),
-	}
+	})
 }
 
 export const key = (
@@ -176,11 +254,17 @@ function subsection(heading: DocumentMessageKey, blocks: Block[]): Block {
 	return { type: 'section', heading: key(heading), level: 3, blocks }
 }
 
-export function formatDate(date: Date): string {
+export function formatDate(date: Date, time = false): string {
 	return new Intl.DateTimeFormat(DOCUMENT_LOCALE, {
 		dateStyle: 'medium',
+		...(time ? { timeStyle: 'short' as const } : {}),
 		timeZone: 'Europe/Berlin',
 	}).format(date)
+}
+
+/** `20261214-0915`: identifies one export of a document. */
+export function version(date: Date): string {
+	return date.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
 }
 
 /** `90` → `1 h 30 min`, the same in both languages. */
@@ -210,7 +294,7 @@ const hasBackup = (system: System): boolean => system.item.modules.backup !== un
 
 function reportOf(system: System): BackupReport | null {
 	const report = system.item.modules.backup?.report
-	return typeof report === 'object' ? report : null
+	return typeof report === 'object' && !Array.isArray(report) ? report : null
 }
 
 /** A number as dialed: extensions are completed with the tenant's main number. */
@@ -627,12 +711,76 @@ function signatures(): DataBlockOutput {
 	}
 }
 
+/** When, by whom and with which options and chapters the document was exported. */
+function exportInfo(data: TenantData): DataBlockOutput {
+	const { needs, options, now } = data
+	return {
+		blocks: [
+			{
+				type: 'section',
+				heading: key('document.exportInfo'),
+				level: 2,
+				toc: true,
+				blocks: [
+					{
+						type: 'key_values',
+						items: [
+							{ label: key('document.exportedAt'), value: formatDate(now, true) },
+							{ label: key('document.author'), value: data.author },
+							{ label: key('document.version'), value: version(now) },
+							...(needs.elevations
+								? [
+										{
+											label: key('document.elevations'),
+											value: key(
+												options.elevations === 'front'
+													? 'document.elevationsFront'
+													: 'document.elevationsBoth',
+											),
+										},
+									]
+								: []),
+							...(needs.days
+								? [
+										{
+											label: key('document.period'),
+											value: key('document.periodDays', {
+												days: options.days,
+											}),
+										},
+									]
+								: []),
+						],
+					},
+					table(
+						['document.sections'],
+						data.chapters.map((heading) => [heading]),
+					),
+				],
+			},
+		],
+		issues: [],
+	}
+}
+
 /** The blocks and issues of one data block. */
 export async function buildDataBlock(
 	block: DocumentDataBlock,
 	data: TenantData,
 ): Promise<Result<DataBlockOutput, Error>> {
+	if (isReportBlock(block)) {
+		return Result.ok({ blocks: data.report.get(block) ?? [], issues: [] })
+	}
+	if (isObjectBlock(block)) {
+		return Result.ok({ blocks: data.object?.blocks.get(block) ?? [], issues: [] })
+	}
+	if (isSiteBlock(block)) {
+		const blocks = data.site ? await buildSiteBlock(block, data.site) : Result.ok([])
+		return Result.isError(blocks) ? blocks : Result.ok({ blocks: blocks.value, issues: [] })
+	}
 	switch (block) {
+		case 'export_info':
+			return Result.ok(exportInfo(data))
 		case 'tenant_info':
 			return Result.ok(tenantInfo(data))
 		case 'contacts':

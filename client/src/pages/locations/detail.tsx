@@ -22,11 +22,11 @@ import {
 	DetailStats,
 	useDetailDelete,
 } from '../../components/detail_page'
+import { useObjectExport } from '../../components/document_export_dialog'
 import { useCreateDrawing } from '../../components/drawn_plan_link'
 import { InlineError } from '../../components/feedback'
 import { LocationName } from '../../components/location_name'
 import { PlanButton, storeyTopDown, treeIndent } from '../../components/plan_tree'
-import { ExportButton, PrintDialog } from '../../components/print_dialog'
 import { t } from '../../i18n'
 import { locationTypeLabel } from '../../i18n/labels'
 import { locationTypeIcon } from '../../lib/icons'
@@ -122,11 +122,16 @@ function LocationTree(props: {
  */
 export function LocationDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const [printing, setPrinting] = createSignal(false)
 	const id = (): number => props.id
 	const [location] = createRecord(id, fetch_location, setError)
 	const siteId = (): number | undefined => location()?.site_id
 	const parentId = (): number | null | undefined => location()?.parent_id
+	const sheets = useObjectExport({
+		kind: () => (location()?.type === 'room' ? 'room' : null),
+		id: props.id,
+		tenantId: () => location()?.tenant_id,
+		name: () => location()?.name,
+	})
 	const [site] = createRecord(siteId, fetch_site, setError)
 	const trail = createDerived(
 		() => ({ site: site(), parent: parentId() ?? null }),
@@ -217,20 +222,9 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 					name={location()?.name}
 					editHref={`/locations/${props.id}/edit`}
 					onDelete={handleDelete}
-					viewActions={
-						<Show when={location()?.type === 'room'}>
-							<ExportButton onClick={() => setPrinting(true)} />
-						</Show>
-					}
+					dropdowns={sheets.dropdowns()}
 				/>
-				<Show when={printing()}>
-					<PrintDialog
-						kind="room_sheet"
-						id={props.id}
-						name={location()?.name ?? ''}
-						on_close={() => setPrinting(false)}
-					/>
-				</Show>
+				<sheets.Dialog />
 				<div class="detail-subheading">
 					<span>
 						<Pill

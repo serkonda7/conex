@@ -1,5 +1,5 @@
 import { IconCheck } from '@tabler/icons-solidjs'
-import { createSignal, type JSX, Show } from 'solid-js'
+import { type JSX, Show } from 'solid-js'
 import {
 	type DeviceRoleListRow,
 	type DeviceRoleSort,
@@ -8,7 +8,7 @@ import {
 } from '../../api/device_roles'
 import { descriptionColumn } from '../../components/data_table'
 import { IconLabel } from '../../components/icon_label'
-import { EntityListPage, useEntityList } from '../../components/list_page'
+import { EntityListPage, useEntityList, useQueryFilterList } from '../../components/list_page'
 import { TreeName } from '../../components/tree_name'
 import { t, tp } from '../../i18n'
 import { deviceRoleLabel } from '../../i18n/labels'
@@ -21,7 +21,7 @@ import { deviceRoleIcon } from '../../lib/icons'
  * in a row menu.
  */
 export function DeviceRolesPage(): JSX.Element {
-	const [filterCanHostVms, setFilterCanHostVms] = createSignal<string[]>([])
+	const [filterCanHostVms, setFilterCanHostVms] = useQueryFilterList('can_host_vms')
 	const tree = createCollapsedTree('device-roles')
 	const list = useEntityList({
 		noun: 'noun.deviceRole',

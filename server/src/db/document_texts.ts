@@ -7,26 +7,28 @@
  */
 import { Result } from 'better-result'
 import { and, desc, eq, sql } from 'drizzle-orm'
+import type { DocumentTextBody } from 'shared/src/documents'
 import { document_texts, object_changes, tenants } from '../schema'
 import { nowSeconds } from '../util/time'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb } from './connection'
 import { getDocumentTemplate } from './document_templates'
-import { NotFoundError, ValidationError } from './errors'
+import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { tryWrite } from './list'
 
 /** One stored section text. */
 export type DocumentTextRow = typeof document_texts.$inferSelect
 
+const TEXT_CHANGED = 'The text was changed in the meantime'
+
 /**
- * Change-log snapshot: the section named `template / heading`, with the
- * length of its text instead of the text, so long texts don't fill the log.
+ * Change-log snapshot: the section named `template / heading`, with its full
+ * text, so an earlier one can be taken from the log.
  */
-type DocumentTextSnapshot = Omit<DocumentTextRow, 'body'> & { name: string; characters: number }
+type DocumentTextSnapshot = DocumentTextRow & { name: string }
 
 function snapshotOf(row: DocumentTextRow, name: string): DocumentTextSnapshot {
-	const { body, ...rest } = row
-	return { ...rest, name, characters: body.length }
+	return { ...row, name }
 }
 
 async function tenantExists(tenantId: number): Promise<boolean> {
@@ -94,13 +96,14 @@ async function storedText(
 /**
  * Sets one section's Markdown, which also counts as a review. An empty (or
  * whitespace-only) body removes the section's text; returns the stored row,
- * or `null` after a removal.
+ * or `null` after a removal. Refused with a `ConflictError` when the stored
+ * body is no longer `base`, the one the edit started from.
  */
 export async function setDocumentText(
 	tenantId: number,
 	templateId: number,
 	key: string,
-	body: string,
+	{ body, base }: DocumentTextBody,
 	userId: number,
 ): Promise<Result<DocumentTextRow | null, Error>> {
 	const name = await sectionName(templateId, key)
@@ -111,15 +114,25 @@ export async function setDocumentText(
 		return Result.err(new NotFoundError('Tenant not found'))
 	}
 	const before = await storedText(tenantId, templateId, key)
+	if ((before?.body ?? '') !== base) {
+		return Result.err(new ConflictError(TEXT_CHANGED))
+	}
+	// Each write repeats the check in SQL: another save may land in between.
+	const unchanged = before
+		? and(eq(document_texts.id, before.id), eq(document_texts.body, base))
+		: undefined
 	if (body.trim() === '') {
 		if (!before) {
 			return Result.ok(null)
 		}
 		const deleted = await tryWrite(() =>
-			getDb().delete(document_texts).where(eq(document_texts.id, before.id)),
+			getDb().delete(document_texts).where(unchanged).returning({ id: document_texts.id }),
 		)
 		if (Result.isError(deleted)) {
 			return deleted
+		}
+		if (deleted.value.length === 0) {
+			return Result.err(new ConflictError(TEXT_CHANGED))
 		}
 		await logDelete('document_text', snapshotOf(before, name.value))
 		return Result.ok(null)
@@ -127,25 +140,25 @@ export async function setDocumentText(
 	const now = nowSeconds()
 	const changed = { body, updated_at: now, updated_by: userId, reviewed_at: now }
 	const written = await tryWrite(() =>
-		getDb()
-			.insert(document_texts)
-			.values({ tenant_id: tenantId, template_id: templateId, section: key, ...changed })
-			.onConflictDoUpdate({
-				target: [
-					document_texts.tenant_id,
-					document_texts.template_id,
-					document_texts.section,
-				],
-				set: changed,
-			})
-			.returning(),
+		before
+			? getDb().update(document_texts).set(changed).where(unchanged).returning()
+			: getDb()
+					.insert(document_texts)
+					.values({
+						tenant_id: tenantId,
+						template_id: templateId,
+						section: key,
+						...changed,
+					})
+					.onConflictDoNothing()
+					.returning(),
 	)
 	if (Result.isError(written)) {
 		return written
 	}
 	const row = written.value[0]
 	if (!row) {
-		return Result.err(new NotFoundError('Document text could not be saved'))
+		return Result.err(new ConflictError(TEXT_CHANGED))
 	}
 	const after = snapshotOf(row, name.value)
 	if (before) {

@@ -16,6 +16,8 @@ export function use_saved_list<T>(
 	items: Accessor<T[]>
 	onChange: (next: T[]) => void
 	error: Accessor<string | null>
+	/** Whether the first answer (or failure) arrived. */
+	loaded: Accessor<boolean>
 } {
 	const [error, setError] = createSignal<string | null>(null)
 	const [list, { mutate, refetch }] = createRecord(() => table, fetch, setError)
@@ -55,5 +57,5 @@ export function use_saved_list<T>(
 		})
 	}
 
-	return { items: () => draft() ?? list() ?? [], onChange, error }
+	return { items: () => draft() ?? list() ?? [], onChange, error, loaded: () => !list.loading }
 }

@@ -15,6 +15,8 @@ import {
 	integrationAccess,
 	OBJECT_PERMISSIONS,
 	objectAccess,
+	TICKET_PERMISSIONS,
+	ticketAccess,
 } from './object_access'
 
 /**
@@ -74,8 +76,8 @@ export function RolesPage(): JSX.Element {
 
 /**
  * Permissions as short pills (full label as tooltip): view/edit/delete
- * collapse to one object access pill and the integration permissions to
- * one integration access pill, the billing permissions to one billing pill, matching the role form, and a role
+ * collapse to one object access pill, the integration, ticket and billing
+ * permissions to one access pill each, matching the role form, and a role
  * granting every permission to a single "All permissions" pill.
  */
 function PermissionPills(props: { list: Permission[] }): JSX.Element {
@@ -87,12 +89,14 @@ function PermissionPills(props: { list: Permission[] }): JSX.Element {
 	}
 	const level = (): string => objectAccess(props.list)
 	const integrations = (): string => integrationAccess(props.list)
+	const tickets = (): string => ticketAccess(props.list)
 	const billing = (): string => billingAccess(props.list)
 	const others = (): Permission[] =>
 		props.list.filter(
 			(p) =>
 				!OBJECT_PERMISSIONS.includes(p) &&
 				!INTEGRATION_PERMISSIONS.includes(p) &&
+				!TICKET_PERMISSIONS.includes(p) &&
 				!BILLING_PERMISSIONS.includes(p),
 		)
 	return (
@@ -110,6 +114,13 @@ function PermissionPills(props: { list: Permission[] }): JSX.Element {
 						{t('role.integrationAccessBadge', {
 							level: objectAccessLabel(integrations()),
 						})}
+					</Pill>
+				</li>
+			</Show>
+			<Show when={tickets() !== ''}>
+				<li>
+					<Pill variant="neutral">
+						{t('role.ticketAccessBadge', { level: objectAccessLabel(tickets()) })}
 					</Pill>
 				</li>
 			</Show>

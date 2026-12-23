@@ -9,6 +9,7 @@ import {
 	type AiChoiceJson,
 	BILLING_CUTOFF_LAST_FRIDAY,
 	type BillingCutoff,
+	formatDeviceId,
 } from 'shared/src/schemas'
 import type { InputEventAndTarget } from 'shared/src/types'
 import { createResource, createSignal, type JSX, Show } from 'solid-js'
@@ -281,6 +282,8 @@ function SettingsForm(props: {
 	const [choices, setChoices] = createSignal(props.settings.ai_choices)
 	const [cutoff, setCutoff] = createSignal(cutoffValue(props.settings.billing_cutoff))
 	const [logoId, setLogoId] = createSignal(props.settings.logo_attachment_id)
+	const initialDeviceId = formatDeviceId(props.settings.next_device_id ?? '')
+	const [nextDeviceId, setNextDeviceId] = createSignal(initialDeviceId)
 	const [error, setError] = createSignal<string | null>(null)
 	const [saved, setSaved] = createSignal(false)
 	const action = useAction(setError)
@@ -296,6 +299,10 @@ function SettingsForm(props: {
 				// Rows without a model (typed ids left blank) are dropped.
 				ai_choices: choices().filter((c) => c.id !== ''),
 				billing_cutoff: cutoffOf(cutoff()),
+				// Unchanged keeps the counter; empty resets it to the default.
+				...(nextDeviceId() !== initialDeviceId && {
+					next_device_id: nextDeviceId() || null,
+				}),
 			})
 			if (Result.isOk(res)) {
 				next = res.value
@@ -351,6 +358,19 @@ function SettingsForm(props: {
 						options={cutoffOptions()}
 						emptyLabel={t('billing.cutoffLastDay')}
 						hint={<Hint>{t('billing.cutoffDayHint')}</Hint>}
+					/>
+				</SettingsSection>
+				<SettingsSection title={t('globalSettings.sectionDevices')}>
+					<TextField
+						id="global-settings-next-device-id"
+						label={t('globalSettings.nextDeviceId')}
+						placeholder="100 000"
+						inputmode="numeric"
+						maxLength={7}
+						pattern="\d{3} ?\d{3}"
+						value={nextDeviceId()}
+						onInput={setNextDeviceId}
+						hint={<Hint>{t('globalSettings.nextDeviceIdHint')}</Hint>}
 					/>
 				</SettingsSection>
 				<div class="form-actions">

@@ -63,6 +63,18 @@ export function macSearchCondition(search: string, column: SQLWrapper): SQL | un
 	return sql`replace(${column}, ':', '') ILIKE ${searchPattern(digits)} ESCAPE '\\'`
 }
 
+/**
+ * Extra search arm for a device ID column: a query typed with spaces as shown
+ * (`123 456`) matches the stored digits. `undefined` unless it has spaces
+ * between digits only.
+ */
+export function deviceIdSearchCondition(search: string, column: SQLWrapper): SQL | undefined {
+	if (!/^\d[\d\s]*\d$/.test(search) || !/\s/.test(search)) {
+		return undefined
+	}
+	return sql`${column} LIKE ${searchPattern(search.replace(/\s/g, ''))} ESCAPE '\\'`
+}
+
 /** Sort direction for a list `order` param. */
 export function orderOf(column: SQLWrapper, order: 'asc' | 'desc'): SQL {
 	return order === 'desc' ? desc(column) : asc(column)

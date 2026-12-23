@@ -10,6 +10,7 @@ export function SectionBlockView(props: { block: SectionBlock }): JSX.Element {
 	return (
 		<section
 			class="print-section"
+			data-section={props.block.key}
 			classList={{
 				'print-toc': props.block.toc,
 				'print-break-before': props.block.break_before,

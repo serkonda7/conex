@@ -9,7 +9,7 @@ import type {
 	VmInterfaceJson,
 	VmInterfaceUpdate,
 } from 'shared/src/schemas'
-import { device_roles, devices, virtual_machines, vm_interfaces } from '../schema'
+import { clusters, device_roles, devices, virtual_machines, vm_interfaces } from '../schema'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { checkDeviceRoleExists } from './device_roles'
@@ -42,30 +42,57 @@ export const virtualMachineColumns: ReturnType<typeof getTableColumns<typeof vir
 }
 
 // ---------------------------------------------------------------------------
-// Virtual machines: run on a host device or have no host (cloud / IaaS).
+// Virtual machines: run on a host device, on a cluster (as a whole: a node
+// of a cluster hosts none itself) or have no host (cloud / IaaS).
 // A hosted VM carries its host's tenant (copied on create and host change,
 // re-synced by `retenantHostedVms` when the host moves tenant); a client
 // `tenant_id` for a hosted VM is rejected. A detached VM keeps its tenant.
-// Names are unique per host; hostless VMs are unique per tenant (or among
+// Names are unique per host or cluster; hostless VMs are unique per tenant (or among
 // the hostless VMs without a tenant).
 // ---------------------------------------------------------------------------
 
 const NAME_IN_USE_ON_HOST = 'This host already runs a virtual machine with this name'
+const NAME_IN_USE_ON_CLUSTER = 'This cluster already runs a virtual machine with this name'
 const NAME_IN_USE_HOSTLESS = 'A virtual machine without host already uses this name'
 const TENANT_FROM_HOST = 'A virtual machine on a host takes its tenant from the host'
+const HOST_IN_CLUSTER = 'The host device belongs to a cluster; choose the cluster as host'
+const TWO_HOSTS = 'A virtual machine runs on either a host device or a cluster'
 const HOST_ROLE_CANNOT_HOST = "The host device's role cannot host virtual machines"
 
+/** Where a VM runs: at most one id is set, none for a hostless VM. */
+type VmHost = Pick<VirtualMachineColumns, 'host_device_id' | 'cluster_id'>
+
 /**
- * Tenant of the host device, or a `NotFoundError` when it is missing. A newly
- * picked host (`newHost`) must have a role that can host VMs; VMs already on
- * a host stay valid when its role loses the flag.
+ * Tenant of the host device or cluster, or a `NotFoundError` when it is
+ * missing. A newly picked host device (`newHost`) must have a role that can
+ * host VMs and be no node of a cluster; VMs already on a host stay valid when
+ * its role loses the flag. Call only with a host set.
  */
-async function hostTenant(hostId: number, newHost: boolean): Promise<Result<number | null, Error>> {
+async function hostTenant(host: VmHost, newHost: boolean): Promise<Result<number | null, Error>> {
+	if (host.host_device_id !== null && host.cluster_id !== null) {
+		return Result.err(new ValidationError(TWO_HOSTS))
+	}
+	if (host.cluster_id !== null) {
+		const cluster = await findOne(clusters, eq(clusters.id, host.cluster_id))
+		return cluster
+			? Result.ok(cluster.tenant_id)
+			: Result.err(new NotFoundError('Cluster not found'))
+	}
+	return deviceHostTenant(host.host_device_id ?? 0, newHost)
+}
+
+async function deviceHostTenant(
+	hostId: number,
+	newHost: boolean,
+): Promise<Result<number | null, Error>> {
 	const host = await findOne(devices, eq(devices.id, hostId))
 	if (!host) {
 		return Result.err(new NotFoundError('Host device not found'))
 	}
 	if (newHost) {
+		if (host.cluster_id !== null) {
+			return Result.err(new ValidationError(HOST_IN_CLUSTER))
+		}
 		const role = await findOne(device_roles, eq(device_roles.id, host.device_role_id))
 		if (!role?.can_host_vms) {
 			return Result.err(new ValidationError(HOST_ROLE_CANNOT_HOST))
@@ -74,14 +101,16 @@ async function hostTenant(hostId: number, newHost: boolean): Promise<Result<numb
 	return Result.ok(host.tenant_id)
 }
 
-/** Maps a VM unique violation to the colliding name scope (host vs hostless). */
+/** Maps a VM unique violation to the colliding name scope (host, cluster or hostless). */
 function duplicateNameError(err: unknown): Error {
 	// The driver error (the `cause`) names the index; drizzle's message does not.
 	const violation = String(errOf(err).cause)
 	return new ConflictError(
 		violation.includes('virtual_machines_host_name_idx')
 			? NAME_IN_USE_ON_HOST
-			: NAME_IN_USE_HOSTLESS,
+			: violation.includes('virtual_machines_cluster_name_idx')
+				? NAME_IN_USE_ON_CLUSTER
+				: NAME_IN_USE_HOSTLESS,
 	)
 }
 
@@ -102,13 +131,16 @@ export function deviceHasVirtualMachines(deviceId: number): Promise<boolean> {
 export async function createVirtualMachine(
 	input: VirtualMachineCreate,
 ): Promise<Result<VirtualMachineRow, Error>> {
-	const hostId = input.host_device_id ?? null
+	const host: VmHost = {
+		host_device_id: input.host_device_id ?? null,
+		cluster_id: input.cluster_id ?? null,
+	}
 	let tenantId = input.tenant_id ?? null
-	if (hostId !== null) {
+	if (host.host_device_id !== null || host.cluster_id !== null) {
 		if (input.tenant_id !== undefined) {
 			return Result.err(new ValidationError(TENANT_FROM_HOST))
 		}
-		const tenant = await hostTenant(hostId, true)
+		const tenant = await hostTenant(host, true)
 		if (Result.isError(tenant)) {
 			return tenant
 		}
@@ -124,7 +156,7 @@ export async function createVirtualMachine(
 		}
 	}
 	const values: Omit<VirtualMachineColumns, 'id'> = {
-		host_device_id: hostId,
+		...host,
 		device_role_id: input.device_role_id,
 		status: input.status ?? 'active',
 		name: input.name,
@@ -155,13 +187,27 @@ export async function updateVirtualMachine(
 		return current
 	}
 	const node = current.value
-	const hostId = input.host_device_id !== undefined ? input.host_device_id : node.host_device_id
+	// Setting one kind of host alone replaces the other.
+	const host: VmHost = {
+		host_device_id:
+			input.host_device_id !== undefined
+				? input.host_device_id
+				: input.cluster_id != null
+					? null
+					: node.host_device_id,
+		cluster_id:
+			input.cluster_id !== undefined
+				? input.cluster_id
+				: input.host_device_id != null
+					? null
+					: node.cluster_id,
+	}
 	let tenantId = input.tenant_id !== undefined ? input.tenant_id : node.tenant_id
-	if (hostId !== null) {
+	if (host.host_device_id !== null || host.cluster_id !== null) {
 		if (input.tenant_id !== undefined) {
 			return Result.err(new ValidationError(TENANT_FROM_HOST))
 		}
-		const tenant = await hostTenant(hostId, hostId !== node.host_device_id)
+		const tenant = await hostTenant(host, host.host_device_id !== node.host_device_id)
 		if (Result.isError(tenant)) {
 			return tenant
 		}
@@ -185,12 +231,17 @@ export async function updateVirtualMachine(
 		}
 	}
 	const patch: Partial<VirtualMachineColumns> = pickDefined(input, [
-		'host_device_id',
 		'device_role_id',
 		'name',
 		'status',
 		'description',
 	])
+	if (host.host_device_id !== node.host_device_id) {
+		patch.host_device_id = host.host_device_id
+	}
+	if (host.cluster_id !== node.cluster_id) {
+		patch.cluster_id = host.cluster_id
+	}
 	if (tenantChanged) {
 		patch.tenant_id = tenantId
 	}

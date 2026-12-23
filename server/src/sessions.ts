@@ -11,10 +11,11 @@ import {
 import { getConfig } from './config'
 import { pruneAuditLog } from './db/audit'
 import { pruneChangelog } from './db/changelog'
-import { getDb, withTransaction } from './db/connection'
+import { type DbHandle, getDb, withTransaction } from './db/connection'
 import { deleteCounted } from './db/list'
 import { pruneNotifications } from './db/notifications'
 import { type ViewAsOwner, viewAsRole } from './db/roles'
+import { pruneRuns } from './db/runs'
 import { getSigningKey } from './keys'
 import { JWT_ALGO, type JwtPayload } from './middleware/auth'
 import {
@@ -86,26 +87,17 @@ function idleCutoff(now: number): number {
 }
 
 /**
- * Requester identity for `authMiddleware` in one statement: validates the
- * session (live, owned by `sub`, employee active), refreshes its idle window
- * at most every `SESSION_TOUCH_INTERVAL_S`, and loads the role name,
- * permissions and tenant scope live, so role and membership edits apply on
- * the next request. Null when any check fails; invalid sessions are left to
- * `sweepExpired`. A session viewing the app as another role gets that role's
- * permissions (`viewedRole`).
- *
- * Tenant scope: the employee's tenants in membership order (`[]` when none)
- * for employee-linked accounts, else the account's `user_tenants`, where
- * none (`jsonb_agg` over no rows) = null = global.
+ * Statement of {@link authenticate}, built once per database handle: it runs
+ * on every request, and building it cost more CPU than the rest of a request.
  */
-export async function authenticate(sid: string, sub: string): Promise<CurrentUser | null> {
-	const db = getDb()
-	const now = nowSeconds()
+// biome-ignore lint/nursery/useExplicitType: the row type is inferred from the select
+function prepareIdentityQuery(db: DbHandle) {
+	const now = sql.placeholder('now')
 	const live = and(
-		eq(sessions.id, sid),
+		eq(sessions.id, sql.placeholder('sid')),
 		isNull(sessions.replaced_at),
 		gt(sessions.expires_at, now),
-		gt(sessions.last_seen_at, idleCutoff(now)),
+		gt(sessions.last_seen_at, sql.placeholder('idle_cutoff')),
 	)
 	const session = db
 		.$with('s')
@@ -120,8 +112,8 @@ export async function authenticate(sid: string, sub: string): Promise<CurrentUse
 	const touch = db.$with('touch').as(
 		db
 			.update(sessions)
-			.set({ last_seen_at: now })
-			.where(and(live, lte(sessions.last_seen_at, now - SESSION_TOUCH_INTERVAL_S)))
+			.set({ last_seen_at: sql`${now}` })
+			.where(and(live, lte(sessions.last_seen_at, sql.placeholder('touch_before'))))
 			.returning({ id: sessions.id }),
 	)
 	// jsonb, not arrays: Bun's driver may return int arrays as `Int32Array`.
@@ -141,7 +133,7 @@ export async function authenticate(sid: string, sub: string): Promise<CurrentUse
 		})
 		.from(user_tenants)
 		.where(eq(user_tenants.user_id, users.id))
-	const rows = await db
+	return db
 		.with(session, touch)
 		.select({
 			id: users.id,
@@ -161,10 +153,43 @@ export async function authenticate(sid: string, sub: string): Promise<CurrentUse
 		.leftJoin(employees, eq(employees.id, users.employee_id))
 		.where(
 			and(
-				eq(users.username, normalize_username(sub)),
+				eq(users.username, sql.placeholder('username')),
 				or(isNull(users.employee_id), eq(employees.active, true)),
 			),
 		)
+		.prepare('authenticate')
+}
+
+const identityQueries = new WeakMap<DbHandle, ReturnType<typeof prepareIdentityQuery>>()
+
+/**
+ * Requester identity for `authMiddleware` in one statement: validates the
+ * session (live, owned by `sub`, employee active), refreshes its idle window
+ * at most every `SESSION_TOUCH_INTERVAL_S`, and loads the role name,
+ * permissions and tenant scope live, so role and membership edits apply on
+ * the next request. Null when any check fails; invalid sessions are left to
+ * `sweepExpired`. A session viewing the app as another role gets that role's
+ * permissions (`viewedRole`).
+ *
+ * Tenant scope: the employee's tenants in membership order (`[]` when none)
+ * for employee-linked accounts, else the account's `user_tenants`, where
+ * none (`jsonb_agg` over no rows) = null = global.
+ */
+export async function authenticate(sid: string, sub: string): Promise<CurrentUser | null> {
+	const db = getDb()
+	let query = identityQueries.get(db)
+	if (!query) {
+		query = prepareIdentityQuery(db)
+		identityQueries.set(db, query)
+	}
+	const now = nowSeconds()
+	const rows = await query.execute({
+		sid,
+		now,
+		idle_cutoff: idleCutoff(now),
+		touch_before: now - SESSION_TOUCH_INTERVAL_S,
+		username: normalize_username(sub),
+	})
 	const row = rows[0]
 	if (!row) {
 		return null
@@ -232,7 +257,8 @@ export async function invalidateUserSessions(userId: number, keepSid?: string): 
 
 /**
  * Removes expired sessions and PKCE states in one scheduled sweep, plus
- * audit log and changelog entries and done notifications past their retention.
+ * audit log and changelog entries, done notifications and sync runs past
+ * their retention.
  */
 export async function sweepExpired(): Promise<number> {
 	const now = nowSeconds()
@@ -248,7 +274,8 @@ export async function sweepExpired(): Promise<number> {
 	const auditRemoved = await pruneAuditLog(now)
 	const changesRemoved = await pruneChangelog(now)
 	const notificationsRemoved = await pruneNotifications(now)
-	return removed + auditRemoved + changesRemoved + notificationsRemoved
+	const runsRemoved = await pruneRuns(now)
+	return removed + auditRemoved + changesRemoved + notificationsRemoved + runsRemoved
 }
 
 export async function get_signed_jwt(user: User): Promise<string> {

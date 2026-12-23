@@ -4,13 +4,16 @@
  * markers and the room and desk labels as HTML on top, so they keep their
  * screen size and link like on the 2D plan. Loaded on demand with three.js.
  *
- * Drag rotates, right-drag pans, Ctrl + wheel and pinch
- * zoom (a plain wheel scrolls the page, like on the 2D stage). On the
+ * Drag rotates, right-drag pans, wheel and pinch zoom. On the
  * keyboard W A S D pan, the arrow keys rotate and tilt, Q / E and + / - zoom. The
  * cube in the corner turns with the camera; a click on a face turns the
  * camera to that side. The view renders only when something changed.
+ *
+ * The walk button swaps the orbiting camera for first person movement
+ * (`drawn_plan_walk.ts`, loaded on first use); leaving it orbits the place
+ * walked to.
  */
-import { IconFocus2 } from '@tabler/icons-solidjs'
+import { IconFocus2, IconWalk } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { createEffect, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js'
 import {
@@ -42,6 +45,8 @@ import {
 	tallestWall,
 	worldPoint,
 } from './drawn_plan_scene'
+import type { Walk } from './drawn_plan_walk'
+import { InlineError } from './feedback'
 import { isOutlet, type OutletPlacement, OutletPopover } from './floorplan_outlet'
 import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './plan_markers'
 import { typingIn } from './zoom_viewport'
@@ -54,6 +59,12 @@ const REST_DELAY = 150
 
 /** Camera movement per frame, relative to its distance, below which it counts as resting. */
 const SETTLED = 1e-4
+
+/** Farthest markers and labels shown while walking, cm. */
+const WALK_RANGE = 1500
+
+/** Time (s) between checks for hidden markers and labels while walking. */
+const WALK_CHECK = 0.2
 
 /** Camera elevation of the starting view, degrees above the floor. */
 const START_ELEVATION = 55
@@ -229,6 +240,8 @@ interface Viewer {
 	scene: Scene
 	camera: PerspectiveCamera
 	controls: OrbitControls
+	/** False while walking: `controls` then leave the camera alone. */
+	orbiting: boolean
 	render: () => void
 	/** Runs once the camera came to rest after rendering. */
 	on_rest: (() => void) | null
@@ -255,6 +268,15 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 	const labels = new CSS2DRenderer()
 	labels.domElement.classList.add('drawn-plan-3d-labels')
 	host.append(labels.domElement)
+	// Markers and labels cover the canvas: pass the wheel on, so it zooms over them too.
+	labels.domElement.addEventListener(
+		'wheel',
+		(e: WheelEvent): void => {
+			e.preventDefault()
+			renderer.domElement.dispatchEvent(new WheelEvent('wheel', e))
+		},
+		{ passive: false },
+	)
 
 	const scene = new Scene()
 	scene.background = new Color(background)
@@ -265,13 +287,6 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 	scene.add(sun)
 
 	const camera = new PerspectiveCamera(FOV, 1, 1, 10)
-	// A plain wheel scrolls the page; only Ctrl + wheel reaches the controls and zooms.
-	const passWheel = (e: WheelEvent): void => {
-		if (!e.ctrlKey && !e.metaKey) {
-			e.stopImmediatePropagation()
-		}
-	}
-	renderer.domElement.addEventListener('wheel', passWheel, { capture: true })
 	const controls = new OrbitControls(camera, renderer.domElement)
 	controls.enableDamping = true
 	controls.dampingFactor = 0.1
@@ -296,12 +311,14 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 		lastFrame = now
 		const stepping = viewer.on_frame?.(seconds) ?? false
 		// Damping keeps the camera moving after a drag: render until it stops.
-		const moving = controls.update() || stepping
+		const moving = (viewer.orbiting && controls.update()) || stepping
 		renderer.render(scene, camera)
 		labels.render(scene, camera)
 		// Damping fades out slowly: the camera rests once it barely moves.
 		const settled =
-			!moving || camera.position.distanceTo(before) < controls.getDistance() * SETTLED
+			!moving ||
+			(viewer.orbiting &&
+				camera.position.distanceTo(before) < controls.getDistance() * SETTLED)
 		if (!settled) {
 			clearTimeout(rest)
 			rest = undefined
@@ -343,6 +360,7 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 		scene,
 		camera,
 		controls,
+		orbiting: true,
 		render,
 		on_rest: null,
 		on_frame: null,
@@ -351,7 +369,6 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 			clearTimeout(rest)
 			resize.disconnect()
 			controls.dispose()
-			renderer.domElement.removeEventListener('wheel', passWheel, { capture: true })
 			renderer.domElement.removeEventListener('pointerdown', leftRotates, { capture: true })
 			renderer.dispose()
 			renderer.forceContextLoss()
@@ -582,6 +599,8 @@ export default function DrawnPlan3D(props: {
 	let cube: HTMLDivElement | undefined
 	let cubeTurn: ReturnType<typeof cameraTurn> | undefined
 	const cubeRotation = new Matrix4()
+	/** The orbiting camera seen from its target, as walking started. */
+	const orbitOffset = new Vector3()
 	const flipY = new Matrix4().makeScale(1, -1, 1)
 
 	/** Turns the view cube like the scene: the camera's inverse rotation, in CSS's y-down axes. */
@@ -670,7 +689,81 @@ export default function DrawnPlan3D(props: {
 		cubePress = null
 	}
 
-	/** Dims the markers and labels the walls hide from the camera. */
+	/** First person movement while it is on. */
+	let walk: Walk | undefined
+	const [walking, setWalking] = createSignal(false)
+	const [walkLoading, setWalkLoading] = createSignal(false)
+	const [walkError, setWalkError] = createSignal<string | null>(null)
+	let disposed = false
+	let stopKeys: (() => void) | undefined
+	/** Seconds walked since the last check for hidden markers and labels. */
+	let unchecked = 0
+
+	/** Back to the orbiting camera, turned and tilted as before, around the place walked to. */
+	const leaveWalk = (): void => {
+		if (!viewer || !walk) {
+			return
+		}
+		const { camera, controls } = viewer
+		const [x, z] = walk.position()
+		walk.stop()
+		walk = undefined
+		setWalking(false)
+		setOutlet(null)
+		const target = new Vector3(x, 0, z)
+		camera.position.copy(orbitOffset).add(target)
+		controls.target.copy(target)
+		controls.enabled = true
+		viewer.orbiting = true
+		viewer.render()
+	}
+
+	/** Loads the walk mode on first use and starts it where the camera looks. */
+	const enterWalk = async (): Promise<void> => {
+		if (walkLoading()) {
+			return
+		}
+		setWalkError(null)
+		setWalkLoading(true)
+		const loaded = await Result.tryPromise({
+			try: () => import('./drawn_plan_walk'),
+			catch: () => new Error(t('drawnPlan.walkFailed')),
+		})
+		if (disposed || !viewer) {
+			return
+		}
+		setWalkLoading(false)
+		if (Result.isError(loaded)) {
+			setWalkError(loaded.error.message)
+			return
+		}
+		const { camera, controls, renderer, render } = viewer
+		cubeTurn?.stop()
+		stopKeys?.()
+		setOutlet(null)
+		orbitOffset.subVectors(camera.position, controls.target)
+		controls.enabled = false
+		viewer.orbiting = false
+		walk = loaded.value.startWalk({
+			camera,
+			canvas: renderer.domElement,
+			drawing: props.drawing,
+			at: [controls.target.x, controls.target.z],
+			yaw: controls.getAzimuthalAngle(),
+			render,
+			on_move: () => setOutlet(null),
+			on_leave: () => {
+				// Esc closes an open outlet popover first.
+				if (outlet() === null) {
+					leaveWalk()
+				}
+			},
+		})
+		setWalking(true)
+		dimHidden()
+	}
+
+	/** Dims the markers and labels the walls hide from the camera, and while walking the far ones. */
 	const dimHidden = (): void => {
 		if (!viewer) {
 			return
@@ -681,6 +774,10 @@ export default function DrawnPlan3D(props: {
 		for (const pin of pins) {
 			pin.getWorldPosition(at)
 			const length = at.distanceTo(eye)
+			if (walking() && length > WALK_RANGE) {
+				pin.element.classList.add('drawn-plan-3d-hidden')
+				continue
+			}
 			ray.set(eye, at.sub(eye).normalize())
 			ray.far = Math.max(0, length - 1)
 			const hidden = ray.intersectObjects(occluders, false).length > 0
@@ -710,13 +807,23 @@ export default function DrawnPlan3D(props: {
 		const frame = host
 		const keys = keyNavigation(
 			viewer,
-			() => frame.getClientRects().length > 0,
+			() => !walking() && frame.getClientRects().length > 0,
 			() => {
 				turn.stop()
 				setOutlet(null)
 			},
 		)
+		stopKeys = keys.stop
 		viewer.on_frame = (seconds: number): boolean => {
+			if (walk) {
+				const moved = walk.on_frame(seconds)
+				unchecked += seconds
+				if (moved && unchecked > WALK_CHECK) {
+					unchecked = 0
+					dimHidden()
+				}
+				return moved
+			}
 			const keyed = keys.on_frame(seconds)
 			return turn.on_frame(seconds) || keyed
 		}
@@ -733,7 +840,11 @@ export default function DrawnPlan3D(props: {
 		frameSheet(viewer, props.drawing)
 		orientCube()
 	})
-	onCleanup(() => viewer?.dispose())
+	onCleanup(() => {
+		disposed = true
+		walk?.stop()
+		viewer?.dispose()
+	})
 
 	/** Opens the popover of `placement` under its marker `el`. */
 	const openOutlet = (placement: OutletPlacement, el: HTMLElement): void => {
@@ -758,6 +869,7 @@ export default function DrawnPlan3D(props: {
 		const built: PlanScene = buildPlanScene(props.drawing, colors, () => current.render())
 		current.scene.add(built.root)
 		occluders = built.occluders
+		walk?.setDrawing(props.drawing)
 		// On its own, so showing, hiding or fading the image rebuilds nothing.
 		createEffect(() => {
 			built.setReferenceOpacity(props.reference_opacity)
@@ -858,7 +970,11 @@ export default function DrawnPlan3D(props: {
 	return (
 		<div class="drawn-plan-3d-frame">
 			<Show when={error() === null} fallback={<p class="floorplan-hint">{error()}</p>}>
-				<div class="drawn-plan-3d" ref={host}>
+				<div
+					class="drawn-plan-3d"
+					classList={{ 'drawn-plan-3d-walking': walking() }}
+					ref={host}
+				>
 					<div
 						class="drawn-plan-3d-cube"
 						classList={{ 'drawn-plan-3d-cube-dragging': cubeDragging() }}
@@ -901,10 +1017,29 @@ export default function DrawnPlan3D(props: {
 				<Show when={error() === null}>
 					<button
 						type="button"
+						class="zoom-button drawn-plan-3d-walk"
+						classList={{ active: walking() }}
+						title={t('drawnPlan.walk')}
+						aria-label={t('drawnPlan.walk')}
+						aria-pressed={walking()}
+						disabled={walkLoading()}
+						onClick={(): void => {
+							if (walking()) {
+								leaveWalk()
+							} else {
+								void enterWalk()
+							}
+						}}
+					>
+						<IconWalk size={16} aria-hidden="true" />
+					</button>
+					<button
+						type="button"
 						class="zoom-button"
 						title={t('drawnPlan.resetView')}
 						aria-label={t('drawnPlan.resetView')}
 						onClick={(): void => {
+							leaveWalk()
 							setOutlet(null)
 							if (viewer) {
 								frameSheet(viewer, props.drawing)
@@ -914,8 +1049,12 @@ export default function DrawnPlan3D(props: {
 						<IconFocus2 size={16} aria-hidden="true" />
 					</button>
 				</Show>
+				<Show when={walking()}>
+					<span class="drawn-plan-3d-hint">{t('drawnPlan.walkHint')}</span>
+				</Show>
 				{props.bar}
 			</div>
+			<InlineError message={walkError()} />
 		</div>
 	)
 }

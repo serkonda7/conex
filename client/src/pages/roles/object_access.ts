@@ -73,6 +73,38 @@ export function integrationAccess(permissions: Iterable<Permission>): Integratio
 }
 
 /**
+ * The ticket permissions are cumulative the same way:
+ * `write` = `tickets.write` (open, read and comment tickets),
+ * `manage` = write + `tickets.manage` (also read internal comments).
+ */
+export const TICKET_ACCESS_LEVELS = ['write', 'manage'] as const
+
+export type TicketAccess = (typeof TICKET_ACCESS_LEVELS)[number] | ''
+
+/** Permissions covered by the ticket access level. */
+export const TICKET_PERMISSIONS: readonly Permission[] = ['tickets.write', 'tickets.manage']
+
+const TICKET_GRANTS: Record<TicketAccess, readonly Permission[]> = {
+	'': [],
+	write: ['tickets.write'],
+	manage: ['tickets.write', 'tickets.manage'],
+}
+
+/** Ticket permissions granted by `level`. */
+export function ticketPermissions(level: TicketAccess): readonly Permission[] {
+	return TICKET_GRANTS[level]
+}
+
+/** Highest ticket level a permission set reaches. */
+export function ticketAccess(permissions: Iterable<Permission>): TicketAccess {
+	const set = new Set(permissions)
+	if (set.has('tickets.manage')) {
+		return 'manage'
+	}
+	return set.has('tickets.write') ? 'write' : ''
+}
+
+/**
  * The billing permissions are cumulative the same way:
  * `read` = `billing.read` (the billing page, scoped readers their own tenants),
  * `manage` = read + `billing.manage` (snapshots, finalizing, bundle rules and base price).

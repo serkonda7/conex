@@ -16,11 +16,6 @@ export function tanssCredentials(
 	return Result.ok({ base_url: config.base_url, username: config.username, ...secrets })
 }
 
-/** TANSS page a device's QR code label opens, by the device ID (TANSS device ID). */
-export function tanssLabelUrl(baseUrl: string, deviceId: string): string {
-	return `${baseUrl}/?p=pc&id=${encodeURIComponent(deviceId)}`
-}
-
 export const tanssDefinition: ProviderDefinition<'tanss'> = {
 	id: 'tanss',
 	capabilities: {
@@ -29,7 +24,7 @@ export const tanssDefinition: ProviderDefinition<'tanss'> = {
 		tickets: true,
 		push: true,
 		device_push: EXTERNAL_PUSH_FIELDS,
-		device_pull: ['device_id'],
+		device_pull: [],
 		create_device: true,
 		create_employee: true,
 		customer_numbers: true,
@@ -40,6 +35,9 @@ export const tanssDefinition: ProviderDefinition<'tanss'> = {
 	// `initFirma` switches the company selected in the user's TANSS session.
 	tenantUrl(baseUrl: string, externalTenantId: string): string {
 		return `${baseUrl}/index.php?section=internFirma&initFirma=1&neueFirma=${encodeURIComponent(externalTenantId)}`
+	},
+	ticketUrl(baseUrl: string, ticketId: number): string {
+		return `${baseUrl}/index.php?section=bug&sub=view&bugID=${ticketId}`
 	},
 	deviceUrl(baseUrl: string, externalId: string): string | null {
 		const [kind, id] = externalId.split(':', 2)

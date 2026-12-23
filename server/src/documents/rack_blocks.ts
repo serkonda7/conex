@@ -1,20 +1,25 @@
-/** One-page overview of a rack: elevation, devices, patch panels, room and site. */
+/**
+ * The data blocks about one rack (`rack_*`), and the parts other blocks share
+ * with it.
+ */
 import { Result } from 'better-result'
-import type { Block, DocumentModel, DocumentOptions, DocumentText } from 'shared/src/documents'
-import { inScope } from '../../db/list'
-import { siteTenant } from '../../db/owners'
+import type { Block, DocumentText, ObjectDataBlock } from 'shared/src/documents'
+import { inScope } from '../db/list'
+import { siteTenant } from '../db/owners'
 import {
 	getElevation,
 	getRack,
 	getRackType,
 	listRackDevices,
 	type RackDeviceRow,
-} from '../../db/racks'
-import { getLocation, getSite, getTenant } from '../../db/tenancy'
-import type { BuildContext } from '../registry'
+} from '../db/racks'
+import { getLocation, getSite, getTenant } from '../db/tenancy'
+import type { ObjectData, ObjectRequest } from './object_blocks'
 
 /** Table rows that still fit beside the elevation on one landscape page. */
 const MAX_ROWS_BESIDE_ELEVATION = 24
+/** Fits on a landscape page below the title and a heading. */
+const ELEVATION_HEIGHT_MM = 145
 
 export const NONE = '—'
 
@@ -41,16 +46,20 @@ export function position(
 	return { key: 'common.unitPosition', params: { u } }
 }
 
-/** Names of the site, room and tenant; those outside the scope stay null. */
-export async function surroundings(
-	rack: { site_id: number; location_id: number | null; tenant_id: number | null },
-	scope: readonly number[] | undefined,
-): Promise<{
+/** Where an object belongs; names outside the scope stay null. */
+export interface Surroundings {
+	/** The object's tenant, else that of its site. */
 	tenantId: number | null
 	tenant: string | null
 	site: string | null
 	location: string | null
-}> {
+}
+
+/** Names of the site, room and tenant; those outside the scope stay null. */
+export async function surroundings(
+	rack: { site_id: number; location_id: number | null; tenant_id: number | null },
+	scope: readonly number[] | undefined,
+): Promise<Surroundings> {
 	const siteOwner = (await siteTenant(rack.site_id)) ?? null
 	const tenantId = rack.tenant_id ?? siteOwner
 	const visible = inScope(siteOwner, scope)
@@ -133,11 +142,10 @@ export function deviceTables(
 	return tables
 }
 
-export async function buildRackSheet(
+export async function loadRack(
 	id: number,
-	_options: DocumentOptions,
-	{ scope }: BuildContext,
-): Promise<Result<DocumentModel, Error>> {
+	{ used, beside, elevations, scope }: ObjectRequest,
+): Promise<Result<ObjectData, Error>> {
 	const rack = await getRack(id)
 	if (Result.isError(rack)) {
 		return rack
@@ -151,43 +159,55 @@ export async function buildRackSheet(
 		surroundings(rack.value, scope),
 		rack.value.rack_type_id === null ? null : getRackType(rack.value.rack_type_id),
 	])
-
-	const facts: Block = {
-		type: 'key_values',
-		items: [
-			{ label: { key: 'entity.tenant.one' }, value: names.tenant ?? NONE },
-			{ label: { key: 'entity.site.one' }, value: names.site ?? NONE },
-			{ label: { key: 'entity.location.one' }, value: names.location ?? NONE },
-			{
-				label: { key: 'document.rackType' },
-				value: rackType && Result.isOk(rackType) ? rackType.value.model : NONE,
-			},
-			{
-				label: { key: 'document.height' },
-				value: { key: 'common.unitPosition', params: { u: rack.value.height_u } },
-			},
-		],
-	}
-	const drawing: Block = {
-		type: 'rack_elevation',
-		name: rack.value.name,
-		faces: ['front', 'rear'],
-		elevation: elevation.value,
-	}
-	const tables = deviceTables(devices, scope, 2)
-
-	const beside = devices.length <= MAX_ROWS_BESIDE_ELEVATION
-	const content: Block[] = beside
-		? [{ type: 'columns', columns: [[drawing], [facts, ...tables]] }]
-		: [facts, drawing, ...tables]
-
 	return Result.ok({
-		kind: 'rack_sheet',
-		title: { key: 'document.rackSheet' },
-		subject: rack.value.name,
-		generated_at: Date.now(),
-		orientation: beside ? 'landscape' : 'portrait',
-		header: { tenant_name: names.tenant, site_name: names.site, tenant_id: names.tenantId },
-		blocks: content,
+		name: rack.value.name,
+		siteId: rack.value.site_id,
+		names,
+		beside:
+			beside && (!used.has('rack_devices') || devices.length <= MAX_ROWS_BESIDE_ELEVATION),
+		widths: [1, 1],
+		blocks: new Map<ObjectDataBlock, Block[]>([
+			[
+				'rack_info',
+				[
+					{
+						type: 'key_values',
+						items: [
+							{ label: { key: 'entity.tenant.one' }, value: names.tenant ?? NONE },
+							{ label: { key: 'entity.site.one' }, value: names.site ?? NONE },
+							{
+								label: { key: 'entity.location.one' },
+								value: names.location ?? NONE,
+							},
+							{
+								label: { key: 'document.rackType' },
+								value:
+									rackType && Result.isOk(rackType) ? rackType.value.model : NONE,
+							},
+							{
+								label: { key: 'document.height' },
+								value: {
+									key: 'common.unitPosition',
+									params: { u: rack.value.height_u },
+								},
+							},
+						],
+					},
+				],
+			],
+			[
+				'rack_elevation',
+				[
+					{
+						type: 'rack_elevation',
+						name: rack.value.name,
+						faces: elevations === 'front' ? ['front'] : ['front', 'rear'],
+						elevation: elevation.value,
+						max_height_mm: ELEVATION_HEIGHT_MM,
+					},
+				],
+			],
+			['rack_devices', deviceTables(devices, scope, 2)],
+		]),
 	})
 }

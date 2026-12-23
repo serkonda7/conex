@@ -41,12 +41,12 @@ const PREVIEW_ROWS = 10
 
 /**
  * Link to the tenant's linked company in the ticket system, with that
- * system's favicon (`tickets.create`, like the tickets card); nothing when
+ * system's favicon (`tickets.write`, like the tickets card); nothing when
  * the tenant is not linked.
  */
 export function TenantCompanyLink(props: { tenantId: number }): JSX.Element {
 	const [list] = createRecord(
-		() => (can('tickets.create') ? props.tenantId : null),
+		() => (can('tickets.write') ? props.tenantId : null),
 		fetchTenantTickets,
 	)
 	return (
@@ -64,7 +64,7 @@ export function TenantCompanyLink(props: { tenantId: number }): JSX.Element {
 
 /**
  * Card with the open external tickets of a tenant on its detail page
- * (`tickets.create`); the first few rows until "Show all". A title opens the
+ * (`tickets.write`); the first few rows until "Show all". A title opens the
  * ticket's detail page.
  * The server caches the list for up to 30 minutes, so each page load
  * refreshes it at most that often.
@@ -73,7 +73,7 @@ export function TenantTickets(props: { tenantId: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [showAll, setShowAll] = createSignal(false)
 	const [list] = createRecord(
-		() => (can('tickets.create') ? props.tenantId : null),
+		() => (can('tickets.write') ? props.tenantId : null),
 		fetchTenantTickets,
 		setError,
 	)
@@ -174,7 +174,7 @@ export function TenantTickets(props: { tenantId: number }): JSX.Element {
 		showAll() ? tickets() : tickets().slice(0, PREVIEW_ROWS)
 
 	return (
-		<Show when={can('tickets.create')}>
+		<Show when={can('tickets.write')}>
 			<section class="card" aria-labelledby="tenant-tickets">
 				<div class="card-header">
 					<h3 id="tenant-tickets">

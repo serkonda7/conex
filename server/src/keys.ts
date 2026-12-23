@@ -6,13 +6,20 @@ function derive(info: string, bytes: number): Buffer {
 	return Buffer.from(hkdfSync('sha256', appKey, '', info, bytes))
 }
 
+/** Last derived signing key with the config it belongs to; every request needs it. */
+let signingKey: { appKey: string; version: number; key: string } | null = null
+
 /**
  * Bumping `auth.jwtKeyVersion` rotates the signing key alone — every session is
  * invalidated, but nothing else needs re-encryption.
  */
 export function getSigningKey(): string {
-	const version = getConfig().auth.jwtKeyVersion
-	return derive(`conex:jwt:v${version}`, 32).toString('base64')
+	const { appKey, jwtKeyVersion: version } = getConfig().auth
+	if (signingKey?.appKey !== appKey || signingKey.version !== version) {
+		const key = derive(`conex:jwt:v${version}`, 32).toString('base64')
+		signingKey = { appKey, version, key }
+	}
+	return signingKey.key
 }
 
 /**

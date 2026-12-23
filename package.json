@@ -24,22 +24,21 @@
     "test:e2e": "playwright test --project=chromium",
     "test:e2e:reuse": "CONEX_E2E_REUSE_SERVERS=1 playwright test --project=chromium"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "catalog": {
     "drizzle-kit": "~0.31.11",
     "drizzle-orm": "~0.45.4",
-    "hono": "~5.0.3",
-    "@hono/valibot-validator": "~0.6.2",
+    "hono": "~5.0.4",
+    "@hono/valibot-validator": "~0.6.3",
     "better-result": "~3.0.1",
     "valibot": "~1.6.0",
     "@hey-api/openapi-ts": "~0.0.0-next-20260930190945"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
-    "@playwright/test": "~1.66.0",
-    "@types/bun": "1.4.5",
+    "@playwright/test": "~1.66.1",
+    "@types/bun": "1.5.0",
     "@types/node": "~26.6.12",
-    "turbo": "~2.11.14",
-    "typescript": "~7.0.2"
+    "turbo": "~2.11.17"
   }
 }

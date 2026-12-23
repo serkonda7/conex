@@ -1,11 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { Result } from 'better-result'
-import { and, desc, eq, gte, inArray, lt, lte, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, gte, inArray, lt, lte, ne, or, sql } from 'drizzle-orm'
 import type {
 	ChangeAction,
 	ChangelogListQuery,
 	ChangeObjectType,
 	ObjectChangeJson,
+	ObjectChangeListItem,
 } from 'shared/src/schemas'
 import { object_changes } from '../schema'
 import { nowSeconds } from '../util/time'
@@ -14,9 +15,10 @@ import {
 	deleteCounted,
 	findById,
 	type ListParams,
+	offsetOf,
 	orderOf,
 	type Page,
-	pageRows,
+	pageOf,
 	scopeCondition,
 	searchCondition,
 	type TenantFilterParams,
@@ -106,6 +108,8 @@ async function tenantOf(
 		case 'rack':
 		case 'device':
 		case 'virtual_machine':
+		case 'wireless_network':
+		case 'cluster':
 			return ref('tenant_id')
 		case 'floorplan_drawing':
 			return cached(`owner:${ref('site_id')}:${ref('location_id')}:null`, () =>
@@ -313,7 +317,7 @@ export interface ChangelogListParams extends ListParams, TenantFilterParams {
 
 export async function listChangelog(
 	params: ChangelogListParams,
-): Promise<Result<Page<ObjectChangeJson>, Error>> {
+): Promise<Result<Page<ObjectChangeListItem>, Error>> {
 	const where = and(
 		searchCondition(params.search, [object_changes.object_repr, object_changes.username]),
 		params.action ? inArray(object_changes.action, params.action) : undefined,
@@ -327,13 +331,23 @@ export async function listChangelog(
 		object_type: object_changes.object_type,
 		object_repr: object_changes.object_repr,
 	}[params.sort]
-	const page = await pageRows(
-		object_changes,
-		where,
-		[orderOf(orderColumn, params.order), orderOf(object_changes.id, params.order)],
-		params,
-	)
-	return Result.ok(page as Page<ObjectChangeJson>)
+	// Without the snapshots, which make up nearly all of a row's size.
+	const {
+		prechange_data: _before,
+		postchange_data: _after,
+		...columns
+	} = getTableColumns(object_changes)
+	const [items, total] = await Promise.all([
+		getDb()
+			.select(columns)
+			.from(object_changes)
+			.where(where)
+			.orderBy(orderOf(orderColumn, params.order), orderOf(object_changes.id, params.order))
+			.limit(params.limit)
+			.offset(offsetOf(params)),
+		getDb().$count(object_changes, where),
+	])
+	return Result.ok(pageOf(items as ObjectChangeListItem[], total, params))
 }
 
 export async function getObjectChange(id: number): Promise<Result<ObjectChangeJson, Error>> {

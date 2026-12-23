@@ -1,6 +1,6 @@
 import { vValidator } from '@hono/valibot-validator'
 import { Result } from 'better-result'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import {
 	EntityParamsSchema,
 	ObjectModuleDataSchema,
@@ -12,7 +12,7 @@ import {
 	VmInterfaceUpdateSchema,
 } from 'shared/src/schemas'
 import { checkTenant, checkUpdateTenant, resolveCreateTenant, sendTenantRow } from '../authz'
-import { deviceTenant, vmTenant } from '../db/owners'
+import { clusterTenant, deviceTenant, vmTenant } from '../db/owners'
 import {
 	addVmInterface,
 	createVirtualMachine,
@@ -30,9 +30,22 @@ import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
 import { sendCreated, sendResult } from '../util/result_response'
 
+/** Gate of the host a body points at: the tenant of its device and cluster. */
+async function checkHost(
+	c: Context,
+	body: { host_device_id?: number | null; cluster_id?: number | null },
+): Promise<Response | null> {
+	return (
+		(body.host_device_id != null
+			? checkTenant(c, await deviceTenant(body.host_device_id))
+			: null) ??
+		(body.cluster_id != null ? checkTenant(c, await clusterTenant(body.cluster_id)) : null)
+	)
+}
+
 /**
  * Virtual machines are tenant-bearing like devices. A hosted VM takes its
- * tenant from the host, so writes onto a host are gated by the host's
+ * tenant from the host device or cluster, so writes onto a host are gated by the host's
  * tenant; only hostless VMs resolve the body tenant against the scope.
  * Listing goes through `GET /api/devices` (devices and VMs in one list).
  */
@@ -45,10 +58,9 @@ export const virtualMachinesApp = new Hono()
 		vValidator('json', VirtualMachineCreateSchema, onValidationError),
 		async (c) => {
 			const body = c.req.valid('json')
-			if (body.host_device_id !== undefined && body.host_device_id !== null) {
+			if (body.host_device_id != null || body.cluster_id != null) {
 				return (
-					checkTenant(c, await deviceTenant(body.host_device_id)) ??
-					sendCreated(c, await createVirtualMachine(body))
+					(await checkHost(c, body)) ?? sendCreated(c, await createVirtualMachine(body))
 				)
 			}
 			const tenant = resolveCreateTenant(c, body.tenant_id)
@@ -75,9 +87,7 @@ export const virtualMachinesApp = new Hono()
 			}
 			const denied =
 				checkUpdateTenant(c, current.value.tenant_id, body.tenant_id) ??
-				(body.host_device_id !== undefined && body.host_device_id !== null
-					? checkTenant(c, await deviceTenant(body.host_device_id))
-					: null)
+				(await checkHost(c, body))
 			return denied ?? sendResult(c, await updateVirtualMachine(id, body))
 		},
 	)

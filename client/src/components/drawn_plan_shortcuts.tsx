@@ -103,7 +103,7 @@ export const EDITOR_SHORTCUTS: ShortcutGroup[] = [
 		title: 'drawnPlan.shortcutsView',
 		shortcuts: [
 			{ keys: [['W', 'A', 'S', 'D'], ['middleDrag']], label: 'drawnPlan.shortcutPan' },
-			{ keys: [['ctrl', 'scroll']], label: 'drawnPlan.shortcutZoom' },
+			{ keys: [['scroll']], label: 'drawnPlan.shortcutZoom' },
 		],
 	},
 ]
@@ -116,7 +116,7 @@ export const PLAN_SHORTCUTS: ShortcutGroup = {
 			keys: [['W', 'A', 'S', 'D'], ['drag'], ['middleDrag']],
 			label: 'drawnPlan.shortcutPanZoomed',
 		},
-		{ keys: [['ctrl', 'scroll']], label: 'drawnPlan.shortcutZoom' },
+		{ keys: [['scroll']], label: 'drawnPlan.shortcutZoom' },
 	],
 }
 
@@ -131,13 +131,27 @@ export const VIEW_3D_SHORTCUTS: ShortcutGroup = {
 			label: 'drawnPlan.shortcutPan',
 		},
 		{
-			keys: [
-				['ctrl', 'scroll'],
-				['Q', 'E'],
-				['+', '-'],
-			],
+			keys: [['scroll'], ['Q', 'E'], ['+', '-']],
 			label: 'drawnPlan.shortcutZoom',
 		},
+	],
+}
+
+/** The shortcuts of the 3D view while walking. */
+export const WALK_SHORTCUTS: ShortcutGroup = {
+	title: 'drawnPlan.walk',
+	shortcuts: [
+		{
+			keys: [
+				['W', 'A', 'S', 'D'],
+				['↑', '↓'],
+			],
+			label: 'drawnPlan.shortcutWalk',
+		},
+		{ keys: [['shift']], label: 'drawnPlan.shortcutRun' },
+		{ keys: [['←', '→']], label: 'drawnPlan.shortcutRotate' },
+		{ keys: [['click']], label: 'drawnPlan.shortcutLook' },
+		{ keys: [['Esc']], label: 'drawnPlan.shortcutLeaveWalk' },
 	],
 }
 

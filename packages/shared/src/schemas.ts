@@ -35,7 +35,9 @@ import {
 	DOCUMENT_TEXT_MAX_LENGTH,
 	DOCUMENT_TEXT_MODES,
 	type DocumentTemplateSection,
+	objectKinds,
 	SECTION_KEY_PATTERN,
+	TemplateDocOptionsSchema,
 } from './documents'
 import {
 	type BackupReport,
@@ -274,16 +276,34 @@ export const TenantGroupUpdateSchema = v.strictObject({
 	tenant_ids: v.optional(TenantGroupTenantIdsSchema, undefined),
 })
 
-/** Optional customer number / device ID: free text, unique when set. */
+/** Optional customer number: free text, unique when set. */
 export const CustomerNumberSchema = v.optional(
 	v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))),
 	undefined,
 )
 
-export const DeviceIdSchema = v.optional(
-	v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))),
-	undefined,
+/** Device ID: six digits (`000001`–`999999`), stored without and shown with a space (`123 456`). */
+export const DEVICE_ID_PATTERN = /^(?!0{6})\d{6}$/
+
+/** Device ID with any spaces removed; empty is null. */
+const DeviceIdValueSchema = v.pipe(
+	v.string(),
+	v.transform((raw: string): string | null => raw.replace(/\s/g, '') || null),
+	v.nullable(v.pipe(v.string(), v.regex(DEVICE_ID_PATTERN, 'Device ID must be 6 digits'))),
 )
+
+/** Optional device ID, unique when set. */
+export const DeviceIdSchema = v.optional(v.nullable(DeviceIdValueSchema), undefined)
+
+/** `123456` as `123 456`; other values unchanged. */
+export function formatDeviceId(id: string): string {
+	return /^\d{6}$/.test(id) ? `${id.slice(0, 3)} ${id.slice(3)}` : id
+}
+
+/** `GET /devices/next-device-id`: the lowest free device ID from the counter on. */
+export interface NextDeviceIdJson {
+	device_id: string
+}
 
 /** Link target of a website: bare hosts get `https://`. */
 export function websiteUrl(website: string): string {
@@ -690,6 +710,9 @@ export const EmployeeListQuerySchema = v.object({
 export type EmployeeListQuery = v.InferOutput<typeof EmployeeListQuerySchema>
 
 export const EntityParamsSchema = v.object({ id: IdSchema })
+export const DeviceIdParamsSchema = v.object({
+	device_id: v.pipe(v.string(), v.regex(DEVICE_ID_PATTERN)),
+})
 export const TerraUploadSchema = v.object({
 	file: v.pipe(v.file(), v.maxSize(5 * 1024 * 1024, 'CSV exceeds 5 MB')),
 	/** The file's `lastModified` in milliseconds. */
@@ -713,7 +736,7 @@ export function backupState(
 ): Pick<TerraTarget, 'size_gb' | 'file_modified' | 'uploaded_at'> {
 	const size = data?.size_gb
 	const report = data?.report
-	const stored = typeof report === 'object' ? report : null
+	const stored = typeof report === 'object' && !Array.isArray(report) ? report : null
 	return {
 		size_gb: typeof size === 'number' ? size : null,
 		file_modified: stored?.file_modified ?? null,
@@ -773,6 +796,10 @@ const DocumentTemplateSectionsSchema = v.pipe(
 		(sections) => sections[0] === undefined || sections[0].level === 1,
 		'The first section must be a chapter',
 	),
+	v.check(
+		(sections) => objectKinds(sections).length <= 1,
+		'Blocks about racks, rooms and patch panels cannot be mixed',
+	),
 )
 
 /** A customer document technicians define (`/document-templates`). */
@@ -785,6 +812,10 @@ export const DocumentTemplateCreateSchema = v.strictObject({
 	toc: v.optional(v.boolean(), true),
 	/** Chapters numbered 1, 1.1, … in headings and contents. */
 	numbered: v.optional(v.boolean(), true),
+	/** Every chapter starts on a new page. */
+	page_breaks: v.optional(v.boolean(), false),
+	/** Landscape pages; portrait when drawings and tables do not fit side by side. */
+	landscape: v.optional(v.boolean(), false),
 	sections: v.optional(DocumentTemplateSectionsSchema, []),
 })
 
@@ -794,8 +825,30 @@ export const DocumentTemplateUpdateSchema = v.strictObject({
 	cover: v.optional(v.boolean(), undefined),
 	toc: v.optional(v.boolean(), undefined),
 	numbered: v.optional(v.boolean(), undefined),
+	page_breaks: v.optional(v.boolean(), undefined),
+	landscape: v.optional(v.boolean(), undefined),
 	sections: v.optional(DocumentTemplateSectionsSchema, undefined),
 })
+
+/**
+ * Live preview of a document from unsaved work: a template as it is being
+ * edited, or a stored one with a customer's edited texts by section key.
+ */
+export const DocumentPreviewSchema = v.strictObject({
+	options: v.omit(TemplateDocOptionsSchema, ['template', 'chapters']),
+	source: v.union([
+		v.strictObject({ draft: DocumentTemplateCreateSchema }),
+		v.strictObject({
+			template: IdSchema,
+			texts: v.record(
+				v.pipe(v.string(), v.regex(SECTION_KEY_PATTERN, 'Invalid section key')),
+				v.pipe(v.string(), v.maxLength(DOCUMENT_TEXT_MAX_LENGTH)),
+			),
+		}),
+	]),
+})
+export type DocumentPreviewInput = v.InferInput<typeof DocumentPreviewSchema>
+export type DocumentPreview = v.InferOutput<typeof DocumentPreviewSchema>
 
 export type DocumentTemplateCreate = v.InferOutput<typeof DocumentTemplateCreateSchema>
 export type DocumentTemplateUpdate = v.InferOutput<typeof DocumentTemplateUpdateSchema>
@@ -859,6 +912,170 @@ export const RackListQuerySchema = v.object({
 })
 
 export type RackListQuery = v.InferOutput<typeof RackListQuerySchema>
+
+// ---------------------------------------------------------------------------
+// Wireless networks (SSIDs)
+// ---------------------------------------------------------------------------
+
+/** Wi-Fi security modes; `owe` is Enhanced Open. Technical names, untranslated. */
+export const WIRELESS_SECURITIES = [
+	'open',
+	'owe',
+	'wpa2-personal',
+	'wpa2-wpa3-personal',
+	'wpa3-personal',
+	'wpa2-enterprise',
+	'wpa3-enterprise',
+] as const
+
+export const WirelessSecuritySchema = v.picklist(WIRELESS_SECURITIES)
+
+export type WirelessSecurity = v.InferOutput<typeof WirelessSecuritySchema>
+
+/** Display names of the security modes (technical, so untranslated). */
+export const WIRELESS_SECURITY_LABELS: Record<WirelessSecurity, string> = {
+	open: 'Open',
+	owe: 'Enhanced Open (OWE)',
+	'wpa2-personal': 'WPA2-Personal',
+	'wpa2-wpa3-personal': 'WPA2/WPA3-Personal',
+	'wpa3-personal': 'WPA3-Personal',
+	'wpa2-enterprise': 'WPA2-Enterprise',
+	'wpa3-enterprise': 'WPA3-Enterprise',
+}
+
+export const WIRELESS_BANDS = ['2.4ghz', '5ghz', '6ghz'] as const
+
+export const WirelessBandSchema = v.picklist(WIRELESS_BANDS)
+
+export type WirelessBand = v.InferOutput<typeof WirelessBandSchema>
+
+/** Display names of the bands (technical, so untranslated). */
+export const WIRELESS_BAND_LABELS: Record<WirelessBand, string> = {
+	'2.4ghz': '2.4 GHz',
+	'5ghz': '5 GHz',
+	'6ghz': '6 GHz',
+}
+
+/** How a Wi-Fi port takes part in a network: it broadcasts it (`ap`) or joins it (`client`). */
+export const WIRELESS_ROLES = ['ap', 'client'] as const
+
+export const WirelessRoleSchema = v.picklist(WIRELESS_ROLES)
+
+export type WirelessRole = v.InferOutput<typeof WirelessRoleSchema>
+
+/** An SSID: 1 to 32 bytes (UTF-8). */
+const SsidSchema = v.pipe(
+	v.string(),
+	v.trim(),
+	v.minLength(1, 'SSID is required'),
+	v.check((ssid) => new TextEncoder().encode(ssid).length <= 32, 'An SSID has at most 32 bytes'),
+)
+
+const VlanSchema = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(4094))
+
+const WirelessBandsSchema = v.pipe(
+	v.array(WirelessBandSchema),
+	v.check((bands) => new Set(bands).size === bands.length, 'Bands must be unique'),
+)
+
+export const WirelessNetworkCreateSchema = v.strictObject({
+	/** The SSID. */
+	name: SsidSchema,
+	// Required; omitted only by users limited to a single tenant (server fills it).
+	tenant_id: v.optional(IdSchema, undefined),
+	/** Only ports of devices at this site may take part; null: any site of the tenant. */
+	site_id: NullableIdSchema,
+	security: v.optional(WirelessSecuritySchema, 'wpa2-personal'),
+	bands: v.optional(WirelessBandsSchema, []),
+	vlan: v.optional(v.nullable(VlanSchema), null),
+	hidden: v.optional(v.boolean(), false),
+	guest: v.optional(v.boolean(), false),
+	description: DescriptionSchema,
+	comments: CommentsSchema,
+})
+
+/** The tenant is fixed after create: the members belong to it. */
+export const WirelessNetworkUpdateSchema = v.strictObject({
+	name: v.optional(SsidSchema, undefined),
+	site_id: NullableIdSchema,
+	security: v.optional(WirelessSecuritySchema, undefined),
+	bands: v.optional(WirelessBandsSchema, undefined),
+	vlan: v.optional(v.nullable(VlanSchema), undefined),
+	hidden: v.optional(v.boolean(), undefined),
+	guest: v.optional(v.boolean(), undefined),
+	description: NullableDescriptionSchema,
+	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
+})
+
+export type WirelessNetworkCreate = v.InferOutput<typeof WirelessNetworkCreateSchema>
+export type WirelessNetworkUpdate = v.InferOutput<typeof WirelessNetworkUpdateSchema>
+
+export const WirelessNetworkListQuerySchema = v.object({
+	...ListQueryEntries,
+	site: OptionalIdListEntry,
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(
+		v.picklist(['name', 'site', 'security', 'vlan', 'tenant', 'aps', 'clients']),
+		'name',
+	),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type WirelessNetworkListQuery = v.InferOutput<typeof WirelessNetworkListQuerySchema>
+
+/** A Wi-Fi port's part in one network. */
+export const WirelessMembershipSchema = v.strictObject({
+	wireless_network_id: IdSchema,
+	role: WirelessRoleSchema,
+})
+
+export type WirelessMembership = v.InferOutput<typeof WirelessMembershipSchema>
+
+/** All networks of a Wi-Fi port: it broadcasts any number and joins at most one. */
+export const WirelessMembershipsSchema = v.pipe(
+	v.array(WirelessMembershipSchema),
+	v.maxLength(64),
+	v.check(
+		(rows) =>
+			new Set(rows.map((r) => `${r.wireless_network_id}:${r.role}`)).size === rows.length,
+		'Each network and role only once',
+	),
+	v.check(
+		(rows) => rows.filter((r) => r.role === 'client').length <= 1,
+		'A port joins at most one network',
+	),
+)
+
+/** Another device in a network of a port, on the opposite role. */
+export interface WirelessPeerJson {
+	device_id: number
+	device_name: string
+}
+
+/**
+ * A network a port takes part in, with the devices on the other side: the
+ * access points for a client, the clients for an access point.
+ */
+export interface WirelessLinkJson {
+	wireless_network_id: number
+	name: string
+	role: WirelessRole
+	peers: WirelessPeerJson[]
+}
+
+/** A port in a wireless network, as the network's detail page lists it. */
+export interface WirelessMemberJson {
+	/** The port. */
+	id: number
+	interface_name: string
+	device_id: number
+	device_name: string
+	role: WirelessRole
+	mac: string | null
+	ip_mode: IpMode | null
+	ip_addresses: string[]
+}
 
 // Elevation response (server-built, read by the client elevation view).
 
@@ -975,7 +1192,6 @@ export const ManufacturerCreateSchema = v.strictObject({
 	name: NameSchema,
 	description: DescriptionSchema,
 	website: v.optional(WebsiteSchema, undefined),
-	support_url: v.optional(WebsiteSchema, undefined),
 	comments: CommentsSchema,
 })
 
@@ -983,12 +1199,11 @@ export const ManufacturerUpdateSchema = v.strictObject({
 	name: v.optional(NameSchema, undefined),
 	description: NullableDescriptionSchema,
 	website: v.optional(v.nullable(WebsiteSchema), undefined),
-	support_url: v.optional(v.nullable(WebsiteSchema), undefined),
 	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
 })
 
 /** Manufacturer fields an AI update may change. */
-export const MANUFACTURER_AI_FIELDS = ['description', 'website', 'support_url'] as const
+export const MANUFACTURER_AI_FIELDS = ['description', 'website'] as const
 
 export type ManufacturerAiField = (typeof MANUFACTURER_AI_FIELDS)[number]
 
@@ -1118,7 +1333,6 @@ export const ManufacturerListQuerySchema = v.object({
 			'name',
 			'description',
 			'website',
-			'support_url',
 			'device_types',
 			'rack_types',
 			'devices',
@@ -1302,6 +1516,12 @@ export const DEVICE_ROLE_KEYS = [
 	'poe-injector',
 ] as const
 export type DeviceRoleKey = (typeof DEVICE_ROLE_KEYS)[number]
+
+/**
+ * Built-in device type for network devices of undetermined type: seeded by
+ * migration; its manufacturer and model are fixed and it is never deleted.
+ */
+export const UNKNOWN_DEVICE_TYPE_KEY = 'unknown-network-device'
 
 /** Icons a device role can show next to its name; the client maps each to a glyph. */
 export const DEVICE_ROLE_ICONS = [
@@ -1921,7 +2141,7 @@ export const DeviceUpdateSchema = v.strictObject({
 	position_u: v.optional(v.nullable(PositionUSchema), undefined),
 	shelf_id: NullableIdSchema,
 	serial: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
-	device_id: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
+	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	/** Replaces the whole assignment; omitted keeps it. */
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, undefined),
@@ -1958,7 +2178,7 @@ export const DeviceSwapSchema = v.strictObject({
  * (`from`) onto a free port of the replacement (`to`); cables of unlisted
  * ports stay. `placement` takes over site, location, rack mount or shelf and
  * the floor-plan markers; `assignment` the tenant and the employees; `vms`
- * the hosted virtual machines; `name` the name. `status` is the old device's
+ * the hosted virtual machines, for a node its place in the cluster; `name` the name. `status` is the old device's
  * new status; omitted keeps it.
  */
 export const DeviceMigrateSchema = v.strictObject({
@@ -2052,6 +2272,8 @@ export const InterfaceUpdateSchema = v.pipe(
 			),
 			undefined,
 		),
+		// Wi-Fi ports only: replaces the networks the port broadcasts or joins.
+		wireless: v.optional(WirelessMembershipsSchema, undefined),
 	}),
 	v.check((body) => hasValidIpPatch(body), IP_CONFIG_MESSAGE),
 	v.check((body) => body.wan !== false || !body.wan_provider, 'Only WAN ports name a provider'),
@@ -2165,13 +2387,58 @@ export interface PanelJackJson {
 }
 
 // ---------------------------------------------------------------------------
-// Virtual machines (on a host device, or hostless: cloud / IaaS). A hosted
-// VM carries its host's tenant, so `tenant_id` is only accepted for
-// hostless VMs (enforced in the service layer).
+// Clusters: devices that run VMs as one host (e.g. an HCI system)
+// ---------------------------------------------------------------------------
+
+/** Nodes of a cluster, without duplicates (order is irrelevant). */
+const ClusterNodeIdsSchema = v.pipe(
+	v.array(IdSchema),
+	v.maxLength(100),
+	v.check((ids) => new Set(ids).size === ids.length, 'Nodes must be unique'),
+)
+
+export const ClusterCreateSchema = v.strictObject({
+	name: NameSchema,
+	// Required; omitted only by users limited to a single tenant (server fills it).
+	tenant_id: v.optional(IdSchema, undefined),
+	/** Devices of the tenant; the VMs they host move onto the cluster. */
+	node_ids: v.optional(ClusterNodeIdsSchema, []),
+	description: DescriptionSchema,
+	comments: CommentsSchema,
+})
+
+/** The tenant is fixed after create: nodes and VMs belong to it. */
+export const ClusterUpdateSchema = v.strictObject({
+	name: v.optional(NameSchema, undefined),
+	/** Replaces the nodes; the cluster keeps its VMs. Omitted keeps them. */
+	node_ids: v.optional(ClusterNodeIdsSchema, undefined),
+	description: NullableDescriptionSchema,
+	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
+})
+
+export type ClusterCreate = v.InferOutput<typeof ClusterCreateSchema>
+export type ClusterUpdate = v.InferOutput<typeof ClusterUpdateSchema>
+
+export const ClusterListQuerySchema = v.object({
+	...ListQueryEntries,
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(v.picklist(['name', 'vms', 'tenant', 'description']), 'name'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type ClusterListQuery = v.InferOutput<typeof ClusterListQuerySchema>
+
+// ---------------------------------------------------------------------------
+// Virtual machines (on a host device or a cluster, or hostless: cloud / IaaS).
+// A hosted VM carries its host's tenant, so `tenant_id` is only accepted for
+// hostless VMs (enforced in the service layer). Setting one kind of host in
+// an update clears the other.
 // ---------------------------------------------------------------------------
 
 export const VirtualMachineCreateSchema = v.strictObject({
 	host_device_id: NullableIdSchema,
+	cluster_id: NullableIdSchema,
 	device_role_id: IdSchema,
 	name: NameSchema,
 	status: v.optional(DeviceStatusSchema, 'active'),
@@ -2182,6 +2449,7 @@ export const VirtualMachineCreateSchema = v.strictObject({
 
 export const VirtualMachineUpdateSchema = v.strictObject({
 	host_device_id: NullableIdSchema,
+	cluster_id: NullableIdSchema,
 	device_role_id: v.optional(IdSchema, undefined),
 	name: v.optional(NameSchema, undefined),
 	status: v.optional(DeviceStatusSchema, undefined),
@@ -2243,6 +2511,8 @@ export const DeviceListQuerySchema = v.object({
 	location: OptionalIdEntry,
 	rack: OptionalIdListEntry,
 	role: OptionalIdListEntry,
+	/** Devices and VMs of none of these roles (nor their child roles). */
+	role_not: OptionalIdListEntry,
 	device_type: OptionalIdEntry,
 	/** Devices whose type comes from this manufacturer (hides VMs). */
 	manufacturer: OptionalIdEntry,
@@ -2266,6 +2536,8 @@ export const DeviceListQuerySchema = v.object({
 	kind: v.optional(DeviceListKindSchema, undefined),
 	/** VMs running on this host device (hides devices). */
 	host: OptionalIdEntry,
+	/** Nodes of this cluster and the VMs running on it. */
+	cluster: OptionalIdEntry,
 	/** Devices with a port that can be cabled to this interface (hides VMs). */
 	compatible_with: OptionalIdEntry,
 	/** Devices whose type is at least 1 U high, i.e. can be U-mounted (hides VMs). */
@@ -2534,7 +2806,10 @@ export const TraceQuerySchema = v.object({
  * imports, pushing changes), `integrations.manage` (granted together with
  * `integrations.write`) also opens the integrations page: credentials,
  * enable, remove, syncs, Microsoft 365 consent, the calendar sync;
- * `tickets.create` opens tickets in the external ticket system (TANSS);
+ * the two ticket permissions are cumulative too: `tickets.write` opens, reads
+ * and comments tickets in the external ticket system (TANSS),
+ * `tickets.manage` (granted together with `tickets.write`) also shows their
+ * internal comments;
  * `contacts.directory` reads the contact directory (`/directory/contacts`),
  * e.g. for the AGFEO Dashboard LDAP plugin. `employees.tenants` changes the
  * tenants of existing employees (with `edit`), which also changes the
@@ -2559,7 +2834,8 @@ export const PERMISSIONS = [
 	'audit_log.view',
 	'integrations.write',
 	'integrations.manage',
-	'tickets.create',
+	'tickets.write',
+	'tickets.manage',
 	'contacts.directory',
 	'ai.use',
 	'settings.manage',
@@ -2777,7 +3053,8 @@ export interface ApiTokenCreatedJson extends ApiTokenJson {
  * (`AuditUserDetail` with the roles). `role.*`: a role was created, deleted,
  * renamed or had its permissions changed (`AuditRoleDetail`).
  * `integration.ticket_create`: a ticket was opened in an external system
- * (`AuditTicketDetail`).
+ * (`AuditTicketDetail`). `integration.ticket_comment`: a comment or files
+ * were added to one (`AuditTicketDetail`).
  */
 export const AUDIT_EVENTS = [
 	'login.success',
@@ -2793,6 +3070,7 @@ export const AUDIT_EVENTS = [
 	'integration.device_create',
 	'integration.device_update',
 	'integration.ticket_create',
+	'integration.ticket_comment',
 ] as const
 
 export const AuditEventSchema = v.picklist(AUDIT_EVENTS)
@@ -2856,7 +3134,7 @@ export interface AuditRoleDetail {
 	removed?: Permission[]
 }
 
-/** Ticket opened by `integration.ticket_create`; names as of its creation. */
+/** Ticket an `integration.ticket_*` event opened or added to; names as they were then. */
 export interface AuditTicketDetail {
 	provider: IntegrationProvider
 	/** Ticket id in the external system. */
@@ -4005,6 +4283,8 @@ export const CHANGE_OBJECT_TYPES = [
 	'document_text',
 	'restore_plan',
 	'document_template',
+	'wireless_network',
+	'cluster',
 ] as const
 
 export const ChangeObjectTypeSchema = v.picklist(CHANGE_OBJECT_TYPES)
@@ -4053,6 +4333,9 @@ export interface ObjectChangeJson {
 	/** Object state after the change; null for deletions. */
 	postchange_data: Record<string, unknown> | null
 }
+
+/** A change as listed: without the snapshots, which only its detail page needs. */
+export type ObjectChangeListItem = Omit<ObjectChangeJson, 'prechange_data' | 'postchange_data'>
 
 // ---------------------------------------------------------------------------
 // Notifications: results of background actions (integration syncs, …) that
@@ -4144,7 +4427,7 @@ export const NotificationListQuerySchema = v.object({
 		v.pipe(CsvListSchema, v.array(NotificationKindSchema), v.transform(emptyAsUndefined)),
 		undefined,
 	),
-	tenant: OptionalIdEntry,
+	tenant: OptionalIdListEntry,
 	tenant_group: OptionalIdEntry,
 	sort: v.optional(v.picklist(['created_at', 'kind', 'state']), 'created_at'),
 	order: v.optional(v.picklist(['asc', 'desc']), 'desc'),
@@ -4238,7 +4521,7 @@ const ImportDeviceStatusSchema = v.pipe(
 
 export const DeviceImportRowSchema = v.object({
 	name: NameSchema,
-	device_id: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
+	device_id: DeviceIdSchema,
 	device_type_model: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
 	device_role_name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
 	site_name: v.optional(
@@ -4723,7 +5006,7 @@ export const ExternalDeviceCreateSchema = v.strictObject({
 
 /**
  * Creates a conex device (`kind: 'device'`) or a virtual machine on a host
- * device of the tenant (`kind: 'vm'`) from an external device of an external
+ * device or cluster (exactly one) of the tenant (`kind: 'vm'`) from an external device of an external
  * tenant linked to it (resolves `device_missing_in_conex`) and links the two.
  * Status (and for devices serial and device ID) come from the external device.
  */
@@ -4736,15 +5019,39 @@ export const ExternalDeviceImportSchema = v.variant('kind', [
 		device_type_id: IdSchema,
 		device_role_id: IdSchema,
 	}),
-	v.strictObject({
-		kind: v.literal('vm'),
-		tenant_id: IdSchema,
-		external_id: ExternalIdSchema,
-		name: NameSchema,
-		host_device_id: IdSchema,
-		device_role_id: IdSchema,
-	}),
+	v.pipe(
+		v.strictObject({
+			kind: v.literal('vm'),
+			tenant_id: IdSchema,
+			external_id: ExternalIdSchema,
+			name: NameSchema,
+			host_device_id: NullableIdSchema,
+			cluster_id: NullableIdSchema,
+			device_role_id: IdSchema,
+		}),
+		v.check(
+			(vm) => (vm.host_device_id == null) !== (vm.cluster_id == null),
+			'Provide either host_device_id or cluster_id',
+		),
+	),
 ])
+
+/**
+ * `POST /integrations/unifi/devices/import-neighbor`: creates the unknown
+ * device UniFi sees on a port of the switch `device_id` and cables the two.
+ */
+export const NeighborImportSchema = v.strictObject({
+	device_id: IdSchema,
+	/** One-based port number of the switch. */
+	port_number: v.pipe(v.number(), v.integer(), v.minValue(1)),
+	/** Neighbor the user saw (12 hex digits); refused when the port has another by now. */
+	mac: v.pipe(v.string(), v.regex(/^[0-9A-F]{12}$/)),
+	name: NameSchema,
+	device_type_id: IdSchema,
+	device_role_id: IdSchema,
+})
+
+export type NeighborImport = v.InferOutput<typeof NeighborImportSchema>
 
 /** Device fields whose conex value can overwrite the external one on a mismatch. */
 export const EXTERNAL_PUSH_FIELDS = ['name', 'manufacturer', 'model'] as const
@@ -4752,7 +5059,7 @@ export const EXTERNAL_PUSH_FIELDS = ['name', 'manufacturer', 'model'] as const
 export type ExternalPushField = (typeof EXTERNAL_PUSH_FIELDS)[number]
 
 /** Device fields whose external value can be taken into conex on a mismatch. */
-export const EXTERNAL_PULL_FIELDS = ['serial', 'device_id'] as const
+export const EXTERNAL_PULL_FIELDS = ['serial'] as const
 
 export type ExternalPullField = (typeof EXTERNAL_PULL_FIELDS)[number]
 
@@ -4832,13 +5139,27 @@ export const LinkBoardQuerySchema = v.object({
 /** Upload limit per ticket file. */
 export const TICKET_FILE_MAX_BYTES = 10 * 1024 * 1024
 
-/** Files per new ticket. */
+/** Files per new ticket or comment. */
 export const TICKET_FILES_MAX = 10
 
 const TicketFileSchema = v.pipe(
 	v.file(),
 	v.maxSize(TICKET_FILE_MAX_BYTES, 'File is larger than 10 MB'),
 )
+
+/** File parts of a multipart ticket form; none by default. */
+const TicketFilesEntry = v.optional(
+	v.pipe(
+		// One file arrives as a single value, several as an array.
+		v.union([TicketFileSchema, v.array(TicketFileSchema)]),
+		v.transform((files) => (Array.isArray(files) ? files : [files])),
+		v.maxLength(TICKET_FILES_MAX, `At most ${TICKET_FILES_MAX} files`),
+	),
+	[],
+)
+
+/** Characters of a ticket description or comment. */
+export const TICKET_CONTENT_MAX = 10000
 
 /**
  * New ticket in the external system for a linked tenant (company), optionally
@@ -4853,19 +5174,30 @@ export const TicketCreateSchema = v.strictObject({
 	employee_id: v.optional(IdSchema, undefined),
 	priority_id: v.optional(IdSchema, undefined),
 	title: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
-	content: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(10000)), ''),
-	files: v.optional(
-		v.pipe(
-			// One file arrives as a single value, several as an array.
-			v.union([TicketFileSchema, v.array(TicketFileSchema)]),
-			v.transform((files) => (Array.isArray(files) ? files : [files])),
-			v.maxLength(TICKET_FILES_MAX, `At most ${TICKET_FILES_MAX} files`),
-		),
-		[],
-	),
+	content: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(TICKET_CONTENT_MAX)), ''),
+	files: TicketFilesEntry,
 })
 
 export type TicketCreate = v.InferOutput<typeof TicketCreateSchema>
+
+/** Addition to an external ticket: a comment, files or both. Multipart like `TicketCreateSchema`. */
+export const TicketCommentCreateSchema = v.pipe(
+	v.strictObject({
+		content: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(TICKET_CONTENT_MAX)), ''),
+		files: TicketFilesEntry,
+	}),
+	v.check(
+		(input) => input.content !== '' || input.files.length > 0,
+		'A comment or a file is required',
+	),
+)
+
+export type TicketCommentCreate = v.InferOutput<typeof TicketCommentCreateSchema>
+
+/** What was added to the ticket; `warnings` name files that were not stored. */
+export interface TicketCommentCreated {
+	warnings: TicketWarning[]
+}
 
 /**
  * Part of a ticket that could not be added after the ticket itself was
@@ -4904,6 +5236,13 @@ export interface ExternalTicketJson {
 	priority: { id: number; name: string; rank: number; color: string } | null
 }
 
+/** Open ticket with the linked conex device and employee it is about; null when unknown. */
+export interface OpenTicketJson extends ExternalTicketJson {
+	device_id: number | null
+	/** Contact person who reported the ticket. */
+	employee_id: number | null
+}
+
 /**
  * Open tickets of a tenant, cached server-side for up to 30 minutes.
  * `linked` is false (and the list empty) without a company link.
@@ -4915,7 +5254,7 @@ export interface TicketListJson {
 	/** Page of the linked company in the external system; null when not linked or unsupported. */
 	company_url: string | null
 	fetched_at: number | null
-	tickets: ExternalTicketJson[]
+	tickets: OpenTicketJson[]
 }
 
 /** Ticket and file id in the path of a ticket's detail and file download. */
@@ -4945,17 +5284,34 @@ export interface TicketFileJson {
 	created_at: number | null
 }
 
+/** Comment on a ticket; internal ones are only sent to `tickets.manage` holders. */
+export interface TicketCommentJson {
+	id: number
+	/** conex user or external employee who wrote it; null when unknown. */
+	author: string | null
+	title: string | null
+	content: string | null
+	/** Hidden from customers in the external system. */
+	internal: boolean
+	/** Unix seconds. */
+	created_at: number | null
+}
+
 /**
  * One ticket of a tenant, open or closed; 404 when it belongs to another
  * company. Not cached: each request reads the external system.
  */
-export interface TicketDetailJson extends ExternalTicketJson {
+export interface TicketDetailJson extends OpenTicketJson {
+	/** Page of the ticket in the external system; null when unsupported. */
+	url: string | null
 	content: string | null
 	/** Contact person who reported the ticket. */
 	remitter: string | null
 	/** Device (or employee) the ticket is about, by name. */
 	assignment: string | null
 	files: TicketFileJson[]
+	/** Oldest first. */
+	comments: TicketCommentJson[]
 }
 
 /** Device that can go on a new ticket. */
@@ -5096,7 +5452,6 @@ export interface ExternalDeviceJson {
 	kind: string
 	name: string
 	serial: string | null
-	device_id: string | null
 	manufacturer: string | null
 	model: string | null
 	macs: string[]
@@ -5166,13 +5521,7 @@ export interface ExternalLinkJson {
 	created_at: number
 }
 
-export const DEVICE_COMPARE_FIELDS = [
-	'name',
-	'serial',
-	'device_id',
-	'manufacturer',
-	'model',
-] as const
+export const DEVICE_COMPARE_FIELDS = ['name', 'serial', 'manufacturer', 'model'] as const
 
 export type DeviceCompareField = (typeof DEVICE_COMPARE_FIELDS)[number]
 
@@ -5251,6 +5600,17 @@ export interface PortPeerState {
 	peer_cabled: boolean
 	/** Wired clients UniFi sees on the port when several (likely an unmanaged switch). */
 	clients?: number
+	/** Device unknown in conex, to import it. */
+	neighbor?: UnknownNeighbor
+}
+
+/** A device UniFi sees on a port that conex does not know. */
+export interface UnknownNeighbor {
+	/** Upper-case hex without separators. */
+	mac: string
+	name: string | null
+	/** Device type matching its UniFi model; null when undetermined. */
+	device_type_id: number | null
 }
 
 /** One consistency finding. Unused fields are null. */
@@ -5394,6 +5754,15 @@ export interface DeviceIntegrationStatus {
 	external_tenants: ExternalTenantJson[]
 	/** Unlinked, not ignored external devices of those tenants (link picker). */
 	candidates: ExternalDeviceJson[]
+}
+
+/** Pages of a linked virtual machine (an external device) in the provider's web UI. */
+export interface VmIntegrationStatus {
+	link: ExternalLinkJson | null
+	/** Page of the linked VM in the provider's web UI; null without link or deep link. */
+	url: string | null
+	/** Remote desktop page of the linked VM; null without support. */
+	remote_url: string | null
 }
 
 /** Integration card on the employee detail page. */
@@ -5839,6 +6208,8 @@ export const GlobalSettingsUpdateSchema = v.strictObject({
 		),
 	),
 	billing_cutoff: v.optional(v.nullable(BillingCutoffSchema), undefined),
+	/** Counter the next free device ID is searched from; null = the default. */
+	next_device_id: v.optional(v.nullable(DeviceIdValueSchema), undefined),
 })
 
 export type GlobalSettingsUpdate = v.InferOutput<typeof GlobalSettingsUpdateSchema>
@@ -5857,6 +6228,8 @@ export interface GlobalSettingsJson {
 	ai_configured: boolean
 	/** MSP logo (`GET /attachments/:id/file`); null = none uploaded. */
 	logo_attachment_id: number | null
+	/** Lowest free device ID from the counter on; null when none is left. */
+	next_device_id: string | null
 	updated_at: number | null
 }
 

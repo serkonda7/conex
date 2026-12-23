@@ -1,54 +1,36 @@
-/** The full network documentation of one site. */
+/** The data blocks about one site (`site_*`), for its network documentation. */
 import { Result } from 'better-result'
 import {
 	type Block,
 	DOCUMENT_LOCALE,
 	type DocumentMessageKey,
-	type DocumentModel,
 	type DocumentText,
 	type PanelPortSide,
 	type SectionBlock,
-	SITE_DOC_SECTIONS,
-	type SiteDocOptions,
-	type SiteDocSection,
+	type SiteDataBlock,
 	type TableBlock,
+	type TemplateDocOptions,
 } from 'shared/src/documents'
-import { contractedBundlesOfObjects } from '../../db/bundle_rules'
-import { listSiteChanges } from '../../db/changelog'
-import { tenantContactPersonsOf } from '../../db/contacts'
-import { listDevicePorts, listDevices } from '../../db/devices'
-import { getEmployee } from '../../db/employees'
-import { getDrawing, listDrawings } from '../../db/floorplan_drawings'
-import { inScope } from '../../db/list'
-import { getElevation, listRackDevices, listRacks, type RackRow } from '../../db/racks'
-import {
-	getSite,
-	getTenant,
-	type LocationListRow,
-	listLocations,
-	type SiteRow,
-	type TenantDetail,
-} from '../../db/tenancy'
-import { listVmPorts } from '../../db/virtual_machines'
-import type { BuildContext } from '../registry'
-import { type PanelPort, panelPorts } from './panel_ports'
-import { deviceTables, NONE } from './rack_sheet'
+import { contractedBundlesOfObjects } from '../db/bundle_rules'
+import { listSiteChanges } from '../db/changelog'
+import { type ClusterListRow, clustersOfDevices } from '../db/clusters'
+import { listDevicePorts, listDevices } from '../db/devices'
+import { NotFoundError } from '../db/errors'
+import { getDrawing, listDrawings } from '../db/floorplan_drawings'
+import { getElevation, listRackDevices, listRacks, type RackRow } from '../db/racks'
+import { getSite, type LocationListRow, listLocations, type SiteRow } from '../db/tenancy'
+import { listVmPorts } from '../db/virtual_machines'
+import { type PanelPort, panelPorts } from './builders/panel_ports'
+import { deviceTables, NONE } from './rack_blocks'
+import type { BuildContext } from './registry'
 
 /** Above this a site is beyond what a printed document can hold. */
 const ALL = 100_000
 const MAX_CHANGES = 500
 const MAX_PLAN_HEIGHT_MM = 210
+/** Tallest a drawing gets on a landscape page, below its headings. */
+const LANDSCAPE_HEIGHT_MM = 135
 const DAY_S = 24 * 60 * 60
-
-const SECTION_HEADINGS: Record<SiteDocSection, DocumentMessageKey> = {
-	contacts: 'document.contactsSection',
-	locations: 'document.locations',
-	rooms: 'document.roomsSection',
-	inventory: 'document.inventory',
-	cabling: 'document.cabling',
-	vms: 'document.vms',
-	changes: 'document.appendix',
-}
 
 type DeviceItem = Extract<
 	Awaited<ReturnType<typeof listDevices>>['items'][number],
@@ -56,20 +38,22 @@ type DeviceItem = Extract<
 >
 type VmItem = Extract<Awaited<ReturnType<typeof listDevices>>['items'][number], { kind: 'vm' }>
 
-/** What several sections read, loaded once. */
-interface SiteData {
+/** What several blocks read, loaded once. */
+export interface SiteData {
 	site: SiteRow
-	tenant: TenantDetail
-	options: SiteDocOptions
+	options: Pick<TemplateDocOptions, 'elevations' | 'days'>
+	/** Printed on landscape pages. */
+	landscape: boolean
 	scope: readonly number[] | undefined
 	/** The requester may see the changelog. */
 	changes: boolean
-	author: string
 	now: Date
 	locations: LocationListRow[]
 	racks: RackRow[]
 	devices: DeviceItem[]
 	vms: VmItem[]
+	/** Clusters with a node at the site. */
+	clusters: ClusterListRow[]
 	bundles: Map<string, string[]>
 }
 
@@ -81,11 +65,6 @@ function formatDate(date: Date, time = false): string {
 		...(time ? { timeStyle: 'short' } : {}),
 		timeZone: 'Europe/Berlin',
 	}).format(date)
-}
-
-/** `20261214-0915`: identifies one export of the document. */
-function version(date: Date): string {
-	return date.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
 }
 
 function address(street: string | null, postcode: string | null, city: string | null): string {
@@ -136,46 +115,12 @@ function locationTree(
 	return out
 }
 
-function coverBlock(data: SiteData): Block {
-	return {
-		type: 'cover',
-		title: { key: 'document.siteDoc' },
-		subject: data.site.name,
-		items: [
-			{ label: { key: 'document.customer' }, value: data.tenant.name },
-			{
-				label: { key: 'document.customerNumber' },
-				value: text(data.tenant.customer_number),
-			},
-			{ label: { key: 'entity.site.one' }, value: data.site.name },
-			{ label: { key: 'document.date' }, value: formatDate(data.now) },
-			{ label: { key: 'document.version' }, value: version(data.now) },
-			{ label: { key: 'document.author' }, value: data.author },
-		],
-	}
-}
-
-async function contactsSection(data: SiteData): Promise<Block[]> {
-	const { tenant, site } = data
-	const contacts = await tenantContactPersonsOf(tenant.id)
+function siteInfo({ site }: SiteData): Block[] {
 	return [
 		{
 			type: 'key_values',
 			items: [
-				{ label: { key: 'document.customer' }, value: tenant.name },
-				{
-					label: { key: 'document.customerNumber' },
-					value: text(tenant.customer_number),
-				},
-				{ label: { key: 'document.website' }, value: text(tenant.website) },
-				{
-					label: { key: 'document.phones' },
-					value: text(tenant.phones.map((phone) => phone.number).join(', ')),
-				},
-				{
-					label: { key: 'document.emails' },
-					value: text(tenant.emails.map((email) => email.address).join(', ')),
-				},
+				{ label: { key: 'entity.site.one' }, value: site.name },
 				{
 					label: { key: 'document.address' },
 					value: address(
@@ -185,17 +130,6 @@ async function contactsSection(data: SiteData): Promise<Block[]> {
 					),
 				},
 			],
-		},
-		{
-			type: 'contacts',
-			contacts: contacts
-				.filter((contact) => contact.active)
-				.map((contact) => ({
-					name: contact.employee_name,
-					...(contact.title ? { role: contact.title } : {}),
-					emails: contact.emails.map((email) => email.address),
-					phones: contact.phones.map((phone) => phone.number),
-				})),
 		},
 	]
 }
@@ -239,7 +173,7 @@ async function floorPlans(data: SiteData): Promise<Result<Block[], Error>> {
 					type: 'floorplan',
 					name: drawing.value.owner_name,
 					drawing: drawing.value,
-					max_height_mm: MAX_PLAN_HEIGHT_MM,
+					max_height_mm: data.landscape ? LANDSCAPE_HEIGHT_MM : MAX_PLAN_HEIGHT_MM,
 				},
 			]),
 		)
@@ -270,6 +204,7 @@ async function rackSection(
 				name: rack.name,
 				faces: data.options.elevations === 'front' ? ['front'] : ['front', 'rear'],
 				elevation: elevation.value,
+				...(data.landscape ? { max_height_mm: LANDSCAPE_HEIGHT_MM } : {}),
 			},
 			...deviceTables(devices, data.scope, 3),
 		],
@@ -451,7 +386,29 @@ async function cablingSection(data: SiteData): Promise<Result<Block[], Error>> {
 	return Result.ok(blocks)
 }
 
-async function vmsSection(data: SiteData): Promise<Result<Block[], Error>> {
+/** The clusters with all their nodes, also ones at other sites. */
+function clusterTable({ clusters }: SiteData): Block[] {
+	return clusters.length === 0
+		? []
+		: [
+				subsection({ key: 'entity.cluster.other' }, [
+					table(
+						['common.name', 'document.clusterNodes', 'document.description'],
+						clusters.map((cluster) => [
+							cluster.name,
+							text(cluster.nodes.map((node) => node.name).join(', ')),
+							text(cluster.description),
+						]),
+					),
+				]),
+			]
+}
+
+/** The VMs, then the clusters; nothing without either. */
+async function vmsSection(data: SiteData): Promise<Block[]> {
+	if (data.vms.length === 0) {
+		return clusterTable(data)
+	}
 	const ports = await listVmPorts(data.vms.map((vm) => vm.id))
 	const rows: DocumentText[][] = [...data.vms]
 		.sort(byName)
@@ -463,7 +420,7 @@ async function vmsSection(data: SiteData): Promise<Result<Block[], Error>> {
 			{ label: 'device_status', value: vm.status },
 			bundlesOf(data, 'vm', vm.id),
 		])
-	return Result.ok([
+	return [
 		table(
 			[
 				'common.name',
@@ -475,11 +432,15 @@ async function vmsSection(data: SiteData): Promise<Result<Block[], Error>> {
 			],
 			rows,
 		),
-	])
+		...clusterTable(data),
+	]
 }
 
-/** Changes to the site's objects in the period, newest first. */
-async function changeLog(data: SiteData): Promise<Block[]> {
+/** Changes to the site's objects in the period, newest first; nothing without `changelog.view`. */
+async function changesSection(data: SiteData): Promise<Block[]> {
+	if (!data.changes) {
+		return []
+	}
 	const changes = await listSiteChanges({
 		siteId: data.site.id,
 		since: Math.floor(data.now.getTime() / 1000) - data.options.days * DAY_S,
@@ -489,6 +450,7 @@ async function changeLog(data: SiteData): Promise<Block[]> {
 			rack: data.racks.map((rack) => rack.id),
 			device: data.devices.map((device) => device.id),
 			virtual_machine: data.vms.map((vm) => vm.id),
+			cluster: data.clusters.map((cluster) => cluster.id),
 		},
 		limit: MAX_CHANGES + 1,
 		scopeTenantIds: data.scope,
@@ -515,100 +477,60 @@ async function changeLog(data: SiteData): Promise<Block[]> {
 			text: { key: 'document.changesTruncated', params: { count: MAX_CHANGES } },
 		})
 	}
-	return log
+	return [subsection({ key: 'document.changes', params: { days: data.options.days } }, log)]
 }
 
-async function appendixSection(data: SiteData): Promise<Block[]> {
-	const { options } = data
-	// Without `changelog.view` the appendix only has the export info.
-	const log = data.changes ? await changeLog(data) : null
-	const info: Block = {
-		type: 'key_values',
-		items: [
-			{ label: { key: 'document.exportedAt' }, value: formatDate(data.now, true) },
-			{ label: { key: 'document.author' }, value: data.author },
-			{ label: { key: 'document.version' }, value: version(data.now) },
-			{
-				label: { key: 'document.elevations' },
-				value: {
-					key:
-						options.elevations === 'front'
-							? 'document.elevationsFront'
-							: 'document.elevationsBoth',
-				},
-			},
-			{
-				label: { key: 'document.period' },
-				value: { key: 'document.periodDays', params: { days: options.days } },
-			},
-		],
-	}
-	// The section names are keys the client translates, so one item each.
-	const included: Block = table(
-		['document.sections'],
-		options.sections.map((section) => [{ key: SECTION_HEADINGS[section] }]),
-	)
-	const exportInfo = subsection({ key: 'document.exportInfo' }, [info, included])
-	if (!log) {
-		return [exportInfo]
-	}
-	return [
-		subsection({ key: 'document.changes', params: { days: options.days } }, log),
-		exportInfo,
-	]
-}
-
-/** The blocks of one section; `null` leaves it out (nothing to show). */
-async function sectionBlocks(
-	section: SiteDocSection,
+/** The blocks of one data block; none when there is nothing to show. */
+export async function buildSiteBlock(
+	block: SiteDataBlock,
 	data: SiteData,
-): Promise<Result<Block[] | null, Error>> {
-	switch (section) {
-		case 'contacts':
-			return Result.ok(await contactsSection(data))
-		case 'locations':
+): Promise<Result<Block[], Error>> {
+	switch (block) {
+		case 'site_info':
+			return Result.ok(siteInfo(data))
+		case 'site_locations':
 			return Result.ok(locationsSection(data))
-		case 'rooms':
+		case 'site_rooms':
 			return await roomsSection(data)
-		case 'inventory':
+		case 'site_inventory':
 			return Result.ok(await inventorySection(data))
-		case 'cabling':
+		case 'site_cabling':
 			return await cablingSection(data)
-		case 'vms':
-			return data.vms.length > 0 ? await vmsSection(data) : Result.ok(null)
-		case 'changes':
-			return Result.ok(await appendixSection(data))
+		case 'site_vms':
+			return Result.ok(await vmsSection(data))
+		case 'site_changes':
+			return Result.ok(await changesSection(data))
 	}
 }
 
-/** The requester's name: the employee's, else the account's. */
-export async function authorName(user: BuildContext['user']): Promise<string> {
-	if (user.employee_id !== null) {
-		const employee = await getEmployee(user.employee_id)
-		if (Result.isOk(employee)) {
-			return employee.value.name
-		}
+/** The site's data; an error when it is not a site of the tenant. */
+export async function loadSiteData(
+	siteId: number,
+	tenantId: number,
+	{ options, landscape }: Pick<SiteData, 'options' | 'landscape'>,
+	{ scope, changes }: BuildContext,
+	now: Date,
+): Promise<Result<SiteData, Error>> {
+	const found = await getSite(siteId)
+	if (Result.isError(found)) {
+		return found
 	}
-	return user.username
-}
-
-async function loadSiteData(
-	site: SiteRow,
-	tenant: TenantDetail,
-	options: SiteDocOptions,
-	{ scope, user, changes }: BuildContext,
-): Promise<SiteData> {
+	const site = found.value
+	if (site.tenant_id !== tenantId) {
+		return Result.err(new NotFoundError('Site not found'))
+	}
 	const list = { search: '', page: 1, limit: ALL, scopeTenantIds: scope }
-	const [locations, racks, devices, author, bundles] = await Promise.all([
+	const [locations, racks, devices, bundles] = await Promise.all([
 		listLocations({ ...list, site: [site.id], sort: 'name', order: 'asc' }),
 		listRacks({ ...list, site: [site.id], sort: 'name', order: 'asc' }),
 		listDevices({ ...list, site: site.id, kind: 'device', sort: 'name', order: 'asc' }),
-		authorName(user),
-		contractedBundlesOfObjects(tenant.id),
+		contractedBundlesOfObjects(tenantId),
 	])
 	const siteDevices = devices.items.filter((item): item is DeviceItem => item.kind === 'device')
-	// VMs have no site of their own: those hosted on the site's devices.
+	// VMs have no site of their own: those hosted on the site's devices or
+	// on clusters with a node among them.
 	const hosts = new Set(siteDevices.map((device) => device.id))
+	const clusters = await clustersOfDevices([...hosts])
 	const vms =
 		hosts.size === 0
 			? []
@@ -621,70 +543,18 @@ async function loadSiteData(
 						order: 'asc',
 					})
 				).items.filter((item): item is VmItem => item.kind === 'vm')
-	return {
+	return Result.ok({
 		site,
-		tenant,
 		options,
+		landscape,
 		scope,
 		changes,
-		author,
-		now: new Date(),
+		now,
 		locations: locations.items,
 		racks: racks.items,
 		devices: siteDevices,
 		vms,
+		clusters,
 		bundles,
-	}
-}
-
-export async function buildSiteDoc(
-	id: number,
-	options: SiteDocOptions,
-	context: BuildContext,
-): Promise<Result<DocumentModel, Error>> {
-	const site = await getSite(id)
-	if (Result.isError(site)) {
-		return site
-	}
-	if (!inScope(site.value.tenant_id, context.scope)) {
-		return Result.err(new Error('Site is outside your tenant scope'))
-	}
-	const tenant = await getTenant(site.value.tenant_id)
-	if (Result.isError(tenant)) {
-		return tenant
-	}
-	const data = await loadSiteData(site.value, tenant.value, options, context)
-	const blocks: Block[] = [
-		coverBlock(data),
-		{ type: 'toc', heading: { key: 'document.contents' } },
-	]
-	for (const section of SITE_DOC_SECTIONS.filter((key) => options.sections.includes(key))) {
-		const content = await sectionBlocks(section, data)
-		if (Result.isError(content)) {
-			return content
-		}
-		if (content.value) {
-			blocks.push({
-				type: 'section',
-				heading: { key: SECTION_HEADINGS[section] },
-				level: 1,
-				toc: true,
-				break_before: true,
-				blocks: content.value,
-			})
-		}
-	}
-	return Result.ok({
-		kind: 'site_doc',
-		title: { key: 'document.siteDoc' },
-		subject: site.value.name,
-		generated_at: data.now.getTime(),
-		orientation: 'portrait',
-		header: {
-			tenant_name: tenant.value.name,
-			site_name: site.value.name,
-			tenant_id: tenant.value.id,
-		},
-		blocks,
 	})
 }

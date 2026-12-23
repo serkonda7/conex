@@ -1,15 +1,22 @@
 import { IconLinkPlus, IconUnlink } from '@tabler/icons-solidjs'
-import type { TraceEndToEnd, TraceLink } from 'shared/src/types'
+import { WIFI_KINDS } from 'shared/src/ports'
+import type {
+	TraceEndToEnd,
+	TraceLink,
+	WirelessLinkJson,
+	WirelessMembership,
+} from 'shared/src/types'
 import type { JSX } from 'solid-js'
-import { createSignal, Show } from 'solid-js'
+import { createMemo, createSignal, Show } from 'solid-js'
 import { delete_cable } from '../../api/cables'
 import { type InterfaceJson, update_interface } from '../../api/devices'
+import { fetch_wireless_networks } from '../../api/wireless_networks'
 import { AddressFields, createAddressFields } from '../../components/address_fields'
 import { InlineError } from '../../components/feedback'
-import { TextField, ToggleField } from '../../components/form'
+import { Hint, MultiSelectField, SelectField, TextField, ToggleField } from '../../components/form'
 import { confirmDiscard, Modal } from '../../components/modal'
-import { t } from '../../i18n'
-import { useAction } from '../../lib/resource'
+import { t, tp } from '../../i18n'
+import { createRowsFor, useAction } from '../../lib/resource'
 import { ConnectPortDialog } from './connect_port_dialog'
 import { PortPeer } from './trace_peer'
 
@@ -21,6 +28,11 @@ export interface EditPortDialogProps {
 	/** Current cable of the port; it can be connected or removed from the dialog. */
 	link: TraceLink | undefined
 	endToEnd: TraceEndToEnd[]
+	/** Wireless networks of a Wi-Fi port. */
+	wireless: WirelessLinkJson[]
+	/** The device's tenant and site, which limit the networks a Wi-Fi port can take part in. */
+	tenant_id: number | null
+	site_id: number | null
 	on_saved: () => void
 	/** Opens the next port row; absent on the last one (no save & next). */
 	on_next?: () => void
@@ -30,8 +42,8 @@ export interface EditPortDialogProps {
 const NEXT = 'next'
 
 /**
- * Port edit dialog: rename, (for network ports) enable/disable, MAC and IP, and connect
- * or remove the cable. Cables are changed right away; the dialog stays open.
+ * Port edit dialog: rename, (for network ports) enable/disable, MAC and IP,
+ * (for Wi-Fi ports) the networks it broadcasts or joins, and connect or remove the cable. Cables are changed right away; the dialog stays open.
  * Save & next (Shift+Enter) saves and continues with the next port row.
  */
 export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
@@ -42,13 +54,40 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 	/** Provider as saved: trimmed, none when empty or not a WAN port. */
 	const providerValue = (): string | null => (wan() && provider().trim()) || null
 	const addresses = createAddressFields(props.iface)
-	const [connecting, setConnecting] = createSignal(false)
 	const [error, setError] = createSignal<string | null>(null)
+	const wifi = WIFI_KINDS.has(props.iface.kind) && props.iface.side === null
+	const idsOf = (role: WirelessLinkJson['role']): string[] =>
+		props.wireless
+			.filter((link) => link.role === role)
+			.map((link) => String(link.wireless_network_id))
+	const [joined, setJoined] = createSignal(idsOf('client')[0] ?? '')
+	const [broadcast, setBroadcast] = createSignal(idsOf('ap'))
+	const [networks] = createRowsFor(
+		() => wifi && props.tenant_id,
+		(tenant: number) => fetch_wireless_networks({ tenant }),
+		setError,
+	)
+	/** Networks of the device's tenant open to its site. */
+	const networkOptions = createMemo(() =>
+		(networks() ?? [])
+			.filter((n) => n.site_id === null || n.site_id === props.site_id)
+			.map((n) => ({ value: String(n.id), label: n.name })),
+	)
+	const memberships = (): WirelessMembership[] => [
+		...broadcast().map((id) => ({ wireless_network_id: Number(id), role: 'ap' as const })),
+		...(joined() ? [{ wireless_network_id: Number(joined()), role: 'client' as const }] : []),
+	]
+	const wirelessDirty = (): boolean =>
+		wifi &&
+		(joined() !== (idsOf('client')[0] ?? '') ||
+			[...broadcast()].sort().join() !== [...idsOf('ap')].sort().join())
+	const [connecting, setConnecting] = createSignal(false)
 	const save = useAction(setError)
 	let nextButton: HTMLButtonElement | undefined
 	const cable = useAction(setError)
 	const dirty = (): boolean =>
 		name().trim() !== props.iface.name ||
+		wirelessDirty() ||
 		(props.show_enabled &&
 			(enabled() !== props.iface.enabled ||
 				wan() !== props.iface.wan ||
@@ -73,6 +112,7 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 				? { wan_provider: providerValue() }
 				: {}),
 			...(props.show_enabled ? addresses.patch() : {}),
+			...(wirelessDirty() ? { wireless: memberships() } : {}),
 		}
 		if (Object.keys(input).length === 0) {
 			;(next || props.on_close)()
@@ -144,6 +184,32 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 						</Show>
 						<AddressFields id="edit-port" fields={addresses} />
 					</Show>
+					<Show when={wifi}>
+						<Show
+							when={props.tenant_id !== null}
+							fallback={<Hint>{t('wireless.needsTenant')}</Hint>}
+						>
+							<SelectField
+								id="edit-port-wifi-joins"
+								label={t('wireless.joins')}
+								value={joined()}
+								onChange={setJoined}
+								options={networkOptions()}
+								emptyLabel={t('wireless.noNetwork')}
+								add={{
+									label: tp('entity.wirelessNetwork', 1),
+									href: '/wireless-networks/add',
+								}}
+							/>
+							<MultiSelectField
+								id="edit-port-wifi-broadcasts"
+								label={t('wireless.broadcasts')}
+								values={broadcast()}
+								onChange={setBroadcast}
+								options={networkOptions()}
+							/>
+						</Show>
+					</Show>
 					<div class="field">
 						<span class="field-group-label">{t('device.connection')}</span>
 						<div class="field-control">
@@ -152,6 +218,7 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 									link={props.link}
 									endToEnd={props.endToEnd}
 									iface={{ wan: wan(), wan_provider: providerValue() }}
+									wireless={props.wireless}
 									compact
 								/>
 								<Show

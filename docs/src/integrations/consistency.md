@@ -27,13 +27,11 @@ auch wenn dieser fehlgeschlagen ist. Im Modus `offline` entfällt das. Über
 | --------- | ------------------------- |
 | Mandant   | Firma                     |
 | Gerät     | PC / Server               |
-| Geräte-ID | Geräte-ID                 |
 | Priorität | Tag (gleiche Bezeichnung) |
 
-Name, Seriennummer, Hersteller, Modell und Aktivstatus werden einzeln miteinander
-verglichen. Weicht die Geräte-ID eines verknüpften Geräts von der TANSS-ID ab
-oder fehlt sie in conex, meldet der Bericht eine Abweichung; die TANSS-ID kann
-von dort übernommen werden.
+Name, Seriennummer und Aktivstatus werden einzeln miteinander verglichen;
+Hersteller und Modell nicht. Die Geräte-ID vergibt conex selbst; sie wird nicht
+mit TANSS abgeglichen.
 
 Ein neues Ticket erhält den Tag, der zu seiner Priorität gehört: die Bezeichnung
 `P<rank> - <name>`, z. B. `P1 - Critical` (Groß-/Kleinschreibung wird ignoriert).
@@ -106,6 +104,15 @@ mehrere Ports, öffnet sich stattdessen der Verbindungsdialog mit dem Gerät
 vorausgewählt, und man wählt den Port aus. Ist einer der Ports schon verkabelt,
 muss das Kabel zuerst von Hand entfernt werden.
 
+Kennt conex den Nachbarn nicht, legt **Importieren** ihn als Gerät am Mandanten und
+Standort des Switches an, trägt seine MAC-Adresse am Port ein und verbindet ihn mit
+dem Switch-Port. Name, Gerätetyp und Rolle werden im Dialog festgelegt. Lässt sich
+der Gerätetyp nicht aus dem UniFi-Modell bestimmen, ist der eingebaute Typ
+**Unbekanntes Netzwerkgerät** (Hersteller Generisch) vorausgewählt; er lässt sich
+weder umbenennen noch löschen. Ein UniFi-Gerät derselben Konsole wird zugleich
+verknüpft. Kein Kabel entsteht, wenn der Switch-Port schon verkabelt ist oder der
+gewählte Typ mehrere Ports hat und UniFi den Port nicht nennt.
+
 Als Seriennummer eines UniFi-Geräts gilt
 seine MAC-Adresse (ohne Trennzeichen, in Großbuchstaben), wie sie Ubiquiti auf das
 Gerät druckt. Fehlt sie in conex, meldet der Bericht eine Abweichung, die
@@ -146,7 +153,7 @@ abgeglichen.
 | Befund                         | Bedeutung                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Gerät existiert nicht mehr** | Das verknüpfte Gerät wurde bei der letzten Synchronisierung nicht gefunden.                                                                                                                                                                                                                                                                                                                             |
-| **Abweichung**                 | Ein Befund je abweichendem Merkmal: Mandant (das Gerät gehört zu einer anderen Firma als sein Mandant; bei UniFi Standort: zu einer anderen Konsole als sein Standort), Status (in einem System aktiv, im anderen nicht; ein in conex außer Betrieb genommenes Gerät zählt als inaktiv) oder Name, Seriennummer, Inventarnummer, Hersteller oder Modell (leere Werte werden nicht verglichen; bei UniFi zählen eine in conex fehlende Seriennummer oder Artikelnummer als Abweichung, sofern der externe Wert vorhanden ist; die Seriennummer kann übernommen werden). Name, Hersteller und Modell können in TANSS mit dem conex-Wert überschrieben werden, in UniFi nur der Name; der Hersteller muss in TANSS bereits existieren. |
+| **Abweichung**                 | Ein Befund je abweichendem Merkmal: Mandant (das Gerät gehört zu einer anderen Firma als sein Mandant; bei UniFi Standort: zu einer anderen Konsole als sein Standort), Status (in einem System aktiv, im anderen nicht; ein in conex außer Betrieb genommenes Gerät zählt als inaktiv) oder Name, Seriennummer, Inventarnummer, bei UniFi auch Hersteller oder Modell (leere Werte werden nicht verglichen; bei UniFi zählen eine in conex fehlende Seriennummer oder Artikelnummer als Abweichung, sofern der externe Wert vorhanden ist; die Seriennummer kann übernommen werden). Der Name kann in TANSS und UniFi mit dem conex-Wert überschrieben werden. |
 
 #### Mitarbeiter
 

@@ -6,7 +6,8 @@
  * resources; `users.manage`, `changelog.view`, `audit_log.view`,
  * `integrations.write` / `integrations.manage` and `settings.manage` gate
  * the admin areas;
- * `tickets.create` allows opening external tickets.
+ * `tickets.write` allows opening, reading and commenting external tickets,
+ * `tickets.manage` also shows their internal comments.
  *
  * Tenant scope (`CurrentUser.tenant_ids`, see `db/users.ts`):
  * - `null` = global, unconstrained. Always the case for `users.manage`

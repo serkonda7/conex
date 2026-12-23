@@ -6,13 +6,12 @@ import {
 	IconMail,
 	IconNetwork,
 	IconPhone,
-	IconPrinter,
 	IconServer,
 	IconStack3,
 	IconUsers,
 	IconWorld,
 } from '@tabler/icons-solidjs'
-import { Result } from 'better-result'
+import { templateNeeds } from 'shared/src/documents'
 import {
 	type FindingKind,
 	type LocationType,
@@ -20,17 +19,9 @@ import {
 	type TenantBundleJson,
 	websiteUrl,
 } from 'shared/src/schemas'
-import {
-	createEffect,
-	createMemo,
-	createResource,
-	createSignal,
-	For,
-	type JSX,
-	Show,
-} from 'solid-js'
+import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import { logo_file_url } from '../../api/attachments'
-import { fetch_changelog, type ObjectChangeJson } from '../../api/changelog'
+import { fetch_changelog, type ObjectChangeListItem } from '../../api/changelog'
 import { fetch_all_document_templates } from '../../api/document_templates'
 import { type FloorplanDrawingListJson, fetch_drawings } from '../../api/floorplan_drawings'
 import {
@@ -54,21 +45,26 @@ import {
 	useDetailDelete,
 } from '../../components/detail_page'
 import {
+	DocumentExportDialog,
+	type ExportTemplate,
+	exportDropdown,
+} from '../../components/document_export_dialog'
+import {
 	canSeeExternalLinks,
 	ExternalSystemLink,
 	providerIcon,
 } from '../../components/external_system_link'
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import { PlanButton } from '../../components/plan_tree'
-import { PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
 import { findingKindLabel, providerLabel } from '../../i18n/labels'
-import { createRecord, createRowsFor, type QueryResource } from '../../lib/resource'
+import { createRecord, createRows, createRowsFor, type QueryResource } from '../../lib/resource'
 import { path, useRoutePath } from '../../lib/router'
 import { can } from '../../lib/session'
 import { setTenantContext } from '../../lib/tenant_context'
 import { formatRelative } from '../../lib/time'
 import { ChangeActionBadge, ChangedObjectLink, changeUser } from '../changelog/common'
+import { type DeviceRoleGroup, deviceGroupHref } from '../devices/links'
 import {
 	type ExternalPage,
 	type TenantIntegration,
@@ -78,22 +74,6 @@ import {
 import { M365TenantCard } from '../integrations/m365'
 import { TICKET_PROVIDER } from '../tickets/add'
 import { TenantCompanyLink, TenantTickets } from '../tickets/tenant_tickets'
-
-/** Built-in documents about a tenant, with their names in the menu and dialog. */
-const PRINT_NAMES = {
-	msp_report: 'document.mspReport',
-} as const
-type PrintKind = keyof typeof PRINT_NAMES
-const PRINT_KINDS = Object.keys(PRINT_NAMES) as PrintKind[]
-
-/** A document the print dialog opens: built in, or defined by a template. */
-type Printing = { kind: PrintKind } | { template: { id: number; name: string } }
-
-/** The document templates for the print menu; none when they cannot be loaded. */
-async function fetchPrintTemplates(): Promise<{ id: number; name: string }[]> {
-	const result = await fetch_all_document_templates()
-	return Result.isOk(result) ? result.value.items : []
-}
 
 /** Changes listed in the "Recent changes" card. */
 const RECENT_CHANGES = 5
@@ -137,8 +117,14 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 		setError,
 	)
 	const integrations = useTenantIntegrations(id)
-	const [printing, setPrinting] = createSignal<Printing | null>(null)
-	const [templates] = createResource(fetchPrintTemplates)
+	const [printing, setPrinting] = createSignal<ExportTemplate | null>(null)
+	const [templates] = createRows(fetch_all_document_templates)
+	/** Templates about a site only when the tenant has one; those about an object are on its page. */
+	const printable = (): ExportTemplate[] =>
+		(templates() ?? []).filter((template: ExportTemplate) => {
+			const needs = templateNeeds(template.sections)
+			return needs.object === null && (!needs.site || (sites() ?? []).length > 0)
+		})
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.tenant',
@@ -149,9 +135,9 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 		listRoute: '/tenants',
 	})
 
-	/** The tenant's active devices and VMs of these roles (the list adds their child roles). */
-	const devicesHref = (roles: number[]): string =>
-		`/devices?tenant=${props.id}&status=active&role=${roles.join(',')}`
+	/** The tenant's active devices and VMs of a role group. */
+	const devicesHref = (roleGroup: DeviceRoleGroup, roles: number[]): string =>
+		deviceGroupHref(`tenant=${props.id}`, roleGroup, roles)
 	const stats = (): DetailStat[] => {
 		const counts = tenant()?.counts
 		if (!counts) {
@@ -170,28 +156,28 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 				count: counts.pcs,
 				noun: 'tenant.pcs',
 				icon: IconDeviceDesktop,
-				href: devicesHref(counts.device_roles.pc),
+				href: devicesHref('pc', counts.device_roles.pc),
 			},
 			{
 				key: 'servers',
 				count: counts.servers,
 				noun: 'tenant.serversVms',
 				icon: IconServer,
-				href: devicesHref(counts.device_roles.server),
+				href: devicesHref('server', counts.device_roles.server),
 			},
 			{
 				key: 'network-devices',
 				count: counts.network_devices,
 				noun: 'tenant.networkComponents',
 				icon: IconNetwork,
-				href: devicesHref(counts.device_roles.network),
+				href: devicesHref('network', counts.device_roles.network),
 			},
 			{
 				key: 'other-devices',
 				count: counts.other_devices,
 				noun: 'tenant.otherDevices',
 				icon: IconDevices,
-				href: devicesHref(counts.device_roles.other),
+				href: devicesHref('other', counts.device_roles.other),
 			},
 			{
 				key: 'employees',
@@ -225,45 +211,17 @@ export function TenantDetailPage(props: { id: number }): JSX.Element {
 					name={tenant()?.name}
 					editHref={`/tenants/${props.id}/edit`}
 					onDelete={handleDelete}
-					dropdowns={[
-						{
-							key: 'export',
-							label: t('print.action'),
-							icon: IconPrinter,
-							actions: [
-								...PRINT_KINDS.map((kind: PrintKind) => ({
-									label: t(PRINT_NAMES[kind]),
-									icon: IconPrinter,
-									onSelect: () => setPrinting({ kind }),
-								})),
-								...(templates() ?? []).map((template) => ({
-									label: template.name,
-									icon: IconPrinter,
-									onSelect: () => setPrinting({ template }),
-								})),
-							],
-						},
-					]}
+					dropdowns={[exportDropdown(printable(), setPrinting)]}
 				/>
 				<Show when={printing()} keyed>
-					{(doc: Printing) =>
-						'kind' in doc ? (
-							<PrintDialog
-								kind={doc.kind}
-								id={props.id}
-								name={`${t(PRINT_NAMES[doc.kind])} – ${tenant()?.name ?? ''}`}
-								on_close={() => setPrinting(null)}
-							/>
-						) : (
-							<PrintDialog
-								kind="template_doc"
-								id={props.id}
-								query={{ template: String(doc.template.id) }}
-								name={`${doc.template.name} – ${tenant()?.name ?? ''}`}
-								on_close={() => setPrinting(null)}
-							/>
-						)
-					}
+					{(template: ExportTemplate) => (
+						<DocumentExportDialog
+							template={template}
+							tenantId={props.id}
+							subject={tenant()?.name}
+							on_close={() => setPrinting(null)}
+						/>
+					)}
 				</Show>
 				<Subheading
 					tenantId={props.id}
@@ -674,7 +632,7 @@ function SiteLine(props: {
 /** Latest changelog entries of the tenant's objects. */
 function RecentChanges(props: {
 	tenantId: number
-	changes: ObjectChangeJson[]
+	changes: ObjectChangeListItem[]
 	loading: boolean
 }): JSX.Element {
 	return (
@@ -695,7 +653,7 @@ function RecentChanges(props: {
 				>
 					<ul class="tenant-rows tenant-changes">
 						<For each={props.changes}>
-							{(change: ObjectChangeJson): JSX.Element => (
+							{(change: ObjectChangeListItem): JSX.Element => (
 								<ChangeRow change={change} />
 							)}
 						</For>
@@ -706,7 +664,7 @@ function RecentChanges(props: {
 	)
 }
 
-function ChangeRow(props: { change: ObjectChangeJson }): JSX.Element {
+function ChangeRow(props: { change: ObjectChangeListItem }): JSX.Element {
 	return (
 		<li>
 			<span class="text-muted">{formatRelative(props.change.created_at)}</span>

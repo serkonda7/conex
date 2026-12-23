@@ -133,7 +133,7 @@ export const tenantsApp = new Hono()
 						id,
 						template,
 						section,
-						c.req.valid('json').body,
+						c.req.valid('json'),
 						requestUser(c).id,
 					),
 				)

@@ -1,11 +1,12 @@
 /**
  * Modules (`shared/src/modules.ts`) on the device and VM detail pages: a
- * sheet with a section per attached module, ⋯ menu items that attach one,
- * and the dialog that edits or removes one.
+ * sheet with a section per attached module, a header dropdown that attaches
+ * one, and the dialog that edits or removes one.
  */
-import { IconPencil, IconPuzzle } from '@tabler/icons-solidjs'
+import { IconPencil, IconPlus, IconPuzzle, IconX } from '@tabler/icons-solidjs'
 import {
 	type BackupReport,
+	MAX_SOFTWARE_ENTRIES,
 	MODULE_KEYS,
 	MODULES,
 	type ModuleData,
@@ -15,10 +16,12 @@ import {
 	type ModuleValue,
 	moduleAppliesTo,
 	type ObjectModules,
+	type SoftwareEntry,
 } from 'shared/src/schemas'
-import { type Accessor, createSignal, For, type JSX, Show } from 'solid-js'
+import { type Accessor, createSignal, For, Index, type JSX, Show } from 'solid-js'
 import { remove_object_module, set_object_module } from '../../api/modules'
 import { BackupJobs } from '../../components/backup_jobs'
+import type { DetailDropdown } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
 import { TextAreaField, TextField } from '../../components/form'
 import type { RowMenuAction } from '../../components/list_page'
@@ -43,23 +46,29 @@ function attachedOf(object: ModuleObject): ModuleKey[] {
 }
 
 /**
- * ⋯ menu items that attach a module the object does not have yet (edit
- * permission only).
+ * Detail header dropdown that attaches a module the object does not have
+ * yet (edit permission only; hidden without actions).
  */
-export function moduleMenuActions(
+export function moduleDropdown(
 	object: ModuleObject | null | undefined,
 	onAdd: (key: ModuleKey) => void,
-): RowMenuAction[] {
-	if (!object || !can('edit')) {
-		return []
-	}
-	return MODULE_KEYS.filter(
-		(key) => moduleAppliesTo(key, object.target) && object.modules[key] === undefined,
-	).map((key) => ({
-		label: t('module.addAction', { module: moduleLabel(key) }),
-		icon: IconPuzzle,
-		onSelect: () => onAdd(key),
-	}))
+): DetailDropdown {
+	const actions: RowMenuAction[] =
+		object && can('edit')
+			? MODULE_KEYS.filter(
+					(key) =>
+						moduleAppliesTo(key, object.target) && object.modules[key] === undefined,
+				).map((key) => ({
+					label: t('module.addAction', { module: moduleLabel(key) }),
+					icon: IconPuzzle,
+					onSelect: () => onAdd(key),
+				}))
+			: []
+	return { key: 'modules', label: t('module.sheet'), icon: IconPuzzle, actions }
+}
+
+export function softwareSummary(value: ModuleValue | undefined, separator = ', '): string {
+	return Array.isArray(value) ? value.map(({ name }) => name).join(separator) : '—'
 }
 
 /** A stored value as shown in the sheet and the device list; `—` when empty. */
@@ -68,6 +77,8 @@ export function displayValue(field: ModuleField, value: ModuleValue | undefined)
 		return '—'
 	}
 	switch (field.kind) {
+		case 'software_list':
+			return softwareSummary(value, '\n')
 		case 'date':
 			return formatDate(String(value))
 		case 'number': {
@@ -135,7 +146,9 @@ function ModuleSection(props: {
 						if (field.kind === 'backup_report') {
 							const report = (): BackupReport | null => {
 								const value = props.data[field.key]
-								return typeof value === 'object' ? value : null
+								return typeof value === 'object' && !Array.isArray(value)
+									? value
+									: null
 							}
 							return (
 								<Show when={report()} keyed>
@@ -156,7 +169,13 @@ function ModuleSection(props: {
 								<dt>
 									{row ? row.label() : moduleFieldLabel(props.module, field.key)}
 								</dt>
-								<dd classList={{ 'module-multiline': field.kind === 'multiline' }}>
+								<dd
+									classList={{
+										'module-multiline':
+											field.kind === 'multiline' ||
+											field.kind === 'software_list',
+									}}
+								>
 									{row
 										? row.value(props.data)
 										: displayValue(field, props.data[field.key])}
@@ -284,20 +303,34 @@ function ModuleDialog(props: {
 	const stored = props.object.modules[props.module]
 	// Derived fields are set by the server on save.
 	const fields = MODULES[props.module].fields.filter(
-		(f) => !f.derived && f.kind !== 'backup_report',
+		(f) => !f.derived && f.kind !== 'backup_report' && f.kind !== 'software_list',
 	)
+	const blank = (): SoftwareEntry => ({ name: '', version: '' })
+	const applications = stored?.applications
+	const original = Array.isArray(applications) ? applications : [blank()]
+	const [entries, setEntries] = createSignal(original)
+	function focusEntry(index: number): void {
+		document.querySelector<HTMLInputElement>(`#software-name-${index}`)?.focus()
+	}
+	function change(index: number, patch: Partial<SoftwareEntry>): void {
+		setEntries((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+	}
 	const initial = Object.fromEntries(fields.map((f) => [f.key, inputValue(stored?.[f.key])]))
 	const [values, setValues] = createSignal<Record<string, string>>(initial)
 	const [error, setError] = createSignal<string | null>(null)
 	const action = useAction(setError)
 	const label = moduleLabel(props.module)
-	const dirty = (): boolean => fields.some((f) => values()[f.key] !== initial[f.key])
+	const dirty = (): boolean =>
+		entries() !== original || fields.some((f) => values()[f.key] !== initial[f.key])
 
 	async function handleSave(e: SubmitEvent): Promise<void> {
 		e.preventDefault()
 		const data: ModuleData = Object.fromEntries(
 			fields.map((f) => [f.key, storedValue(f, values()[f.key] ?? '')]),
 		)
+		if (props.module === 'software') {
+			data.applications = entries()
+		}
 		const saved = await action.run(() =>
 			set_object_module(props.object.target, props.object.id, props.module, {
 				...stored,
@@ -333,6 +366,61 @@ function ModuleDialog(props: {
 			on_close={props.on_close}
 		>
 			<form class="form-stacked" onSubmit={(e: SubmitEvent) => void handleSave(e)}>
+				<Show when={props.module === 'software'}>
+					<div class="software-list">
+						<strong>{t('module.software.applications')}</strong>
+						<Index each={entries()}>
+							{(entry: Accessor<SoftwareEntry>, index: number) => (
+								<div class="software-entry">
+									<input
+										id={`software-name-${index}`}
+										aria-label={`${t('module.software.name')} ${index + 1}`}
+										placeholder={t('module.software.name')}
+										required
+										pattern=".*\S.*"
+										autofocus={index === 0}
+										maxLength={200}
+										value={entry().name}
+										onInput={(
+											event: InputEvent & { currentTarget: HTMLInputElement },
+										) => change(index, { name: event.currentTarget.value })}
+									/>
+									<Show when={entries().length > 1}>
+										<button
+											type="button"
+											class="icon-btn"
+											aria-label={t('common.removeValue', {
+												value:
+													entry().name ||
+													`${t('module.software.name')} ${index + 1}`,
+											})}
+											onClick={() => {
+												setEntries((rows) =>
+													rows.filter((_, i) => i !== index),
+												)
+												focusEntry(Math.min(index, entries().length - 1))
+											}}
+										>
+											<IconX size={18} />
+										</button>
+									</Show>
+								</div>
+							)}
+						</Index>
+						<button
+							type="button"
+							class="btn-outline"
+							disabled={entries().length >= MAX_SOFTWARE_ENTRIES}
+							onClick={() => {
+								setEntries((rows) => [...rows, blank()])
+								focusEntry(entries().length - 1)
+							}}
+						>
+							<IconPlus size={16} />
+							{t('module.software.add')}
+						</button>
+					</div>
+				</Show>
 				<For each={fields}>
 					{(field: ModuleField, index: Accessor<number>) => (
 						<FieldInput

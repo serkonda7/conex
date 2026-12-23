@@ -4,7 +4,7 @@
  * cable in conex, through patch panels. A neighbor is known when its MAC
  * belongs to a conex device: a linked UniFi device (whose serial is its MAC)
  * or a device with that MAC on one of its ports. An unknown neighbor is always
- * a mismatch. Wireless neighbors are not in `port_neighbors`. A port with
+ * a mismatch and can be imported (`import_neighbor.ts`). Wireless neighbors are not in `port_neighbors`. A port with
  * several wired clients (`port_client_counts`) warns of an unmanaged switch,
  * unless its conex cable already ends at a device with several ports.
  */
@@ -14,17 +14,18 @@ import type { ExternalDeviceJson, FieldComparison } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
 import { getDeviceTrace } from '../db/trace'
 import { devices } from '../schema'
+import { deviceTypeMatcher } from './import_device'
 import type { LocalDeviceRow, LocalPortState } from './report'
 import { localPortStates } from './report'
 
 /** Upper-case hex without separators, as UniFi neighbors carry it. */
-function macKey(raw: string): string | null {
+export function macKey(raw: string): string | null {
 	const hex = raw.replace(/[^0-9a-f]/gi, '').toUpperCase()
 	return hex.length === 12 ? hex : null
 }
 
 /** `AA:BB:CC:DD:EE:FF` form of a neighbor MAC, for display. */
-function macLabel(key: string): string {
+export function macLabel(key: string): string {
 	return (key.match(/../g) ?? [key]).join(':')
 }
 
@@ -77,14 +78,14 @@ async function cableEnds(deviceId: number): Promise<Map<number, CableEnd | null>
 /**
  * `port_peer` comparisons per conex device of `sources`. `externalDevices`
  * and `deviceOfExternal` resolve neighbor MACs to linked devices, `locals`
- * to devices by port MAC; both only within `locals`. A connection between two compared switches is
+ * to devices by port MAC (the last one wins); both only within `locals`. A connection between two compared switches is
  * reported once.
  */
 export async function comparePortPeers(
 	sources: PortPeerSource[],
 	externalDevices: readonly ExternalDeviceJson[],
 	deviceOfExternal: ReadonlyMap<string, number>,
-	locals: readonly LocalDeviceRow[],
+	locals: readonly Pick<LocalDeviceRow, 'id' | 'macs'>[],
 ): Promise<Map<number, FieldComparison[]>> {
 	const out = new Map<number, FieldComparison[]>()
 	const withNeighbors = sources.filter(
@@ -95,6 +96,8 @@ export async function comparePortPeers(
 		return out
 	}
 	const deviceByMac = new Map<string, number>()
+	const externalByMac = new Map<string, ExternalDeviceJson>()
+	const typeOf = await deviceTypeMatcher()
 	for (const local of locals) {
 		for (const mac of local.macs) {
 			const key = macKey(mac)
@@ -109,6 +112,9 @@ export async function comparePortPeers(
 	for (const external of externalDevices) {
 		const deviceId = deviceOfExternal.get(external.external_id)
 		const key = external.serial === null ? null : macKey(external.serial)
+		if (key !== null) {
+			externalByMac.set(key, external)
+		}
 		if (deviceId !== undefined && inReport.has(deviceId) && key !== null) {
 			deviceByMac.set(key, deviceId)
 		}
@@ -135,10 +141,21 @@ export async function comparePortPeers(
 						.where(inArray(devices.id, [...peerIds]))
 				).map((row) => [row.id, row.name]),
 	)
+	const loaded = await Promise.all(
+		withNeighbors.map(async ({ device, external }) => {
+			const own = ports.get(device.id) ?? []
+			const ends = await cableEnds(device.id)
+			return {
+				device,
+				external,
+				own,
+				ends,
+				several: await severalClients(external, own, ends),
+			}
+		}),
+	)
 	const reported = new Set<string>()
-	for (const { device, external } of withNeighbors) {
-		const own = ports.get(device.id) ?? []
-		const ends = await cableEnds(device.id)
+	for (const { device, external, own, ends, several } of loaded) {
 		const fields: FieldComparison[] = []
 		for (const [key, neighbor] of Object.entries(external.port_neighbors ?? {})) {
 			const portNumber = Number(key)
@@ -151,6 +168,7 @@ export async function comparePortPeers(
 			const local = end === null ? null : `${end.device_name}: ${end.interface_name}`
 			if (peerId === undefined) {
 				const mac = macLabel(neighbor.mac)
+				const known = externalByMac.get(neighbor.mac)
 				fields.push({
 					field: 'port_peer',
 					port_number: portNumber,
@@ -160,6 +178,11 @@ export async function comparePortPeers(
 						peer_device_id: null,
 						peer_interface_id: null,
 						peer_cabled: false,
+						neighbor: {
+							mac: neighbor.mac,
+							name: neighbor.name,
+							device_type_id: known === undefined ? null : typeOf(known),
+						},
 					},
 					local,
 					remote: neighbor.name === null ? mac : `${neighbor.name} (${mac})`,
@@ -194,7 +217,7 @@ export async function comparePortPeers(
 				equal,
 			})
 		}
-		fields.push(...(await severalClients(external, own, ends)))
+		fields.push(...several)
 		out.set(device.id, fields)
 	}
 	return out
@@ -242,7 +265,7 @@ async function severalClients(
  * conex port of the neighbor: its one-based port number, or its only
  * network port when UniFi does not say (a server or access point).
  */
-function peerInterface(ports: LocalPortState[], port: number | null): LocalPortState | null {
+export function peerInterface(ports: LocalPortState[], port: number | null): LocalPortState | null {
 	if (port !== null) {
 		return ports[port - 1] ?? null
 	}

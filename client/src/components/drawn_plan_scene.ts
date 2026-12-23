@@ -124,6 +124,18 @@ function rackHeight(placement: Pick<FloorplanDrawingPlacementJson, 'rack_units'>
 		: placement.rack_units * RACK_UNIT + SIZES.rackFrame
 }
 
+/** Outline of a rack's cabinet on the sheet. */
+export function rackOutline(placement: Pick<FloorplanDrawingPlacementJson, 'x' | 'y'>): Point[] {
+	return square([placement.x, placement.y], RACK_SIDE)
+}
+
+/** Height of a rack's roof above the floor, cm. */
+export function rackTop(
+	placement: Pick<FloorplanDrawingPlacementJson, 'elevation' | 'rack_units'>,
+): number {
+	return placement.elevation + rackHeight(placement)
+}
+
 /** The wall face an outlet `placement` sits on, if it is one and lies on a wall of `walls`. */
 export function outletMount(
 	placement: FloorplanDrawingPlacementJson,
@@ -156,7 +168,7 @@ export function markerAnchor(
 	if (placement.rack_id !== null) {
 		return {
 			at,
-			height: placement.elevation + rackHeight(placement) + SIZES.rackMarker,
+			height: rackTop(placement) + SIZES.rackMarker,
 		}
 	}
 	const mount = outletMount(placement, walls)
@@ -597,7 +609,7 @@ export function buildPlanScene(
 		const base = placement.elevation
 		const mount = outletMount(placement, drawing.walls)
 		if (placement.rack_id !== null) {
-			batch.add(rack, prism(square(at, RACK_SIDE), base, base + rackHeight(placement)))
+			batch.add(rack, prism(rackOutline(placement), base, rackTop(placement)))
 		} else if (mount) {
 			const jacks = jackCount(placement)
 			const half = OUTLET.plate / 2

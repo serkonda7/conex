@@ -1,5 +1,6 @@
 import { Result } from 'better-result'
-import type { TicketFileJson, TicketFileKind } from 'shared/src/schemas'
+import type { TicketCommentJson, TicketFileJson, TicketFileKind } from 'shared/src/schemas'
+import type { TnsComment } from 'tanss-api'
 import { trimmedText } from '../external_call'
 import type {
 	DeviceInput,
@@ -9,12 +10,15 @@ import type {
 	ExternalDevice,
 	ExternalDirectory,
 	ExternalEmployee,
+	ExternalOpenTicket,
 	ExternalTag,
 	ExternalTenant,
 	ExternalTicket,
 	ExternalTicketDetail,
 	ExternalTicketRecord,
 	IntegrationProvider,
+	TicketCommentCreated,
+	TicketCommentInput,
 	TicketCreated,
 	TicketInput,
 	TicketWarning,
@@ -85,7 +89,6 @@ function toDevice(
 		kind: pc.server === true ? 'server' : 'pc',
 		name: trimmedText(pc.name) ?? `#${pc.id}`,
 		serial: trimmedText(pc.serialNumber),
-		device_id: String(pc.id),
 		manufacturer:
 			pc.manufacturerId !== undefined ? (manufacturers.get(pc.manufacturerId) ?? null) : null,
 		model: trimmedText(pc.model),
@@ -110,6 +113,17 @@ function toTicket({ ticket, statusName }: TanssTicket): ExternalTicket {
 	}
 }
 
+/** The device is known only when the ticket is linked to a PC/server. */
+function toOpenTicket(row: TanssTicket): ExternalOpenTicket {
+	const { linkTypeId, linkId, remitterId } = row.ticket
+	return {
+		...toTicket(row),
+		external_device_id: linkTypeId === PC_LINK_TYPE && linkId ? `pc:${linkId}` : null,
+		// TANSS sends 0 for tickets without a contact person.
+		external_employee_id: remitterId ? String(remitterId) : null,
+	}
+}
+
 /** Customer-visible files only: TANSS hides internal ones from customers too. */
 function toFiles(rows: TanssTicketFile[], kind: TicketFileKind): TicketFileJson[] {
 	return rows
@@ -123,6 +137,37 @@ function toFiles(rows: TanssTicketFile[], kind: TicketFileKind): TicketFileJson[
 			description: trimmedText(row.description),
 			created_at: row.date || null,
 		}))
+}
+
+/**
+ * TANSS files comments from conex under the integration's account, so their
+ * title names the conex user; `commentAuthor` reads it back.
+ */
+const COMMENT_TITLE_SUFFIX = ' (conex)'
+
+function commentAuthor(title: string | null): string | null {
+	return title?.endsWith(COMMENT_TITLE_SUFFIX)
+		? title.slice(0, -COMMENT_TITLE_SUFFIX.length)
+		: null
+}
+
+/** All comments, internal ones marked, oldest first. */
+function toComments(rows: TnsComment[], names: Map<number, string>): TicketCommentJson[] {
+	return rows
+		.filter((row) => row.id !== undefined)
+		.map((row) => {
+			const title = trimmedText(row.title)
+			const author = commentAuthor(title)
+			return {
+				id: row.id ?? 0,
+				author: author ?? (row.employeeId ? (names.get(row.employeeId) ?? null) : null),
+				title: author === null ? title : null,
+				content: trimmedText(row.content),
+				internal: row.internal === true,
+				created_at: row.date || null,
+			}
+		})
+		.toSorted((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0) || a.id - b.id)
 }
 
 /** Device ids are `pc:<id>` (see `toDevice`). */
@@ -301,6 +346,8 @@ export class TanssProvider implements IntegrationProvider {
 			const uploaded = await this.session.uploadTicketFiles(ticketId, input.files)
 			if (Result.isError(uploaded)) {
 				warnings.push({ part: 'files', message: uploaded.error.message })
+			} else if (uploaded.value.length > 0) {
+				warnings.push({ part: 'files', message: uploaded.value.join(', ') })
 			}
 		}
 		return Result.ok({ id: ticketId, warnings })
@@ -313,14 +360,16 @@ export class TanssProvider implements IntegrationProvider {
 		)
 	}
 
-	async listTickets(externalTenantId: string): Promise<Result<ExternalTicket[], Error>> {
+	async listTickets(externalTenantId: string): Promise<Result<ExternalOpenTicket[], Error>> {
 		const parsedCompany = tanssId(externalTenantId, 'company')
 		if (Result.isError(parsedCompany)) {
 			return parsedCompany
 		}
 		const companyId = parsedCompany.value
 		const res = await this.session.listOpenTickets(companyId)
-		return res.map((tickets) => tickets.filter((t) => t.ticket.id !== undefined).map(toTicket))
+		return res.map((tickets) =>
+			tickets.filter((t) => t.ticket.id !== undefined).map(toOpenTicket),
+		)
 	}
 
 	/**
@@ -365,11 +414,15 @@ export class TanssProvider implements IntegrationProvider {
 		if (Result.isError(files)) {
 			return files
 		}
+		const history = await this.session.ticketComments(ticketId)
+		if (Result.isError(history)) {
+			return history
+		}
 		const { ticket, employeeNames } = res.value
 		const employeeName = (id: number | undefined): string | null =>
 			id ? (employeeNames.get(id) ?? null) : null
 		return Result.ok({
-			...toTicket(res.value),
+			...toOpenTicket(res.value),
 			external_tenant_id: String(ticket.companyId ?? ''),
 			content: trimmedText(ticket.content),
 			remitter: employeeName(ticket.remitterId),
@@ -378,6 +431,39 @@ export class TanssProvider implements IntegrationProvider {
 				...toFiles(files.value.documents, 'document'),
 				...toFiles(files.value.images, 'image'),
 			],
+			comments: toComments(history.value.comments, history.value.employeeNames),
+		})
+	}
+
+	async commentTicket(
+		ticketId: number,
+		input: TicketCommentInput,
+	): Promise<Result<TicketCommentCreated, Error>> {
+		const commented = input.content !== ''
+		if (commented) {
+			const res = await this.session.commentTicket(ticketId, {
+				title: `${input.author}${COMMENT_TITLE_SUFFIX}`,
+				content: input.content,
+			})
+			if (Result.isError(res)) {
+				return res
+			}
+		}
+		if (input.files.length === 0) {
+			return Result.ok({ warnings: [] })
+		}
+		const uploaded = await this.session.uploadTicketFiles(ticketId, input.files)
+		if (Result.isError(uploaded)) {
+			// The comment is in: an error would invite sending it twice.
+			return commented
+				? Result.ok({ warnings: [{ part: 'files', message: uploaded.error.message }] })
+				: uploaded
+		}
+		return Result.ok({
+			warnings:
+				uploaded.value.length > 0
+					? [{ part: 'files', message: uploaded.value.join(', ') }]
+					: [],
 		})
 	}
 

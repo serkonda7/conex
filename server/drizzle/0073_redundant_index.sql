@@ -1,0 +1,1 @@
+DROP INDEX "wireless_networks_tenant_id_idx";

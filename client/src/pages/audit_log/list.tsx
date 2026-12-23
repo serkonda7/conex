@@ -1,18 +1,26 @@
-import type {
-	AuditApiTokenDetail,
-	AuditDetail,
-	AuditDeviceDetail,
-	AuditEvent,
-	AuditRoleDetail,
-	AuditTicketDetail,
-	AuditUserDetail,
-	Permission,
+import {
+	AUDIT_EVENTS,
+	type AuditApiTokenDetail,
+	type AuditDetail,
+	type AuditDeviceDetail,
+	type AuditEvent,
+	type AuditRoleDetail,
+	type AuditTicketDetail,
+	type AuditUserDetail,
+	type Permission,
 } from 'shared/src/schemas'
 import { createSignal, type JSX, Show } from 'solid-js'
 import { type AuditLogEntryJson, type AuditLogSort, fetch_audit_log } from '../../api/audit_log'
 import { type DataTableColumn, FilterTable } from '../../components/data_table'
 import { Empty, InlineError } from '../../components/feedback'
-import { emptyListText, ListLoading, useListFilters, useSort } from '../../components/list_page'
+import {
+	emptyListText,
+	ListLoading,
+	selectedValues,
+	useListFilters,
+	useQueryFilterList,
+	useSort,
+} from '../../components/list_page'
 import { t, tp } from '../../i18n'
 import {
 	auditEventLabel,
@@ -40,6 +48,7 @@ const AUDIT_EVENT_BADGE: Record<AuditEvent, string> = {
 	'integration.device_create': 'badge-planned',
 	'integration.device_update': 'badge-planned',
 	'integration.ticket_create': 'badge-planned',
+	'integration.ticket_comment': 'badge-planned',
 }
 
 /** Device a `integration.*` event wrote, with what changed externally. */
@@ -63,7 +72,7 @@ function DeviceDetail(props: { detail: AuditDeviceDetail }): JSX.Element {
 	)
 }
 
-/** Ticket opened externally: its title, external id, tenant and device. */
+/** Ticket opened or commented on externally: its title, external id, tenant and device. */
 function TicketDetail(props: { detail: AuditTicketDetail }): JSX.Element {
 	const d = (): AuditTicketDetail => props.detail
 	return (
@@ -169,13 +178,13 @@ function AuditDetailCell(props: { detail: AuditDetail }): JSX.Element {
 /**
  * /audit-log — admin-only, read-only list of login attempts, password
  * changes, role assignments and role edits, and devices written to and
- * tickets opened in external systems, with their source address. Sortable by every column, newest first
+ * tickets opened or commented on in external systems, with their source address. Sortable by every column, newest first
  * by default; searchable by username or IP and filterable by event.
  */
 export function AuditLogPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [search, setSearch] = createSignal('')
-	const [event, setEvent] = createSignal<AuditEvent[]>([])
+	const [event, setEvent] = useQueryFilterList('event')
 	const filters = useListFilters<AuditLogEntryJson>({
 		search,
 		setSearch,
@@ -185,9 +194,7 @@ export function AuditLogPage(): JSX.Element {
 				label: t('audit.event'),
 				options: auditEventOptions(),
 				value: event,
-				onChange: (value: string[]): void => {
-					setEvent(value as AuditEvent[])
-				},
+				onChange: setEvent,
 			},
 		],
 	})
@@ -201,7 +208,7 @@ export function AuditLogPage(): JSX.Element {
 	const entries = usePagedList({
 		query: () => ({
 			search: search(),
-			event: event().length > 0 ? event() : undefined,
+			event: selectedValues(AUDIT_EVENTS, event()),
 			sort: sort(),
 			order: order(),
 		}),

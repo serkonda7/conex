@@ -1,6 +1,7 @@
 import { and, asc, eq, exists, or, type SQL, sql } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 import {
+	clusters,
 	devices,
 	hasPortAddress,
 	interfaces,
@@ -11,7 +12,12 @@ import {
 	vm_interfaces,
 } from '../schema'
 import { getDb } from './connection'
-import { macSearchCondition, scopeCondition, searchCondition } from './list'
+import {
+	deviceIdSearchCondition,
+	macSearchCondition,
+	scopeCondition,
+	searchCondition,
+} from './list'
 
 interface SearchGroup<T> {
 	items: T[]
@@ -32,6 +38,7 @@ export interface GlobalSearchResponse {
 	racks: SearchGroup<TenantHit>
 	devices: SearchGroup<TenantHit & { device_id: string | null }>
 	virtual_machines: SearchGroup<TenantHit>
+	clusters: SearchGroup<TenantHit>
 }
 
 const GROUP_LIMIT = 10
@@ -78,13 +85,14 @@ export async function globalSearch(
 			racks: groupOf([]),
 			devices: groupOf([]),
 			virtual_machines: groupOf([]),
+			clusters: groupOf([]),
 		}
 	}
 	const db = getDb()
 	const inScope = (column: PgColumn): SQL | undefined => scopeCondition(column, scopeTenantIds)
 
 	// Independent groups: run them concurrently.
-	const [tenantRows, siteRows, rackRows, deviceRows, vmRows] = await Promise.all([
+	const [tenantRows, siteRows, rackRows, deviceRows, vmRows, clusterRows] = await Promise.all([
 		db
 			.select({ id: tenants.id, name: tenants.name })
 			.from(tenants)
@@ -123,6 +131,7 @@ export async function globalSearch(
 				and(
 					or(
 						searchCondition(query, [devices.name, devices.device_id, devices.serial]),
+						deviceIdSearchCondition(query, devices.device_id),
 						exists(
 							db
 								.select({ one: sql`1` })
@@ -169,6 +178,13 @@ export async function globalSearch(
 			)
 			.orderBy(asc(virtual_machines.name), asc(virtual_machines.id))
 			.limit(GROUP_LIMIT),
+		db
+			.select({ id: clusters.id, name: clusters.name, tenant_name: tenants.name })
+			.from(clusters)
+			.leftJoin(tenants, eq(tenants.id, clusters.tenant_id))
+			.where(and(searchCondition(query, [clusters.name]), inScope(clusters.tenant_id)))
+			.orderBy(asc(clusters.name), asc(clusters.id))
+			.limit(GROUP_LIMIT),
 	])
 
 	return {
@@ -178,5 +194,6 @@ export async function globalSearch(
 		racks: groupOf(rackRows),
 		devices: groupOf(deviceRows),
 		virtual_machines: groupOf(vmRows),
+		clusters: groupOf(clusterRows),
 	}
 }

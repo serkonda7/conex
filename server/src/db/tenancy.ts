@@ -37,6 +37,7 @@ import {
 } from 'shared/src/schemas'
 import {
 	api_tokens,
+	clusters,
 	device_roles,
 	devices,
 	employee_tenants,
@@ -56,6 +57,7 @@ import {
 	tenants,
 	user_tenants,
 	virtual_machines,
+	wireless_networks,
 } from '../schema'
 import {
 	buildChildrenMap,
@@ -143,7 +145,7 @@ export interface TenantCounts {
 	pcs: number
 	/** Devices of the built-in `server` role and its child roles. */
 	servers: number
-	/** Devices of the built-in `switch` and `ap` roles and their child roles. */
+	/** Devices of the built-in `switch`, `ap`, `firewall` and `modem` roles and their child roles. */
 	network_devices: number
 	/** Devices of every other role. */
 	other_devices: number
@@ -544,7 +546,7 @@ async function deviceRoleGroups(): Promise<DeviceRoleGroups> {
 	}
 	const pc = subtree('pc')
 	const server = subtree('server')
-	const network = [...new Set([...subtree('switch'), ...subtree('ap')])]
+	const network = [...new Set(['switch', 'ap', 'firewall', 'modem'].flatMap(subtree))]
 	const split = new Set([...pc, ...server, ...network])
 	const other = roles.map((r) => r.id).filter((roleId) => !split.has(roleId))
 	return { pc, server, network, other }
@@ -856,6 +858,12 @@ export async function deleteTenant(
 			'Tenant still has virtual machines; move or delete them first',
 		],
 		[
+			wireless_networks,
+			eq(wireless_networks.tenant_id, id),
+			'Tenant still has wireless networks; delete them first',
+		],
+		[clusters, eq(clusters.tenant_id, id), 'Tenant still has clusters; delete them first'],
+		[
 			employees,
 			eq(employees.tenant_id, id),
 			'Tenant still has employees; move them to another tenant or delete them first',
@@ -1093,6 +1101,15 @@ export async function updateSite(id: number, input: SiteUpdate): Promise<Result<
 			new ConflictError('Site still has desks with employees; unassign them first'),
 		)
 	}
+	if (
+		input.tenant_id !== undefined &&
+		input.tenant_id !== current.value.tenant_id &&
+		(await exists(wireless_networks, eq(wireless_networks.site_id, id)))
+	) {
+		return Result.err(
+			new ConflictError('Site still has wireless networks; move or delete them first'),
+		)
+	}
 	const patch = pickDefined(input, [
 		'name',
 		'tenant_id',
@@ -1227,6 +1244,11 @@ export async function deleteSite(
 			interfaces,
 			unplacedOutletsAt(inArray(interfaces.location_id, ids(siteLocations))),
 			'Site still has outlets in its locations; move them to another location first',
+		],
+		[
+			wireless_networks,
+			eq(wireless_networks.site_id, id),
+			'Site still has wireless networks; move or delete them first',
 		],
 	])
 	if (Result.isError(blocked)) {

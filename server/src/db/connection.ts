@@ -81,7 +81,9 @@ export async function initDb(options: InitDbOptions = {}): Promise<DbHandle> {
 	}
 
 	const url = options.url ?? resolve_db_url()
-	const client = new SQL(url)
+	// JIT off: the planner overestimates the short queries of this app, and
+	// compiling them takes many times longer than running them.
+	const client = new SQL(url, { connection: { jit: 'off' } })
 	const db = drizzle({ client })
 	try {
 		await migrate(db, { migrationsFolder })

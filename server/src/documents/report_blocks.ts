@@ -1,36 +1,34 @@
 /**
- * The monthly report of one tenant, built from live data for the chosen
- * month. A section is left out when its data source is not set up or the
- * requester may not read it; an external system that fails leaves a notice.
+ * The data blocks about one month of a tenant (`report_*`), for its monthly
+ * report, built from live data. A block is left out when its data source is
+ * not set up or the requester may not read it; an external system that fails
+ * leaves a notice.
  */
 import { Result } from 'better-result'
 import type {
 	Block,
 	ChartBlock,
 	DocumentMessageKey,
-	DocumentModel,
 	DocumentText,
 	KpiBlock,
-	MspReportOptions,
+	ReportDataBlock,
 	TableBlock,
 } from 'shared/src/documents'
 import { DOCUMENT_LOCALE } from 'shared/src/documents'
 import { priorityLabel } from 'shared/src/priority'
 import { CHANGE_ACTIONS, type ExternalTicketJson, INTEGRATION_PROVIDERS } from 'shared/src/schemas'
-import { cutoffAt, shiftPeriod } from '../../billing/period'
-import { getBillingReport } from '../../billing/store'
-import { listTenantChangeTimes } from '../../db/changelog'
-import { NotFoundError } from '../../db/errors'
-import { inScope } from '../../db/list'
-import { getTenant, type TenantDetail } from '../../db/tenancy'
-import { tenantLinks } from '../../integrations/links'
-import { failedSyncRuns, getIntegrationRow } from '../../integrations/store'
-import { type TenantBackup, tenantBackups } from '../../integrations/terra'
-import { listTicketHistory } from '../../integrations/tickets'
-import type { ExternalTicketRecord } from '../../integrations/types'
-import type { BuildContext } from '../registry'
-import { NONE } from './rack_sheet'
-import { authorName } from './site_doc'
+import { cutoffAt, shiftPeriod } from '../billing/period'
+import { getBillingReport } from '../billing/store'
+import { listTenantChangeTimes } from '../db/changelog'
+import { NotFoundError } from '../db/errors'
+import type { TenantDetail } from '../db/tenancy'
+import { tenantLinks } from '../integrations/links'
+import { failedSyncRuns, getIntegrationRow } from '../integrations/store'
+import { type TenantBackup, tenantBackups } from '../integrations/terra'
+import { listTicketHistory } from '../integrations/tickets'
+import type { ExternalTicketRecord } from '../integrations/types'
+import { NONE } from './rack_blocks'
+import type { BuildContext } from './registry'
 
 const TICKET_PROVIDER = 'tanss'
 const MAX_CLOSED_TICKETS = 200
@@ -40,18 +38,42 @@ const CHANGE_RETENTION_S = 365 * 24 * 60 * 60
 const BACKUP_OK = 'completed'
 const TIME_ZONE = 'Europe/Berlin'
 
+/** How long live previews of a tenant reuse its tickets. */
+const PREVIEW_TICKETS_MS = 5 * 60 * 1000
+
+type TicketHistory = Awaited<ReturnType<typeof listTicketHistory>>
+/** Tickets loaded for live previews, by tenant. */
+const previewTickets = new Map<number, { until: number; history: Promise<TicketHistory> }>()
+
+/** The tenant's tickets for a live preview, which would otherwise load them on every edit. */
+async function previewTicketHistory(tenantId: number): Promise<TicketHistory> {
+	const now = Date.now()
+	for (const [id, entry] of previewTickets) {
+		if (entry.until <= now) {
+			previewTickets.delete(id)
+		}
+	}
+	const known = previewTickets.get(tenantId)
+	if (known) {
+		return await known.history
+	}
+	const history = listTicketHistory(TICKET_PROVIDER, tenantId)
+	previewTickets.set(tenantId, { until: now + PREVIEW_TICKETS_MS, history })
+	return await history
+}
+
 type Ticket = ExternalTicketRecord & ExternalTicketJson
 
-/** What a section adds: its blocks, and its tiles to the summary. */
+/** What a data block prints, and its tiles for the summary. */
 interface Part {
-	heading: DocumentMessageKey
 	blocks: Block[]
 	tiles: KpiBlock['tiles']
 }
 
 interface Report {
 	tenant: TenantDetail
-	options: MspReportOptions
+	/** `YYYY-MM`. */
+	period: string
 	now: number
 	/** The month, Unix seconds from and before. */
 	from: number
@@ -164,8 +186,10 @@ async function ticketsPart(report: Report, context: BuildContext): Promise<Part 
 	if (Result.isError(integration) || !integration.value.enabled) {
 		return null
 	}
-	const part: Part = { heading: 'document.tickets', blocks: [], tiles: [] }
-	const history = await listTicketHistory(TICKET_PROVIDER, report.tenant.id)
+	const part: Part = { blocks: [], tiles: [] }
+	const history = context.preview
+		? await previewTicketHistory(report.tenant.id)
+		: await listTicketHistory(TICKET_PROVIDER, report.tenant.id)
 	if (Result.isError(history)) {
 		console.error('Monthly report: tickets not loaded:', history.error.message)
 		part.blocks.push(notice('document.ticketsFailed', 'warning'))
@@ -316,7 +340,7 @@ async function backupPart(report: Report): Promise<Result<Part | null, Error>> {
 		)
 		.filter((time): time is number => typeof time === 'number')
 	const latest = imported.length > 0 ? Math.max(...imported) : null
-	const part: Part = { heading: 'document.backup', blocks: [], tiles: [] }
+	const part: Part = { blocks: [], tiles: [] }
 	if (jobs.length > 0) {
 		part.tiles.push({
 			label: key('document.backupJobsOk'),
@@ -367,8 +391,8 @@ async function billingPart(report: Report, context: BuildContext): Promise<Part 
 	if (!context.billing) {
 		return null
 	}
-	const part: Part = { heading: 'document.billing', blocks: [], tiles: [] }
-	const billing = await getBillingReport(report.options.period)
+	const part: Part = { blocks: [], tiles: [] }
+	const billing = await getBillingReport(report.period)
 	if (Result.isError(billing)) {
 		if (!(billing.error instanceof NotFoundError)) {
 			console.error('Monthly report: billing not loaded:', billing.error.message)
@@ -424,7 +448,7 @@ async function changesPart(report: Report, context: BuildContext): Promise<Part 
 	}
 	const rows = await listTenantChangeTimes(report.tenant.id, report.previousFrom, report.to)
 	const changes = rows.filter((row) => row.created_at >= report.from)
-	const part: Part = { heading: 'document.inventoryChanges', blocks: [], tiles: [] }
+	const part: Part = { blocks: [], tiles: [] }
 	part.tiles.push({
 		label: key('document.changesTotal'),
 		value: String(changes.length),
@@ -510,7 +534,6 @@ async function syncPart(report: Report, context: BuildContext): Promise<Part | n
 	}
 	const provider = (value: string): DocumentText => ({ label: 'integration_provider', value })
 	return {
-		heading: 'document.syncErrors',
 		tiles: [],
 		blocks: [
 			table(
@@ -533,99 +556,83 @@ async function syncPart(report: Report, context: BuildContext): Promise<Part | n
 	}
 }
 
-export async function buildMspReport(
-	id: number,
-	options: MspReportOptions,
-	context: BuildContext,
-): Promise<Result<DocumentModel, Error>> {
-	const tenant = await getTenant(id)
-	if (Result.isError(tenant)) {
-		return tenant
-	}
-	if (!inScope(id, context.scope)) {
-		return Result.err(new Error('Tenant is outside your tenant scope'))
-	}
-	// Calendar months, without the billing cutoff.
-	const now = new Date()
-	const report: Report = {
-		tenant: tenant.value,
-		options,
-		now: Math.floor(now.getTime() / 1000),
-		from: cutoffAt(shiftPeriod(options.period, -1), null),
-		to: cutoffAt(options.period, null),
-		previousFrom: cutoffAt(shiftPeriod(options.period, -2), null),
-	}
-	const month = new Intl.DateTimeFormat(DOCUMENT_LOCALE, {
-		month: 'long',
-		year: 'numeric',
-		timeZone: 'UTC',
-	}).format(new Date(`${options.period}-01T00:00:00Z`))
-	const [tickets, backup, billing, changes, sync, author] = await Promise.all([
-		ticketsPart(report, context),
-		backupPart(report),
-		billingPart(report, context),
-		changesPart(report, context),
-		syncPart(report, context),
-		authorName(context.user),
-	])
-	if (Result.isError(backup)) {
-		return backup
-	}
-	const parts = [tickets, backup.value, billing, changes, sync].filter(
-		(part): part is Part => part !== null,
-	)
-	const tiles = parts.flatMap((part) => part.tiles)
-	const summary: Block[] = [
+/** The blocks of the summary: the tiles of the document's other report blocks. */
+function summary(report: Report, parts: Iterable<Part>): Block[] {
+	const tiles = [...parts].flatMap((part) => part.tiles)
+	return [
 		...(report.to > report.now
 			? [
 					{
 						type: 'notice' as const,
 						tone: 'warning' as const,
-						text: key('document.periodRunning', {
-							date: formatDate(report.now),
-						}),
+						text: key('document.periodRunning', { date: formatDate(report.now) }),
 					},
 				]
 			: []),
 		tiles.length > 0 ? { type: 'kpi', tiles } : notice('document.noData'),
 	]
-	const sections = [{ heading: 'document.summary' as const, blocks: summary }, ...parts]
-	const blocks: Block[] = [
-		{
-			type: 'cover',
-			title: key('document.mspReport'),
-			subject: tenant.value.name,
-			items: [
-				{ label: key('document.customer'), value: tenant.value.name },
-				{
-					label: key('document.customerNumber'),
-					value: tenant.value.customer_number?.trim() || NONE,
-				},
-				{ label: key('document.reportPeriod'), value: month },
-				{ label: key('document.date'), value: formatDate(report.now) },
-				{ label: key('document.author'), value: author },
-			],
-		},
-		{ type: 'toc', heading: key('document.contents') },
-		...sections.map(
-			(section, index): Block => ({
-				type: 'section',
-				heading: key(section.heading),
-				level: 1,
-				toc: true,
-				// The sections are short: only the first starts a page.
-				break_before: index === 0,
-				blocks: section.blocks,
-			}),
-		),
-	]
-	return Result.ok({
-		kind: 'msp_report',
-		title: key('document.mspReport'),
-		subject: `${tenant.value.name} – ${month}`,
-		generated_at: now.getTime(),
-		orientation: 'portrait',
-		header: { tenant_name: tenant.value.name, site_name: null, tenant_id: tenant.value.id },
-		blocks,
-	})
+}
+
+/** The month as printed: `November 2026`. */
+export function periodLabel(period: string): string {
+	return new Intl.DateTimeFormat(DOCUMENT_LOCALE, {
+		month: 'long',
+		year: 'numeric',
+		timeZone: 'UTC',
+	}).format(new Date(`${period}-01T00:00:00Z`))
+}
+
+/** Builds the report blocks in `used` (document order); left out ones have none. */
+export async function buildReportBlocks(
+	used: readonly ReportDataBlock[],
+	tenant: TenantDetail,
+	period: string,
+	context: BuildContext,
+	now: Date,
+): Promise<Result<Map<ReportDataBlock, Block[]>, Error>> {
+	// Calendar months, without the billing cutoff.
+	const report: Report = {
+		tenant,
+		period,
+		now: Math.floor(now.getTime() / 1000),
+		from: cutoffAt(shiftPeriod(period, -1), null),
+		to: cutoffAt(period, null),
+		previousFrom: cutoffAt(shiftPeriod(period, -2), null),
+	}
+	const build = async (block: ReportDataBlock): Promise<Result<Part | null, Error>> => {
+		switch (block) {
+			case 'report_summary':
+				return Result.ok(null)
+			case 'report_tickets':
+				return Result.ok(await ticketsPart(report, context))
+			case 'report_backup':
+				return await backupPart(report)
+			case 'report_billing':
+				return Result.ok(await billingPart(report, context))
+			case 'report_changes':
+				return Result.ok(await changesPart(report, context))
+			case 'report_sync':
+				return Result.ok(await syncPart(report, context))
+		}
+	}
+	const blocks = [...new Set(used)]
+	const built = await Promise.all(blocks.map(build))
+	const parts = new Map<ReportDataBlock, Part>()
+	for (const [index, block] of blocks.entries()) {
+		const part = built[index]
+		if (part === undefined) {
+			continue
+		}
+		if (Result.isError(part)) {
+			return part
+		}
+		if (part.value) {
+			parts.set(block, part.value)
+		}
+	}
+	const out = new Map([...parts].map(([block, part]) => [block, part.blocks]))
+	if (blocks.includes('report_summary')) {
+		out.set('report_summary', summary(report, parts.values()))
+	}
+	return Result.ok(out)
 }

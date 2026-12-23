@@ -1,15 +1,18 @@
 import type { Client } from '../../generated/client/types.gen'
 import {
+	getApiV1TicketsHistoryTicketId,
 	getApiV1TicketsTicketId,
 	getApiV1TicketsTicketIdDocuments,
 	getApiV1TicketsTicketIdDocumentsDocumentId,
 	getApiV1TicketsTicketIdScreenshots,
 	getApiV1TicketsTicketIdScreenshotsImageId,
 	postApiV1Tickets,
+	postApiV1TicketsTicketIdComments,
 	postApiV1TicketsTicketIdUpload,
 	putApiV1Tickets,
 } from '../../generated/sdk.gen'
 import type {
+	GetApiV1TicketsHistoryTicketIdResponse,
 	GetApiV1TicketsTicketIdDocumentsDocumentIdResponse,
 	GetApiV1TicketsTicketIdDocumentsResponse,
 	GetApiV1TicketsTicketIdResponse,
@@ -17,6 +20,8 @@ import type {
 	GetApiV1TicketsTicketIdScreenshotsResponse,
 	PostApiV1TicketsData,
 	PostApiV1TicketsResponse,
+	PostApiV1TicketsTicketIdCommentsData,
+	PostApiV1TicketsTicketIdCommentsResponse,
 	PostApiV1TicketsTicketIdUploadResponse,
 	PutApiV1TicketsData,
 	PutApiV1TicketsResponse,
@@ -35,6 +40,7 @@ export type {
 } from '../../shared/upload'
 
 export type CreateTicketBody = PostApiV1TicketsData['body']
+export type CreateTicketCommentBody = PostApiV1TicketsTicketIdCommentsData['body']
 export type TicketsListBody = PutApiV1TicketsData['body']
 
 export interface CreateTicketOptions {
@@ -46,10 +52,15 @@ export interface CreateTicketOptions {
 	remitterCheck?: boolean
 }
 
+export interface CreateTicketCommentOptions {
+	/** Pins the comment to the ticket. */
+	pinned?: boolean
+}
+
 /**
- * Tickets (`/api/v1/tickets/...`): create, read and list tickets, upload
- * files into a ticket and resolve download links for its documents and
- * images.
+ * Tickets (`/api/v1/tickets/...`): create, read and list tickets, read their
+ * history, comment on them, upload files into a ticket and resolve download
+ * links for its documents and images.
  */
 export function createTicketsResource(client: Client) {
 	return {
@@ -90,6 +101,37 @@ export function createTicketsResource(client: Client) {
 		 */
 		async list(body: TicketsListBody = {}): Promise<TanssResult<PutApiV1TicketsResponse>> {
 			return toResult(putApiV1Tickets({ body, client }), 'tanss.tickets.list')
+		},
+		/**
+		 * Read the comments, supports and mails of the ticket identified by
+		 * `ticketId`, internal ones included.
+		 */
+		async history(
+			ticketId: number,
+		): Promise<TanssResult<GetApiV1TicketsHistoryTicketIdResponse>> {
+			return toResult(
+				getApiV1TicketsHistoryTicketId({ path: { ticketId }, client }),
+				'tanss.tickets.history',
+			)
+		},
+		/**
+		 * Comment on the ticket identified by `ticketId` as the logged-in user.
+		 * Comments with `internal: true` are not visible to customers.
+		 */
+		async comment(
+			ticketId: number,
+			body: CreateTicketCommentBody,
+			options: CreateTicketCommentOptions = {},
+		): Promise<TanssResult<PostApiV1TicketsTicketIdCommentsResponse>> {
+			return toResult(
+				postApiV1TicketsTicketIdComments({
+					path: { ticketId },
+					body,
+					query: options.pinned !== undefined ? { pinned: options.pinned } : undefined,
+					client,
+				}),
+				'tanss.tickets.comment',
+			)
 		},
 		/**
 		 * Upload one or more files into the ticket identified by `ticketId`.

@@ -1,15 +1,17 @@
 import { IconInfoCircle } from '@tabler/icons-solidjs'
-import type { ChangeAction, ChangeObjectType } from 'shared/src/schemas'
+import { CHANGE_ACTIONS, CHANGE_OBJECT_TYPES } from 'shared/src/schemas'
 import { type Accessor, createSignal, type JSX, Show } from 'solid-js'
-import { type ChangelogSort, fetch_changelog, type ObjectChangeJson } from '../../api/changelog'
+import { type ChangelogSort, fetch_changelog, type ObjectChangeListItem } from '../../api/changelog'
 import { type DataTableColumn, FilterTable } from '../../components/data_table'
 import { Empty, InlineError } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
 import {
 	emptyListText,
 	ListLoading,
+	selectedValues,
 	useListFilters,
 	useQueryFilter,
+	useQueryFilterList,
 	useSort,
 } from '../../components/list_page'
 import { t, tp } from '../../i18n'
@@ -35,9 +37,9 @@ export function ChangelogPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [filterTenant] = useQueryFilter('tenant')
 	const [search, setSearch] = createSignal('')
-	const [action, setAction] = createSignal<ChangeAction[]>([])
-	const [objectType, setObjectType] = createSignal<ChangeObjectType[]>([])
-	const filters = useListFilters<ObjectChangeJson>({
+	const [action, setAction] = useQueryFilterList('action')
+	const [objectType, setObjectType] = useQueryFilterList('object_type')
+	const filters = useListFilters<ObjectChangeListItem>({
 		search,
 		setSearch,
 		filters: () => [
@@ -46,18 +48,14 @@ export function ChangelogPage(): JSX.Element {
 				label: t('changelog.action'),
 				options: changeActionOptions(),
 				value: action,
-				onChange: (value: string[]): void => {
-					setAction(value as ChangeAction[])
-				},
+				onChange: setAction,
 			},
 			{
 				key: 'object_type',
 				label: t('common.type'),
 				options: changeObjectOptions(),
 				value: objectType,
-				onChange: (value: string[]): void => {
-					setObjectType(value as ChangeObjectType[])
-				},
+				onChange: setObjectType,
 			},
 		],
 	})
@@ -85,8 +83,8 @@ export function ChangelogPage(): JSX.Element {
 	const changes = usePagedList({
 		query: () => ({
 			search: search(),
-			action: action().length > 0 ? action() : undefined,
-			object_type: objectType().length > 0 ? objectType() : undefined,
+			action: selectedValues(CHANGE_ACTIONS, action()),
+			object_type: selectedValues(CHANGE_OBJECT_TYPES, objectType()),
 			...tenantContextFilters(parseId(filterTenant()) ?? undefined),
 			sort: sort(),
 			order: order(),
@@ -95,13 +93,13 @@ export function ChangelogPage(): JSX.Element {
 		setError,
 	})
 
-	const columns: DataTableColumn<ObjectChangeJson>[] = [
+	const columns: DataTableColumn<ObjectChangeListItem>[] = [
 		{
 			key: 'created_at',
 			label: t('changelog.time'),
 			class: 'cell-nowrap',
 			sortable: true,
-			getValue: (c: ObjectChangeJson): JSX.Element => (
+			getValue: (c: ObjectChangeListItem): JSX.Element => (
 				<a href={`/changelog/${c.id}`} title={formatTime(c.created_at)}>
 					{formatRelative(c.created_at)}
 				</a>
@@ -111,25 +109,27 @@ export function ChangelogPage(): JSX.Element {
 			key: 'username',
 			label: t('entity.user.one'),
 			sortable: true,
-			getValue: (c: ObjectChangeJson): string => changeUser(c),
+			getValue: (c: ObjectChangeListItem): string => changeUser(c),
 		},
 		{
 			key: 'action',
 			label: t('changelog.action'),
 			sortable: true,
-			getValue: (c: ObjectChangeJson): JSX.Element => <ChangeActionBadge action={c.action} />,
+			getValue: (c: ObjectChangeListItem): JSX.Element => (
+				<ChangeActionBadge action={c.action} />
+			),
 		},
 		{
 			key: 'object_type',
 			label: t('common.type'),
 			sortable: true,
-			getValue: (c: ObjectChangeJson): string => changeObjectLabel(c.object_type),
+			getValue: (c: ObjectChangeListItem): string => changeObjectLabel(c.object_type),
 		},
 		{
 			key: 'object_repr',
 			label: t('changelog.object'),
 			sortable: true,
-			getValue: (c: ObjectChangeJson): JSX.Element => <ChangedObjectLink change={c} />,
+			getValue: (c: ObjectChangeListItem): JSX.Element => <ChangedObjectLink change={c} />,
 		},
 	]
 
@@ -168,7 +168,7 @@ export function ChangelogPage(): JSX.Element {
 				savedFiltersKey="changelog"
 				manualFiltering
 				quickSearchLabel={t('list.searchLabel', { noun: tp('noun.change', 2) })}
-				getRowId={(c: ObjectChangeJson): number => c.id}
+				getRowId={(c: ObjectChangeListItem): number => c.id}
 				columns={columns}
 				sortKey={sort}
 				sortDirection={order}

@@ -42,7 +42,7 @@ import { ruleDependent } from './bundle_rules'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { deviceRoleSubtrees } from './device_roles'
-import { ConflictError, NotFoundError } from './errors'
+import { ConflictError, NotFoundError, ValidationError } from './errors'
 import type { ListParams, Page } from './list'
 import {
 	checkExists,
@@ -111,7 +111,6 @@ export async function listManufacturers(
 		name: manufacturers.name,
 		description: manufacturers.description,
 		website: manufacturers.website,
-		support_url: manufacturers.support_url,
 		device_types: manufacturerCounts.device_type_count,
 		rack_types: manufacturerCounts.rack_type_count,
 		devices: manufacturerCounts.device_count,
@@ -149,7 +148,6 @@ export async function createManufacturer(
 		name: input.name,
 		description: input.description ?? null,
 		website: input.website ?? null,
-		support_url: input.support_url ?? null,
 		comments: input.comments ?? null,
 	}
 	const created = await tryWrite(
@@ -170,7 +168,7 @@ export async function updateManufacturer(
 	if (Result.isError(current)) {
 		return current
 	}
-	const patch = pickDefined(input, ['name', 'description', 'website', 'support_url', 'comments'])
+	const patch = pickDefined(input, ['name', 'description', 'website', 'comments'])
 	if (isPatchEmpty(patch)) {
 		return current
 	}
@@ -335,6 +333,7 @@ export async function createDeviceType(
 	const row: Omit<DeviceTypeRow, 'id'> = {
 		manufacturer_id: input.manufacturer_id,
 		model: input.model,
+		key: null,
 		u_height: input.u_height ?? 1,
 		is_full_depth: input.is_full_depth ?? true,
 		part_number: input.part_number || null,
@@ -419,6 +418,13 @@ export async function updateDeviceType(
 		return current
 	}
 	const type = current.value
+	if (
+		type.key !== null &&
+		((input.model !== undefined && input.model !== type.model) ||
+			(input.manufacturer_id !== undefined && input.manufacturer_id !== type.manufacturer_id))
+	) {
+		return Result.err(new ValidationError('Built-in device types cannot be renamed'))
+	}
 	const manufacturer = await checkManufacturerExists(input.manufacturer_id)
 	if (Result.isError(manufacturer)) {
 		return manufacturer
@@ -477,6 +483,9 @@ export async function deleteDeviceType(id: number): Promise<Result<DeviceTypeRow
 	const current = await getDeviceType(id)
 	if (Result.isError(current)) {
 		return current
+	}
+	if (current.value.key !== null) {
+		return Result.err(new ConflictError('Built-in device types cannot be deleted'))
 	}
 	const blocked = await checkNoDependents([
 		[

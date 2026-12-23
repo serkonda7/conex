@@ -93,7 +93,7 @@ function tourSteps(): TourStep[] {
 		target: marked('tenant'),
 		placement: 'bottom',
 	})
-	if (can('tickets.create')) {
+	if (can('tickets.write')) {
 		steps.push({
 			title: t('ticket.create'),
 			body: t('tour.ticket.body'),

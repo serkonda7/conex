@@ -48,6 +48,9 @@ import {
 	type ServiceWindow,
 	type TenantEmail,
 	type TenantPhone,
+	WIRELESS_BANDS,
+	WIRELESS_ROLES,
+	WIRELESS_SECURITIES,
 } from 'shared/src/schemas'
 
 /**
@@ -501,7 +504,6 @@ export const manufacturers = pgTable(
 		name: text('name').notNull().unique(),
 		description: text('description'),
 		website: text('website'),
-		support_url: text('support_url'),
 		comments: text('comments'),
 	},
 	// No plain index on `name`: the unique constraint's index serves lookups.
@@ -537,6 +539,9 @@ export const device_types = pgTable(
 			.notNull()
 			.references(() => manufacturers.id),
 		model: text('model').notNull(),
+		// Built-in types (`UNKNOWN_DEVICE_TYPE_KEY`) carry their key; they are
+		// seeded by migration and can be neither renamed nor deleted.
+		key: text('key').unique(),
 		// Rack units consumed on mount (at least 1 U). Shelves are a
 		// separate table and never device types.
 		u_height: integer('u_height').notNull().default(1),
@@ -760,6 +765,32 @@ export const tenant_bundles = pgTable(
 // transaction.
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Clusters: devices (nodes) that run VMs as one host, e.g. HCI systems such as
+// terraXaler. A device is a node of at most one cluster; VMs of a cluster
+// belong to it as a whole, not to a node (they move between nodes). Nodes and
+// VMs share the cluster's tenant (composite FKs), which is fixed.
+// ---------------------------------------------------------------------------
+
+export const clusters = pgTable(
+	'clusters',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
+		name: text('name').notNull(),
+		description: text('description'),
+		comments: text('comments'),
+	},
+	(table) => [
+		// Target of the composite FKs of `devices` and `virtual_machines`.
+		unique('clusters_id_tenant_id_unique').on(table.id, table.tenant_id),
+		unique('clusters_tenant_name_unique').on(table.tenant_id, table.name),
+		index('clusters_name_idx').on(table.name),
+	],
+)
+
 export const devices = pgTable(
 	'devices',
 	{
@@ -787,8 +818,11 @@ export const devices = pgTable(
 		status: text('status', { enum: DEVICE_STATUSES }).notNull().default('active'),
 		name: text('name').notNull(),
 		serial: text('serial'),
+		// Six digits (see `DEVICE_ID_PATTERN`), assigned in conex.
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
+		// Cluster the device is a node of; its VMs then run on the cluster.
+		cluster_id: integer('cluster_id'),
 		// Assigned contacts live in `device_employees`, modules in `object_modules`.
 		description: text('description'),
 	},
@@ -802,12 +836,27 @@ export const devices = pgTable(
 		index('devices_rack_id_idx').on(table.rack_id),
 		index('devices_shelf_id_idx').on(table.shelf_id),
 		index('devices_tenant_id_idx').on(table.tenant_id),
+		index('devices_cluster_id_idx').on(table.cluster_id),
+		foreignKey({
+			name: 'devices_cluster_tenant_fk',
+			columns: [table.cluster_id, table.tenant_id],
+			foreignColumns: [clusters.id, clusters.tenant_id],
+		}),
 		index('devices_status_idx').on(table.status),
 		index('devices_name_idx').on(table.name),
 		// Device list and global search: name, device id, serial.
 		trigramIndex('devices_name_trgm_idx', table.name),
 		trigramIndex('devices_device_id_trgm_idx', table.device_id),
 		trigramIndex('devices_serial_trgm_idx', table.serial),
+		check(
+			'devices_device_id_format',
+			sql`${table.device_id} ~ '^[0-9]{6}$' AND ${table.device_id} <> '000000'`,
+		),
+		// The composite FK is not checked for a null tenant.
+		check(
+			'devices_cluster_requires_tenant',
+			sql`${table.cluster_id} IS NULL OR ${table.tenant_id} IS NOT NULL`,
+		),
 	],
 )
 
@@ -888,8 +937,9 @@ export const virtual_machines = pgTable(
 	'virtual_machines',
 	{
 		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
-		// Null = hostless (cloud / IaaS).
+		// Runs on a device or on a cluster; both null = hostless (cloud / IaaS).
 		host_device_id: integer('host_device_id').references(() => devices.id),
+		cluster_id: integer('cluster_id'),
 		device_role_id: integer('device_role_id')
 			.notNull()
 			.references(() => device_roles.id),
@@ -909,14 +959,33 @@ export const virtual_machines = pgTable(
 		trigramIndex('virtual_machines_name_trgm_idx', table.name),
 		// Leads with `host_device_id`, so it also serves lookups by host.
 		uniqueIndex('virtual_machines_host_name_idx').on(table.host_device_id, table.name),
+		uniqueIndex('virtual_machines_cluster_name_idx').on(table.cluster_id, table.name),
 		// Hostless VMs: name unique per tenant. Two partial indexes because
 		// NULL tenants never collide in a plain unique index.
 		uniqueIndex('virtual_machines_hostless_tenant_name_idx')
 			.on(table.tenant_id, table.name)
-			.where(sql`${table.host_device_id} IS NULL AND ${table.tenant_id} IS NOT NULL`),
+			.where(
+				sql`${table.host_device_id} IS NULL AND ${table.cluster_id} IS NULL AND ${table.tenant_id} IS NOT NULL`,
+			),
 		uniqueIndex('virtual_machines_hostless_untenanted_name_idx')
 			.on(table.name)
-			.where(sql`${table.host_device_id} IS NULL AND ${table.tenant_id} IS NULL`),
+			.where(
+				sql`${table.host_device_id} IS NULL AND ${table.cluster_id} IS NULL AND ${table.tenant_id} IS NULL`,
+			),
+		foreignKey({
+			name: 'virtual_machines_cluster_tenant_fk',
+			columns: [table.cluster_id, table.tenant_id],
+			foreignColumns: [clusters.id, clusters.tenant_id],
+		}),
+		// The composite FK is not checked for a null tenant.
+		check(
+			'virtual_machines_cluster_requires_tenant',
+			sql`${table.cluster_id} IS NULL OR ${table.tenant_id} IS NOT NULL`,
+		),
+		check(
+			'virtual_machines_one_host',
+			sql`${table.host_device_id} IS NULL OR ${table.cluster_id} IS NULL`,
+		),
 		foreignKey({
 			name: 'virtual_machines_employee_tenant_fk',
 			columns: [table.employee_id, table.tenant_id],
@@ -973,6 +1042,8 @@ export const document_templates = pgTable('document_templates', {
 	cover: boolean('cover').notNull().default(true),
 	toc: boolean('toc').notNull().default(true),
 	numbered: boolean('numbered').notNull().default(true),
+	page_breaks: boolean('page_breaks').notNull().default(false),
+	landscape: boolean('landscape').notNull().default(false),
 	sections: jsonb('sections')
 		.$type<DocumentTemplateSection[]>()
 		.notNull()
@@ -1205,6 +1276,71 @@ export const cables = pgTable(
 		index('cables_status_idx').on(table.status),
 		trigramIndex('cables_label_trgm_idx', table.label),
 		trigramIndex('cables_kind_trgm_idx', table.kind),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// Wireless networks (SSIDs) of a tenant, optionally limited to one site. Wi-Fi
+// ports take part as access point (broadcast, any number of networks) or as
+// client (joins at most one). A membership needs the port's device in the
+// network's tenant (and site, when set) and a Wi-Fi port kind; rows that stop
+// matching are pruned (`pruneWirelessMemberships`). Memberships go with
+// their port or network. Point-to-point radio links stay cables.
+// ---------------------------------------------------------------------------
+
+export const wireless_networks = pgTable(
+	'wireless_networks',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
+		site_id: integer('site_id').references(() => sites.id),
+		// The SSID.
+		name: text('name').notNull(),
+		security: text('security', { enum: WIRELESS_SECURITIES })
+			.notNull()
+			.default('wpa2-personal'),
+		bands: text('bands', { enum: WIRELESS_BANDS }).array().notNull().default(sql`'{}'::text[]`),
+		vlan: integer('vlan'),
+		hidden: boolean('hidden').notNull().default(false),
+		guest: boolean('guest').notNull().default(false),
+		description: text('description'),
+		comments: text('comments'),
+	},
+	(table) => [
+		index('wireless_networks_site_id_idx').on(table.site_id),
+		index('wireless_networks_name_idx').on(table.name),
+		// One SSID per tenant and site (or tenant-wide). Leads with `tenant_id`,
+		// so it also serves lookups by tenant.
+		unique('wireless_networks_tenant_site_name_unique')
+			.on(table.tenant_id, table.site_id, table.name)
+			.nullsNotDistinct(),
+		check(
+			'wireless_networks_vlan_check',
+			sql`${table.vlan} IS NULL OR ${table.vlan} BETWEEN 1 AND 4094`,
+		),
+	],
+)
+
+export const wireless_memberships = pgTable(
+	'wireless_memberships',
+	{
+		interface_id: integer('interface_id')
+			.notNull()
+			.references(() => interfaces.id, { onDelete: 'cascade' }),
+		wireless_network_id: integer('wireless_network_id')
+			.notNull()
+			.references(() => wireless_networks.id, { onDelete: 'cascade' }),
+		role: text('role', { enum: WIRELESS_ROLES }).notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.interface_id, table.wireless_network_id, table.role] }),
+		index('wireless_memberships_network_idx').on(table.wireless_network_id),
+		// A port joins at most one network.
+		uniqueIndex('wireless_memberships_client_idx')
+			.on(table.interface_id)
+			.where(sql`${table.role} = 'client'`),
 	],
 )
 
@@ -1718,6 +1854,9 @@ export const global_settings = pgTable('global_settings', {
 	logo_attachment_id: integer('logo_attachment_id').references(() => attachments.id, {
 		onDelete: 'set null',
 	}),
+	// Counter the next free device ID is searched from; null = `DEVICE_ID_START`.
+	// Assigning an ID at or above it moves it past that ID.
+	next_device_id: integer('next_device_id'),
 	updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
 })
 

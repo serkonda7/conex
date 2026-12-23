@@ -26,10 +26,10 @@ import {
 	RecordLink,
 	useDetailDelete,
 } from '../../components/detail_page'
+import { useObjectExport } from '../../components/document_export_dialog'
 import { InlineError, Loading } from '../../components/feedback'
 import { FloorplanLinks } from '../../components/floorplan_links'
 import { useSort } from '../../components/list_page'
-import { ExportButton, PrintDialog } from '../../components/print_dialog'
 import { t, tp } from '../../i18n'
 import { faceLabel } from '../../i18n/labels'
 import { useNameOf } from '../../lib/lookup'
@@ -63,7 +63,6 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 	const [pendingU, setPendingU] = createSignal<number | null>(null)
 	const [face, setFace] = createSignal<RackFace>('front')
 	const [selectingDevice, setSelectingDevice] = createSignal(false)
-	const [printing, setPrinting] = createSignal(false)
 	/** Shelf the device selector places onto; null = the pending U. */
 	const [targetShelf, setTargetShelf] = createSignal<ElevationShelfRef | null>(null)
 
@@ -74,6 +73,12 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 	const tenantId = (): number | null | undefined => rack()?.tenant_id
 	const rackTypeId = (): number | null | undefined => rack()?.rack_type_id
 	const [site] = createRecord(siteId, fetch_site, setError)
+	const sheets = useObjectExport({
+		kind: () => 'rack',
+		id: props.id,
+		tenantId: () => tenantId() ?? site()?.tenant_id,
+		name: () => rack()?.name,
+	})
 	const [location] = createRecord(locationId, fetch_location, setError)
 	const [tenant] = createRecord(tenantId, fetch_tenant, setError)
 	const [rackType] = createRecord(rackTypeId, fetch_rack_type, setError)
@@ -411,16 +416,9 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 					testId="rack-detail-title"
 					editHref={`/racks/${props.id}/edit`}
 					onDelete={handleDelete}
-					viewActions={<ExportButton onClick={() => setPrinting(true)} />}
+					dropdowns={sheets.dropdowns()}
 				/>
-				<Show when={printing()}>
-					<PrintDialog
-						kind="rack_sheet"
-						id={props.id}
-						name={rack()?.name ?? ''}
-						on_close={() => setPrinting(false)}
-					/>
-				</Show>
+				<sheets.Dialog />
 				<DetailSubtitle description={rack()?.description} />
 
 				<div class="detail-columns">

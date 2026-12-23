@@ -35,7 +35,7 @@ export interface MigrateDeviceDialogProps {
 	/** The device's ports and their cables (by local port id). */
 	ports: readonly InterfaceJson[]
 	links: ReadonlyMap<number, TraceLink>
-	/** Virtual machines the device hosts. */
+	/** Virtual machines the device (or its cluster) hosts. */
 	vm_count: number
 	on_close: () => void
 }
@@ -168,6 +168,9 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 			employees: tp('device.migrate.employees', source().employee_ids.length),
 		})
 
+	/** A node hands over its place in the cluster, which keeps the VMs. */
+	const hasVms = (): boolean => source().cluster_id !== null || props.vm_count > 0
+
 	async function handleMigrate(e: SubmitEvent): Promise<void> {
 		e.preventDefault()
 		const row = target()
@@ -179,7 +182,7 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 			ports: [...taken()].map(([to, from]) => ({ from, to: Number(to) })),
 			placement: hasPlacement() && placement(),
 			assignment: takesAssignment(),
-			vms: props.vm_count > 0 && vms(),
+			vms: hasVms() && vms(),
 			name: renames() && name(),
 			status: status() === '' ? undefined : (status() as DeviceStatus),
 		}
@@ -307,10 +310,16 @@ export function MigrateDeviceDialog(props: MigrateDeviceDialogProps): JSX.Elemen
 								onChange={setAssignment}
 							/>
 						</Show>
-						<Show when={props.vm_count > 0}>
+						<Show when={hasVms()}>
 							<CheckboxField
 								id="migrate-vms"
-								label={tp('device.migrate.vms', props.vm_count)}
+								label={
+									source().cluster_id === null
+										? tp('device.migrate.vms', props.vm_count)
+										: t('device.migrate.cluster', {
+												name: source().cluster_name ?? '',
+											})
+								}
 								checked={vms()}
 								onChange={setVms}
 							/>

@@ -6,7 +6,6 @@
 import type { Result } from 'better-result'
 import type {
 	DeviceDetail,
-	DeviceDetailJson,
 	DeviceListItem,
 	DevicePortJson,
 	DeviceRow,
@@ -20,6 +19,7 @@ import type {
 	DeviceStatus,
 	DeviceUpdate,
 	InterfaceUpdate,
+	NextDeviceIdJson,
 	Page,
 	PanelJackCreate,
 	PanelJackJson,
@@ -41,7 +41,6 @@ import {
 
 export type {
 	DeviceDetail,
-	DeviceDetailJson,
 	DeviceListItem,
 	DevicePortJson,
 	DeviceRow,
@@ -94,9 +93,25 @@ export async function fetch_all_devices_of_type(
 }
 
 /** A device with the display names of its related rows (see `getDeviceDetail`). */
-export async function fetch_device(id: number): Promise<Result<DeviceDetailJson, Error>> {
+export async function fetch_device(id: number): Promise<Result<DeviceDetail, Error>> {
 	const res = await client.devices[':id'].$get(by_id(id))
-	return to_result<DeviceDetailJson>(res, failed.load('noun.device'))
+	return to_result<DeviceDetail>(res, failed.load('noun.device'))
+}
+
+/** Id of the device holding a device ID (the target of its QR code label). */
+export async function fetch_device_by_device_id(
+	deviceId: string,
+): Promise<Result<{ id: number }, Error>> {
+	const res = await client.devices['by-device-id'][':device_id'].$get({
+		param: { device_id: deviceId },
+	})
+	return to_result<{ id: number }>(res, failed.load('noun.device'))
+}
+
+/** Lowest free device ID from the counter on (set in the global settings). */
+export async function fetch_next_device_id(): Promise<Result<NextDeviceIdJson, Error>> {
+	const res = await client.devices['next-device-id'].$get()
+	return to_result<NextDeviceIdJson>(res, t('device.nextDeviceIdFailed'))
 }
 
 /**

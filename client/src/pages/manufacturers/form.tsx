@@ -22,7 +22,6 @@ function ManufacturerForm(props: { id?: number }): JSX.Element {
 	const [name, setName] = createSignal(queryParam('name'))
 	const [description, setDescription] = createSignal('')
 	const [website, setWebsite] = createSignal('')
-	const [supportUrl, setSupportUrl] = createSignal('')
 	const [comments, setComments] = createSignal('')
 	const form = useEntityForm({
 		id: props.id,
@@ -31,7 +30,6 @@ function ManufacturerForm(props: { id?: number }): JSX.Element {
 			setName(row.name)
 			setDescription(row.description ?? '')
 			setWebsite(row.website ?? '')
-			setSupportUrl(row.support_url ?? '')
 			setComments(row.comments ?? '')
 		},
 	})
@@ -46,7 +44,6 @@ function ManufacturerForm(props: { id?: number }): JSX.Element {
 				name: values.name,
 				description: text(description()),
 				website: text(website()),
-				support_url: text(supportUrl()),
 				comments: text(comments()),
 			}),
 			create: create_manufacturer,
@@ -56,7 +53,6 @@ function ManufacturerForm(props: { id?: number }): JSX.Element {
 				setName('')
 				setDescription('')
 				setWebsite('')
-				setSupportUrl('')
 				setComments('')
 			},
 		})
@@ -90,14 +86,6 @@ function ManufacturerForm(props: { id?: number }): JSX.Element {
 				maxLength={200}
 				value={website()}
 				onInput={setWebsite}
-			/>
-			<TextField
-				id={`${prefix}-support-url`}
-				label={t('manufacturer.supportUrl')}
-				placeholder={t('manufacturer.supportUrlPlaceholder')}
-				maxLength={200}
-				value={supportUrl()}
-				onInput={setSupportUrl}
 			/>
 			<CommentsField id={`${prefix}-comments`} value={comments()} onInput={setComments} />
 		</FormPage>

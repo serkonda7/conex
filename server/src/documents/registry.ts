@@ -4,19 +4,10 @@ import {
 	type DocumentKind,
 	type DocumentModel,
 	type DocumentOptions,
-	DocumentOptionsSchema,
-	MspReportOptionsSchema,
-	SiteDocOptionsSchema,
 	TemplateDocOptionsSchema,
 } from 'shared/src/documents'
 import type * as v from 'valibot'
-import { deviceTenant, locationTenant, rackTenant, siteTenant } from '../db/owners'
 import type { CurrentUser, Permission } from '../types'
-import { buildMspReport } from './builders/msp_report'
-import { buildPanelSheet } from './builders/panel_sheet'
-import { buildRackSheet } from './builders/rack_sheet'
-import { buildRoomSheet } from './builders/room_sheet'
-import { buildSiteDoc } from './builders/site_doc'
 import { buildTemplateDoc } from './builders/template_doc'
 
 export interface BuildContext {
@@ -26,12 +17,14 @@ export interface BuildContext {
 	user: Pick<CurrentUser, 'username' | 'employee_id'>
 	/** The requester holds `changelog.view`: documents may list changes. */
 	changes: boolean
-	/** Holds `tickets.create`, the permission to read a tenant's tickets. */
+	/** Holds `tickets.write`, the permission to read a tenant's tickets. */
 	tickets: boolean
 	/** Holds `billing.manage` on a global account. */
 	billing: boolean
 	/** Holds `integrations.write`: documents may show sync errors. */
 	integrations: boolean
+	/** Live preview, built every few seconds: slow external data may be minutes old. */
+	preview: boolean
 }
 
 export interface DocumentDefinition {
@@ -49,37 +42,6 @@ export interface DocumentDefinition {
 }
 
 export const DOCUMENTS: Record<DocumentKind, DocumentDefinition> = {
-	rack_sheet: {
-		options: DocumentOptionsSchema,
-		permission: 'view',
-		tenant: rackTenant,
-		build: buildRackSheet,
-	},
-	site_doc: {
-		options: SiteDocOptionsSchema,
-		permission: 'view',
-		tenant: siteTenant,
-		build: buildSiteDoc,
-	},
-	room_sheet: {
-		options: DocumentOptionsSchema,
-		permission: 'view',
-		tenant: locationTenant,
-		build: buildRoomSheet,
-	},
-	panel_sheet: {
-		options: DocumentOptionsSchema,
-		permission: 'view',
-		tenant: deviceTenant,
-		build: buildPanelSheet,
-	},
-	msp_report: {
-		options: MspReportOptionsSchema,
-		permission: 'view',
-		// The documented object is the tenant itself.
-		tenant: async (id: number): Promise<number> => id,
-		build: buildMspReport,
-	},
 	template_doc: {
 		options: TemplateDocOptionsSchema,
 		permission: 'view',

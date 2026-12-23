@@ -3,10 +3,10 @@
  * device, employee and ticket tag. The report and the link pickers read from here, so
  * they work without calling the external system on every page load.
  */
-import { and, eq, inArray, type SQL, sql } from 'drizzle-orm'
+import { and, eq, inArray, or, type SQL, type SQLWrapper, sql } from 'drizzle-orm'
 import type { IntegrationProvider as ProviderId } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
-import { external_objects } from '../schema'
+import { external_links, external_objects } from '../schema'
 import type { ExternalDevice, ExternalEmployee, ExternalTag, ExternalTenant } from './types'
 
 /** Rows per statement; keeps statements well under the Postgres parameter cap. */
@@ -236,6 +236,71 @@ export async function readDevices(
 			externalTenantIds !== undefined
 				? inArray(external_objects.external_tenant_id, externalTenantIds)
 				: undefined,
+		),
+	)
+}
+
+/** `external_id` is linked to one of the conex entities selected by `entityIds`. */
+function linkedTo(
+	provider: ProviderId,
+	entityType: 'device' | 'employee',
+	entityIds: SQLWrapper,
+): SQL {
+	return inArray(
+		external_objects.external_id,
+		getDb()
+			.select({ id: external_links.external_id })
+			.from(external_links)
+			.where(
+				and(
+					eq(external_links.provider, provider),
+					eq(external_links.entity_type, entityType),
+					eq(external_links.state, 'linked'),
+					inArray(external_links.entity_id, entityIds),
+				),
+			),
+	)
+}
+
+/**
+ * Devices of the given external tenants, plus those linked to the conex
+ * devices selected by `deviceIds` (they may sit in another external tenant).
+ */
+export function readDevicesFor(
+	provider: ProviderId,
+	externalTenantIds: string[],
+	deviceIds: SQLWrapper,
+): Promise<ExternalDevice[]> {
+	return readData<ExternalDevice>(
+		objectsOf(
+			provider,
+			'device',
+			or(
+				externalTenantIds.length > 0
+					? inArray(external_objects.external_tenant_id, externalTenantIds)
+					: undefined,
+				linkedTo(provider, 'device', deviceIds),
+			),
+		),
+	)
+}
+
+/** Like {@link readDevicesFor}, for employees (members of any of the external tenants). */
+export function readEmployeesFor(
+	provider: ProviderId,
+	externalTenantIds: string[],
+	employeeIds: SQLWrapper,
+): Promise<ExternalEmployee[]> {
+	return readData<ExternalEmployee>(
+		objectsOf(
+			provider,
+			'employee',
+			or(
+				...externalTenantIds.map(
+					(id) => sql`${external_objects.data}->'external_tenant_ids' ? ${id}::text`,
+				),
+				linkedTo(provider, 'employee', employeeIds),
+			),
 		),
 	)
 }

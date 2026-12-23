@@ -1,4 +1,5 @@
 import { Result } from 'better-result'
+import { formatDeviceId } from 'shared/src/schemas'
 import type { DeviceFace, DeviceStatus } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
 import { fetch_device_roles } from '../../api/device_roles'
@@ -26,6 +27,7 @@ import { parseId, useFormReturnRoute } from '../../lib/router'
 import { useDeviceTypeOptions } from '../device_types/options'
 import { deviceRoleOptions } from '../device-roles/options'
 import { DeviceStatusField } from './add'
+import { DeviceIdField } from './device_id_field'
 import { DeviceAssignmentFields } from './employee_assignment'
 import { PlacementField, placementIds, placementRackId, placementValue } from './placement'
 import { RackMountField } from './rack_mount'
@@ -66,7 +68,7 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 			setName(row.name)
 			setDescription(row.description ?? '')
 			setSerial(row.serial ?? '')
-			setDeviceId(row.device_id ?? '')
+			setDeviceId(formatDeviceId(row.device_id ?? ''))
 			setStatus(row.status)
 			setTypeId(id_value(row.device_type_id))
 			setRoleId(id_value(row.device_role_id))
@@ -202,11 +204,8 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 						value={serial()}
 						onInput={setSerial}
 					/>
-					<TextField
+					<DeviceIdField
 						id="device-edit-device-id"
-						label={t('device.deviceId')}
-						placeholder={t('device.deviceIdPlaceholder')}
-						maxLength={100}
 						value={deviceId()}
 						onInput={setDeviceId}
 					/>

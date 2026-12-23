@@ -1,9 +1,12 @@
+import { IconWifi } from '@tabler/icons-solidjs'
 import type {
 	TraceEndToEnd,
 	TraceLink,
 	TracePanelPass,
 	TracePeerDevice,
 	TracePeerInterface,
+	WirelessLinkJson,
+	WirelessPeerJson,
 } from 'shared/src/types'
 import { createSignal, For, type JSX, Show } from 'solid-js'
 import { t, tp } from '../../i18n'
@@ -121,56 +124,96 @@ function InternetEnd(props: { provider: string | null }): JSX.Element {
 }
 
 /**
+ * A wireless network of a port, the SSID linked: a client names the access
+ * points it reaches the network by ("Office → FritzBox"), an access point
+ * counts its clients.
+ */
+function WirelessPeer(props: { link: WirelessLinkJson }): JSX.Element {
+	return (
+		<span class="trace-far-end">
+			<IconWifi size={14} aria-label={t('wireless.ssid')} />{' '}
+			<a href={`/wireless-networks/${props.link.wireless_network_id}`}>{props.link.name}</a>
+			<Show
+				when={props.link.role === 'client'}
+				fallback={
+					<span class="panel-port-muted">
+						{' '}
+						· {tp('wireless.clientCount', props.link.peers.length)}
+					</span>
+				}
+			>
+				<Show when={props.link.peers.length > 0}>
+					<span class="trace-arrow" aria-hidden="true">
+						{' '}
+						→{' '}
+					</span>
+					<For each={props.link.peers}>
+						{(peer: WirelessPeerJson, i: () => number): JSX.Element => (
+							<>
+								{i() > 0 ? ', ' : ''}
+								<a href={`/devices/${peer.device_id}`}>{peer.device_name}</a>
+							</>
+						)}
+					</For>
+				</Show>
+			</Show>
+		</span>
+	)
+}
+
+/**
  * Cable peer of a port. Behind patch panels and PoE injectors each circuit
  * shows those it passes and its far end below them; `compact` (narrow places
  * such as dialogs and popups) folds them into a count. A WAN port ends in the
- * internet.
+ * internet; a Wi-Fi port adds its wireless networks.
  */
 export function PortPeer(props: {
 	link: TraceLink | undefined
 	endToEnd: TraceEndToEnd[]
 	/** The port, when it may be a WAN port. */
 	iface?: { wan: boolean; wan_provider: string | null }
+	/** Wireless networks of a Wi-Fi port. */
+	wireless?: WirelessLinkJson[]
 	/** Fold the panel chain into a panel count that unfolds on click. */
 	compact?: boolean
 }): JSX.Element {
 	const wan = (): boolean => props.iface?.wan ?? false
+	const wireless = (): WirelessLinkJson[] => props.wireless ?? []
 	return (
 		<Show
-			when={props.link}
-			fallback={
-				<Show when={wan()} fallback={<span>—</span>}>
-					<span class="port-peer">
-						<InternetEnd provider={props.iface?.wan_provider ?? null} />
-					</span>
-				</Show>
-			}
+			when={props.link !== undefined || wan() || wireless().length > 0}
+			fallback={<span>—</span>}
 		>
-			{(link: () => TraceLink): JSX.Element => (
-				<span class="port-peer">
-					{/* Behind a panel its circuits replace the direct peer, their chains starting with it. */}
-					<Show
-						when={props.endToEnd.length > 0}
-						fallback={
-							<span class="trace-far-end">
-								<a href={`/devices/${link().peer_device.id}`}>
-									{link().peer_device.name}
-								</a>{' '}
-								<code class="peer-port">{link().peer_interface.name}</code>
-							</span>
-						}
-					>
-						<For each={props.endToEnd}>
-							{(peer: TraceEndToEnd): JSX.Element => (
-								<EndToEndPeer peer={peer} compact={props.compact ?? false} />
-							)}
-						</For>
-					</Show>
-					<Show when={wan()}>
-						<InternetEnd provider={props.iface?.wan_provider ?? null} />
-					</Show>
-				</span>
-			)}
+			<span class="port-peer">
+				<Show when={props.link}>
+					{(link: () => TraceLink): JSX.Element => (
+						// Behind a panel its circuits replace the direct peer, their chains starting with it.
+						<Show
+							when={props.endToEnd.length > 0}
+							fallback={
+								<span class="trace-far-end">
+									<a href={`/devices/${link().peer_device.id}`}>
+										{link().peer_device.name}
+									</a>{' '}
+									<code class="peer-port">{link().peer_interface.name}</code>
+								</span>
+							}
+						>
+							<For each={props.endToEnd}>
+								{(peer: TraceEndToEnd): JSX.Element => (
+									<EndToEndPeer peer={peer} compact={props.compact ?? false} />
+								)}
+							</For>
+						</Show>
+					)}
+				</Show>
+				<For each={wireless()}>
+					{(link: WirelessLinkJson): JSX.Element => <WirelessPeer link={link} />}
+				</For>
+				<Show when={wan()}>
+					<InternetEnd provider={props.iface?.wan_provider ?? null} />
+				</Show>
+			</span>
 		</Show>
 	)
 }

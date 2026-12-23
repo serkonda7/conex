@@ -21,16 +21,20 @@ export async function fetch_document_texts(
 	return to_result<DocumentTextRow[]>(res, t('docText.loadFailed'))
 }
 
-/** Sets one section's Markdown; an empty body removes the section's text. */
+/**
+ * Sets one section's Markdown; an empty body removes the section's text. Fails
+ * with status 409 when the stored body is no longer `base`.
+ */
 export async function save_document_text(
 	tenantId: number,
 	templateId: number,
 	section: string,
 	body: string,
+	base: string,
 ): Promise<Result<DocumentTextRow | null, Error>> {
 	const res = await client.tenants[':id']['document-texts'][':template'][':section'].$put({
 		param: { id: String(tenantId), template: String(templateId), section },
-		json: { body },
+		json: { body, base },
 	})
 	return to_result<DocumentTextRow | null>(res, t('docText.saveFailed'))
 }

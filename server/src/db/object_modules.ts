@@ -26,7 +26,7 @@ import { object_modules } from '../schema'
 import { logUpdate } from './changelog'
 import { getDb } from './connection'
 import { NotFoundError, ValidationError } from './errors'
-import { tryWrite } from './list'
+import { searchCondition, tryWrite } from './list'
 
 /** Column of `object_modules` that points at an object of each kind. */
 type OwnerColumn = 'device_id' | 'virtual_machine_id'
@@ -63,6 +63,23 @@ export function moduleFieldValue(modules: SQLWrapper, ref: string): SQL | null {
 	const cast =
 		kind === 'number' || kind === 'integer' ? 'numeric' : kind === 'date' ? 'date' : 'text'
 	return sql`((${modules} -> ${parsed.module}::text ->> ${parsed.field}::text)::${sql.raw(cast)})`
+}
+
+export function matchesSoftware(
+	target: ModuleTarget,
+	ownerId: SQL,
+	search: string,
+): SQL | undefined {
+	if (!search) {
+		return undefined
+	}
+	const owner = sql.identifier(OWNER_COLUMNS[target])
+	return sql`${ownerId} = ANY(ARRAY(
+		select om.${owner} from ${object_modules} as om
+		cross join lateral jsonb_array_elements(om.data->'applications') as app
+		where om.module = 'software' and om.${owner} is not null
+		and ${searchCondition(search, [sql`concat_ws(' ', app->>'name', app->>'version')`])}
+	))`
 }
 
 /** The object whose id is `ownerId` has one of the `keys` modules attached. */

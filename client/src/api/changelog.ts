@@ -3,16 +3,21 @@
  * first. Tenant-scoped users get their own tenant's changes only.
  */
 import type { Result } from 'better-result'
-import type { ChangelogListQuery, ObjectChangeJson, Page } from 'shared/src/types'
+import type {
+	ChangelogListQuery,
+	ObjectChangeJson,
+	ObjectChangeListItem,
+	Page,
+} from 'shared/src/types'
 import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
 
-export type { ObjectChangeJson }
+export type { ObjectChangeJson, ObjectChangeListItem }
 export type ChangelogSort = ChangelogListQuery['sort']
 
 export async function fetch_changelog(
 	filters?: Partial<ChangelogListQuery>,
-): Promise<Result<Page<ObjectChangeJson>, Error>> {
-	return getPage<ObjectChangeJson>(
+): Promise<Result<Page<ObjectChangeListItem>, Error>> {
+	return getPage<ObjectChangeListItem>(
 		client.changelog.$get({
 			query: to_query({
 				...paging(filters),

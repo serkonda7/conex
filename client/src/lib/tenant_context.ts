@@ -10,7 +10,7 @@
  */
 import { Result } from 'better-result'
 import type { TenantContextJson } from 'shared/src/types'
-import { type Accessor, createEffect, createSignal, on, untrack } from 'solid-js'
+import { type Accessor, createEffect, createSignal, on, onCleanup, untrack } from 'solid-js'
 import { fetch_sites, fetch_tenant_context, type SiteListItem } from '../api/tenancy'
 import { createRowsFor, type ErrorSink } from './resource'
 import { parseId } from './router'
@@ -63,6 +63,29 @@ export function setTenantContext(next: TenantContext): void {
 	} else {
 		writeStored(STORAGE_KEY, `${next.kind}:${next.id}`)
 	}
+}
+
+/** Checks for unsaved work bound to the current tenant; false keeps the tenant. */
+const switchGuards = new Set<() => boolean>()
+
+/**
+ * Asks `maySwitch` before the user picks another tenant while the calling
+ * component is mounted. For pages that show the context tenant's data: a
+ * switch replaces it without leaving the page, so `useLeaveGuard` stays silent.
+ */
+export function useTenantSwitchGuard(maySwitch: () => boolean): void {
+	switchGuards.add(maySwitch)
+	onCleanup(() => switchGuards.delete(maySwitch))
+}
+
+/** {@link setTenantContext} for a pick by the user; false when a guard refused it. */
+export function switchTenantContext(next: TenantContext): boolean {
+	const same = next.kind === 'tenant' && next.id === contextTenantId()
+	if (!same && [...switchGuards].some((maySwitch) => !maySwitch())) {
+		return false
+	}
+	setTenantContext(next)
+	return true
 }
 
 /** Marks the session as limited to a single tenant (see module doc). */

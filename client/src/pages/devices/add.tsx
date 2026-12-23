@@ -36,6 +36,7 @@ import { parseId, queryFace, queryParam } from '../../lib/router'
 import { newObjectTenantId } from '../../lib/tenant_context'
 import { useDeviceTypeOptions } from '../device_types/options'
 import { deviceRoleOptions } from '../device-roles/options'
+import { DeviceIdField } from './device_id_field'
 import { DeviceAssignmentFields } from './employee_assignment'
 import { PlacementField, placementIds, placementRackId, placementValue } from './placement'
 import { RackMountField } from './rack_mount'
@@ -335,13 +336,7 @@ export function DeviceAddPage(): JSX.Element {
 					value={serial()}
 					onInput={setSerial}
 				/>
-				<TextField
-					id="device-device-id"
-					label={t('device.deviceId')}
-					maxLength={100}
-					value={deviceId()}
-					onInput={setDeviceId}
-				/>
+				<DeviceIdField id="device-device-id" value={deviceId()} onInput={setDeviceId} />
 			</FormSection>
 			<FormSection title={t('device.locationSection')}>
 				<PlacementField

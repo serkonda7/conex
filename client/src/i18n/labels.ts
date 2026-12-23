@@ -57,6 +57,13 @@ import {
 	RACK_FORM_FACTORS,
 	SUMMABLE_FIELD_REFS,
 	type TemplateSyncField,
+	WIRELESS_BAND_LABELS,
+	WIRELESS_BANDS,
+	WIRELESS_SECURITIES,
+	WIRELESS_SECURITY_LABELS,
+	type WirelessBand,
+	type WirelessRole,
+	type WirelessSecurity,
 } from 'shared/src/schemas'
 import type { RackFormFactor } from '../api/templates'
 import type { FormOption } from '../components/form'
@@ -218,6 +225,38 @@ function detailedLabel(label: string): Pick<FormOption, 'label' | 'detail'> {
 /** Option of a port kind. */
 export function portKindOption(value: string): FormOption {
 	return { value, icon: portKindIcon(value), ...detailedLabel(portKindLabel(value)) }
+}
+
+/** Wi-Fi security mode (`wpa2-personal`, …): a technical name, untranslated. */
+export function wirelessSecurityLabel(value: string): string {
+	return Object.hasOwn(WIRELESS_SECURITY_LABELS, value)
+		? WIRELESS_SECURITY_LABELS[value as WirelessSecurity]
+		: value
+}
+
+export function wirelessSecurityOptions(): { value: WirelessSecurity; label: string }[] {
+	return WIRELESS_SECURITIES.map((value) => ({ value, label: wirelessSecurityLabel(value) }))
+}
+
+/** Wi-Fi band (`5ghz`): a technical name, untranslated. */
+export function wirelessBandLabel(value: string): string {
+	return Object.hasOwn(WIRELESS_BAND_LABELS, value)
+		? WIRELESS_BAND_LABELS[value as WirelessBand]
+		: value
+}
+
+export function wirelessBandOptions(): { value: WirelessBand; label: string }[] {
+	return WIRELESS_BANDS.map((value) => ({ value, label: wirelessBandLabel(value) }))
+}
+
+const WIRELESS_ROLE_KEYS: Record<WirelessRole, MessageKey> = {
+	ap: 'wireless.role.ap',
+	client: 'wireless.role.client',
+}
+
+/** How a port takes part in a wireless network (`ap` / `client`). */
+export function wirelessRoleLabel(value: string): string {
+	return lookup(WIRELESS_ROLE_KEYS, value)
 }
 
 const POE_MODE_KEYS: Record<PoeMode, MessageKey> = {
@@ -443,6 +482,7 @@ const AUDIT_EVENT_KEYS: Record<AuditEvent, MessageKey> = {
 	'integration.device_create': 'auditEvent.integrationDeviceCreate',
 	'integration.device_update': 'auditEvent.integrationDeviceUpdate',
 	'integration.ticket_create': 'auditEvent.integrationTicketCreate',
+	'integration.ticket_comment': 'auditEvent.integrationTicketComment',
 }
 
 /** Audit log event (`login.success`, `password.reset`, …). */
@@ -519,6 +559,8 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	priority: 'entity.priority.one',
 	service_level: 'entity.serviceLevel.one',
 	managed_bundle: 'entity.managedBundle.one',
+	wireless_network: 'entity.wirelessNetwork.one',
+	cluster: 'entity.cluster.one',
 }
 
 /** Changelog object type (`device`, `rack_type`, …). */
@@ -543,7 +585,8 @@ const PERMISSION_KEYS: Record<Permission, MessageKey> = {
 	'audit_log.view': 'permission.auditLogView',
 	'integrations.write': 'permission.integrationsWrite',
 	'integrations.manage': 'permission.integrationsManage',
-	'tickets.create': 'permission.ticketsCreate',
+	'tickets.write': 'permission.ticketsWrite',
+	'tickets.manage': 'permission.ticketsManage',
 	'contacts.directory': 'permission.contactsDirectory',
 	'ai.use': 'permission.aiUse',
 	'settings.manage': 'permission.settingsManage',
@@ -567,7 +610,8 @@ const PERMISSION_SHORT_KEYS: Record<Permission, MessageKey> = {
 	'audit_log.view': 'permissionShort.auditLogView',
 	'integrations.write': 'permissionShort.integrationsWrite',
 	'integrations.manage': 'permissionShort.integrationsManage',
-	'tickets.create': 'permissionShort.ticketsCreate',
+	'tickets.write': 'permissionShort.ticketsWrite',
+	'tickets.manage': 'permissionShort.ticketsManage',
 	'contacts.directory': 'permissionShort.contactsDirectory',
 	'ai.use': 'permissionShort.aiUse',
 	'settings.manage': 'permissionShort.settingsManage',
@@ -585,6 +629,25 @@ const OBJECT_ACCESS_KEYS: Record<string, MessageKey> = {
 	read: 'objectAccess.read',
 	write: 'objectAccess.write',
 	manage: 'objectAccess.manage',
+}
+
+/** Texts for permissions that a higher access level adds to the lower ones. */
+const ADDED_PERMISSION_KEYS: Partial<Record<Permission, MessageKey>> = {
+	edit: 'role.adds.edit',
+	delete: 'role.adds.delete',
+	'integrations.manage': 'role.adds.integrationsManage',
+	'tickets.manage': 'role.adds.ticketsManage',
+	'billing.manage': 'role.adds.billingManage',
+}
+
+/** What a cumulative access level grants, given its permissions weakest first. */
+export function accessLevelDescription(granted: readonly Permission[]): string {
+	const strongest = granted.at(-1)
+	if (strongest === undefined) {
+		return t('role.noObjectAccess')
+	}
+	const key = ADDED_PERMISSION_KEYS[strongest]
+	return key === undefined ? permissionLabel(strongest) : t(key)
 }
 
 /** Role object or integration access level (`read`, `write`, `manage`). */
@@ -791,7 +854,6 @@ const COMPARE_FIELD_KEYS: Record<
 	site: 'entity.site.one',
 	status: 'common.status',
 	serial: 'device.serial',
-	device_id: 'compareField.device_id',
 	mac: 'compareField.mac',
 	macs: 'compareField.macs',
 	ips: 'compareField.ips',
@@ -929,6 +991,7 @@ export function aiVariantLabel(value: string): string {
 const MODULE_KEYS_I18N: Record<ModuleKey, MessageKey> = {
 	backup: 'module.backup',
 	rental: 'module.rental',
+	software: 'module.software',
 	restore: 'module.restore',
 }
 
@@ -943,6 +1006,7 @@ const MODULE_FIELD_KEYS: Record<ModuleKey, Record<string, MessageKey>> = {
 		term_months: 'module.rental.termMonths',
 		end_date: 'module.rental.endDate',
 	},
+	software: { applications: 'module.software.applications' },
 	restore: {
 		restore_order: 'module.restore.order',
 		rto_minutes: 'module.restore.rto',

@@ -20,8 +20,91 @@ export const DOCUMENT_DATA_BLOCKS = [
 	'service_levels',
 	'revisions',
 	'signatures',
+	'export_info',
+	'site_info',
+	'site_locations',
+	'site_rooms',
+	'site_inventory',
+	'site_cabling',
+	'site_vms',
+	'site_changes',
+	'rack_info',
+	'rack_elevation',
+	'rack_devices',
+	'room_info',
+	'room_plan',
+	'room_racks',
+	'room_outlets',
+	'room_devices',
+	'room_desks',
+	'panel_info',
+	'panel_ports',
+	'report_summary',
+	'report_tickets',
+	'report_backup',
+	'report_billing',
+	'report_changes',
+	'report_sync',
 ] as const
 export type DocumentDataBlock = (typeof DOCUMENT_DATA_BLOCKS)[number]
+
+/** Blocks about one site; a template with any of them is exported per site. */
+export type SiteDataBlock = Extract<DocumentDataBlock, `site_${string}`>
+/** Blocks about one month; a template with any of them is exported per month. */
+export type ReportDataBlock = Extract<DocumentDataBlock, `report_${string}`>
+
+export const isSiteBlock = (block: DocumentDataBlock): block is SiteDataBlock =>
+	block.startsWith('site_')
+export const isReportBlock = (block: DocumentDataBlock): block is ReportDataBlock =>
+	block.startsWith('report_')
+
+/** Objects a template can be about, besides the tenant and its sites. */
+export const DOCUMENT_OBJECT_KINDS = ['rack', 'room', 'panel'] as const
+export type DocumentObjectKind = (typeof DOCUMENT_OBJECT_KINDS)[number]
+/** Blocks about one rack, room or patch panel; a template with any of them is exported per object. */
+export type ObjectDataBlock = Extract<DocumentDataBlock, `${DocumentObjectKind}_${string}`>
+
+/** The kind of object a block is about, if any. */
+export const objectKindOf = (block: DocumentDataBlock): DocumentObjectKind | null =>
+	DOCUMENT_OBJECT_KINDS.find((kind) => block.startsWith(`${kind}_`)) ?? null
+export const isObjectBlock = (block: DocumentDataBlock): block is ObjectDataBlock =>
+	objectKindOf(block) !== null
+
+/** The kinds of objects the sections have blocks about; a template has at most one. */
+export function objectKinds(
+	sections: readonly Pick<DocumentTemplateSection, 'blocks'>[],
+): DocumentObjectKind[] {
+	const kinds = new Set(sections.flatMap((section) => section.blocks.map(objectKindOf)))
+	return DOCUMENT_OBJECT_KINDS.filter((kind) => kinds.has(kind))
+}
+
+/** What an export of a template asks for, given by its data blocks. */
+export interface DocumentTemplateNeeds {
+	/** The documented rack, room or patch panel. */
+	object: DocumentObjectKind | null
+	/** The documented site of the tenant; that of the object needs no asking. */
+	site: boolean
+	/** The month reported about. */
+	period: boolean
+	/** Faces of the rack elevations. */
+	elevations: boolean
+	/** Days of the change list. */
+	days: boolean
+}
+
+export function templateNeeds(
+	sections: readonly Pick<DocumentTemplateSection, 'blocks'>[],
+): DocumentTemplateNeeds {
+	const blocks = sections.flatMap((section) => section.blocks)
+	const object = objectKinds(sections)[0] ?? null
+	return {
+		object,
+		site: object === null && blocks.some(isSiteBlock),
+		period: blocks.some(isReportBlock),
+		elevations: blocks.includes('site_rooms'),
+		days: blocks.includes('site_changes'),
+	}
+}
 
 /**
  * Where a section's text comes from:
@@ -80,6 +163,26 @@ export const DOCUMENT_TOKENS = [
 ] as const
 export type DocumentToken = (typeof DOCUMENT_TOKENS)[number]
 
+/** What the `tenant.*` placeholders print for a tenant; `none` where it has no value. */
+export function tenantTokenValues(
+	tenant: {
+		name: string
+		customer_number: string | null
+		website: string | null
+		phones: readonly { type: string; number: string }[]
+		emails: readonly { address: string }[]
+	},
+	none: string,
+): Record<Extract<DocumentToken, `tenant.${string}`>, string> {
+	return {
+		'tenant.name': tenant.name,
+		'tenant.customer_number': tenant.customer_number?.trim() || none,
+		'tenant.phone': tenant.phones.find((phone) => phone.type === 'phone')?.number ?? none,
+		'tenant.email': tenant.emails[0]?.address ?? none,
+		'tenant.website': tenant.website?.trim() || none,
+	}
+}
+
 const TOKEN_PATTERN = /\{\{\s*([^{}\s]+)\s*\}\}/g
 
 /** Fill-in fields `[[…]]`: what the technician still has to write. */
@@ -99,10 +202,40 @@ export function openFieldCount(text: string): number {
 	return [...text.matchAll(OPEN_FIELD_PATTERN)].length
 }
 
-/** `text` with its known placeholders filled in; unknown ones stay. */
+/**
+ * `value` for insertion into Markdown, so it prints as written. Web and mail
+ * addresses stay linked: a bare web address is no markup, nor is an `_` inside
+ * a word. HTML entities also work within network paths, unlike backslashes.
+ */
+function escapeMarkdown(value: string): string {
+	if (/^(?:https?:\/\/|www\.)[^\s<]+$/i.test(value)) {
+		return value
+	}
+	const entity = (char: string): string => `&#${char.charCodeAt(0)};`
+	return (
+		value
+			.replace(/[\\`*[\]<>&~|]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, entity)
+			// Headings, lists and rules start a line.
+			.replace(/^[-+#=]/, entity)
+			.replace(/^(\d{1,9})([.)])/, (_, digits: string, mark: string) => digits + entity(mark))
+	)
+}
+
+/** Backtick code (group 1: its fence), where entities stay literal, or a placeholder (group 2). */
+const CODE_OR_TOKEN_PATTERN = /(?<![\\`])(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|\{\{\s*([^{}\s]+)\s*\}\}/g
+
+/** Markdown `text` with its known placeholders filled in as plain text; unknown ones stay. */
 export function resolveTokens(text: string, values: Record<DocumentToken, string>): string {
-	return text.replace(TOKEN_PATTERN, (written: string, name: string) =>
-		isToken(name) ? values[name] : written,
+	return text.replace(
+		CODE_OR_TOKEN_PATTERN,
+		(written: string, fence: string | undefined, name: string | undefined) => {
+			if (fence !== undefined) {
+				return written.replace(TOKEN_PATTERN, (token: string, inner: string) =>
+					isToken(inner) ? values[inner] : token,
+				)
+			}
+			return name !== undefined && isToken(name) ? escapeMarkdown(values[name]) : written
+		},
 	)
 }
 

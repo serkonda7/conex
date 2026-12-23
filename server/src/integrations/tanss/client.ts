@@ -29,6 +29,7 @@ import {
 	type TanssClient,
 	type TanssResult,
 	type TicketList,
+	type TnsComment,
 	type TnsEmployeeCompanyAssignmentSettingsValue,
 	type TnsEmployeeSettingsUpdateResult,
 	type TnsPersonalComputer,
@@ -166,6 +167,20 @@ export interface TanssTicketInput {
 /** Single ticket (user API). */
 const TicketDetailResponseSchema = v.object({
 	content: v.looseObject({ id: v.pipe(v.number(), v.integer()) }),
+})
+
+/** Per-file outcome of an upload; TANSS answers 200 even when it stored none. */
+const UploadResponseSchema = v.object({
+	content: v.object({
+		files: v.array(
+			v.object({ name: v.optional(v.nullable(v.string())), status: v.optional(v.string()) }),
+		),
+	}),
+})
+
+/** Comments of a ticket (user API); supports and mails are not read. */
+const TicketHistoryResponseSchema = v.object({
+	content: v.object({ comments: v.optional(v.nullable(v.array(v.unknown()))) }),
 })
 
 /** One-time download link of a ticket file (valid 15 minutes). */
@@ -687,12 +702,47 @@ export class TanssSession {
 		return Result.ok(parsed.output.content.id)
 	}
 
-	/** Attaches files to a ticket. */
-	async uploadTicketFiles(ticketId: number, files: File[]): Promise<Result<void, Error>> {
+	/** Attaches files to a ticket; returns those TANSS did not store as `name (STATUS)`. */
+	async uploadTicketFiles(ticketId: number, files: File[]): Promise<Result<string[], Error>> {
 		const res = await this.userCall('ticket upload', (tanss) =>
 			tanss.tickets.upload(ticketId, files),
 		)
+		return res.map((data) => {
+			const parsed = v.safeParse(UploadResponseSchema, data)
+			return (parsed.success ? parsed.output.content.files : [])
+				.filter((file) => file.status !== undefined && file.status !== 'OK')
+				.map((file) => `${file.name ?? '?'} (${file.status})`)
+		})
+	}
+
+	/** Comments on a ticket, visible to customers. */
+	async commentTicket(
+		ticketId: number,
+		comment: { title: string; content: string },
+	): Promise<Result<void, Error>> {
+		const res = await this.userCall('ticket comment', (tanss) =>
+			tanss.tickets.comment(ticketId, { ...comment, internal: false }),
+		)
 		return res.map(() => undefined)
+	}
+
+	/** Comments of a ticket, internal ones included, with the names of their authors. */
+	async ticketComments(
+		ticketId: number,
+	): Promise<Result<{ comments: TnsComment[]; employeeNames: Map<number, string> }, Error>> {
+		const res = await this.userCall('ticket comments', (tanss) =>
+			tanss.tickets.history(ticketId),
+		)
+		if (Result.isError(res)) {
+			return res
+		}
+		const parsed = v.safeParse(TicketHistoryResponseSchema, res.value)
+		return Result.ok({
+			comments: (parsed.success
+				? (parsed.output.content.comments ?? [])
+				: []) as TnsComment[],
+			employeeNames: linkedNames(res.value, 'employees'),
+		})
 	}
 
 	/** Open tickets of exactly one company (TANSS skips done tickets by default). */

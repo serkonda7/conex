@@ -541,6 +541,49 @@ export function replaceAnchor(anchor: string): void {
 	window.history.replaceState(window.history.state, '', url)
 }
 
+/** A query value with `,` and `!` left readable (list filters, exclusions). */
+function encodeQueryValue(value: string): string {
+	return encodeURIComponent(value).replaceAll('%2C', ',')
+}
+
+/**
+ * Sets query params of the current URL in its history entry (`''` removes
+ * one), keeping the others and their order, without remounting the page or
+ * adding an entry. Like {@link replaceAnchor}, `path()` keeps the query the
+ * page mounted with.
+ */
+export function replaceQuery(params: Readonly<Record<string, string>>): void {
+	const { pathname, search, hash } = window.location
+	const pending = new Map(Object.entries(params))
+	const parts: string[] = []
+	for (const part of search.replace(/^\?/, '').split('&')) {
+		if (part === '') {
+			continue
+		}
+		const rawKey = part.split('=')[0] ?? ''
+		const key = new URLSearchParams(part).keys().next().value ?? ''
+		if (!Object.hasOwn(params, key)) {
+			parts.push(part)
+			continue
+		}
+		// Set in place of the first occurrence; repeats are dropped.
+		const value = pending.get(key)
+		pending.delete(key)
+		if (value !== undefined && value !== '') {
+			parts.push(`${rawKey}=${encodeQueryValue(value)}`)
+		}
+	}
+	for (const [key, value] of pending) {
+		if (value !== '') {
+			parts.push(`${encodeURIComponent(key)}=${encodeQueryValue(value)}`)
+		}
+	}
+	const next = parts.length > 0 ? `?${parts.join('&')}` : ''
+	if (next !== search) {
+		window.history.replaceState(window.history.state, '', pathname + next + hash)
+	}
+}
+
 /** `?face=` of a rack-elevation deep link, if it names a face. */
 export function queryFace(): string {
 	const face = queryParam('face')

@@ -164,6 +164,7 @@ export function DeviceTypesPage(): JSX.Element {
 				headerActions={<BulkAiActions bulk={bulk} />}
 				title={tp('entity.deviceType', 2)}
 				addHref="/device-types/import"
+				deletable={(dt: DeviceTypeListRow): boolean => dt.key === null}
 				filters={[
 					{
 						key: 'manufacturer',

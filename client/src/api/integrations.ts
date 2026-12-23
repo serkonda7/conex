@@ -29,14 +29,18 @@ import type {
 	LinkEntityType,
 	M365ConsentLinkJson,
 	M365TenantJson,
+	NeighborImport,
 	SyncRunJson,
 	TenantIntegrationStatus,
+	TicketCommentCreate,
+	TicketCommentCreated,
 	TicketCreate,
 	TicketCreated,
 	TicketDetailJson,
 	TicketFileJson,
 	TicketListJson,
 	TicketTargetsJson,
+	VmIntegrationStatus,
 } from 'shared/src/types'
 import { t } from '../i18n'
 import { invalidate_queries } from '../lib/query'
@@ -189,6 +193,21 @@ export async function fetch_ticket(
 	return to_result<TicketDetailJson>(res, t('ticket.loadFailed'))
 }
 
+/** Adds a comment, files or both to a ticket of `tenant`. */
+export async function comment_ticket(
+	provider: IntegrationProvider,
+	ticket: number,
+	input: TicketCommentCreate,
+	tenant?: number,
+): Promise<Result<TicketCommentCreated, Error>> {
+	const res = await client.integrations[':provider'].tickets[':ticket'].comments.$post({
+		param: { provider, ticket: String(ticket) },
+		query: to_query({ tenant }),
+		form: { content: input.content, files: input.files },
+	})
+	return to_result<TicketCommentCreated>(res, t('ticket.commentFailed'))
+}
+
 /** Download URL of a ticket file (same-origin, the session cookie authorizes it). */
 export function ticket_file_url(
 	provider: IntegrationProvider,
@@ -309,6 +328,16 @@ export async function fetch_device_integration(
 	return to_result<DeviceIntegrationStatus>(res, t('integration.statusFailed'))
 }
 
+export async function fetch_vm_integration(
+	provider: IntegrationProvider,
+	vmId: number,
+): Promise<Result<VmIntegrationStatus, Error>> {
+	const res = await client.integrations[':provider']['vm-status'][':id'].$get({
+		param: { provider, id: String(vmId) },
+	})
+	return to_result<VmIntegrationStatus>(res, t('integration.statusFailed'))
+}
+
 export async function fetch_employee_integration(
 	provider: IntegrationProvider,
 	employeeId: number,
@@ -394,6 +423,14 @@ export async function import_external_device(
 		param: { provider },
 		json: input,
 	})
+	return to_result<{ id: number }>(res, t('integration.importDeviceFailed'))
+}
+
+/** Creates the unknown device UniFi sees on a switch port and cables the two. */
+export async function import_unifi_neighbor(
+	json: NeighborImport,
+): Promise<Result<{ id: number }, Error>> {
+	const res = await client.integrations.unifi.devices['import-neighbor'].$post({ json })
 	return to_result<{ id: number }>(res, t('integration.importDeviceFailed'))
 }
 

@@ -357,6 +357,7 @@ export function DeviceTypeDetailPage(props: { id: number }): JSX.Element {
 					name={deviceType()?.model}
 					editHref={`/device-types/${props.id}/edit`}
 					onDelete={handleDelete}
+					deletable={deviceType()?.key == null}
 					actions={
 						<>
 							<button type="button" onClick={() => void exportYaml()}>

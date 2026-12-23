@@ -9,7 +9,7 @@ import {
 	type NotificationStateResultJson,
 	NotificationStateUpdateSchema,
 } from 'shared/src/schemas'
-import { listTenantScope, requestScope, requestUser } from '../authz'
+import { checkListTenantParam, listTenantScope, requestScope, requestUser } from '../authz'
 import {
 	countOpenNotifications,
 	getNotification,
@@ -36,7 +36,13 @@ export const notificationsApp = new Hono()
 	.use(authMiddleware)
 	.get('/', vValidator('query', NotificationListQuerySchema, onValidationError), async (c) => {
 		const query = c.req.valid('query')
-		const scope = await listTenantScope(c, query.tenant, query.tenant_group)
+		for (const tenant of query.tenant ?? []) {
+			const denied = checkListTenantParam(c, tenant)
+			if (denied) {
+				return denied
+			}
+		}
+		const scope = await listTenantScope(c, undefined, query.tenant_group)
 		if (scope instanceof Response) {
 			return scope
 		}
@@ -46,6 +52,7 @@ export const notificationsApp = new Hono()
 				...listQueryParams(query),
 				state: query.state,
 				kind: query.kind,
+				tenants: query.tenant,
 				...scope,
 			}),
 		)

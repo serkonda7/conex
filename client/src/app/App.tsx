@@ -44,6 +44,11 @@ const PrintPage = lazy(async () => ({
 	default: (await import('../pages/print/document')).PrintPage,
 }))
 
+/** The pages of a live preview, embedded by the document editors. */
+const LivePreviewPage = lazy(async () => ({
+	default: (await import('../pages/print/live')).LivePreviewPage,
+}))
+
 function isPrintRoute(routePath: string): boolean {
 	return routeSegments(routePath)[0] === 'print'
 }
@@ -298,7 +303,14 @@ function App(props: {
 							{(current: () => SessionUser) => (
 								<Show
 									when={!isPrintRoute(path())}
-									fallback={<PrintPage routePath={path()} />}
+									fallback={
+										<Show
+											when={routeSegments(path())[1] === 'live'}
+											fallback={<PrintPage routePath={path()} />}
+										>
+											<LivePreviewPage />
+										</Show>
+									}
 								>
 									<Workspace
 										user={current()}

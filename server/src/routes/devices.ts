@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import {
 	CsvImportBodySchema,
 	DeviceCreateSchema,
+	DeviceIdParamsSchema,
 	DeviceIfaceParamsSchema,
 	DeviceJackParamsSchema,
 	DeviceListQuerySchema,
@@ -15,6 +16,7 @@ import {
 	InterfaceConnectSchema,
 	InterfaceCreateSchema,
 	InterfaceUpdateSchema,
+	type NextDeviceIdJson,
 	ObjectModuleDataSchema,
 	ObjectModuleParamsSchema,
 	PanelJackCreateSchema,
@@ -36,12 +38,14 @@ import {
 } from '../authz'
 import { connectCable } from '../db/cables'
 import { exportDevicesCsv, importDevicesCsv } from '../db/csv_transfer'
+import { nextFreeDeviceId } from '../db/device_ids'
 import { migrateDevice } from '../db/device_migration'
 import {
 	addInterface,
 	createDevice,
 	deleteDevice,
 	getDevice,
+	getDeviceByDeviceId,
 	getDeviceDetail,
 	getInterface,
 	listDevices,
@@ -53,11 +57,11 @@ import {
 	updateDevice,
 	updateInterface,
 } from '../db/devices'
+import { ConflictError } from '../db/errors'
 import { createJack, deleteJack, listJacks, updateJack } from '../db/jacks'
 import { deviceTenant, interfaceTenant } from '../db/owners'
 import { applyTemplateSync, getTemplateSync } from '../db/template_sync'
 import { getDeviceTrace, getInterfaceTrace } from '../db/trace'
-import { deviceLabelUrl } from '../integrations/store'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
 import { onValidationError } from '../middleware/validation'
@@ -119,17 +123,25 @@ export const devicesApp = new Hono()
 			return sendCreated(c, await importDevicesCsv(c.req.valid('json').csv, requestScope(c)))
 		},
 	)
-	.get('/:id', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
-		const detail = await getDeviceDetail(c.req.valid('param').id, requestScope(c))
-		return sendTenantRow(
+	// Lowest free device ID, for a new device or label.
+	.get('/next-device-id', async (c) =>
+		sendResult(
 			c,
-			Result.isError(detail)
-				? detail
-				: Result.ok({
-						...detail.value,
-						label_url: await deviceLabelUrl(detail.value.device_id),
-					}),
-		)
+			(await nextFreeDeviceId()).andThen((id) =>
+				id === null
+					? Result.err(new ConflictError('No free device ID left'))
+					: Result.ok({ device_id: id } satisfies NextDeviceIdJson),
+			),
+		),
+	)
+	// Device by its device ID: the target of the QR code label.
+	.get(
+		'/by-device-id/:device_id',
+		vValidator('param', DeviceIdParamsSchema, onValidationError),
+		async (c) => sendTenantRow(c, await getDeviceByDeviceId(c.req.valid('param').device_id)),
+	)
+	.get('/:id', vValidator('param', EntityParamsSchema, onValidationError), async (c) => {
+		return sendTenantRow(c, await getDeviceDetail(c.req.valid('param').id, requestScope(c)))
 	})
 	.patch(
 		'/:id',

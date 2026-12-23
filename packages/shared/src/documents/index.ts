@@ -4,17 +4,11 @@
  */
 import * as v from 'valibot'
 import type { ElevationResponse, FloorplanDrawingJson } from '../schemas'
+import { SECTION_KEY_PATTERN } from './templates'
 
 export * from './templates'
 
-export const DOCUMENT_KINDS = [
-	'rack_sheet',
-	'site_doc',
-	'room_sheet',
-	'panel_sheet',
-	'msp_report',
-	'template_doc',
-] as const
+export const DOCUMENT_KINDS = ['template_doc'] as const
 export const DocumentKindSchema = v.picklist(DOCUMENT_KINDS)
 export type DocumentKind = v.InferOutput<typeof DocumentKindSchema>
 
@@ -27,51 +21,17 @@ export const DOCUMENT_LOCALE = 'de-DE'
 export const DocumentOptionsSchema = v.object({})
 export type DocumentOptions = v.InferOutput<typeof DocumentOptionsSchema>
 
-/** Selectable parts of the site documentation; cover and contents are always in. */
-export const SITE_DOC_SECTIONS = [
-	'contacts',
-	'locations',
-	'rooms',
-	'inventory',
-	'cabling',
-	'vms',
-	'changes',
-] as const
-export type SiteDocSection = (typeof SITE_DOC_SECTIONS)[number]
-
 export const ELEVATION_OPTIONS = ['both', 'front'] as const
 
-export const SITE_DOC_DEFAULT_DAYS = 30
-
-export const SiteDocOptionsSchema = v.object({
-	...DocumentOptionsSchema.entries,
-	/** Comma separated `SITE_DOC_SECTIONS`. */
-	sections: v.optional(
-		v.pipe(
-			v.string(),
-			v.transform((value: string) => value.split(',').filter(Boolean)),
-			v.array(v.picklist(SITE_DOC_SECTIONS)),
-		),
-		SITE_DOC_SECTIONS.join(','),
-	),
-	elevations: v.optional(v.picklist(ELEVATION_OPTIONS), 'both'),
-	/** Changes period of the appendix. */
-	days: v.optional(
-		v.pipe(
-			v.string(),
-			v.regex(/^\d{1,4}$/),
-			v.transform(Number),
-			v.minValue(1, 'days must be at least 1'),
-		),
-		String(SITE_DOC_DEFAULT_DAYS),
-	),
-})
-export type SiteDocOptions = v.InferOutput<typeof SiteDocOptionsSchema>
+/** Days the change list of a site covers by default. */
+export const CHANGES_DEFAULT_DAYS = 30
 
 /** Body of one section: Markdown. Empty deletes the section's text. */
 export const DOCUMENT_TEXT_MAX_LENGTH = 50_000
 export const DocumentTextBodySchema = v.object({
 	body: v.pipe(v.string(), v.maxLength(DOCUMENT_TEXT_MAX_LENGTH)),
+	/** The stored body the edit started from (empty: none); refused with 409 once it changed. */
+	base: v.pipe(v.string(), v.maxLength(DOCUMENT_TEXT_MAX_LENGTH)),
 })
 export type DocumentTextBody = v.InferOutput<typeof DocumentTextBodySchema>
 
@@ -88,27 +48,51 @@ export function previousMonth(now: Date = new Date()): string {
 	return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 2, 1)).toISOString().slice(0, 7)
 }
 
-export const MspReportOptionsSchema = v.object({
+const IdOptionSchema = v.pipe(v.string(), v.regex(/^[1-9]\d{0,9}$/), v.transform(Number))
+
+/**
+ * A document defined by a template (`document_templates`), about a tenant.
+ * Which of the other options count depends on its blocks (`templateNeeds`).
+ */
+export const TemplateDocOptionsSchema = v.object({
 	...DocumentOptionsSchema.entries,
-	/** Month the report is about, `YYYY-MM`. */
+	template: IdOptionSchema,
+	/** The documented rack, room or patch panel (device), as the template's blocks say. */
+	object: v.optional(IdOptionSchema),
+	/** The documented site of the tenant. */
+	site: v.optional(IdOptionSchema),
+	/** Comma separated section keys of the chapters to print; all without. */
+	chapters: v.optional(
+		v.pipe(
+			v.string(),
+			v.transform((value: string) => value.split(',').filter(Boolean)),
+			v.array(v.pipe(v.string(), v.regex(SECTION_KEY_PATTERN, 'Invalid section'))),
+		),
+	),
+	/** Month the report blocks are about, `YYYY-MM`. */
 	period: v.optional(
 		v.pipe(v.string(), v.regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'period must be YYYY-MM')),
 		() => previousMonth(),
 	),
-})
-export type MspReportOptions = v.InferOutput<typeof MspReportOptionsSchema>
-
-/** A document defined by a template (`document_templates`), about a tenant. */
-export const TemplateDocOptionsSchema = v.object({
-	...DocumentOptionsSchema.entries,
-	template: v.pipe(v.string(), v.regex(/^[1-9]\d{0,9}$/), v.transform(Number)),
+	elevations: v.optional(v.picklist(ELEVATION_OPTIONS), 'both'),
+	/** Days the change list covers. */
+	days: v.optional(
+		v.pipe(
+			v.string(),
+			v.regex(/^\d{1,4}$/),
+			v.transform(Number),
+			v.minValue(1, 'days must be at least 1'),
+		),
+		String(CHANGES_DEFAULT_DAYS),
+	),
 })
 export type TemplateDocOptions = v.InferOutput<typeof TemplateDocOptionsSchema>
 
 export const DocumentParamsSchema = v.object({
 	kind: DocumentKindSchema,
-	id: v.pipe(v.string(), v.regex(/^[1-9]\d{0,9}$/), v.transform(Number)),
+	id: IdOptionSchema,
 })
+export const DocumentPreviewParamsSchema = v.object({ id: IdOptionSchema })
 
 /**
  * Message keys builders may use; the client's `t()` translates them in German
@@ -116,8 +100,6 @@ export const DocumentParamsSchema = v.object({
  */
 export const DOCUMENT_MESSAGE_KEYS = [
 	'entity.rack.one',
-	'document.roomSheet',
-	'document.panelSheet',
 	'document.partOf',
 	'document.noFloorPlan',
 	'document.outlets',
@@ -135,7 +117,6 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'entity.site.one',
 	'entity.tenant.one',
 	'entity.deviceRole.one',
-	'document.rackSheet',
 	'document.elevation',
 	'document.devices',
 	'document.noDevices',
@@ -146,38 +127,32 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.rackType',
 	'document.height',
 	'document.onShelf',
-	'document.siteDoc',
 	'document.customer',
 	'document.customerNumber',
 	'document.date',
 	'document.version',
 	'document.author',
 	'document.contents',
-	'document.contactsSection',
 	'document.address',
 	'document.website',
 	'document.phones',
 	'document.emails',
-	'document.locations',
 	'document.noLocations',
 	'document.description',
-	'document.roomsSection',
 	'document.noRacks',
 	'document.noRoom',
-	'document.inventory',
 	'document.serial',
 	'document.ipAddresses',
 	'document.status',
 	'document.managedBundle',
-	'document.cabling',
 	'document.noOutlets',
 	'document.noPanels',
 	'document.port',
 	'document.frontPeer',
 	'document.rearPeer',
-	'document.vms',
 	'document.host',
-	'document.appendix',
+	'document.clusterNodes',
+	'entity.cluster.other',
 	'document.changes',
 	'document.noChanges',
 	'document.changesTruncated',
@@ -192,14 +167,11 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.elevationsBoth',
 	'document.period',
 	'document.periodDays',
-	'document.mspReport',
 	'document.reportPeriod',
-	'document.summary',
 	'document.periodRunning',
 	'document.noData',
 	'document.vsPrevious',
 	'document.count',
-	'document.tickets',
 	'document.ticketsNew',
 	'document.ticketsClosed',
 	'document.ticketsOpen',
@@ -216,7 +188,6 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.ticketsNotLinked',
 	'document.ticketsFailed',
 	'document.ticketsTruncated',
-	'document.backup',
 	'document.backupJobsOk',
 	'document.backupState',
 	'document.backupOutdated',
@@ -227,7 +198,6 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.backupSize',
 	'document.noBackups',
 	'document.noBackupReport',
-	'document.billing',
 	'document.billingLots',
 	'document.billingLine',
 	'document.lots',
@@ -235,11 +205,9 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.billingAsOf',
 	'document.billingPreliminary',
 	'document.noBilling',
-	'document.inventoryChanges',
 	'document.changesTotal',
 	'document.changesPerWeek',
 	'document.changesRetention',
-	'document.syncErrors',
 	'document.noSyncErrors',
 	'document.syncSystem',
 	'document.syncMessage',
@@ -285,6 +253,7 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.signApproved',
 	'document.signCaption',
 	'document.emptyTemplate',
+	'document.customerText',
 	'document.issue.noText',
 	'document.issue.openFields',
 	'document.issue.unknownTokens',
@@ -333,6 +302,8 @@ export interface SectionBlock {
 	toc?: boolean
 	/** Starts on a new page. */
 	break_before?: boolean
+	/** Key of the template section it prints, for the live preview. */
+	key?: string
 	blocks: Block[]
 }
 
@@ -534,6 +505,7 @@ export const BlockSchema: v.GenericSchema<Block> = v.variant('type', [
 		level: v.picklist([1, 2, 3]),
 		toc: v.optional(v.boolean()),
 		break_before: v.optional(v.boolean()),
+		key: v.optional(v.string()),
 		blocks: v.lazy(() => v.array(BlockSchema)),
 	}),
 	v.object({

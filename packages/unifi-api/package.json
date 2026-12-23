@@ -38,7 +38,7 @@
     "test": "bun test",
     "coverage": "bun ../../scripts/api-coverage.ts site-manager --ignore connectorDelete,connectorGet,connectorPatch,connectorPost,connectorPut",
     "docs": "bun run scripts/generate-docs.ts",
-    "build": "tsc -p tsconfig.build.json && bun ../../scripts/build-api.ts",
+    "build": "bun ../../scripts/build-api.ts",
     "prepack": "bun run generate && bun run build",
     "pack": "bun ../../scripts/pack-api.ts unifi-api.tgz"
   },

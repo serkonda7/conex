@@ -22,9 +22,9 @@ import { uploadLimit, uploadOf } from './attachments'
 export const globalSettingsApp = new Hono()
 	.use(authMiddleware)
 	.use(requireGlobalPermissionMiddleware('settings.manage'))
-	.get('/', async (c) => sendResult(c, (await getGlobalSettings()).map(globalSettingsJson)))
+	.get('/', async (c) => sendResult(c, await globalSettingsJson(await getGlobalSettings())))
 	.patch('/', vValidator('json', GlobalSettingsUpdateSchema, onValidationError), async (c) =>
-		sendResult(c, (await updateGlobalSettings(c.req.valid('json'))).map(globalSettingsJson)),
+		sendResult(c, await globalSettingsJson(await updateGlobalSettings(c.req.valid('json')))),
 	)
 	// Choices for the model pickers: the free models of opencode.
 	.get('/ai-models', async (c) => sendResult(c, await listAiModels()))
@@ -37,10 +37,10 @@ export const globalSettingsApp = new Hono()
 			const upload = await uploadOf(c.req.valid('form').file)
 			return sendResult(
 				c,
-				(await setMspLogo(upload, requestUser(c).id)).map(globalSettingsJson),
+				await globalSettingsJson(await setMspLogo(upload, requestUser(c).id)),
 			)
 		},
 	)
 	.delete('/logo', async (c) =>
-		sendResult(c, (await setMspLogo(null, requestUser(c).id)).map(globalSettingsJson)),
+		sendResult(c, await globalSettingsJson(await setMspLogo(null, requestUser(c).id))),
 	)

@@ -25,6 +25,7 @@ import { isNetworkPort, NO_IP_CONFIG } from './ip_config'
 import { removeEmptyJacks } from './jacks'
 import { tryWrite } from './list'
 import { type DeviceTypeRow, getDeviceType, stubsOf } from './templates'
+import { pruneWirelessMemberships } from './wireless_networks'
 
 /** Above any real position, so parked front ports never meet a real slot. */
 const PARKED_POSITION = 1_000_000
@@ -349,6 +350,8 @@ export async function applyTemplateSync(
 		() =>
 			withTransaction(async () => {
 				await writePlan(deviceId, state.value, plan.value)
+				// Ports whose kind is no Wi-Fi kind anymore leave their networks.
+				await pruneWirelessMemberships()
 				if (roleId !== undefined || switching) {
 					await getDb()
 						.update(devices)

@@ -1,12 +1,12 @@
-import { IconPencil, IconPuzzle, IconQrcode } from '@tabler/icons-solidjs'
+import { IconPencil, IconQrcode } from '@tabler/icons-solidjs'
 import { OTHER_PORT_KINDS } from 'shared/src/ports'
+import { formatDeviceId } from 'shared/src/schemas'
 import type { ModuleKey, TraceEndToEnd, TraceLink } from 'shared/src/types'
 import { type Accessor, createMemo, createSignal, type JSX, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { delete_cable, fetch_trace } from '../../api/cables'
 import {
 	type DeviceDetail,
-	type DeviceDetailJson,
 	type DeviceListItem,
 	delete_device,
 	fetch_device,
@@ -16,7 +16,7 @@ import {
 	type InterfaceJson,
 } from '../../api/devices'
 import { type FloorplanOutletJson, fetch_outlets } from '../../api/floorplan_drawings'
-import { fetch_locations } from '../../api/tenancy'
+import { fetch_locations, fetch_site } from '../../api/tenancy'
 import { type DataTableColumn, nameColumn } from '../../components/data_table'
 import {
 	DetailHeader,
@@ -26,35 +26,39 @@ import {
 	RelatedPreview,
 	useDetailDelete,
 } from '../../components/detail_page'
+import { useObjectExport } from '../../components/document_export_dialog'
 import { Empty, InlineError } from '../../components/feedback'
 import { FloorplanLinks, OutletLinks } from '../../components/floorplan_links'
-import { IconLabel } from '../../components/icon_label'
-import { ExportButton, PrintDialog } from '../../components/print_dialog'
-import { ScrollLink } from '../../components/scroll_link'
 import { t, tp } from '../../i18n'
-import { deviceRoleLabel, faceLabel } from '../../i18n/labels'
+import { deviceRoleLabel } from '../../i18n/labels'
 import { floorplanHref } from '../../lib/floorplan_link'
-import { deviceRoleIcon, panelKindIcon } from '../../lib/icons'
-import { createDerived, createRecord, createRowsFor, useAction } from '../../lib/resource'
-import { type Crumb, navigate } from '../../lib/router'
+import { panelKindIcon } from '../../lib/icons'
+import { createRecord, createRowsFor, useAction } from '../../lib/resource'
+import { navigate } from '../../lib/router'
 import { can, canGlobal } from '../../lib/session'
-import { siteTrail } from '../../lib/trails'
 import { componentClassOf } from '../device_types/components'
 import { EolPill } from '../device_types/eol_pill'
 import { useDevicePages } from '../integrations/cards'
 import { locationOptions } from '../locations/options'
 import { ConnectPortDialog } from './connect_port_dialog'
+import {
+	createDeviceTrail,
+	PlacementFields,
+	PortCountField,
+	RoleField,
+	StatusBadgeOf,
+	TenantField,
+} from './detail_fields'
 import { EditPortDialog } from './edit_port_dialog'
 import { EmployeeLinks } from './employee_assignment'
 import { JackDialog } from './jack_dialog'
 import { MigrateDeviceDialog, migrateDeviceAction } from './migrate_dialog'
-import { type ModuleObject, ModuleSheet, moduleMenuActions } from './modules'
+import { type ModuleObject, ModuleSheet, moduleDropdown } from './modules'
 import { MoveTenantDialog, moveTenantAction } from './move_tenant_dialog'
 import { PanelPortTable, type PanelRow, panelRowsOf } from './panel_ports'
 import { PanelRowDialog } from './panel_row_dialog'
 import { DevicePortTable } from './port_table'
 import { DeviceQrDialog } from './qr_dialog'
-import { DeviceStatusBadge } from './status'
 
 /** The device's role as `deviceRoleLabel` reads it. */
 const roleOf = (
@@ -71,8 +75,9 @@ const isOtherPort = (iface: InterfaceJson): boolean =>
 const isPanelPort = (iface: InterfaceJson): boolean => iface.side !== null
 
 // Module-level loaders: their identity keys the query cache.
-const fetch_hosted_vms = (host: number): ReturnType<typeof fetch_device_list> =>
-	fetch_device_list({ host, kind: 'vm' })
+const fetch_hosted_vms = (
+	on: { host: number } | { cluster: number },
+): ReturnType<typeof fetch_device_list> => fetch_device_list({ ...on, kind: 'vm' })
 const fetch_device_trace = (id: number): ReturnType<typeof fetch_trace> => fetch_trace(id, 4)
 const fetch_panel_locations = ({
 	site,
@@ -82,29 +87,10 @@ const fetch_panel_locations = ({
 	tenant?: number
 }): ReturnType<typeof fetch_locations> => fetch_locations({ site: [site], tenant })
 
-/** A related row of the device, as its breadcrumbs name it. */
-type TrailRow = { id: number; name: string } | null
-
-/** Breadcrumbs of a device: its site and location, then its rack. */
-async function load_device_trail({
-	site,
-	location,
-	rack,
-}: {
-	site: TrailRow
-	location: number | null
-	rack: TrailRow
-}): Promise<Crumb[]> {
-	return [
-		...(await siteTrail(site, location)),
-		...(rack ? [{ label: rack.name, href: `/racks/${rack.id}` }] : []),
-	]
-}
-
 /**
  * /devices/:id — detail with network and other interfaces, plus the per-port
  * cable connect/disconnect and edit dialogs, and the virtual machines the
- * device hosts.
+ * device hosts (for a node: those of its cluster).
  */
 export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -115,22 +101,29 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const [movingTenant, setMovingTenant] = createSignal(false)
 	const [migrating, setMigrating] = createSignal(false)
 	const [showingQr, setShowingQr] = createSignal(false)
-	const [printing, setPrinting] = createSignal(false)
 	const [editingModule, setEditingModule] = createSignal<ModuleKey | null>(null)
 	const id = (): number => props.id
 	const externalPages = useDevicePages(id)
 
 	const [device] = createRecord(id, fetch_device, setError)
 	const [ifaces] = createRowsFor(id, fetch_interfaces, setError)
-	const [vms] = createRowsFor(id, fetch_hosted_vms, setError)
+	const clusterId = (): number | null | undefined => device()?.cluster_id
+	const [vms] = createRowsFor(
+		() => {
+			const cluster = clusterId()
+			if (cluster === undefined) {
+				return null
+			}
+			return cluster === null ? { host: props.id } : { cluster }
+		},
+		fetch_hosted_vms,
+		setError,
+	)
 	const [trace] = createRecord(id, fetch_device_trace, setError)
 	const [outlets] = createRowsFor(id, fetch_outlets, setError)
 	const typeId = (): number | undefined => device()?.device_type_id
 	const roleId = (): number | undefined => device()?.device_role_id
 	const siteId = (): number | null | undefined => device()?.site_id
-	const locationId = (): number | null | undefined => device()?.location_id
-	const rackId = (): number | null | undefined => device()?.rack_id
-	const shelfId = (): number | null | undefined => device()?.shelf_id
 	const tenantId = (): number | null | undefined => device()?.tenant_id
 	const moduleObject = (): ModuleObject | undefined => {
 		const row = device()
@@ -156,19 +149,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 		() =>
 			new Map(outletLocationOptions().map((option) => [Number(option.value), option.label])),
 	)
-	/** A related row the device names (null when unset or out of scope). */
-	const named = (key: number | null, name: string | null): TrailRow =>
-		key !== null && name !== null ? { id: key, name } : null
-	const trail = createDerived(() => {
-		const row = device()
-		return row
-			? {
-					site: named(row.site_id, row.site_name),
-					location: row.location_id,
-					rack: named(row.rack_id, row.rack_name),
-				}
-			: null
-	}, load_device_trail)
+	const trail = createDeviceTrail(device)
 
 	const handleDelete = useDetailDelete({
 		noun: 'noun.device',
@@ -203,6 +184,18 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	/** Ports outside the patch-panel table, grouped by class. */
 	const ports = createMemo(() => (ifaces() ?? []).filter((i) => !isPanelPort(i)))
 	const panelPorts = createMemo(() => (ifaces() ?? []).filter(isPanelPort))
+	// Only a panel without a tenant of its own needs that of its site.
+	const [panelSite] = createRecord(
+		() => (panelPorts().length > 0 && tenantId() === null ? siteId() : null),
+		fetch_site,
+		setError,
+	)
+	const sheets = useObjectExport({
+		kind: () => (panelPorts().length > 0 ? 'panel' : null),
+		id: props.id,
+		tenantId: () => tenantId() ?? panelSite()?.tenant_id,
+		name: () => device()?.name,
+	})
 	const [jacks] = createRowsFor(() => panelPorts().length > 0 && props.id, fetch_jacks, setError)
 	const jackNames = createMemo(() => new Map((jacks() ?? []).map((jack) => [jack.id, jack.name])))
 	/** Current state of a port of the row being edited (its cable may change meanwhile). */
@@ -331,42 +324,6 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 	const firstPortSection = (): string =>
 		panelPorts().length > 0 ? 'device-panel-ports' : 'device-interfaces'
 
-	/** Shelf name or U; undefined when the shelf is out of scope (the link shows its id). */
-	const shelfLabel = (): string | undefined => {
-		const row = device()
-		if (row?.shelf_position_u == null) {
-			return undefined
-		}
-		return t('device.onShelf', {
-			name: row.shelf_name || t('common.unitPosition', { u: row.shelf_position_u }),
-		})
-	}
-
-	/** Where in the rack the device sits: U and face, or its shelf (hidden when unracked). */
-	function Mount(): JSX.Element {
-		return (
-			<Show when={device()?.position_u != null || shelfId() != null}>
-				{' ('}
-				<Show
-					when={device()?.position_u != null}
-					fallback={
-						<ForeignKeyLink
-							id={shelfId()}
-							loading={device.loading}
-							name={shelfLabel()}
-							href={`/shelves/${shelfId() ?? ''}/edit`}
-						/>
-					}
-				>
-					{t('common.unitPosition', { u: device()?.position_u ?? '' })}
-					{' / '}
-					{device()?.face ? faceLabel(device()?.face ?? '') : '—'}
-				</Show>
-				{')'}
-			</Show>
-		)
-	}
-
 	return (
 		<div>
 			<DetailShell
@@ -378,43 +335,28 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 			>
 				<DetailHeader
 					name={device()?.name}
-					extra={
-						<Show when={device()}>
-							{(row: Accessor<DeviceDetail>): JSX.Element => (
-								<DeviceStatusBadge status={row().status} />
-							)}
-						</Show>
-					}
+					extra={<StatusBadgeOf row={device()} />}
 					editHref={`/devices/${props.id}/edit`}
 					cloneHref={`/devices/add?clone=${props.id}`}
 					cloneInMenu
 					viewActions={
-						<>
-							<Show when={device()?.device_id && device()?.label_url}>
-								<button
-									type="button"
-									class="icon-btn device-qr-btn"
-									title={t('device.qrCode')}
-									aria-label={t('device.qrCode')}
-									onClick={(): void => {
-										setShowingQr(true)
-									}}
-								>
-									<IconQrcode size={24} />
-								</button>
-							</Show>
-							<Show when={panelPorts().length > 0}>
-								<ExportButton onClick={() => setPrinting(true)} />
-							</Show>
-						</>
+						<Show when={device()?.device_id}>
+							<button
+								type="button"
+								class="icon-btn device-qr-btn"
+								title={t('device.qrCode')}
+								aria-label={t('device.qrCode')}
+								onClick={(): void => {
+									setShowingQr(true)
+								}}
+							>
+								<IconQrcode size={24} />
+							</button>
+						</Show>
 					}
 					dropdowns={[
-						{
-							key: 'modules',
-							label: t('module.sheet'),
-							icon: IconPuzzle,
-							actions: moduleMenuActions(moduleObject(), setEditingModule),
-						},
+						...sheets.dropdowns(),
+						moduleDropdown(moduleObject(), setEditingModule),
 					]}
 					onDelete={handleDelete}
 					menuActions={[
@@ -431,14 +373,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							: []),
 					]}
 				/>
-				<Show when={printing()}>
-					<PrintDialog
-						kind="panel_sheet"
-						id={props.id}
-						name={device()?.name ?? ''}
-						on_close={() => setPrinting(false)}
-					/>
-				</Show>
+				<sheets.Dialog />
 				<DetailSubtitle
 					description={device()?.description}
 					externalPages={externalPages()}
@@ -458,54 +393,22 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 								/>{' '}
 								<EolPill date={device()?.device_type_eol_date} />
 							</dd>
-							<dt>{tp('entity.deviceRole', 1)}</dt>
-							<dd>
-								<IconLabel icon={deviceRoleIcon(device()?.device_role_icon)}>
-									<ForeignKeyLink
-										id={roleId()}
-										loading={device.loading}
-										name={deviceRoleLabel(roleOf(device()))}
-										href={`/device-roles/${roleId() ?? ''}`}
-									/>
-								</IconLabel>
-							</dd>
+							<RoleField
+								id={roleId()}
+								loading={device.loading}
+								name={deviceRoleLabel(roleOf(device()))}
+								icon={device()?.device_role_icon}
+							/>
 							<dt>{t('device.serial')}</dt>
 							<dd>{device()?.serial || '—'}</dd>
 							<dt>{t('device.deviceId')}</dt>
-							<dd>{device()?.device_id || '—'}</dd>
+							<dd>{formatDeviceId(device()?.device_id ?? '') || '—'}</dd>
 						</dl>
 					</section>
 					<section>
 						<h4>{t('device.locationSection')}</h4>
 						<dl>
-							<dt>{tp('entity.site', 1)}</dt>
-							<dd>
-								<ForeignKeyLink
-									id={siteId()}
-									loading={device.loading}
-									name={device()?.site_name}
-									href={`/sites/${siteId() ?? ''}`}
-								/>
-							</dd>
-							<dt>{tp('entity.location', 1)}</dt>
-							<dd>
-								<ForeignKeyLink
-									id={locationId()}
-									loading={device.loading}
-									name={device()?.location_name}
-									href={`/locations/${locationId() ?? ''}`}
-								/>
-							</dd>
-							<dt>{tp('entity.rack', 1)}</dt>
-							<dd>
-								<ForeignKeyLink
-									id={rackId()}
-									loading={device.loading}
-									name={device()?.rack_name}
-									href={`/racks/${rackId() ?? ''}`}
-								/>
-								<Mount />
-							</dd>
+							<PlacementFields device={device()} loading={device.loading} />
 							<FloorplanLinks
 								target={{ device: props.id }}
 								label="floorplan.onPlanOf"
@@ -524,15 +427,19 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					<section>
 						<h4>{t('device.assignmentSection')}</h4>
 						<dl>
-							<dt>{tp('entity.tenant', 1)}</dt>
-							<dd>
-								<ForeignKeyLink
-									id={tenantId()}
-									loading={device.loading}
-									name={device()?.tenant_name}
-									href={`/tenants/${tenantId() ?? ''}`}
-								/>
-							</dd>
+							<TenantField
+								id={tenantId()}
+								loading={device.loading}
+								name={device()?.tenant_name}
+							/>
+							<Show when={clusterId() != null}>
+								<dt>{tp('entity.cluster', 1)}</dt>
+								<dd>
+									<a href={`/clusters/${clusterId()}`}>
+										{device()?.cluster_name}
+									</a>
+								</dd>
+							</Show>
 							<dt>{t('device.assignedEmployees')}</dt>
 							<dd>
 								<Show
@@ -560,12 +467,10 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 									</Show>
 								</Show>
 							</dd>
-							<dt>{t('device.section.ports')}</dt>
-							<dd>
-								<ScrollLink target={firstPortSection()}>
-									{(ifaces() ?? []).length}
-								</ScrollLink>
-							</dd>
+							<PortCountField
+								target={firstPortSection()}
+								count={(ifaces() ?? []).length}
+							/>
 						</dl>
 					</section>
 				</section>
@@ -647,7 +552,13 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							<Show when={can('edit')}>
 								<button
 									type="button"
-									onClick={() => navigate(`/devices/vm/add?host=${props.id}`)}
+									onClick={() =>
+										navigate(
+											clusterId() == null
+												? `/devices/vm/add?host=${props.id}`
+												: `/devices/vm/add?cluster=${clusterId()}`,
+										)
+									}
 								>
 									{t('vm.addVm')}
 								</button>
@@ -659,7 +570,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							all
 							columnLines
 							noun="noun.virtualMachine"
-							emptyText={t('vm.emptyOnHost')}
+							emptyText={t(clusterId() == null ? 'vm.emptyOnHost' : 'cluster.noVms')}
 							columns={[
 								nameColumn<DeviceListItem>(t('common.name'), '/devices/vm'),
 								{
@@ -691,6 +602,11 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							show_enabled={!isOtherPort(iface)}
 							link={linksByIface().get(iface.id)}
 							endToEnd={endToEndOf(iface.id)}
+							wireless={
+								(ifaces() ?? []).find((i) => i.id === iface.id)?.wireless ?? []
+							}
+							tenant_id={tenantId() ?? null}
+							site_id={siteId() ?? null}
 							on_saved={() => setEditingIface(null)}
 							on_next={next ? () => setEditingIface(next) : undefined}
 							on_close={() => setEditingIface(null)}
@@ -737,11 +653,10 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					/>
 				)}
 			</Show>
-			<Show when={showingQr() ? device() : undefined}>
-				{(row: () => DeviceDetailJson): JSX.Element => (
+			<Show when={showingQr() ? device()?.device_id : undefined}>
+				{(deviceId: () => string): JSX.Element => (
 					<DeviceQrDialog
-						deviceId={row().device_id ?? ''}
-						url={row().label_url ?? ''}
+						deviceId={deviceId()}
 						on_close={(): void => {
 							setShowingQr(false)
 						}}

@@ -139,6 +139,15 @@ export function idsOf(values: readonly string[]): number[] | undefined {
 	return ids.length > 0 ? ids : undefined
 }
 
+/** Values of an enum filter for a server query: unknown ones (e.g. from a URL) dropped, `undefined` when none is set. */
+export function selectedValues<T extends string>(
+	options: readonly T[],
+	values: readonly string[],
+): T[] | undefined {
+	const selected = options.filter((option) => values.includes(option))
+	return selected.length ? selected : undefined
+}
+
 /**
  * Multi-choice server-side filter shown in the FilterTable's Filters tab.
  * `value` holds the chosen option values as strings (`[]` = any).
@@ -149,6 +158,8 @@ export interface ListFilter {
 	options: ComboboxOption[]
 	value: Accessor<string[]>
 	onChange: (value: string[]) => void
+	/** Offers "is not": excluded values come `!`-prefixed (`parseFilterTableSelect`). */
+	exclude?: boolean
 }
 
 /**
@@ -175,8 +186,8 @@ export function useListFilters<Row>(opts: {
 					label: f.label,
 					type: 'select',
 					options: f.options,
-					// The server filters only match ids/values, not `!`-prefixed exclusions.
-					exclude: false,
+					// Most server filters only match ids/values, not `!`-prefixed exclusions.
+					exclude: f.exclude ?? false,
 				}),
 			),
 		filterValues: () => {

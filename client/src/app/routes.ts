@@ -37,9 +37,11 @@ import {
 	IconStopwatch,
 	IconTag,
 	IconTemplate,
+	IconTopologyRing3,
 	IconUser,
 	IconUserCog,
 	IconUsers,
+	IconWifi,
 } from '@tabler/icons-solidjs'
 import type { Permission, SessionUser } from 'shared/src/types'
 import { type Component, lazy } from 'solid-js'
@@ -118,6 +120,9 @@ const DeviceRolesPage = lazyPage(() =>
 const DeviceAddPage = lazyPage(() => import('../pages/devices/add').then((m) => m.DeviceAddPage))
 const DeviceDetailPage = lazyPage(() =>
 	import('../pages/devices/detail').then((m) => m.DeviceDetailPage),
+)
+const DeviceLabelRedirect = lazyPage(() =>
+	import('../pages/devices/label_redirect').then((m) => m.DeviceLabelRedirect),
 )
 const DeviceEditPage = lazyPage(() => import('../pages/devices/edit').then((m) => m.DeviceEditPage))
 const DevicesPage = lazyPage(() => import('../pages/devices/list').then((m) => m.DevicesPage))
@@ -294,6 +299,28 @@ const TicketDetailPage = lazyPage(() =>
 const UserAddPage = lazyPage(() => import('../pages/users/add').then((m) => m.UserAddPage))
 const UserEditPage = lazyPage(() => import('../pages/users/edit').then((m) => m.UserEditPage))
 const UsersPage = lazyPage(() => import('../pages/users/list').then((m) => m.UsersPage))
+const ClusterAddPage = lazyPage(() =>
+	import('../pages/clusters/form').then((m) => m.ClusterAddPage),
+)
+const ClusterDetailPage = lazyPage(() =>
+	import('../pages/clusters/detail').then((m) => m.ClusterDetailPage),
+)
+const ClusterEditPage = lazyPage(() =>
+	import('../pages/clusters/form').then((m) => m.ClusterEditPage),
+)
+const ClustersPage = lazyPage(() => import('../pages/clusters/list').then((m) => m.ClustersPage))
+const WirelessNetworkAddPage = lazyPage(() =>
+	import('../pages/wireless_networks/form').then((m) => m.WirelessNetworkAddPage),
+)
+const WirelessNetworkDetailPage = lazyPage(() =>
+	import('../pages/wireless_networks/detail').then((m) => m.WirelessNetworkDetailPage),
+)
+const WirelessNetworkEditPage = lazyPage(() =>
+	import('../pages/wireless_networks/form').then((m) => m.WirelessNetworkEditPage),
+)
+const WirelessNetworksPage = lazyPage(() =>
+	import('../pages/wireless_networks/list').then((m) => m.WirelessNetworksPage),
+)
 
 export interface Section {
 	/** Leading URL segment(s) (`/devices/…`, `/devices/vm/…`). */
@@ -406,6 +433,16 @@ export const SECTIONS: readonly Section[] = [
 		edit: DeviceEditPage,
 	},
 	{
+		// QR code label link by device ID (`/d/123456`); opens the device page.
+		path: 'd',
+		parent: 'devices',
+		noun: (n: number): string => tp('entity.device', n),
+		permission: 'view',
+		hideInNav: true,
+		hideAddInNav: true,
+		detail: DeviceLabelRedirect,
+	},
+	{
 		// Read-only: outlets are edited on their patch panel.
 		path: 'outlets',
 		noun: (n: number): string => tp('entity.outlet', n),
@@ -413,6 +450,26 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconPlugConnected,
 		hideAddInNav: true,
 		list: OutletsPage,
+	},
+	{
+		path: 'wireless-networks',
+		noun: (n: number): string => tp('entity.wirelessNetwork', n),
+		permission: 'view',
+		icon: IconWifi,
+		list: WirelessNetworksPage,
+		add: WirelessNetworkAddPage,
+		detail: WirelessNetworkDetailPage,
+		edit: WirelessNetworkEditPage,
+	},
+	{
+		path: 'clusters',
+		noun: (n: number): string => tp('entity.cluster', n),
+		permission: 'view',
+		icon: IconTopologyRing3,
+		list: ClustersPage,
+		add: ClusterAddPage,
+		detail: ClusterDetailPage,
+		edit: ClusterEditPage,
 	},
 	{
 		// Virtual machines are listed in the devices table.
@@ -582,7 +639,7 @@ export const SECTIONS: readonly Section[] = [
 		// Reached from the top-bar ticket button and a tenant's open tickets.
 		path: 'tickets',
 		noun: (n: number): string => tp('entity.ticket', n),
-		permission: 'tickets.create',
+		permission: 'tickets.write',
 		hideInNav: true,
 		add: TicketAddPage,
 		detail: TicketDetailPage,

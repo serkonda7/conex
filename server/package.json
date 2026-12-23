@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "bun run --watch src/index.ts",
     "build": "bun build ./src/index.ts --outdir ./dist --target bun",
-    "compile": "bun build ./src/index.ts --compile --outfile ./dist/backend.bin",
+    "compile": "bun compile ./src/index.ts --outfile ./dist/backend.bin",
     "check": "bun check",
     "db:generate": "drizzle-kit generate"
   },
@@ -12,10 +12,10 @@
     "@azure/identity": "~4.14.1",
     "@hono/bun": "~1.0.2",
     "@hono/valibot-validator": "catalog:",
-    "@microsoft/msgraph-sdk": "1.0.0-preview.96",
+    "@microsoft/msgraph-sdk": "1.0.0-preview.97",
     "@microsoft/msgraph-sdk-core": "1.0.0-preview.17",
-    "@microsoft/msgraph-sdk-organization": "1.0.0-preview.96",
-    "@microsoft/msgraph-sdk-users": "1.0.0-preview.96",
+    "@microsoft/msgraph-sdk-organization": "1.0.0-preview.97",
+    "@microsoft/msgraph-sdk-users": "1.0.0-preview.97",
     "@serkonda7/unifi-api": "workspace:*",
     "better-result": "catalog:",
     "drizzle-orm": "catalog:",
