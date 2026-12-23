@@ -63,6 +63,26 @@ body:has(.print-root) {
 	box-shadow: var(--shadow);
 }
 
+/* Pages of a live preview being laid out: with a size, but not shown. */
+.print-live-pending {
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+}
+
+.print-live {
+	padding-top: 1rem;
+}
+
+.print-live [data-section] {
+	cursor: pointer;
+}
+
+.print-live [data-section]:hover:not(:has([data-section]:hover)) {
+	outline: 1px dashed var(--border-strong);
+	outline-offset: 2mm;
+}
+
 @media print {
 	body:has(.print-root) {
 		background-color: #ffffff;

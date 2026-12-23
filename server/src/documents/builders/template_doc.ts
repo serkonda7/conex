@@ -20,11 +20,12 @@ import {
 	tenantTokenValues,
 	unknownTokens,
 } from 'shared/src/documents'
-import { getDocumentTemplate } from '../../db/document_templates'
+import type { DocumentPreview } from 'shared/src/schemas'
+import { type DocumentTemplateRow, getDocumentTemplate } from '../../db/document_templates'
 import { listDocumentTexts } from '../../db/document_texts'
 import { getEmployee } from '../../db/employees'
 import { inScope } from '../../db/list'
-import { getTenant } from '../../db/tenancy'
+import { getTenant, type TenantDetail } from '../../db/tenancy'
 import { buildDataBlock, formatDate, issue, key, loadTenantData, version } from '../data_blocks'
 import type { BuildContext } from '../registry'
 import { periodLabel } from '../report_blocks'
@@ -35,6 +36,18 @@ interface Built {
 	section: DocumentTemplateSection
 	blocks: Block[]
 	children: Built[]
+}
+
+/** The template to print; `id` 0 while it is not stored. */
+type TemplateSource = Pick<
+	DocumentTemplateRow,
+	'id' | 'name' | 'cover' | 'toc' | 'numbered' | 'page_breaks' | 'sections'
+>
+
+/** A customer's text for a section. */
+interface SectionText {
+	body: string
+	reviewed_at: number | null
 }
 
 /** The requester's name: the employee's, else the account's. */
@@ -86,31 +99,89 @@ export async function buildTemplateDoc(
 	if (Result.isError(template)) {
 		return template
 	}
-	if (!inScope(id, context.scope)) {
-		return Result.err(new Error('Tenant is outside your tenant scope'))
-	}
-	const sections = selectChapters(template.value.sections, options.chapters)
-	const now = new Date()
-	const author = await authorName(context.user)
-	const [texts, data] = await Promise.all([
-		listDocumentTexts(id, template.value.id),
-		loadTenantData(tenant.value, template.value.id, sections, options, {
-			context,
-			author,
-			now,
-		}),
-	])
+	const texts = await listDocumentTexts(id, template.value.id)
 	if (Result.isError(texts)) {
 		return texts
 	}
+	const stored = new Map<string, SectionText>(texts.value.map((row) => [row.section, row]))
+	return await buildDocument(tenant.value, template.value, stored, options, context)
+}
+
+/**
+ * The document from unsaved work. A template being edited prints its template
+ * texts instead of the customer's: those are what the editor changes.
+ */
+export async function buildTemplatePreview(
+	id: number,
+	{ options, source }: DocumentPreview,
+	context: BuildContext,
+): Promise<Result<DocumentModel, Error>> {
+	if ('draft' in source) {
+		const tenant = await getTenant(id)
+		return Result.isError(tenant)
+			? tenant
+			: await buildDocument(
+					tenant.value,
+					{ id: 0, ...source.draft },
+					null,
+					{ ...options, template: 0 },
+					context,
+				)
+	}
+	const [tenant, template, texts] = await Promise.all([
+		getTenant(id),
+		getDocumentTemplate(source.template),
+		listDocumentTexts(id, source.template),
+	])
+	if (Result.isError(tenant)) {
+		return tenant
+	}
+	if (Result.isError(template)) {
+		return template
+	}
+	if (Result.isError(texts)) {
+		return texts
+	}
+	const edited = new Map<string, SectionText>(texts.value.map((row) => [row.section, row]))
+	for (const [section, body] of Object.entries(source.texts)) {
+		// Saving counts as the review.
+		edited.set(section, { body, reviewed_at: null })
+	}
+	return await buildDocument(
+		tenant.value,
+		template.value,
+		edited,
+		{ ...options, template: source.template },
+		context,
+	)
+}
+
+/** `texts` by section key; null prints the template texts in their place. */
+async function buildDocument(
+	tenant: TenantDetail,
+	template: TemplateSource,
+	texts: ReadonlyMap<string, SectionText> | null,
+	options: TemplateDocOptions,
+	context: BuildContext,
+): Promise<Result<DocumentModel, Error>> {
+	if (!inScope(tenant.id, context.scope)) {
+		return Result.err(new Error('Tenant is outside your tenant scope'))
+	}
+	const sections = selectChapters(template.sections, options.chapters)
+	const now = new Date()
+	const author = await authorName(context.user)
+	const data = await loadTenantData(tenant, template.id, sections, options, {
+		context,
+		author,
+		now,
+	})
 	if (Result.isError(data)) {
 		return data
 	}
 	const { site, needs } = data.value
-	const stored = new Map(texts.value.map((row) => [row.section, row]))
 	const values: Record<DocumentToken, string> = {
-		...tenantTokenValues(tenant.value, NONE),
-		'document.title': template.value.name,
+		...tenantTokenValues(tenant, NONE),
+		'document.title': template.name,
 		author,
 		today: formatDate(now),
 	}
@@ -121,14 +192,19 @@ export async function buildTemplateDoc(
 		const blocks: Block[] = []
 		const name = section.heading
 		let body = ''
-		if (section.text === 'tenant') {
-			const row = stored.get(section.key)
+		if (section.text === 'tenant' && texts === null) {
+			body = section.template
+			if (body.trim() === '') {
+				blocks.push({ type: 'notice', tone: 'info', text: key('document.customerText') })
+			}
+		} else if (section.text === 'tenant') {
+			const row = texts?.get(section.key)
 			body = row?.body ?? ''
 			const status = sectionTextStatus(body, row?.reviewed_at ?? null, now)
 			if (status.missing) {
 				issues.push(issue('document.issue.noText', { section: name }))
 			}
-			if (row && status.due) {
+			if (row && row.reviewed_at !== null && status.due) {
 				issues.push(
 					issue('document.issue.reviewDue', {
 						section: name,
@@ -141,7 +217,8 @@ export async function buildTemplateDoc(
 		}
 		if (body.trim() !== '') {
 			const open = openFieldCount(body)
-			if (open > 0) {
+			// Template texts are meant to have fields to fill in.
+			if (open > 0 && !(section.text === 'tenant' && texts === null)) {
 				issues.push(issue('document.issue.openFields', { section: name, count: open }))
 			}
 			const unknown = unknownTokens(body)
@@ -179,7 +256,7 @@ export async function buildTemplateDoc(
 			children: chapter.children.filter((child) => child.blocks.length > 0),
 		}))
 		.filter((chapter) => chapter.blocks.length > 0 || chapter.children.length > 0)
-	const numbered = template.value.numbered
+	const numbered = template.numbered
 	const heading = (text: string, number: string): string =>
 		numbered ? `${number} ${text}` : text
 	const body: Block[] = chapters.map(
@@ -189,7 +266,8 @@ export async function buildTemplateDoc(
 			level: 1,
 			toc: true,
 			// The first one starts a page after the cover and contents.
-			break_before: index === 0 ? template.value.cover : template.value.page_breaks,
+			break_before: index === 0 ? template.cover : template.page_breaks,
+			key: chapter.section.key,
 			blocks: [
 				...chapter.blocks,
 				...chapter.children.map(
@@ -198,6 +276,7 @@ export async function buildTemplateDoc(
 						heading: heading(child.section.heading, `${index + 1}.${childIndex + 1}`),
 						level: 2,
 						toc: true,
+						key: child.section.key,
 						blocks: nested(child.blocks),
 					}),
 				),
@@ -205,8 +284,8 @@ export async function buildTemplateDoc(
 		}),
 	)
 
-	const title = template.value.name
-	const subject = site?.site.name ?? tenant.value.name
+	const title = template.name
+	const subject = site?.site.name ?? tenant.name
 	const month = needs.period ? periodLabel(options.period) : null
 	return Result.ok({
 		kind: 'template_doc',
@@ -215,19 +294,19 @@ export async function buildTemplateDoc(
 		generated_at: now.getTime(),
 		orientation: 'portrait',
 		header: {
-			tenant_name: tenant.value.name,
+			tenant_name: tenant.name,
 			site_name: site?.site.name ?? null,
-			tenant_id: tenant.value.id,
+			tenant_id: tenant.id,
 		},
 		blocks: [
-			...(template.value.cover
+			...(template.cover
 				? [
 						{
 							type: 'cover' as const,
 							title,
 							subject,
 							items: [
-								{ label: key('document.customer'), value: tenant.value.name },
+								{ label: key('document.customer'), value: tenant.name },
 								{
 									label: key('document.customerNumber'),
 									value: values['tenant.customer_number'],
@@ -247,7 +326,7 @@ export async function buildTemplateDoc(
 						},
 					]
 				: []),
-			...(template.value.toc && body.length > 0
+			...(template.toc && body.length > 0
 				? [{ type: 'toc' as const, heading: key('document.contents') }]
 				: []),
 			...(body.length > 0

@@ -7,15 +7,24 @@ import {
 	type DocumentModel,
 	type DocumentOptions,
 	DocumentParamsSchema,
+	DocumentPreviewParamsSchema,
 } from 'shared/src/documents'
-import { formatValibotIssues } from 'shared/src/schemas'
+import { DocumentPreviewSchema, formatValibotIssues } from 'shared/src/schemas'
 import * as v from 'valibot'
-import { can, checkTenant, requestScope, requestUser, requirePermission } from '../authz'
+import {
+	can,
+	checkTenant,
+	requestScope,
+	requestUser,
+	requireGlobalPermission,
+	requirePermission,
+} from '../authz'
 import { getConfig } from '../config'
 import { ServiceUnavailableError } from '../db/errors'
+import { buildTemplatePreview } from '../documents/builders/template_doc'
 import { withLogos } from '../documents/logos'
 import { renderPdf } from '../documents/pdf'
-import { DOCUMENTS } from '../documents/registry'
+import { type BuildContext, DOCUMENTS } from '../documents/registry'
 import { authMiddleware } from '../middleware/auth'
 import { onValidationError } from '../middleware/validation'
 import { contentDisposition, jsonError } from '../util/http'
@@ -23,6 +32,21 @@ import { sendResult } from '../util/result_response'
 
 // Each kind validates its own options; this only types the RPC client.
 const QuerySchema = v.looseObject({})
+
+/** What the requester may see in a document. */
+function buildContext(c: Context, preview = false): BuildContext {
+	const user = requestUser(c)
+	const scope = requestScope(c)
+	return {
+		scope,
+		user,
+		changes: can(user, 'changelog.view'),
+		tickets: can(user, 'tickets.write'),
+		billing: scope === undefined && can(user, 'billing.manage'),
+		integrations: can(user, 'integrations.write'),
+		preview,
+	}
+}
 
 /** The document after the permission and tenant checks: the model, or the error response. */
 async function buildDocument(
@@ -46,16 +70,11 @@ async function buildDocument(
 	if (denied_tenant) {
 		return denied_tenant
 	}
-	const scope = requestScope(c)
-	const built = await definition.build(id, options.output, {
-		scope,
-		user: requestUser(c),
-		changes: can(requestUser(c), 'changelog.view'),
-		tickets: can(requestUser(c), 'tickets.write'),
-		billing: scope === undefined && can(requestUser(c), 'billing.manage'),
-		integrations: can(requestUser(c), 'integrations.write'),
-	})
-	const model = Result.isError(built) ? built : await withLogos(built.value, tenant, scope)
+	const context = buildContext(c)
+	const built = await definition.build(id, options.output, context)
+	const model = Result.isError(built)
+		? built
+		: await withLogos(built.value, tenant, context.scope)
 	if (Result.isError(model)) {
 		return sendResult(c, model)
 	}
@@ -121,6 +140,25 @@ export const documentsApp = new Hono()
 			const { kind, id } = c.req.valid('param')
 			const document = await buildDocument(c, kind, id, c.req.valid('query'))
 			return document instanceof Response ? document : c.json(document.model)
+		},
+	)
+	// Drafts come from the editors of templates and customer texts: global editors only.
+	.post(
+		'/template_doc/:id/preview',
+		vValidator('param', DocumentPreviewParamsSchema, onValidationError),
+		vValidator('json', DocumentPreviewSchema, onValidationError),
+		async (c) => {
+			const { id } = c.req.valid('param')
+			const denied = requireGlobalPermission(c, 'edit') ?? checkTenant(c, id)
+			if (denied) {
+				return denied
+			}
+			const context = buildContext(c, true)
+			const built = await buildTemplatePreview(id, c.req.valid('json'), context)
+			return sendResult(
+				c,
+				Result.isError(built) ? built : await withLogos(built.value, id, context.scope),
+			)
 		},
 	)
 	.get(

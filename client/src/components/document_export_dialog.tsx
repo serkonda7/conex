@@ -9,19 +9,16 @@ import {
 	type DocumentTemplateNeeds,
 	type DocumentTemplateSection,
 	ELEVATION_OPTIONS,
-	previousMonth,
 	templateNeeds,
 } from 'shared/src/documents'
-import { createEffect, createMemo, createSignal, type JSX, onMount, Show } from 'solid-js'
+import { createMemo, createSignal, type JSX, onMount, Show } from 'solid-js'
 import { download_document_pdf, fetch_pdf_available } from '../api/documents'
-import { fetch_sites } from '../api/tenancy'
-import { type MessageKey, t, tp } from '../i18n'
-import { createRowsFor } from '../lib/resource'
+import { type MessageKey, t } from '../i18n'
 import { can } from '../lib/session'
-import { contextTenantRows, newObjectTenantId } from '../lib/tenant_context'
 import type { DetailDropdown } from './detail_page'
+import { DocumentTargetFields, useDocumentTarget } from './document_target'
 import { InlineError } from './feedback'
-import { Field, MultiSelectField, SelectField, TextField } from './form'
+import { MultiSelectField, SelectField, TextField } from './form'
 import { Modal } from './modal'
 import { openPrintPage } from './print_button'
 
@@ -79,9 +76,6 @@ export function DocumentExportDialog(props: DocumentExportDialogProps): JSX.Elem
 	return null
 }
 
-const fetch_tenant_sites = (tenant: number): ReturnType<typeof fetch_sites> =>
-	fetch_sites({ tenant })
-
 function OptionsDialog(
 	props: DocumentExportDialogProps & { needs: DocumentTemplateNeeds },
 ): JSX.Element {
@@ -90,23 +84,11 @@ function OptionsDialog(
 	const [error, setError] = createSignal<string | null>(null)
 	onMount(async () => setPdfAvailable(await fetch_pdf_available()))
 
-	const [pickedTenant, setPickedTenant] = createSignal(newObjectTenantId())
-	const tenant = (): number | null => props.tenantId ?? pickedTenant()
-	const [sites] = createRowsFor(
-		() => (props.needs.site && props.siteId === undefined ? tenant() : null),
-		fetch_tenant_sites,
-		setError,
-	)
-	const [site, setSite] = createSignal(props.siteId === undefined ? '' : String(props.siteId))
-	createEffect(() => {
-		if (props.siteId !== undefined) {
-			return
-		}
-		// Another tenant has other sites; the only one needs no picking.
-		const ids = tenant() === null ? [] : (sites() ?? []).map((row) => String(row.id))
-		setSite((picked: string) =>
-			ids.includes(picked) ? picked : ids.length === 1 ? (ids[0] ?? '') : '',
-		)
+	const documentTarget = useDocumentTarget({
+		needs: () => props.needs,
+		tenantId: props.tenantId,
+		siteId: props.siteId,
+		onError: setError,
 	})
 
 	const chapters = createMemo((): DocumentTemplateSection[] =>
@@ -115,22 +97,18 @@ function OptionsDialog(
 	const [selected, setSelected] = createSignal(
 		chapters().map((section: DocumentTemplateSection) => section.key),
 	)
-	const [period, setPeriod] = createSignal(previousMonth())
 	const [elevations, setElevations] = createSignal('both')
 	const [days, setDays] = createSignal(String(CHANGES_DEFAULT_DAYS))
 
 	const query = (): Record<string, string> => ({
 		template: String(props.template.id),
-		...(props.needs.site ? { site: site() } : {}),
+		...documentTarget.options(),
 		...(selected().length < chapters().length ? { chapters: selected().join(',') } : {}),
-		// A cleared field leaves the server's default.
-		...(props.needs.period && period() ? { period: period() } : {}),
 		...(props.needs.elevations ? { elevations: elevations() } : {}),
 		...(props.needs.days ? { days: String(Number(days()) || CHANGES_DEFAULT_DAYS) } : {}),
 	})
 	/** The tenant once everything needed is picked. */
-	const target = (): number | null =>
-		selected().length > 0 && !(props.needs.site && site() === '') ? tenant() : null
+	const target = (): number | null => (selected().length > 0 ? documentTarget.complete() : null)
 
 	async function downloadPdf(): Promise<void> {
 		const id = target()
@@ -165,52 +143,7 @@ function OptionsDialog(
 					open()
 				}}
 			>
-				<Show when={props.tenantId === undefined}>
-					<SelectField
-						id="print-tenant"
-						label={tp('entity.tenant', 1)}
-						value={pickedTenant() === null ? '' : String(pickedTenant())}
-						onChange={(value: string) =>
-							setPickedTenant(value === '' ? null : Number(value))
-						}
-						required
-						emptyLabel={t('docText.pickTenant')}
-						options={contextTenantRows().map((row) => ({
-							value: String(row.id),
-							label: row.name,
-						}))}
-					/>
-				</Show>
-				<Show when={props.needs.site && props.siteId === undefined}>
-					<SelectField
-						id="print-site"
-						label={tp('entity.site', 1)}
-						value={site()}
-						onChange={setSite}
-						required
-						disabled={tenant() === null}
-						emptyLabel={t('print.pickSite')}
-						options={(sites() ?? []).map((row) => ({
-							value: String(row.id),
-							label: row.name,
-						}))}
-					/>
-				</Show>
-				<Show when={props.needs.period}>
-					<Field label={t('print.month')} for="print-period">
-						<input
-							id="print-period"
-							type="month"
-							pattern="\d{4}-(0[1-9]|1[0-2])"
-							placeholder="YYYY-MM"
-							required
-							value={period()}
-							onInput={(e: InputEvent & { currentTarget: HTMLInputElement }) =>
-								setPeriod(e.currentTarget.value)
-							}
-						/>
-					</Field>
-				</Show>
+				<DocumentTargetFields id="print" target={documentTarget} />
 				<Show when={chapters().length > 1}>
 					<MultiSelectField
 						id="print-chapters"

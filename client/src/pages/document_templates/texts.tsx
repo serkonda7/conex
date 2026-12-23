@@ -11,6 +11,7 @@ import {
 	IconCheck,
 	IconEye,
 	IconFileImport,
+	IconLayoutSidebarRight,
 	IconPencil,
 } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
@@ -44,6 +45,7 @@ import {
 } from '../../api/document_texts'
 import { fetch_tenant } from '../../api/tenancy'
 import { DocumentExportDialog } from '../../components/document_export_dialog'
+import { DocumentPreview } from '../../components/document_preview'
 import { Loading } from '../../components/feedback'
 import { SelectField } from '../../components/form'
 import { IconLabel } from '../../components/icon_label'
@@ -136,6 +138,9 @@ function GeneratedLine(props: { blocks: readonly DocumentDataBlock[] }): JSX.Ele
 /** What the page's outline and toolbar need of a customer section. */
 interface SectionHandle {
 	status: () => SectionTextStatus
+	draft: () => string
+	/** Opens the editor, when the text may be edited. */
+	open: () => void
 	dirty: () => boolean
 	/** Unsaved, and nobody else changed the stored text. */
 	savable: () => boolean
@@ -308,6 +313,12 @@ function SectionText(props: {
 
 	props.register(props.section.key, {
 		status,
+		draft,
+		open: () => {
+			if (props.editable) {
+				openEditor()
+			}
+		},
 		dirty,
 		savable: () => dirty() && !conflict(),
 		save,
@@ -573,7 +584,8 @@ function TemplateSections(props: {
 	const [tenant] = createRecord(() => props.tenantId, fetch_tenant, props.setError)
 	const [handles, setHandles] = createSignal<ReadonlyMap<string, SectionHandle>>(new Map())
 	/** The section worked on last; "next open field" goes on from there. */
-	let active: string | null = null
+	const [active, setActive] = createSignal<string | null>(null)
+	const [previewing, setPreviewing] = createSignal(false)
 	function register(key: string, handle: SectionHandle): void {
 		setHandles((map) => new Map(map).set(key, handle))
 		onCleanup(() =>
@@ -616,7 +628,7 @@ function TemplateSections(props: {
 
 	function fillNext(): void {
 		const all = sections()
-		const at = all.findIndex(({ key }) => key === active)
+		const at = all.findIndex(({ key }) => key === active())
 		if (at !== -1 && all[at]?.handle.fillNext(true)) {
 			return
 		}
@@ -626,6 +638,19 @@ function TemplateSections(props: {
 				return
 			}
 		}
+	}
+
+	/** The unsaved texts by section. */
+	const drafts = (): Record<string, string> =>
+		Object.fromEntries(
+			sections()
+				.filter(({ handle }) => handle.dirty())
+				.map(({ key, handle }) => [key, handle.draft()]),
+		)
+	/** Goes to a section clicked in the preview. */
+	function goTo(key: string): void {
+		handles().get(key)?.open()
+		document.querySelector(`#${sectionId(key)}`)?.scrollIntoView({ block: 'start' })
 	}
 
 	const rowOf = (key: string): DocumentTextRow | undefined =>
@@ -678,6 +703,17 @@ function TemplateSections(props: {
 										: t('docText.saveAll', { count: savable().length })}
 								</button>
 							</Show>
+							<Show when={editable()}>
+								<button
+									type="button"
+									aria-pressed={previewing()}
+									onClick={() => setPreviewing(!previewing())}
+								>
+									<IconLabel icon={IconLayoutSidebarRight}>
+										{t('docPreview.title')}
+									</IconLabel>
+								</button>
+							</Show>
 							<button
 								type="button"
 								title={t('docText.openDocumentHint')}
@@ -725,13 +761,23 @@ function TemplateSections(props: {
 										reload={refetch}
 										register={register}
 										onActive={() => {
-											active = section.key
+											setActive(section.key)
 										}}
 									/>
 								</Show>
 							)}
 						</For>
 					</div>
+					<Show when={previewing()}>
+						<DocumentPreview
+							id="document-text-preview"
+							sections={props.template.sections}
+							source={{ template: props.template.id, texts: drafts() }}
+							tenantId={props.tenantId}
+							section={active()}
+							onSelect={goTo}
+						/>
+					</Show>
 				</div>
 			</Show>
 		</Show>

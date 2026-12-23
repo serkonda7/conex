@@ -88,8 +88,9 @@ export type TemplateDocOptions = v.InferOutput<typeof TemplateDocOptionsSchema>
 
 export const DocumentParamsSchema = v.object({
 	kind: DocumentKindSchema,
-	id: v.pipe(v.string(), v.regex(/^[1-9]\d{0,9}$/), v.transform(Number)),
+	id: IdOptionSchema,
 })
+export const DocumentPreviewParamsSchema = v.object({ id: IdOptionSchema })
 
 /**
  * Message keys builders may use; the client's `t()` translates them in German
@@ -251,6 +252,7 @@ export const DOCUMENT_MESSAGE_KEYS = [
 	'document.signApproved',
 	'document.signCaption',
 	'document.emptyTemplate',
+	'document.customerText',
 	'document.issue.noText',
 	'document.issue.openFields',
 	'document.issue.unknownTokens',
@@ -299,6 +301,8 @@ export interface SectionBlock {
 	toc?: boolean
 	/** Starts on a new page. */
 	break_before?: boolean
+	/** Key of the template section it prints, for the live preview. */
+	key?: string
 	blocks: Block[]
 }
 
@@ -500,6 +504,7 @@ export const BlockSchema: v.GenericSchema<Block> = v.variant('type', [
 		level: v.picklist([1, 2, 3]),
 		toc: v.optional(v.boolean()),
 		break_before: v.optional(v.boolean()),
+		key: v.optional(v.string()),
 		blocks: v.lazy(() => v.array(BlockSchema)),
 	}),
 	v.object({

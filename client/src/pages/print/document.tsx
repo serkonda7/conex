@@ -162,11 +162,15 @@ export function PrintPage(props: { routePath: string }): JSX.Element {
 }
 
 /** The readiness check: what is missing or outdated. Shown above the pages, never printed. */
-function Issues(props: { issues: DocumentIssue[] }): JSX.Element {
+export function Issues(props: {
+	issues: DocumentIssue[]
+	/** Starts closed, also with warnings. */
+	closed?: boolean
+}): JSX.Element {
 	const warnings = (): number =>
 		props.issues.filter((issue: DocumentIssue) => issue.tone === 'warning').length
 	return (
-		<details class="print-issues" open={warnings() > 0}>
+		<details class="print-issues" open={warnings() > 0 && props.closed !== true}>
 			<summary>{tp('print.issues', props.issues.length)}</summary>
 			<ul>
 				<For each={props.issues}>
@@ -185,7 +189,7 @@ function Issues(props: { issues: DocumentIssue[] }): JSX.Element {
 	)
 }
 
-function DocumentContent(props: { model: DocumentModel }): JSX.Element {
+export function DocumentContent(props: { model: DocumentModel }): JSX.Element {
 	const header = (): string =>
 		[props.model.header.tenant_name, props.model.header.site_name].filter(Boolean).join(' · ')
 	const title = (): string => `${documentText(props.model.title)} ${props.model.subject}`

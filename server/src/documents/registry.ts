@@ -28,6 +28,8 @@ export interface BuildContext {
 	billing: boolean
 	/** Holds `integrations.write`: documents may show sync errors. */
 	integrations: boolean
+	/** Live preview, built every few seconds: slow external data may be minutes old. */
+	preview: boolean
 }
 
 export interface DocumentDefinition {

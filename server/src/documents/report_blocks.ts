@@ -38,6 +38,30 @@ const CHANGE_RETENTION_S = 365 * 24 * 60 * 60
 const BACKUP_OK = 'completed'
 const TIME_ZONE = 'Europe/Berlin'
 
+/** How long live previews of a tenant reuse its tickets. */
+const PREVIEW_TICKETS_MS = 5 * 60 * 1000
+
+type TicketHistory = Awaited<ReturnType<typeof listTicketHistory>>
+/** Tickets loaded for live previews, by tenant. */
+const previewTickets = new Map<number, { until: number; history: Promise<TicketHistory> }>()
+
+/** The tenant's tickets for a live preview, which would otherwise load them on every edit. */
+async function previewTicketHistory(tenantId: number): Promise<TicketHistory> {
+	const now = Date.now()
+	for (const [id, entry] of previewTickets) {
+		if (entry.until <= now) {
+			previewTickets.delete(id)
+		}
+	}
+	const known = previewTickets.get(tenantId)
+	if (known) {
+		return await known.history
+	}
+	const history = listTicketHistory(TICKET_PROVIDER, tenantId)
+	previewTickets.set(tenantId, { until: now + PREVIEW_TICKETS_MS, history })
+	return await history
+}
+
 type Ticket = ExternalTicketRecord & ExternalTicketJson
 
 /** What a data block prints, and its tiles for the summary. */
@@ -163,7 +187,9 @@ async function ticketsPart(report: Report, context: BuildContext): Promise<Part 
 		return null
 	}
 	const part: Part = { blocks: [], tiles: [] }
-	const history = await listTicketHistory(TICKET_PROVIDER, report.tenant.id)
+	const history = context.preview
+		? await previewTicketHistory(report.tenant.id)
+		: await listTicketHistory(TICKET_PROVIDER, report.tenant.id)
 	if (Result.isError(history)) {
 		console.error('Monthly report: tickets not loaded:', history.error.message)
 		part.blocks.push(notice('document.ticketsFailed', 'warning'))

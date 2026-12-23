@@ -36,6 +36,7 @@ import {
 	DOCUMENT_TEXT_MODES,
 	type DocumentTemplateSection,
 	SECTION_KEY_PATTERN,
+	TemplateDocOptionsSchema,
 } from './documents'
 import {
 	type BackupReport,
@@ -820,6 +821,26 @@ export const DocumentTemplateUpdateSchema = v.strictObject({
 	page_breaks: v.optional(v.boolean(), undefined),
 	sections: v.optional(DocumentTemplateSectionsSchema, undefined),
 })
+
+/**
+ * Live preview of a document from unsaved work: a template as it is being
+ * edited, or a stored one with a customer's edited texts by section key.
+ */
+export const DocumentPreviewSchema = v.strictObject({
+	options: v.omit(TemplateDocOptionsSchema, ['template', 'chapters']),
+	source: v.union([
+		v.strictObject({ draft: DocumentTemplateCreateSchema }),
+		v.strictObject({
+			template: IdSchema,
+			texts: v.record(
+				v.pipe(v.string(), v.regex(SECTION_KEY_PATTERN, 'Invalid section key')),
+				v.pipe(v.string(), v.maxLength(DOCUMENT_TEXT_MAX_LENGTH)),
+			),
+		}),
+	]),
+})
+export type DocumentPreviewInput = v.InferInput<typeof DocumentPreviewSchema>
+export type DocumentPreview = v.InferOutput<typeof DocumentPreviewSchema>
 
 export type DocumentTemplateCreate = v.InferOutput<typeof DocumentTemplateCreateSchema>
 export type DocumentTemplateUpdate = v.InferOutput<typeof DocumentTemplateUpdateSchema>

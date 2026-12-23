@@ -9825,6 +9825,103 @@ dialog.tour::backdrop {
 	overflow-wrap: anywhere;
 }
 
+/* Live preview: options and state, then the pages scaled to the pane. */
+.document-preview {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.5rem;
+	min-width: 0;
+	min-height: 0;
+}
+
+.document-preview-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 0.5rem 1rem;
+}
+
+.document-preview-bar .field {
+	grid-template-columns: auto minmax(0, 14rem);
+}
+
+.document-texts-actions button[aria-pressed="true"] {
+	border-color: var(--primary);
+	background-color: var(--bg-hover);
+}
+
+.document-preview-status {
+	margin-left: auto;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+}
+
+.document-preview-view {
+	flex: 1;
+	min-height: 0;
+	border: 1px solid var(--border);
+	border-radius: 0.35rem;
+	background-color: #d9dce0;
+	overflow: hidden;
+}
+
+.document-preview-view iframe {
+	display: block;
+	border: none;
+	transform-origin: 0 0;
+}
+
+.doc-template-aside-preview {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	height: calc(100vh - var(--topbar-height) - 6rem);
+}
+
+.doc-template-aside:not(.doc-template-aside-preview) > ol {
+	margin-top: 0.75rem;
+}
+
+@media (min-width: 1101px) {
+	.form-split:has(.doc-template-aside-preview) {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+}
+
+.document-texts-layout > .document-preview {
+	position: sticky;
+	top: calc(var(--topbar-height) + 3rem);
+	height: calc(100vh - var(--topbar-height) - 4rem);
+}
+
+.document-texts-layout:has(> .document-preview) {
+	grid-template-columns: 17rem minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* No room for three columns: the outline goes above. */
+@media (max-width: 1500px) {
+	.document-texts-layout:has(> .document-preview) {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+
+	.document-texts-layout:has(> .document-preview) > .document-texts-side {
+		position: static;
+		grid-column: 1 / -1;
+		max-height: none;
+	}
+}
+
+@media (max-width: 900px) {
+	.document-texts-layout:has(> .document-preview) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.document-texts-layout > .document-preview {
+		position: static;
+	}
+}
+
 /* ---------------------------------------------------------------------------
  * Markdown editor
  * ------------------------------------------------------------------------- */

@@ -1,3 +1,4 @@
+import { SegmentedControl, type SegmentedControlOption } from '@serkonda7/solid-components'
 import {
 	IconArrowDown,
 	IconArrowUp,
@@ -29,6 +30,7 @@ import {
 	fetch_document_template,
 	update_document_template,
 } from '../../api/document_templates'
+import { DocumentPreview } from '../../components/document_preview'
 import {
 	CheckboxField,
 	DescriptionField,
@@ -110,6 +112,7 @@ function SectionEditor(props: {
 	/** Adds a blank section, or a copy of this one, below. */
 	add: (copy: boolean) => void
 	remove: () => void
+	onActive: () => void
 }): JSX.Element {
 	const prefix = (): string => `doc-template-section-${props.section.key}`
 	const unknown = (): string[] => unknownTokens(props.section.template)
@@ -131,6 +134,7 @@ function SectionEditor(props: {
 			class="doc-template-section card"
 			classList={{ 'doc-template-section-sub': props.section.level === 2 }}
 			aria-label={`${props.number} ${props.section.heading || t('docTemplate.newSection')}`}
+			onFocusIn={() => props.onActive()}
 		>
 			<div class="doc-template-section-head">
 				<button
@@ -305,6 +309,8 @@ function SectionEditor(props: {
 	)
 }
 
+type AsideView = 'outline' | 'preview'
+
 /** Document template create (`id` omitted) or edit form. */
 function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 	const [name, setName] = createSignal(queryParam('name'))
@@ -380,6 +386,9 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 		section: DocumentTemplateSection
 		index: number
 	} | null>(null)
+	const [view, setView] = createSignal<AsideView>('outline')
+	/** The section worked on, for the preview. */
+	const [active, setActive] = createSignal<string | null>(null)
 	const keys = createMemo((): string[] =>
 		sections().map((section: DocumentTemplateSection) => section.key),
 	)
@@ -465,6 +474,38 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 		document.querySelector<HTMLElement>(`#${headingId(key)}`)?.focus({ preventScroll: true })
 	}
 
+	/** The document as sent to the server. */
+	const documentBody = (): Pick<
+		Required<DocumentTemplateCreate>,
+		'cover' | 'toc' | 'numbered' | 'page_breaks' | 'sections'
+	> => ({
+		cover: cover(),
+		toc: toc(),
+		numbered: numbered(),
+		page_breaks: pageBreaks(),
+		sections: sections().map((section: DocumentTemplateSection) => ({
+			...section,
+			heading: section.heading.trim(),
+			// Only what the text source uses is kept.
+			template: section.text === 'none' ? '' : section.template,
+			help: section.text === 'tenant' ? section.help.trim() : '',
+		})),
+	})
+
+	/** The unsaved template; names still to be filled in get a stand-in. */
+	const previewDraft = (): DocumentTemplateCreate => {
+		const body = documentBody()
+		return {
+			...body,
+			name: name().trim() || t('docTemplate.newDocument'),
+			sections: body.sections.map((section: DocumentTemplateSection) => ({
+				...section,
+				heading: section.heading || t('docTemplate.newSection'),
+				help: '',
+			})),
+		}
+	}
+
 	async function handleSubmit(e: SubmitEvent): Promise<void> {
 		await submit_entity_form(e, {
 			form,
@@ -472,17 +513,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 			body: (values: FormValues) => ({
 				name: values.name,
 				description: text(description()),
-				cover: cover(),
-				toc: toc(),
-				numbered: numbered(),
-				page_breaks: pageBreaks(),
-				sections: sections().map((section: DocumentTemplateSection) => ({
-					...section,
-					heading: section.heading.trim(),
-					// Only what the text source uses is kept.
-					template: section.text === 'none' ? '' : section.template,
-					help: section.text === 'tenant' ? section.help.trim() : '',
-				})),
+				...documentBody(),
 			}),
 			create: async (body: DocumentTemplateCreate) =>
 				settle(await create_document_template(body)),
@@ -493,6 +524,11 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 		})
 	}
 
+	const views = (): SegmentedControlOption<AsideView>[] => [
+		{ value: 'outline', label: t('docTemplate.outline') },
+		{ value: 'preview', label: t('docPreview.title') },
+	]
+
 	return (
 		<FormPage
 			form={form}
@@ -502,26 +538,47 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 			cancelTo={backTo()}
 			onSubmit={handleSubmit}
 			aside={
-				<div class="doc-template-aside">
-					<h3>{t('docTemplate.outline')}</h3>
-					<ol class="document-outline">
-						<For each={sections()}>
-							{(section: DocumentTemplateSection, index: () => number) => (
-								<li classList={{ 'document-outline-sub': section.level === 2 }}>
-									<button type="button" onClick={() => goTo(section.key)}>
-										<span>
-											{numbers()[index()]}{' '}
-											{section.heading || t('docTemplate.newSection')}
-										</span>
-									</button>
-								</li>
-							)}
-						</For>
-					</ol>
-					<h3>{t('docTemplate.placeholders')}</h3>
-					<TokenReference />
-					<h3>{t('docTemplate.blocks')}</h3>
-					<BlockReference />
+				<div
+					class="doc-template-aside"
+					classList={{ 'doc-template-aside-preview': view() === 'preview' }}
+				>
+					<SegmentedControl
+						ariaLabel={t('docTemplate.asideView')}
+						value={view()}
+						options={views()}
+						onChange={setView}
+					/>
+					<Show
+						when={view() === 'outline'}
+						fallback={
+							<DocumentPreview
+								id="doc-template-preview"
+								sections={sections()}
+								source={{ draft: previewDraft() }}
+								section={active()}
+								onSelect={goTo}
+							/>
+						}
+					>
+						<ol class="document-outline">
+							<For each={sections()}>
+								{(section: DocumentTemplateSection, index: () => number) => (
+									<li classList={{ 'document-outline-sub': section.level === 2 }}>
+										<button type="button" onClick={() => goTo(section.key)}>
+											<span>
+												{numbers()[index()]}{' '}
+												{section.heading || t('docTemplate.newSection')}
+											</span>
+										</button>
+									</li>
+								)}
+							</For>
+						</ol>
+						<h3>{t('docTemplate.placeholders')}</h3>
+						<TokenReference />
+						<h3>{t('docTemplate.blocks')}</h3>
+						<BlockReference />
+					</Show>
 				</div>
 			}
 		>
@@ -589,6 +646,7 @@ function DocumentTemplateForm(props: { id?: number }): JSX.Element {
 									add(index() + 1, section().level, copy ? section() : undefined)
 								}
 								remove={() => remove(index())}
+								onActive={() => setActive(key)}
 							/>
 						)
 					}}
