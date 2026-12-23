@@ -493,21 +493,19 @@ export async function runDueSyncs(): Promise<void> {
 	if (enabled.length === 0) {
 		return
 	}
-	const lastFull = await getDb()
-		.selectDistinctOn([sync_runs.provider], {
-			provider: sync_runs.provider,
-			started_at: sync_runs.started_at,
-		})
-		.from(sync_runs)
-		.where(isNull(sync_runs.tenant_id))
-		.orderBy(sync_runs.provider, desc(sync_runs.started_at), desc(sync_runs.id))
-	const startedAt = new Map(lastFull.map((run) => [run.provider, run.started_at]))
 	const now = nowSeconds()
 	for (const { provider } of enabled) {
-		const last = startedAt.get(provider)
 		if (running.has(provider as ProviderId)) {
 			continue
 		}
+		// One lookup per provider: a DISTINCT ON over all of them reads every run.
+		const [lastFull] = await getDb()
+			.select({ started_at: sync_runs.started_at })
+			.from(sync_runs)
+			.where(and(eq(sync_runs.provider, provider), isNull(sync_runs.tenant_id)))
+			.orderBy(desc(sync_runs.started_at))
+			.limit(1)
+		const last = lastFull?.started_at
 		if (last !== undefined && now - last < AUTO_SYNC_INTERVAL_SECONDS) {
 			continue
 		}

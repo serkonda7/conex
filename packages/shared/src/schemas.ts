@@ -4285,6 +4285,9 @@ export interface ObjectChangeJson {
 	postchange_data: Record<string, unknown> | null
 }
 
+/** A change as listed: without the snapshots, which only its detail page needs. */
+export type ObjectChangeListItem = Omit<ObjectChangeJson, 'prechange_data' | 'postchange_data'>
+
 // ---------------------------------------------------------------------------
 // Notifications: results of background actions (integration syncs, …) that
 // someone should verify. Shared by everyone who may act on them, not per user.

@@ -141,10 +141,21 @@ export async function comparePortPeers(
 						.where(inArray(devices.id, [...peerIds]))
 				).map((row) => [row.id, row.name]),
 	)
+	const loaded = await Promise.all(
+		withNeighbors.map(async ({ device, external }) => {
+			const own = ports.get(device.id) ?? []
+			const ends = await cableEnds(device.id)
+			return {
+				device,
+				external,
+				own,
+				ends,
+				several: await severalClients(external, own, ends),
+			}
+		}),
+	)
 	const reported = new Set<string>()
-	for (const { device, external } of withNeighbors) {
-		const own = ports.get(device.id) ?? []
-		const ends = await cableEnds(device.id)
+	for (const { device, external, own, ends, several } of loaded) {
 		const fields: FieldComparison[] = []
 		for (const [key, neighbor] of Object.entries(external.port_neighbors ?? {})) {
 			const portNumber = Number(key)
@@ -206,7 +217,7 @@ export async function comparePortPeers(
 				equal,
 			})
 		}
-		fields.push(...(await severalClients(external, own, ends)))
+		fields.push(...several)
 		out.set(device.id, fields)
 	}
 	return out

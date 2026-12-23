@@ -4,7 +4,7 @@
  * returned: the JSON shape only says whether they are set.
  */
 import { Result } from 'better-result'
-import { and, desc, eq, gte, inArray, isNull, lt, or } from 'drizzle-orm'
+import { and, desc, eq, gte, isNull, lt, or } from 'drizzle-orm'
 import {
 	INTEGRATION_SECRET_FIELDS,
 	type IntegrationCreate,
@@ -66,13 +66,17 @@ async function lastSync(provider: string): Promise<SyncRunJson | null> {
 	return row ? syncRunJson(row) : null
 }
 
-async function toJson(row: IntegrationRow, last?: SyncRunJson | null): Promise<IntegrationJson> {
+async function toJson(row: IntegrationRow): Promise<IntegrationJson> {
 	const provider = row.provider as ProviderId
 	const secrets = decryptSecrets(provider, row.secrets)
 	const secrets_set: Record<string, boolean> = {}
 	for (const field of INTEGRATION_SECRET_FIELDS[provider]) {
 		secrets_set[field] = Result.isOk(secrets) && secrets.value[field] !== ''
 	}
+	const [device_role_ids, last_sync] = await Promise.all([
+		deviceRoleIds(row.id),
+		lastSync(row.provider),
+	])
 	return {
 		id: row.id,
 		provider,
@@ -81,20 +85,14 @@ async function toJson(row: IntegrationRow, last?: SyncRunJson | null): Promise<I
 		settings: row.settings,
 		secrets_set,
 		capabilities: providerDefinition(provider).capabilities,
-		...(await roleScopeJson(row.id)),
+		device_role_ids,
 		enabled: row.enabled,
 		created_at: row.created_at,
 		updated_at: row.updated_at,
 		last_login_ok_at: row.last_login_ok_at,
 		last_error: Result.isError(secrets) ? secrets.error.message : row.last_error,
-		last_sync: last === undefined ? await lastSync(row.provider) : last,
+		last_sync,
 	}
-}
-
-async function roleScopeJson(
-	integrationId: number,
-): Promise<Pick<IntegrationJson, 'device_role_ids'>> {
-	return { device_role_ids: await deviceRoleIds(integrationId) }
 }
 
 export async function listIntegrations(): Promise<IntegrationJson[]> {
@@ -102,19 +100,7 @@ export async function listIntegrations(): Promise<IntegrationJson[]> {
 	if (rows.length === 0) {
 		return []
 	}
-	// Latest run per provider in one statement (as `lastSync` does for one).
-	const runs = await getDb()
-		.selectDistinctOn([sync_runs.provider])
-		.from(sync_runs)
-		.where(
-			inArray(
-				sync_runs.provider,
-				rows.map((row) => row.provider),
-			),
-		)
-		.orderBy(sync_runs.provider, desc(sync_runs.started_at), desc(sync_runs.id))
-	const lastOf = new Map(runs.map((run) => [run.provider, syncRunJson(run)]))
-	return Promise.all(rows.map((row) => toJson(row, lastOf.get(row.provider) ?? null)))
+	return Promise.all(rows.map((row) => toJson(row)))
 }
 
 export async function getIntegrationRow(

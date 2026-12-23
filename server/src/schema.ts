@@ -1250,10 +1250,10 @@ export const wireless_networks = pgTable(
 		comments: text('comments'),
 	},
 	(table) => [
-		index('wireless_networks_tenant_id_idx').on(table.tenant_id),
 		index('wireless_networks_site_id_idx').on(table.site_id),
 		index('wireless_networks_name_idx').on(table.name),
-		// One SSID per tenant and site (or tenant-wide).
+		// One SSID per tenant and site (or tenant-wide). Leads with `tenant_id`,
+		// so it also serves lookups by tenant.
 		unique('wireless_networks_tenant_site_name_unique')
 			.on(table.tenant_id, table.site_id, table.name)
 			.nullsNotDistinct(),

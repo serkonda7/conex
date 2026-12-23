@@ -1,6 +1,6 @@
 import type { ChangeAction, ChangeObjectType } from 'shared/src/schemas'
 import { type JSX, Show } from 'solid-js'
-import type { ObjectChangeJson } from '../../api/changelog'
+import type { ObjectChangeListItem } from '../../api/changelog'
 import { t } from '../../i18n'
 import { changeActionLabel } from '../../i18n/labels'
 
@@ -37,7 +37,7 @@ const OBJECT_ROUTES: Partial<Record<ChangeObjectType, string>> = {
 }
 
 /** Object name at the time of the change, linked while the object can still exist. */
-export function ChangedObjectLink(props: { change: ObjectChangeJson }): JSX.Element {
+export function ChangedObjectLink(props: { change: ObjectChangeListItem }): JSX.Element {
 	const route = (): string | undefined =>
 		props.change.action === 'delete' ? undefined : OBJECT_ROUTES[props.change.object_type]
 	return (
@@ -50,6 +50,6 @@ export function ChangedObjectLink(props: { change: ObjectChangeJson }): JSX.Elem
 }
 
 /** Actor of a change; changes without a signed-in user come from the system. */
-export function changeUser(change: ObjectChangeJson): string {
+export function changeUser(change: ObjectChangeListItem): string {
 	return change.username || t('changelog.system')
 }

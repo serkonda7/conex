@@ -21,7 +21,7 @@ import {
 } from 'shared/src/schemas'
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 import { logo_file_url } from '../../api/attachments'
-import { fetch_changelog, type ObjectChangeJson } from '../../api/changelog'
+import { fetch_changelog, type ObjectChangeListItem } from '../../api/changelog'
 import { fetch_all_document_templates } from '../../api/document_templates'
 import { type FloorplanDrawingListJson, fetch_drawings } from '../../api/floorplan_drawings'
 import {
@@ -632,7 +632,7 @@ function SiteLine(props: {
 /** Latest changelog entries of the tenant's objects. */
 function RecentChanges(props: {
 	tenantId: number
-	changes: ObjectChangeJson[]
+	changes: ObjectChangeListItem[]
 	loading: boolean
 }): JSX.Element {
 	return (
@@ -653,7 +653,7 @@ function RecentChanges(props: {
 				>
 					<ul class="tenant-rows tenant-changes">
 						<For each={props.changes}>
-							{(change: ObjectChangeJson): JSX.Element => (
+							{(change: ObjectChangeListItem): JSX.Element => (
 								<ChangeRow change={change} />
 							)}
 						</For>
@@ -664,7 +664,7 @@ function RecentChanges(props: {
 	)
 }
 
-function ChangeRow(props: { change: ObjectChangeJson }): JSX.Element {
+function ChangeRow(props: { change: ObjectChangeListItem }): JSX.Element {
 	return (
 		<li>
 			<span class="text-muted">{formatRelative(props.change.created_at)}</span>

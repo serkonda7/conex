@@ -88,10 +88,13 @@ import {
 import { comparePortPeers } from './port_peers'
 import { providerDefinition } from './registry'
 import {
+	hasEmployees,
 	readDevice,
 	readDevices,
+	readDevicesFor,
 	readEmployee,
 	readEmployees,
+	readEmployeesFor,
 	readTags,
 	readTenant,
 	readTenants,
@@ -118,8 +121,7 @@ export interface LocalDeviceRow {
 }
 
 export async function localDevices(where: SQL | undefined): Promise<LocalDeviceRow[]> {
-	const addresses = await loadDeviceAddresses(where)
-	const rows = await getDb()
+	const query = getDb()
 		.select({
 			id: devices.id,
 			name: devices.name,
@@ -137,6 +139,7 @@ export async function localDevices(where: SQL | undefined): Promise<LocalDeviceR
 		.innerJoin(device_types, eq(devices.device_type_id, device_types.id))
 		.innerJoin(manufacturers, eq(device_types.manufacturer_id, manufacturers.id))
 		.where(where)
+	const [addresses, rows] = await Promise.all([loadDeviceAddresses(where), query])
 	return rows.map((row) => ({
 		...row,
 		macs: addresses.get(row.id)?.macs ?? [],
@@ -599,7 +602,9 @@ export async function buildReport(
 	includeUnmapped: boolean,
 ): Promise<IntegrationReport> {
 	const findings: IntegrationFinding[] = []
-	const tenantRows = await getDb()
+	const { capabilities, coversDevice } = providerDefinition(provider)
+	const level = capabilities.link_level
+	const tenantQuery = getDb()
 		.select({
 			id: tenants.id,
 			name: tenants.name,
@@ -609,15 +614,21 @@ export async function buildReport(
 		.from(tenants)
 		.where(and(...tenantConditions(tenants.id, filter)))
 		.orderBy(tenants.name)
+	const [tenantRows, externalTenants, topLinks, deviceLinks, vmLinks, roleScope, syncedAt] =
+		await Promise.all([
+			tenantQuery,
+			readTenants(provider),
+			listLinks(provider, level),
+			listLinks(provider, 'device'),
+			listLinks(provider, 'virtual_machine'),
+			// Unlinked devices outside the integration's role scope are not expected there.
+			deviceRoleScope(provider),
+			lastSyncedAt(provider),
+		])
 	const tenantName = new Map(tenantRows.map((t) => [t.id, t.name]))
-	const externalTenants = await readTenants(provider)
-
-	const { capabilities, coversDevice } = providerDefinition(provider)
 
 	// Tenant / site level ---------------------------------------------------
-	const level = capabilities.link_level
 	const tenantIds = tenantRows.map((t) => t.id)
-	const topLinks = await listLinks(provider, level)
 	const tenantRowByExternal = new Map(topLinks.map((link) => [link.external_id, link]))
 	// conex tenant → linked external tenant ids that still exist.
 	const liveCompanies = new Map<number, string[]>()
@@ -672,13 +683,22 @@ export async function buildReport(
 	// Device level ----------------------------------------------------------
 	const bySite = level === 'site'
 	const siteIds = siteRows.map((site) => site.id)
-	const locals = bySite
-		? siteIds.length > 0
-			? await localDevices(inArray(devices.site_id, siteIds))
-			: []
-		: tenantIds.length > 0
-			? await localDevices(inArray(devices.tenant_id, tenantIds))
-			: []
+	const groupIds = bySite ? siteIds : tenantIds
+	const reportedDevices = inArray(bySite ? devices.site_id : devices.tenant_id, groupIds)
+	const [locals, externalDevices, employeeLevel] = await Promise.all([
+		groupIds.length > 0 ? localDevices(reportedDevices) : [],
+		// UniFi names port neighbors from all its devices (`comparePortPeers`).
+		includeUnmapped || provider === 'unifi'
+			? readDevices(provider)
+			: readDevicesFor(
+					provider,
+					[...liveGroups.values()].flat(),
+					getDb().select({ id: devices.id }).from(devices).where(reportedDevices),
+				),
+		capabilities.employees
+			? employeeFindings(provider, tenantIds, tenantName, liveCompanies, includeUnmapped)
+			: [],
+	])
 	// The tenant or site whose external tenants a device is matched against.
 	const groupOf = (device: LocalDeviceRow): number | null =>
 		bySite ? device.site_id : device.tenant_id
@@ -686,9 +706,6 @@ export async function buildReport(
 		bySite
 			? siteBase(siteById.get(key))
 			: { tenant_id: key, tenant_name: tenantName.get(key) ?? null }
-	const deviceLinks = await listLinks(provider, 'device')
-	// Unlinked devices outside the integration's role scope are not expected there.
-	const roleScope = await deviceRoleScope(provider)
 	const linkByDevice = new Map<number, ExternalLinkRow>()
 	const ignoredLocalDevices = new Set<number>()
 	const takenExternal = new Set<string>()
@@ -701,10 +718,9 @@ export async function buildReport(
 		}
 	}
 	// External devices linked to virtual machines are not missing either.
-	for (const link of await listLinks(provider, 'virtual_machine')) {
+	for (const link of vmLinks) {
 		takenExternal.add(link.external_id)
 	}
-	const externalDevices = await readDevices(provider)
 	const externalById = new Map(externalDevices.map((d) => [d.external_id, d]))
 
 	const ports = await localPortStates(
@@ -888,11 +904,8 @@ export async function buildReport(
 		}
 	}
 
-	if (capabilities.employees) {
-		findings.push(...(await employeeFindings(provider, tenantIds, tenantName, liveCompanies)))
-	}
+	findings.push(...employeeLevel)
 
-	const syncedAt = await lastSyncedAt(provider)
 	if (includeUnmapped && syncedAt !== null && capabilities.tickets) {
 		findings.push(...(await priorityFindings(provider)))
 	}
@@ -914,37 +927,50 @@ async function priorityFindings(provider: ProviderId): Promise<IntegrationFindin
 		)
 }
 
-/** Employee level of the report, for the tenants in `tenantIds`. */
+/**
+ * Employee level of the report, for the tenants in `tenantIds`. `readAll`
+ * reads the whole snapshot at once instead of only what these tenants need.
+ */
 async function employeeFindings(
 	provider: ProviderId,
 	tenantIds: number[],
 	tenantName: Map<number, string>,
 	liveCompanies: Map<number, string[]>,
+	readAll: boolean,
 ): Promise<IntegrationFinding[]> {
 	const findings: IntegrationFinding[] = []
-	const locals =
-		tenantIds.length > 0
-			? await localEmployees(
-					memberCondition([inArray(employee_tenants.tenant_id, tenantIds)]),
-				)
-			: []
+	const isMember = inArray(employee_tenants.tenant_id, tenantIds)
+	const [locals, links, externals, hasSnapshot] = await Promise.all([
+		tenantIds.length > 0 ? localEmployees(memberCondition([isMember])) : [],
+		listLinks(provider, 'employee'),
+		readAll
+			? readEmployees(provider)
+			: readEmployeesFor(
+					provider,
+					[...liveCompanies.values()].flat(),
+					getDb()
+						.select({ id: employee_tenants.employee_id })
+						.from(employee_tenants)
+						.where(isMember),
+				),
+		hasEmployees(provider),
+	])
+	// No snapshot yet (never synced, or dropped by a migration): every
+	// linked employee would look stale until the next sync.
+	if (!hasSnapshot) {
+		return findings
+	}
 	const reported = new Set(tenantIds)
 	const linkByEmployee = new Map<number, ExternalLinkRow>()
 	const ignoredLocal = new Set<number>()
 	const takenExternal = new Set<string>()
-	for (const link of await listLinks(provider, 'employee')) {
+	for (const link of links) {
 		takenExternal.add(link.external_id)
 		if (link.state === 'linked' && link.entity_id !== null) {
 			linkByEmployee.set(link.entity_id, link)
 		} else if (link.state === 'ignored' && link.entity_id !== null) {
 			ignoredLocal.add(link.entity_id)
 		}
-	}
-	const externals = await readEmployees(provider)
-	// No snapshot yet (never synced, or dropped by a migration): every
-	// linked employee would look stale until the next sync.
-	if (externals.length === 0) {
-		return findings
 	}
 	const externalById = new Map(externals.map((e) => [e.external_id, e]))
 
@@ -1120,7 +1146,11 @@ export async function tenantStatus(
 	provider: ProviderId,
 	tenantId: number,
 ): Promise<TenantIntegrationStatus> {
-	const scopes = await scopeLinks(provider, [tenantId])
+	const [scopes, integration, report] = await Promise.all([
+		scopeLinks(provider, [tenantId]),
+		getIntegrationRow(provider),
+		buildReport(provider, { tenant: tenantId }, false),
+	])
 	const siteIds = scopes.map((s) => s.site_id).filter((id): id is number => id !== null)
 	const siteName = new Map(
 		siteIds.length > 0
@@ -1132,7 +1162,6 @@ export async function tenantStatus(
 				).map((row) => [row.id, row.name])
 			: [],
 	)
-	const integration = await getIntegrationRow(provider)
 	const links = await Promise.all(
 		scopes.map(async (scope) => {
 			const external = await readTenant(provider, scope.link.external_id)
@@ -1154,7 +1183,6 @@ export async function tenantStatus(
 			}
 		}),
 	)
-	const report = await buildReport(provider, { tenant: tenantId }, false)
 	const finding_counts: Partial<Record<FindingKind, number>> = {}
 	for (const f of report.findings) {
 		finding_counts[f.kind] = (finding_counts[f.kind] ?? 0) + 1
@@ -1167,14 +1195,8 @@ async function liveExternalTenants(
 	provider: ProviderId,
 	links: ExternalLinkRow[],
 ): Promise<ExternalTenantJson[]> {
-	const out: ExternalTenantJson[] = []
-	for (const link of links) {
-		const external = await readTenant(provider, link.external_id)
-		if (external) {
-			out.push(external)
-		}
-	}
-	return out
+	const found = await Promise.all(links.map((link) => readTenant(provider, link.external_id)))
+	return found.filter((external) => external !== null)
 }
 
 /**
@@ -1195,35 +1217,39 @@ export async function deviceStatus(
 	provider: ProviderId,
 	deviceId: number,
 ): Promise<DeviceIntegrationStatus> {
-	const [local] = await localDevices(eq(devices.id, deviceId))
-	const link = await linkOf(provider, 'device', deviceId)
-	const external_tenants = await liveExternalTenants(
-		provider,
-		await deviceScopeLinks(provider, deviceId),
-	)
+	const [[local], link, external_tenants, integration] = await Promise.all([
+		localDevices(eq(devices.id, deviceId)),
+		linkOf(provider, 'device', deviceId),
+		deviceScopeLinks(provider, deviceId).then((links) => liveExternalTenants(provider, links)),
+		getIntegrationRow(provider),
+	])
 	const external = link ? await readDevice(provider, link.external_id) : null
 	let candidates: ExternalDeviceJson[] = []
 	if (external_tenants.length > 0) {
-		const taken = new Set(
-			[
-				...(await listLinks(provider, 'device')),
-				...(await listLinks(provider, 'virtual_machine')),
-			].map((l) => l.external_id),
-		)
-		candidates = (
-			await readDevices(
+		const [deviceLinks, vmLinks, found] = await Promise.all([
+			listLinks(provider, 'device'),
+			listLinks(provider, 'virtual_machine'),
+			readDevices(
 				provider,
 				external_tenants.map((t) => t.external_id),
-			)
-		)
+			),
+		])
+		const taken = new Set([...deviceLinks, ...vmLinks].map((l) => l.external_id))
+		candidates = found
 			.filter((d) => !taken.has(d.external_id))
 			.sort((a, b) => a.name.localeCompare(b.name))
 	}
 	return {
 		link: link ? linkJson(link) : null,
 		external,
-		url: link ? await recordUrl(provider, 'device', link.external_id) : null,
-		remote_url: link ? await remoteUrl(provider, link.external_id) : null,
+		url:
+			link && Result.isOk(integration)
+				? externalRecordUrl(provider, integration.value, 'device', link.external_id)
+				: null,
+		remote_url:
+			link && Result.isOk(integration)
+				? externalRemoteUrl(provider, integration.value, link.external_id)
+				: null,
 		fields:
 			local && external
 				? compareFields(
@@ -1273,15 +1299,21 @@ export async function employeeStatus(
 	employeeId: number,
 	tenantId: number,
 ): Promise<EmployeeIntegrationStatus> {
-	const [local] = await localEmployees(eq(employees.id, employeeId))
-	const link = await linkOf(provider, 'employee', employeeId)
-	const external_tenants = await linkedExternalTenants(provider, tenantId)
+	const [[local], link, external_tenants] = await Promise.all([
+		localEmployees(eq(employees.id, employeeId)),
+		linkOf(provider, 'employee', employeeId),
+		linkedExternalTenants(provider, tenantId),
+	])
 	const external = link ? await readEmployee(provider, link.external_id) : null
 	let candidates: ExternalEmployeeJson[] = []
 	if (external_tenants.length > 0) {
-		const taken = new Set((await listLinks(provider, 'employee')).map((l) => l.external_id))
+		const [links, found] = await Promise.all([
+			listLinks(provider, 'employee'),
+			readEmployees(provider),
+		])
+		const taken = new Set(links.map((l) => l.external_id))
 		const companies = new Set(external_tenants.map((t) => t.external_id))
-		candidates = (await readEmployees(provider))
+		candidates = found
 			.filter(
 				(e) =>
 					e.external_tenant_ids.some((c) => companies.has(c)) &&

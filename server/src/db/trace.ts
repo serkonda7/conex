@@ -1,6 +1,6 @@
 import { Result } from 'better-result'
-import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
-import { type AnyPgColumn, alias } from 'drizzle-orm/pg-core'
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { type AnyPgColumn, alias, union } from 'drizzle-orm/pg-core'
 import { OTHER_PORT_KINDS } from 'shared/src/device_type/constants'
 import type {
 	CableTraceResponse,
@@ -17,7 +17,7 @@ import type {
 import { cables, device_roles, devices, interfaces } from '../schema'
 import { getDb } from './connection'
 import { NotFoundError } from './errors'
-import { exists, scopeCondition, subquery } from './list'
+import { exists, scopeCondition } from './list'
 
 /** The columns a trace reads of each table; `role_key` is the role's built-in key. */
 type DeviceRow = { id: number; name: string; role_key: string | null }
@@ -39,10 +39,12 @@ type CableRow = Pick<
 
 const aEnd = alias(interfaces, 'a_end')
 const bEnd = alias(interfaces, 'b_end')
+const mapped = alias(interfaces, 'mapped')
 const aEndDevice = alias(devices, 'a_device')
 const bEndDevice = alias(devices, 'b_device')
 const aEndRole = alias(device_roles, 'a_role')
 const bEndRole = alias(device_roles, 'b_role')
+const slotPort = alias(interfaces, 'slot_port')
 
 /** Built-in role whose devices a circuit passes through, like a patch panel. */
 const INJECTOR_ROLE_KEY = 'poe-injector'
@@ -138,14 +140,27 @@ function cablesOf(
 		.innerJoin(bEndRole, eq(bEndRole.id, bEndDevice.device_role_id))
 		.where(
 			and(
-				or(inArray(aEnd.device_id, deviceIds), inArray(bEnd.device_id, deviceIds)),
+				// One arm per end, not an OR over both: that reads every cable.
+				inArray(
+					cables.id,
+					union(
+						getDb()
+							.select({ id: cables.id })
+							.from(cables)
+							.innerJoin(mapped, eq(mapped.id, cables.a_interface_id))
+							.where(inArray(mapped.device_id, deviceIds)),
+						getDb()
+							.select({ id: cables.id })
+							.from(cables)
+							.innerJoin(mapped, eq(mapped.id, cables.b_interface_id))
+							.where(inArray(mapped.device_id, deviceIds)),
+					),
+				),
 				scopeCondition(aEndDevice.tenant_id, scopeTenantIds),
 				scopeCondition(bEndDevice.tenant_id, scopeTenantIds),
 			),
 		)
 }
-
-const mapped = alias(interfaces, 'mapped')
 
 /**
  * Visible patch-panel ports of the `deviceIds`, plus the panel ports their
@@ -164,19 +179,21 @@ function panelPortsOf(
 			and(
 				isNotNull(interfaces.side),
 				scopeCondition(devices.tenant_id, scopeTenantIds),
-				or(
-					inArray(interfaces.device_id, deviceIds),
-					inArray(
-						interfaces.rear_port_id,
-						subquery
+				// A union, not an OR: an OR of subqueries reads every port.
+				inArray(
+					interfaces.id,
+					union(
+						getDb()
 							.select({ id: mapped.id })
 							.from(mapped)
 							.where(inArray(mapped.device_id, deviceIds)),
-					),
-					inArray(
-						interfaces.id,
-						subquery
-							.select({ id: mapped.rear_port_id })
+						getDb()
+							.select({ id: slotPort.id })
+							.from(slotPort)
+							.innerJoin(mapped, eq(mapped.id, slotPort.rear_port_id))
+							.where(inArray(mapped.device_id, deviceIds)),
+						getDb()
+							.select({ id: sql<number>`${mapped.rear_port_id}` })
 							.from(mapped)
 							.where(
 								and(

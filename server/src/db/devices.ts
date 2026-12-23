@@ -144,12 +144,14 @@ const deviceEmployeeIds: SQL<number[]> = sql<number[]>`coalesce((
 ), '[]'::jsonb)`
 
 /** Employees assigned to the selected device, by name. */
-const deviceEmployeeRefs: SQL<EmployeeRef[]> = sql<EmployeeRef[]>`coalesce((
-	select jsonb_agg(jsonb_build_object('id', "e"."id", 'name', "e"."name") order by "e"."name", "e"."id")
-	from ${device_employees} as "de"
-	join ${employees} as "e" on "e"."id" = "de"."employee_id"
-	where "de"."device_id" = ${devices}."id"
-), '[]'::jsonb)`
+function employeeRefsOf(deviceId: SQL): SQL<EmployeeRef[]> {
+	return sql<EmployeeRef[]>`coalesce((
+		select jsonb_agg(jsonb_build_object('id', "e"."id", 'name', "e"."name") order by "e"."name", "e"."id")
+		from ${device_employees} as "de"
+		join ${employees} as "e" on "e"."id" = "de"."employee_id"
+		where "de"."device_id" = ${deviceId}
+	), '[]'::jsonb)`
+}
 
 /** Modules of the selected device. */
 const deviceModules: SQL<ObjectModules> = modulesOf('device', sql`${devices}."id"`)
@@ -610,6 +612,8 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		isNotNull(floorplan_drawings.id),
 		scopeCondition(sql`coalesce(${planSites.tenant_id}, ${planLocations.tenant_id})`, scope),
 	)
+	const sortsByModule = moduleFieldValue(sql`modules`, params.sort) !== null
+	const noModules = sql<ObjectModules>`NULL::jsonb`.as('modules')
 	const deviceBranch = db
 		.select({
 			kind: sql<DeviceListKind>`'device'`.as('kind'),
@@ -618,9 +622,8 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			status: devices.status,
 			device_role_id: devices.device_role_id,
 			tenant_id: devices.tenant_id,
-			modules: deviceModules.as('modules'),
+			modules: sortsByModule ? deviceModules.as('modules') : noModules,
 			employee_id: nullInt('employee_id'),
-			employees: deviceEmployeeRefs.as('employees'),
 			description: devices.description,
 			device_type_id: sql<number | null>`${devices.device_type_id}`.as('device_type_id'),
 			site_id: devices.site_id,
@@ -696,13 +699,10 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			status: virtual_machines.status,
 			device_role_id: virtual_machines.device_role_id,
 			tenant_id: virtual_machines.tenant_id,
-			modules: modulesOf('vm', sql`${virtual_machines}."id"`).as('modules'),
+			modules: sortsByModule
+				? modulesOf('vm', sql`${virtual_machines}."id"`).as('modules')
+				: noModules,
 			employee_id: virtual_machines.employee_id,
-			employees: sql<EmployeeRef[]>`coalesce((
-				select jsonb_build_array(jsonb_build_object('id', "e"."id", 'name', "e"."name"))
-				from ${employees} as "e"
-				where "e"."id" = ${virtual_machines}."employee_id"
-			), '[]'::jsonb)`.as('employees'),
 			description: virtual_machines.description,
 			device_type_id: nullInt('device_type_id'),
 			site_id: nullInt('site_id'),
@@ -745,10 +745,22 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		.leftJoin(tenants, eq(tenants.id, virtual_machines.tenant_id))
 		.where(vmWhere)
 	const rows = db.$with('device_list').as(unionAll(deviceBranch, vmBranch))
+	// Modules and employees are read here and not in the branches: Postgres
+	// computes them after sort and limit, so only for the rows of the page.
+	const isVm = sql`"device_list"."kind" = 'vm'`
+	const rowId = sql`"device_list"."id"`
 	const [items, deviceTotal, vmTotal] = await Promise.all([
 		db
 			.with(rows)
-			.select()
+			.select({
+				...rows._.selectedFields,
+				modules: sql<ObjectModules>`case when ${isVm} then ${modulesOf('vm', rowId)} else ${modulesOf('device', rowId)} end`,
+				employees: sql<EmployeeRef[]>`case when ${isVm} then coalesce((
+					select jsonb_build_array(jsonb_build_object('id', "e"."id", 'name', "e"."name"))
+					from ${employees} as "e"
+					where "e"."id" = "device_list"."employee_id"
+				), '[]'::jsonb) else ${employeeRefsOf(rowId)} end`,
+			})
 			.from(rows)
 			.orderBy(...deviceOrder(rows, params), asc(rows.name), asc(rows.kind), asc(rows.id))
 			.limit(params.limit)
@@ -1034,7 +1046,7 @@ export async function getDeviceDetail(
 				: sql<number | null>`CASE WHEN ${shelfVisible} THEN ${shelves.position_u} END`
 			).as('shelf_position_u'),
 			tenant_name: sql<string | null>`${tenants.name}`.as('tenant_name'),
-			employees: deviceEmployeeRefs.as('employees'),
+			employees: employeeRefsOf(sql`${devices}."id"`).as('employees'),
 			desk: sql<DeskRef | null>`case when ${desk.id} is not null then jsonb_build_object('id', ${desk.id}, 'name', ${desk.name}) end`.as(
 				'desk',
 			),

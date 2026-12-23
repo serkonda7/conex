@@ -512,6 +512,13 @@
       "when": 1798037358406,
       "tag": "0072_unknown_device_type",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798037871889,
+      "tag": "0073_redundant_index",
+      "breakpoints": true
     }
   ]
 }
