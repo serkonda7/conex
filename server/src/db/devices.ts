@@ -767,22 +767,29 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 	// computes them after sort and limit, so only for the rows of the page.
 	const isVm = sql`"device_list"."kind" = 'vm'`
 	const rowId = sql`"device_list"."id"`
+	const pageQuery = db
+		.with(rows)
+		.select({
+			...rows._.selectedFields,
+			modules:
+				sql<ObjectModules>`case when ${isVm} then ${modulesOf('vm', rowId)} else ${modulesOf('device', rowId)} end`.as(
+					'modules',
+				),
+			employees: sql<EmployeeRef[]>`case when ${isVm} then coalesce((
+				select jsonb_build_array(jsonb_build_object('id', "e"."id", 'name', "e"."name"))
+				from ${employees} as "e"
+				where "e"."id" = "device_list"."employee_id"
+			), '[]'::jsonb) else ${employeeRefsOf(rowId)} end`.as('employees'),
+		})
+		.from(rows)
+		.orderBy(...deviceOrder(rows, params), asc(rows.name), asc(rows.kind), asc(rows.id))
+		.limit(params.limit)
+		.offset(offsetOf(params))
 	const [items, deviceTotal, vmTotal] = await Promise.all([
-		db
-			.with(rows)
-			.select({
-				...rows._.selectedFields,
-				modules: sql<ObjectModules>`case when ${isVm} then ${modulesOf('vm', rowId)} else ${modulesOf('device', rowId)} end`,
-				employees: sql<EmployeeRef[]>`case when ${isVm} then coalesce((
-					select jsonb_build_array(jsonb_build_object('id', "e"."id", 'name', "e"."name"))
-					from ${employees} as "e"
-					where "e"."id" = "device_list"."employee_id"
-				), '[]'::jsonb) else ${employeeRefsOf(rowId)} end`,
-			})
-			.from(rows)
-			.orderBy(...deviceOrder(rows, params), asc(rows.name), asc(rows.kind), asc(rows.id))
-			.limit(params.limit)
-			.offset(offsetOf(params)),
+		// `execute` returns the driver's rows as they are. Awaiting the query would
+		// decode every column of every row, the largest CPU cost of this list. Only
+		// for columns that need no decoding (integer, text, jsonb), each with a name.
+		db.execute(pageQuery) as unknown as Promise<Awaited<typeof pageQuery>>,
 		listsDevices ? db.$count(devices, deviceWhere) : 0,
 		listsVms ? db.$count(virtual_machines, vmWhere) : 0,
 	])
