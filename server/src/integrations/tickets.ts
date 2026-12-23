@@ -9,10 +9,11 @@
  * ticket of another company is reported as not found.
  */
 import { Result } from 'better-result'
-import { and, asc, type Column, eq, type SQL } from 'drizzle-orm'
+import { and, asc, type Column, eq, inArray, type SQL } from 'drizzle-orm'
 import { priorityLabel } from 'shared/src/priority'
 import type {
 	ExternalTicketJson,
+	OpenTicketJson,
 	IntegrationProvider as ProviderId,
 	TicketCreate,
 	TicketCreated,
@@ -46,13 +47,18 @@ import {
 	providerMethod,
 	webBaseUrl,
 } from './store'
-import type { ExternalTicket, ExternalTicketDetail, ExternalTicketRecord } from './types'
+import type {
+	ExternalOpenTicket,
+	ExternalTicket,
+	ExternalTicketDetail,
+	ExternalTicketRecord,
+} from './types'
 
 /** Ticket lists are fetched from the external system at most this often. */
 const TICKET_CACHE_SECONDS = 30 * 60
 
 /** `provider:externalCompanyId` → last fetched open tickets. */
-const ticketCache = new Map<string, { fetched_at: number; tickets: ExternalTicket[] }>()
+const ticketCache = new Map<string, { fetched_at: number; tickets: ExternalOpenTicket[] }>()
 
 function ticketCacheKey(provider: ProviderId, externalCompanyId: string): string {
 	return `${provider}:${externalCompanyId}`
@@ -186,7 +192,9 @@ export async function listTicketTargets(
 }
 
 /** Adds the local priority whose label matches a ticket tag (most urgent wins). */
-async function withPriorities(tickets: ExternalTicket[]): Promise<ExternalTicketJson[]> {
+async function withPriorities<T extends ExternalTicket>(
+	tickets: T[],
+): Promise<(T & Pick<ExternalTicketJson, 'priority'>)[]> {
 	const rows = await getDb()
 		.select({
 			id: priorities.id,
@@ -204,6 +212,56 @@ async function withPriorities(tickets: ExternalTicket[]): Promise<ExternalTicket
 				.map((tag) => byLabel.get(normalizeName(tag)))
 				.find((row) => row !== undefined) ?? null,
 	}))
+}
+
+/** Conex ids of linked external devices or employees, by external id. */
+async function linkedIds(
+	provider: ProviderId,
+	entityType: 'device' | 'employee',
+	externalIds: (string | null)[],
+): Promise<Map<string, number>> {
+	const ids = [...new Set(externalIds.filter((id) => id !== null))]
+	if (ids.length === 0) {
+		return new Map()
+	}
+	const rows = await getDb()
+		.select({ external_id: external_links.external_id, entity_id: external_links.entity_id })
+		.from(external_links)
+		.where(
+			and(
+				eq(external_links.provider, provider),
+				eq(external_links.entity_type, entityType),
+				eq(external_links.state, 'linked'),
+				inArray(external_links.external_id, ids),
+			),
+		)
+	return new Map(
+		rows.flatMap((row) => (row.entity_id === null ? [] : [[row.external_id, row.entity_id]])),
+	)
+}
+
+/** Resolves priority, device and employee; not cached, as links may change. */
+async function openTickets(
+	provider: ProviderId,
+	tickets: ExternalOpenTicket[],
+): Promise<OpenTicketJson[]> {
+	const deviceIds = await linkedIds(
+		provider,
+		'device',
+		tickets.map((ticket) => ticket.external_device_id),
+	)
+	const employeeIds = await linkedIds(
+		provider,
+		'employee',
+		tickets.map((ticket) => ticket.external_employee_id),
+	)
+	return withPriorities(
+		tickets.map(({ external_device_id, external_employee_id, ...ticket }) => ({
+			...ticket,
+			device_id: deviceIds.get(external_device_id ?? '') ?? null,
+			employee_id: employeeIds.get(external_employee_id ?? '') ?? null,
+		})),
+	)
 }
 
 /** Open tickets of a tenant, newest change first. */
@@ -239,7 +297,7 @@ export async function listTickets(
 			base_url,
 			company_url,
 			fetched_at: cached.fetched_at,
-			tickets: await withPriorities(cached.tickets),
+			tickets: await openTickets(provider, cached.tickets),
 		})
 	}
 	const built = enabledProviderFor(row.value)
@@ -266,7 +324,7 @@ export async function listTickets(
 		base_url,
 		company_url,
 		fetched_at: entry.fetched_at,
-		tickets: await withPriorities(entry.tickets),
+		tickets: await openTickets(provider, entry.tickets),
 	})
 }
 
@@ -292,11 +350,7 @@ export async function listTicketHistory(
 	if (Result.isError(listed)) {
 		return listed
 	}
-	const tickets = await withPriorities(listed.value)
-	return Result.ok({
-		linked: true,
-		tickets: tickets as (ExternalTicketRecord & ExternalTicketJson)[],
-	})
+	return Result.ok({ linked: true, tickets: await withPriorities(listed.value) })
 }
 
 /** Ticket `ticketId` with its company checked against the tenant's link. */

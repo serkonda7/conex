@@ -5091,6 +5091,13 @@ export interface ExternalTicketJson {
 	priority: { id: number; name: string; rank: number; color: string } | null
 }
 
+/** Open ticket with the linked conex device and employee it is about; null when unknown. */
+export interface OpenTicketJson extends ExternalTicketJson {
+	device_id: number | null
+	/** Contact person who reported the ticket. */
+	employee_id: number | null
+}
+
 /**
  * Open tickets of a tenant, cached server-side for up to 30 minutes.
  * `linked` is false (and the list empty) without a company link.
@@ -5102,7 +5109,7 @@ export interface TicketListJson {
 	/** Page of the linked company in the external system; null when not linked or unsupported. */
 	company_url: string | null
 	fetched_at: number | null
-	tickets: ExternalTicketJson[]
+	tickets: OpenTicketJson[]
 }
 
 /** Ticket and file id in the path of a ticket's detail and file download. */

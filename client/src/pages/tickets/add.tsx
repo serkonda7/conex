@@ -41,6 +41,7 @@ import { sessionEmployeeId } from '../../lib/session'
 import { readStoredJson, removeStored, writeStoredJson } from '../../lib/storage'
 import { contextTenantRows, homePath, newObjectTenantId } from '../../lib/tenant_context'
 import { rememberCreatedTicket } from './created'
+import { ExistingTickets } from './existing_tickets'
 
 /** Ticket system; TANSS is the only one so far. */
 export const TICKET_PROVIDER: IntegrationProvider = 'tanss'
@@ -206,6 +207,7 @@ function TicketFilesField(props: {
  * ticket's detail page opens, confirming it and naming what failed. Title and
  * description are kept as a per-user draft across reloads; leaving the page
  * with anything entered asks first and, when confirmed, drops the draft.
+ * The tenant's open tickets are listed beside the form to avoid duplicates.
  */
 export function TicketAddPage(): JSX.Element {
 	const form = useFormState()
@@ -226,8 +228,9 @@ export function TicketAddPage(): JSX.Element {
 	const [targets] = createRecord(tenantId, fetchTicketTargets, form.setError)
 	const devices = (): TicketTargetsJson['devices'] | undefined => targets()?.devices
 	const employees = (): TicketTargetsJson['employees'] | undefined => targets()?.employees
-	// Same query as the tickets card; only its `linked` flag matters here.
-	const [ticketList] = createRecord(tenantId, fetchTenantTickets)
+	const [listError, setListError] = createSignal<string | null>(null)
+	// Same query as the tickets card.
+	const [ticketList] = createRecord(tenantId, fetchTenantTickets, setListError)
 	const notLinked = (): boolean => ticketList()?.linked === false
 	const [priorities] = createRows(() => fetch_priorities({ limit: 200 }), form.setError)
 	const deviceOptions = createMemo(() =>
@@ -377,6 +380,17 @@ export function TicketAddPage(): JSX.Element {
 			tenant="required"
 			blocked={notLinked()}
 			onSubmit={handleSubmit}
+			aside={
+				<ExistingTickets
+					tenantId={tenantId()}
+					list={ticketList()}
+					loading={ticketList.loading}
+					error={listError()}
+					title={title()}
+					deviceId={parseId(deviceId())}
+					employeeId={parseId(employeeId())}
+				/>
+			}
 		>
 			<Show when={notLinked()}>
 				<p class="form-warning" role="status">

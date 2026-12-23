@@ -32,6 +32,7 @@ import type {
 	EmployeeInput,
 	EmployeeUpdate,
 	ExternalDirectory,
+	ExternalOpenTicket,
 	ExternalTag,
 	ExternalTicket,
 	ExternalTicketDetail,
@@ -106,11 +107,14 @@ const ExternalTicketSchema: v.GenericSchema<unknown, MockTicket> = v.object({
 	created_at: v.nullable(v.number()),
 	modified_at: v.nullable(v.number()),
 	tags: v.array(v.string()),
+	external_device_id: v.optional(v.nullable(v.string())),
+	external_employee_id: v.optional(v.nullable(v.string())),
 	type: v.optional(v.nullable(v.string())),
 	closed_at: v.optional(v.nullable(v.number())),
 })
 
-type MockTicket = ExternalTicket & { type?: string | null; closed_at?: number | null }
+type MockTicket = ExternalTicket &
+	Partial<ExternalOpenTicket> & { type?: string | null; closed_at?: number | null }
 
 const ExternalTagSchema: v.GenericSchema<unknown, ExternalTag> = v.object({
 	external_id: v.string(),
@@ -248,11 +252,15 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 	if (capabilities.tickets) {
 		instance.listTickets = async (
 			externalTenantId: string,
-		): Promise<Result<ExternalTicket[], Error>> =>
+		): Promise<Result<ExternalOpenTicket[], Error>> =>
 			loadSnapshot(provider).map((state) =>
 				(state.snapshot.tickets?.[externalTenantId] ?? [])
 					.filter((ticket) => !ticket.closed_at)
-					.map(({ type: _type, closed_at: _closed, ...ticket }) => ticket),
+					.map(({ type: _type, closed_at: _closed, ...ticket }) => ({
+						...ticket,
+						external_device_id: ticket.external_device_id ?? null,
+						external_employee_id: ticket.external_employee_id ?? null,
+					})),
 			)
 		instance.listTicketHistory = async (
 			externalTenantId: string,
@@ -269,7 +277,7 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 		instance.createTicket = async (input: TicketInput): Promise<Result<TicketCreated, Error>> =>
 			loadSnapshot(provider).map((state) => {
 				const id = state.nextTicketId++
-				const ticket: ExternalTicket = {
+				const ticket: ExternalOpenTicket = {
 					id,
 					title: input.title,
 					status: null,
@@ -277,6 +285,8 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 					modified_at: nowSeconds(),
 					// A priority label is a ticket tag; `withPriorities` resolves it locally.
 					tags: input.priority === undefined ? [] : [input.priority],
+					external_device_id: input.externalDeviceId ?? null,
+					external_employee_id: input.externalEmployeeId ?? null,
 				}
 				const tickets = state.snapshot.tickets ?? {}
 				tickets[input.externalTenantId] = [

@@ -9,6 +9,7 @@ import type {
 	ExternalDevice,
 	ExternalDirectory,
 	ExternalEmployee,
+	ExternalOpenTicket,
 	ExternalTag,
 	ExternalTenant,
 	ExternalTicket,
@@ -106,6 +107,17 @@ function toTicket({ ticket, statusName }: TanssTicket): ExternalTicket {
 		tags: ((ticket as { tags?: { name?: unknown }[] }).tags ?? [])
 			.map((tag) => trimmedText(tag.name as string | undefined))
 			.filter((name): name is string => name !== null),
+	}
+}
+
+/** The device is known only when the ticket is linked to a PC/server. */
+function toOpenTicket(row: TanssTicket): ExternalOpenTicket {
+	const { linkTypeId, linkId, remitterId } = row.ticket
+	return {
+		...toTicket(row),
+		external_device_id: linkTypeId === PC_LINK_TYPE && linkId ? `pc:${linkId}` : null,
+		// TANSS sends 0 for tickets without a contact person.
+		external_employee_id: remitterId ? String(remitterId) : null,
 	}
 }
 
@@ -312,14 +324,16 @@ export class TanssProvider implements IntegrationProvider {
 		)
 	}
 
-	async listTickets(externalTenantId: string): Promise<Result<ExternalTicket[], Error>> {
+	async listTickets(externalTenantId: string): Promise<Result<ExternalOpenTicket[], Error>> {
 		const parsedCompany = tanssId(externalTenantId, 'company')
 		if (Result.isError(parsedCompany)) {
 			return parsedCompany
 		}
 		const companyId = parsedCompany.value
 		const res = await this.session.listOpenTickets(companyId)
-		return res.map((tickets) => tickets.filter((t) => t.ticket.id !== undefined).map(toTicket))
+		return res.map((tickets) =>
+			tickets.filter((t) => t.ticket.id !== undefined).map(toOpenTicket),
+		)
 	}
 
 	/**

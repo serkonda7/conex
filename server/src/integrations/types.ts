@@ -24,6 +24,12 @@ export type {
 /** Ticket as fetched from the external system; the priority is resolved locally. */
 export type ExternalTicket = Omit<ExternalTicketJson, 'priority'>
 
+/** Open ticket with the external ids of its device and contact person. */
+export type ExternalOpenTicket = ExternalTicket & {
+	external_device_id: string | null
+	external_employee_id: string | null
+}
+
 /** A ticket of any state; `closed_at` is null while it is open. */
 export type ExternalTicketRecord = ExternalTicket & {
 	type: string | null
@@ -58,7 +64,7 @@ export interface IntegrationProvider {
 	 */
 	createTicket?(input: TicketInput): Promise<Result<TicketCreated, Error>>
 	/** Open tickets of one external tenant; absent without a ticket system. */
-	listTickets?(externalTenantId: string): Promise<Result<ExternalTicket[], Error>>
+	listTickets?(externalTenantId: string): Promise<Result<ExternalOpenTicket[], Error>>
 	/** All tickets of one external tenant, done ones included; absent without a ticket system. */
 	listTicketHistory?(externalTenantId: string): Promise<Result<ExternalTicketRecord[], Error>>
 	/**

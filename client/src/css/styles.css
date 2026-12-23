@@ -9186,6 +9186,30 @@ span.bundle-rule-op {
 	min-width: 0;
 }
 
+/* New ticket: open tickets beside the form. */
+.existing-tickets {
+	list-style: none;
+	padding: 0;
+	margin: 0 0 0.75rem;
+}
+
+.existing-tickets-heading {
+	margin: 0.5rem 0 0;
+}
+
+.existing-tickets li {
+	padding: 0.4rem 0;
+	border-bottom: 1px solid var(--border);
+	overflow-wrap: anywhere;
+}
+
+.existing-ticket-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
+}
+
 /* Ticket detail: description as sent, files one per row. */
 .ticket-content {
 	margin: 0;
