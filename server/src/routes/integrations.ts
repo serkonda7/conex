@@ -36,6 +36,7 @@ import {
 	M365ConnectSchema,
 	M365ConsentLinkQuerySchema,
 	M365TenantParamsSchema,
+	NeighborImportSchema,
 	type IntegrationProvider as ProviderId,
 	supportsVmMatching,
 	TerraUploadSchema,
@@ -73,6 +74,7 @@ import { createExternalEmployee } from '../integrations/create_employee'
 import { setDeviceRoleIds } from '../integrations/device_scope'
 import { importExternalDevice } from '../integrations/import_device'
 import { importExternalEmployees } from '../integrations/import_employees'
+import { importNeighbor } from '../integrations/import_neighbor'
 import {
 	acceptMismatch,
 	deleteLink,
@@ -1151,6 +1153,23 @@ export const integrationsApp = new Hono()
 				return denied
 			}
 			return sendCreated(c, await importExternalDevice(provider, input, requestUser(c).id))
+		},
+	)
+	.post(
+		'/unifi/devices/import-neighbor',
+		vValidator('json', NeighborImportSchema, onValidationError),
+		async (c) => {
+			const input = c.req.valid('json')
+			const denied =
+				requirePermission(c, 'integrations.write') ?? requirePermission(c, 'edit')
+			if (denied) {
+				return denied
+			}
+			const tenant = await loadDeviceTenant(c, input.device_id)
+			if (tenant instanceof Response) {
+				return tenant
+			}
+			return sendCreated(c, await importNeighbor(input, requestUser(c).id))
 		},
 	)
 	.put(

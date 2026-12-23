@@ -505,6 +505,13 @@
       "when": 1798036304367,
       "tag": "0071_object_sheets_as_templates",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798037358406,
+      "tag": "0072_unknown_device_type",
+      "breakpoints": true
     }
   ]
 }

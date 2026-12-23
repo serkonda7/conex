@@ -1964,6 +1964,10 @@ export const de: Messages = {
 	'integration.importEmployeesFailed': 'Mitarbeiter konnten nicht in conex angelegt werden',
 	'integration.importDeviceTitle': '„{name}“ in conex anlegen',
 	'integration.importKind': 'Anlegen als',
+	'integration.importDevice': 'Importieren',
+	'integration.importNeighborSource': 'In UniFi: {device}, Port {port} · {mac}',
+	'integration.importNeighborCabled':
+		'Port in conex bereits verkabelt: Gerät wird ohne Verbindung angelegt.',
 	'integration.importDeviceSource': 'In {provider}: {source}',
 	'integration.importDeviceFailed': 'Gerät konnte nicht in conex angelegt werden',
 	'integration.createExternalFailed': 'Gerät konnte extern nicht angelegt werden',

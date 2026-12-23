@@ -1,7 +1,6 @@
 import type { ExternalDeviceImport } from 'shared/src/schemas'
 import type { JSX } from 'solid-js'
-import { createEffect, createSignal, on, Show } from 'solid-js'
-import { fetch_device_roles } from '../../api/device_roles'
+import { createSignal, Show } from 'solid-js'
 import { type DeviceRow, fetch_device } from '../../api/devices'
 import {
 	type IntegrationProvider,
@@ -13,12 +12,10 @@ import { Hint, NameField, SelectField } from '../../components/form'
 import { Modal, ModalFormActions } from '../../components/modal'
 import { t, tp } from '../../i18n'
 import { providerLabel } from '../../i18n/labels'
-import { id_value } from '../../lib/form'
-import { createRecord, createRows, useAction } from '../../lib/resource'
+import { createRecord, useAction } from '../../lib/resource'
 import { parseId } from '../../lib/router'
-import { useDeviceTypeOptions } from '../device_types/options'
-import { deviceRoleOptions } from '../device-roles/options'
 import { HostField } from '../devices/vm_form'
+import { createTypeRoleChoice } from './import_type_role'
 
 type ImportKind = 'device' | 'vm'
 
@@ -41,35 +38,14 @@ export interface ImportDeviceDialogProps {
 export function ImportDeviceDialog(props: ImportDeviceDialogProps): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [name, setName] = createSignal(props.row.name.slice(0, 100))
-	const [typeId, setTypeId] = createSignal(id_value(props.row.device_type_id))
-	const [roleId, setRoleId] = createSignal('')
+	const { typeId, roleId, roles, TypeField, RoleField } = createTypeRoleChoice(
+		() => props.row.device_type_id,
+		setError,
+	)
 	const [kind, setKind] = createSignal<ImportKind>('device')
 	const [hostId, setHostId] = createSignal<number | null>(null)
 	const [host] = createRecord(hostId, fetch_device, setError)
-	const { types, options: typeOptions, reload: reloadTypes } = useDeviceTypeOptions({}, setError)
-	const [roles, { refetch: refetchRoles }] = createRows(fetch_device_roles, setError)
 	const save = useAction(setError)
-
-	const defaultRoleOf = (id: string): string =>
-		id_value((types() ?? []).find((type) => type.id === parseId(id))?.default_device_role_id)
-
-	// The preselected type's default role, once the types have loaded.
-	createEffect(
-		on(types, () => {
-			if (roleId() === '') {
-				setRoleId(defaultRoleOf(typeId()))
-			}
-		}),
-	)
-
-	function handleTypeChange(value: string): void {
-		const previous = defaultRoleOf(typeId())
-		setTypeId(value)
-		const next = defaultRoleOf(value)
-		if (next && (!roleId() || roleId() === previous)) {
-			setRoleId(next)
-		}
-	}
 
 	async function handleSave(e: SubmitEvent): Promise<void> {
 		e.preventDefault()
@@ -142,26 +118,7 @@ export function ImportDeviceDialog(props: ImportDeviceDialogProps): JSX.Element 
 					}
 				/>
 				<NameField id="import-device-name" value={name()} onInput={setName} />
-				<Show
-					when={kind() === 'vm'}
-					fallback={
-						<SelectField
-							id="import-device-type"
-							label={tp('entity.deviceType', 1)}
-							required
-							autofocus
-							value={typeId()}
-							onChange={handleTypeChange}
-							options={typeOptions()}
-							emptyLabel={t('common.selectPlaceholder')}
-							add={{
-								label: tp('entity.deviceType', 1),
-								href: '/device-types/import',
-							}}
-							reload={reloadTypes}
-						/>
-					}
-				>
+				<Show when={kind() === 'vm'} fallback={<TypeField />}>
 					<HostField
 						id="import-device-host"
 						host={host()}
@@ -172,17 +129,7 @@ export function ImportDeviceDialog(props: ImportDeviceDialogProps): JSX.Element 
 						tenantId={props.tenant_id}
 					/>
 				</Show>
-				<SelectField
-					id="import-device-role"
-					label={tp('entity.deviceRole', 1)}
-					required
-					value={roleId()}
-					onChange={setRoleId}
-					options={deviceRoleOptions(roles() ?? [])}
-					emptyLabel={t('common.selectPlaceholder')}
-					add={{ label: tp('entity.deviceRole', 1), href: '/device-roles/add' }}
-					reload={refetchRoles}
-				/>
+				<RoleField />
 				<ModalFormActions
 					disabled={!ready() || save.pending()}
 					submitLabel={t('integration.importToConex')}

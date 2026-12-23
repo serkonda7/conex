@@ -83,6 +83,7 @@ import {
 import { formatRelative } from '../../lib/time'
 import { ConnectPortDialog } from '../devices/connect_port_dialog'
 import { ExternalTenantPicker } from './external_tenant_picker'
+import { ImportNeighborDialog, type ImportNeighborDialogProps } from './import_neighbor_dialog'
 import { DataAsOf } from './integration_card'
 
 /** Field of a mismatch that can be written to the external system. */
@@ -478,6 +479,12 @@ export function IntegrationReportPage(): JSX.Element {
 	/** Switch port and peer device of the connect dialog, while it is open. */
 	const [connecting, setConnecting] = createSignal<ConnectTarget | null>(null)
 
+	/** Unknown device of a port in the import dialog, while it is open. */
+	const [importing, setImporting] = createSignal<Omit<
+		ImportNeighborDialogProps,
+		'on_close'
+	> | null>(null)
+
 	/** Opens the connect dialog for the switch port of `f`, with the peer device preselected. */
 	async function openConnect(
 		f: IntegrationFinding,
@@ -498,11 +505,34 @@ export function IntegrationReportPage(): JSX.Element {
 	 * Fix of a port connection mismatch: cable the switch port to the port
 	 * UniFi sees at the other end. Only when both ports are free in conex;
 	 * a differing cable has to be removed by hand first. When UniFi does not
-	 * name the peer port, a dialog lists the peer device's ports. None when
-	 * the device UniFi sees is unknown in conex.
+	 * name the peer port, a dialog lists the peer device's ports. A device
+	 * unknown in conex is imported instead, which connects it as well.
 	 */
 	function peerActions(f: IntegrationFinding, peer: PortPeerState): JSX.Element {
 		const peerPort = peer.peer_interface_id
+		const neighbor = peer.neighbor
+		if (neighbor) {
+			return (
+				<Show when={can('integrations.write') && can('edit')}>
+					<button
+						type="button"
+						class="btn-small"
+						disabled={action.pending()}
+						onClick={() =>
+							setImporting({
+								device_id: f.device_id ?? 0,
+								device_name: f.device_name ?? '',
+								port_number: f.port_number ?? 0,
+								cabled: peer.cabled,
+								neighbor,
+							})
+						}
+					>
+						{t('integration.importDevice')}
+					</button>
+				</Show>
+			)
+		}
 		const blocked = peer.cabled || peer.peer_cabled ? t('integration.connectionCabled') : null
 		return (
 			<Show when={can('integrations.write') && can('edit') && peer.peer_device_id !== null}>
@@ -1007,6 +1037,12 @@ export function IntegrationReportPage(): JSX.Element {
 						on_connected={() => setConnecting(null)}
 						on_close={() => setConnecting(null)}
 					/>
+				)}
+			</Show>
+
+			<Show when={importing()}>
+				{(target: () => Omit<ImportNeighborDialogProps, 'on_close'>): JSX.Element => (
+					<ImportNeighborDialog {...target()} on_close={() => setImporting(null)} />
 				)}
 			</Show>
 

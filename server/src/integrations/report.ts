@@ -727,7 +727,13 @@ export async function buildReport(
 					new Map(
 						[...linkByDevice].map(([deviceId, link]) => [link.external_id, deviceId]),
 					),
-					locals,
+					// Devices of the tenants without or on another site are known too.
+					[
+						...[
+							...(await loadDeviceAddresses(inArray(devices.tenant_id, tenantIds))),
+						].map(([id, { macs }]) => ({ id, macs })),
+						...locals,
+					],
 				)
 			: new Map<number, FieldComparison[]>()
 	const unlinkedByGroup = new Map<number, LocalDeviceRow[]>()

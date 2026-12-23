@@ -29,6 +29,7 @@ import type {
 	LinkEntityType,
 	M365ConsentLinkJson,
 	M365TenantJson,
+	NeighborImport,
 	SyncRunJson,
 	TenantIntegrationStatus,
 	TicketCommentCreate,
@@ -422,6 +423,14 @@ export async function import_external_device(
 		param: { provider },
 		json: input,
 	})
+	return to_result<{ id: number }>(res, t('integration.importDeviceFailed'))
+}
+
+/** Creates the unknown device UniFi sees on a switch port and cables the two. */
+export async function import_unifi_neighbor(
+	json: NeighborImport,
+): Promise<Result<{ id: number }, Error>> {
+	const res = await client.integrations.unifi.devices['import-neighbor'].$post({ json })
 	return to_result<{ id: number }>(res, t('integration.importDeviceFailed'))
 }
 

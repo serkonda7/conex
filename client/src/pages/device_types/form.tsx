@@ -138,6 +138,7 @@ export function DeviceTypeEditPage(props: { id: number }): JSX.Element {
 				options={row_options(manufacturers() ?? [])}
 				emptyLabel={t('deviceType.manufacturerPlaceholder')}
 				reload={refetchManufacturers}
+				disabled={form.record()?.key != null}
 				autofocus
 			/>
 			<TextField
@@ -148,6 +149,7 @@ export function DeviceTypeEditPage(props: { id: number }): JSX.Element {
 				required
 				value={model()}
 				onInput={setModel}
+				disabled={form.record()?.key != null}
 			/>
 			<TextField
 				id={`${prefix}-u-height`}

@@ -1517,6 +1517,12 @@ export const DEVICE_ROLE_KEYS = [
 ] as const
 export type DeviceRoleKey = (typeof DEVICE_ROLE_KEYS)[number]
 
+/**
+ * Built-in device type for network devices of undetermined type: seeded by
+ * migration; its manufacturer and model are fixed and it is never deleted.
+ */
+export const UNKNOWN_DEVICE_TYPE_KEY = 'unknown-network-device'
+
 /** Icons a device role can show next to its name; the client maps each to a glyph. */
 export const DEVICE_ROLE_ICONS = [
 	'desktop',
@@ -4971,6 +4977,23 @@ export const ExternalDeviceImportSchema = v.variant('kind', [
 	}),
 ])
 
+/**
+ * `POST /integrations/unifi/devices/import-neighbor`: creates the unknown
+ * device UniFi sees on a port of the switch `device_id` and cables the two.
+ */
+export const NeighborImportSchema = v.strictObject({
+	device_id: IdSchema,
+	/** One-based port number of the switch. */
+	port_number: v.pipe(v.number(), v.integer(), v.minValue(1)),
+	/** Neighbor the user saw (12 hex digits); refused when the port has another by now. */
+	mac: v.pipe(v.string(), v.regex(/^[0-9A-F]{12}$/)),
+	name: NameSchema,
+	device_type_id: IdSchema,
+	device_role_id: IdSchema,
+})
+
+export type NeighborImport = v.InferOutput<typeof NeighborImportSchema>
+
 /** Device fields whose conex value can overwrite the external one on a mismatch. */
 export const EXTERNAL_PUSH_FIELDS = ['name', 'manufacturer', 'model'] as const
 
@@ -5518,6 +5541,17 @@ export interface PortPeerState {
 	peer_cabled: boolean
 	/** Wired clients UniFi sees on the port when several (likely an unmanaged switch). */
 	clients?: number
+	/** Device unknown in conex, to import it. */
+	neighbor?: UnknownNeighbor
+}
+
+/** A device UniFi sees on a port that conex does not know. */
+export interface UnknownNeighbor {
+	/** Upper-case hex without separators. */
+	mac: string
+	name: string | null
+	/** Device type matching its UniFi model; null when undetermined. */
+	device_type_id: number | null
 }
 
 /** One consistency finding. Unused fields are null. */

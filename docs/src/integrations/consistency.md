@@ -104,6 +104,15 @@ mehrere Ports, öffnet sich stattdessen der Verbindungsdialog mit dem Gerät
 vorausgewählt, und man wählt den Port aus. Ist einer der Ports schon verkabelt,
 muss das Kabel zuerst von Hand entfernt werden.
 
+Kennt conex den Nachbarn nicht, legt **Importieren** ihn als Gerät am Mandanten und
+Standort des Switches an, trägt seine MAC-Adresse am Port ein und verbindet ihn mit
+dem Switch-Port. Name, Gerätetyp und Rolle werden im Dialog festgelegt. Lässt sich
+der Gerätetyp nicht aus dem UniFi-Modell bestimmen, ist der eingebaute Typ
+**Unbekanntes Netzwerkgerät** (Hersteller Generisch) vorausgewählt; er lässt sich
+weder umbenennen noch löschen. Ein UniFi-Gerät derselben Konsole wird zugleich
+verknüpft. Kein Kabel entsteht, wenn der Switch-Port schon verkabelt ist oder der
+gewählte Typ mehrere Ports hat und UniFi den Port nicht nennt.
+
 Als Seriennummer eines UniFi-Geräts gilt
 seine MAC-Adresse (ohne Trennzeichen, in Großbuchstaben), wie sie Ubiquiti auf das
 Gerät druckt. Fehlt sie in conex, meldet der Bericht eine Abweichung, die

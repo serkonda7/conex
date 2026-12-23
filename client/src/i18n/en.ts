@@ -1938,6 +1938,10 @@ export const en = {
 	'integration.importEmployeesFailed': 'Failed to create the employees in conex',
 	'integration.importDeviceTitle': 'Create "{name}" in conex',
 	'integration.importKind': 'Create as',
+	'integration.importDevice': 'Import',
+	'integration.importNeighborSource': 'In UniFi: {device}, port {port} · {mac}',
+	'integration.importNeighborCabled':
+		'Port already cabled in conex: the device is created without a connection.',
 	'integration.importDeviceSource': 'In {provider}: {source}',
 	'integration.importDeviceFailed': 'Failed to create the device in conex',
 	'integration.createExternalFailed': 'Failed to create the device externally',

@@ -539,6 +539,9 @@ export const device_types = pgTable(
 			.notNull()
 			.references(() => manufacturers.id),
 		model: text('model').notNull(),
+		// Built-in types (`UNKNOWN_DEVICE_TYPE_KEY`) carry their key; they are
+		// seeded by migration and can be neither renamed nor deleted.
+		key: text('key').unique(),
 		// Rack units consumed on mount (at least 1 U). Shelves are a
 		// separate table and never device types.
 		u_height: integer('u_height').notNull().default(1),
