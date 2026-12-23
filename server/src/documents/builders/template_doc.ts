@@ -17,6 +17,7 @@ import {
 	reviewDueAt,
 	sectionTextStatus,
 	type TemplateDocOptions,
+	tenantTokenValues,
 	unknownTokens,
 } from 'shared/src/documents'
 import { getDocumentTemplate } from '../../db/document_templates'
@@ -65,11 +66,7 @@ export async function buildTemplateDoc(
 	const now = new Date()
 	const stored = new Map(texts.value.map((row) => [row.section, row]))
 	const values: Record<DocumentToken, string> = {
-		'tenant.name': tenant.value.name,
-		'tenant.customer_number': tenant.value.customer_number?.trim() || NONE,
-		'tenant.phone': tenant.value.phones.find((phone) => phone.type === 'phone')?.number ?? NONE,
-		'tenant.email': tenant.value.emails[0]?.address ?? NONE,
-		'tenant.website': tenant.value.website?.trim() || NONE,
+		...tenantTokenValues(tenant.value, NONE),
 		'document.title': template.value.name,
 		author,
 		today: formatDate(now),

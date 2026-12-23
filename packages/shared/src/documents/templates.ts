@@ -80,6 +80,26 @@ export const DOCUMENT_TOKENS = [
 ] as const
 export type DocumentToken = (typeof DOCUMENT_TOKENS)[number]
 
+/** What the `tenant.*` placeholders print for a tenant; `none` where it has no value. */
+export function tenantTokenValues(
+	tenant: {
+		name: string
+		customer_number: string | null
+		website: string | null
+		phones: readonly { type: string; number: string }[]
+		emails: readonly { address: string }[]
+	},
+	none: string,
+): Record<Extract<DocumentToken, `tenant.${string}`>, string> {
+	return {
+		'tenant.name': tenant.name,
+		'tenant.customer_number': tenant.customer_number?.trim() || none,
+		'tenant.phone': tenant.phones.find((phone) => phone.type === 'phone')?.number ?? none,
+		'tenant.email': tenant.emails[0]?.address ?? none,
+		'tenant.website': tenant.website?.trim() || none,
+	}
+}
+
 const TOKEN_PATTERN = /\{\{\s*([^{}\s]+)\s*\}\}/g
 
 /** Fill-in fields `[[…]]`: what the technician still has to write. */

@@ -109,7 +109,8 @@ function OutlineSection(props: { section: DocumentTemplateSection; number: strin
 
 /**
  * /document-templates/:id — a template as the document it builds: options,
- * then the sections in order with their text source and data blocks.
+ * the customers' texts, then the sections in order with their text source and
+ * data blocks.
  */
 export function DocumentTemplateDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -159,6 +160,12 @@ export function DocumentTemplateDetailPage(props: { id: number }): JSX.Element {
 					<dd>{yesNo(template()?.numbered)}</dd>
 				</DetailCard>
 
+				<Show when={template()}>
+					{(row: () => DocumentTemplateRow) => (
+						<CustomerTexts template={row()} setError={setError} />
+					)}
+				</Show>
+
 				<section class="card" aria-label={t('docTemplate.outline')}>
 					<h3>{t('docTemplate.outline')}</h3>
 					<p class="field-hint">{t('docTemplate.outlineHint')}</p>
@@ -181,12 +188,6 @@ export function DocumentTemplateDetailPage(props: { id: number }): JSX.Element {
 						</ol>
 					</Show>
 				</section>
-
-				<Show when={template()}>
-					{(row: () => DocumentTemplateRow) => (
-						<CustomerTexts template={row()} setError={setError} />
-					)}
-				</Show>
 			</DetailShell>
 
 			<InlineError message={error()} />

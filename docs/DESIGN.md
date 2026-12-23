@@ -13,6 +13,12 @@ Keep actions in this order in both the DOM and the visible layout.
 Tab from the last input should reach the primary action. Avoid CSS `order`
 and `row-reverse` so focus follows the visible order.
 
+## Markdown text
+
+Use `MarkdownEditor` from `client/src/components/markdown_editor.tsx` for long
+Markdown texts and `Markdown` to show them. Pass `placeholders` for document
+texts only: it adds the placeholder menu and fill-in fields.
+
 ## Hierarchical pickers
 
 Use `Combobox` or `MultiCombobox` from `client/src/components/combobox.tsx`

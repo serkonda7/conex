@@ -56,6 +56,10 @@ export const TOKEN_HINTS: Record<DocumentToken, MessageKey> = {
 	today: 'docTemplate.token.today',
 }
 
+/** The placeholders for the Markdown editor's menu. */
+export const tokenPlaceholders = (): { name: string; hint: string }[] =>
+	DOCUMENT_TOKENS.map((name: DocumentToken) => ({ name, hint: t(TOKEN_HINTS[name]) }))
+
 /** Placeholders and fill-in fields, as a definition list. */
 export function TokenReference(): JSX.Element {
 	return (
