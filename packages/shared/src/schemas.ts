@@ -2720,7 +2720,10 @@ export const TraceQuerySchema = v.object({
  * imports, pushing changes), `integrations.manage` (granted together with
  * `integrations.write`) also opens the integrations page: credentials,
  * enable, remove, syncs, Microsoft 365 consent, the calendar sync;
- * `tickets.create` opens tickets in the external ticket system (TANSS);
+ * the two ticket permissions are cumulative too: `tickets.write` opens, reads
+ * and comments tickets in the external ticket system (TANSS),
+ * `tickets.manage` (granted together with `tickets.write`) also shows their
+ * internal comments;
  * `contacts.directory` reads the contact directory (`/directory/contacts`),
  * e.g. for the AGFEO Dashboard LDAP plugin. `employees.tenants` changes the
  * tenants of existing employees (with `edit`), which also changes the
@@ -2745,7 +2748,8 @@ export const PERMISSIONS = [
 	'audit_log.view',
 	'integrations.write',
 	'integrations.manage',
-	'tickets.create',
+	'tickets.write',
+	'tickets.manage',
 	'contacts.directory',
 	'ai.use',
 	'settings.manage',
@@ -5166,13 +5170,15 @@ export interface TicketFileJson {
 	created_at: number | null
 }
 
-/** Comment on a ticket that customers may see (internal ones are left out). */
+/** Comment on a ticket; internal ones are only sent to `tickets.manage` holders. */
 export interface TicketCommentJson {
 	id: number
 	/** conex user or external employee who wrote it; null when unknown. */
 	author: string | null
 	title: string | null
 	content: string | null
+	/** Hidden from customers in the external system. */
+	internal: boolean
 	/** Unix seconds. */
 	created_at: number | null
 }

@@ -37,7 +37,10 @@ export type ExternalTicketRecord = ExternalTicket & {
 	closed_at: number | null
 }
 
-/** One ticket with its customer-visible files and comments; `external_tenant_id` is its company. */
+/**
+ * One ticket with its customer-visible files and all comments, internal ones
+ * marked; `external_tenant_id` is its company.
+ */
 export type ExternalTicketDetail = ExternalOpenTicket &
 	Pick<TicketDetailJson, 'content' | 'remitter' | 'assignment' | 'files' | 'comments'> & {
 		external_tenant_id: string
@@ -70,8 +73,8 @@ export interface IntegrationProvider {
 	/** All tickets of one external tenant, done ones included; absent without a ticket system. */
 	listTicketHistory?(externalTenantId: string): Promise<Result<ExternalTicketRecord[], Error>>
 	/**
-	 * One ticket of any company, open or closed, without internal files and comments; the
-	 * caller checks `external_tenant_id`. Absent without a ticket system.
+	 * One ticket of any company, open or closed, without internal files; the caller
+	 * checks `external_tenant_id` and who may see internal comments. Absent without a ticket system.
 	 */
 	getTicket?(ticketId: number): Promise<Result<ExternalTicketDetail, Error>>
 	/** Adds a customer-visible comment and files to a ticket; absent without a ticket system. */

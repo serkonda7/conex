@@ -151,10 +151,10 @@ function commentAuthor(title: string | null): string | null {
 		: null
 }
 
-/** Customer-visible comments only, oldest first. */
+/** All comments, internal ones marked, oldest first. */
 function toComments(rows: TnsComment[], names: Map<number, string>): TicketCommentJson[] {
 	return rows
-		.filter((row) => row.id !== undefined && row.internal !== true)
+		.filter((row) => row.id !== undefined)
 		.map((row) => {
 			const title = trimmedText(row.title)
 			const author = commentAuthor(title)
@@ -163,6 +163,7 @@ function toComments(rows: TnsComment[], names: Map<number, string>): TicketComme
 				author: author ?? (row.employeeId ? (names.get(row.employeeId) ?? null) : null),
 				title: author === null ? title : null,
 				content: trimmedText(row.content),
+				internal: row.internal === true,
 				created_at: row.date || null,
 			}
 		})

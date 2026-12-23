@@ -66,10 +66,11 @@ function ObjectLink(props: {
 }
 
 /**
- * /tickets/:id?tenant= — one external ticket (`tickets.create`) of the given
+ * /tickets/:id?tenant= — one external ticket (`tickets.write`) of the given
  * tenant, else of the user's only tenant or the context tenant: description
  * and comments with a form to add to them, beside the details and the files
- * customers may see, each downloadable. The add form opens it after creating
+ * customers may see, each downloadable. Internal comments are listed for
+ * `tickets.manage` only (filtered by the server). The add form opens it after creating
  * a ticket.
  */
 export function TicketDetailPage(props: { id: number }): JSX.Element {

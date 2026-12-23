@@ -23,12 +23,18 @@ import {
 	type ObjectAccess,
 	objectAccess,
 	objectPermissions,
+	TICKET_ACCESS_LEVELS,
+	TICKET_PERMISSIONS,
+	type TicketAccess,
+	ticketAccess,
+	ticketPermissions,
 } from './object_access'
 
 /** Permissions covered by an access level control instead of a checkbox. */
 const LEVEL_PERMISSIONS: readonly Permission[] = [
 	...OBJECT_PERMISSIONS,
 	...INTEGRATION_PERMISSIONS,
+	...TICKET_PERMISSIONS,
 	...BILLING_PERMISSIONS,
 ]
 
@@ -40,6 +46,8 @@ type CheckboxPermission = Exclude<
 	| 'delete'
 	| 'integrations.write'
 	| 'integrations.manage'
+	| 'tickets.write'
+	| 'tickets.manage'
 	| 'billing.read'
 	| 'billing.manage'
 >
@@ -54,7 +62,6 @@ const CHECKBOX_GROUP: Record<CheckboxPermission, PermissionGroupKey> = {
 	'audit_log.view': 'logs',
 	'employees.tenants': 'contacts',
 	'contacts.directory': 'contacts',
-	'tickets.create': 'features',
 	'ai.use': 'features',
 	'external_links.view': 'features',
 }
@@ -89,6 +96,9 @@ const ACCESS_CHOICES: readonly ObjectAccess[] = ['', ...OBJECT_ACCESS_LEVELS]
 /** Segments of the integration access control, weakest first. */
 const INTEGRATION_CHOICES: readonly IntegrationAccess[] = ['', ...INTEGRATION_ACCESS_LEVELS]
 
+/** Segments of the ticket access control, weakest first. */
+const TICKET_CHOICES: readonly TicketAccess[] = ['', ...TICKET_ACCESS_LEVELS]
+
 /** Segments of the billing access control, weakest first. */
 const BILLING_CHOICES: readonly BillingAccess[] = ['', ...BILLING_ACCESS_LEVELS]
 
@@ -122,13 +132,15 @@ function AccessLevelGroup<L extends string>(props: {
 /**
  * Role create (`id` omitted) or edit form: name, description, the object
  * access level (view/edit/delete as one cumulative choice), the integration
- * access level (write/manage), the billing access level (read/manage) and checkboxes for the remaining permissions.
+ * and ticket access levels (write/manage), the billing access level
+ * (read/manage) and checkboxes for the remaining permissions.
  */
 function RoleForm(props: { id?: number }): JSX.Element {
 	const [name, setName] = createSignal('')
 	const [description, setDescription] = createSignal('')
 	const [access, setAccess] = createSignal<ObjectAccess>('')
 	const [integrations, setIntegrations] = createSignal<IntegrationAccess>('')
+	const [tickets, setTickets] = createSignal<TicketAccess>('')
 	const [billing, setBilling] = createSignal<BillingAccess>('')
 	const [permissions, setPermissions] = createSignal<ReadonlySet<Permission>>(new Set())
 	const form = useEntityForm({
@@ -139,6 +151,7 @@ function RoleForm(props: { id?: number }): JSX.Element {
 			setDescription(row.description ?? '')
 			setAccess(objectAccess(row.permissions))
 			setIntegrations(integrationAccess(row.permissions))
+			setTickets(ticketAccess(row.permissions))
 			setBilling(billingAccess(row.permissions))
 			setPermissions(new Set(row.permissions.filter((p) => !LEVEL_PERMISSIONS.includes(p))))
 		},
@@ -159,6 +172,7 @@ function RoleForm(props: { id?: number }): JSX.Element {
 		const levels = [
 			...objectPermissions(access()),
 			...integrationPermissions(integrations()),
+			...ticketPermissions(tickets()),
 			...billingPermissions(billing()),
 		]
 		const granted = PERMISSIONS.filter((p) => levels.includes(p) || permissions().has(p))
@@ -178,6 +192,7 @@ function RoleForm(props: { id?: number }): JSX.Element {
 				setDescription('')
 				setAccess('')
 				setIntegrations('')
+				setTickets('')
 				setBilling('')
 				setPermissions(new Set<Permission>())
 			},
@@ -225,6 +240,13 @@ function RoleForm(props: { id?: number }): JSX.Element {
 							choices={INTEGRATION_CHOICES}
 							value={integrations()}
 							onChange={setIntegrations}
+						/>
+						<AccessLevelGroup
+							id={`${prefix}-ticket-access`}
+							title={t('role.ticketAccess')}
+							choices={TICKET_CHOICES}
+							value={tickets()}
+							onChange={setTickets}
 						/>
 						<AccessLevelGroup
 							id={`${prefix}-billing-access`}

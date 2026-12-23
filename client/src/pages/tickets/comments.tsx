@@ -21,6 +21,9 @@ function Comment(props: { comment: TicketCommentJson }): JSX.Element {
 				<span class="text-muted">
 					<Time seconds={props.comment.created_at} />
 				</span>
+				<Show when={props.comment.internal}>
+					<span class="badge">{t('ticket.internal')}</span>
+				</Show>
 			</div>
 			<Show when={props.comment.title}>
 				<p class="ticket-comment-title">{props.comment.title}</p>

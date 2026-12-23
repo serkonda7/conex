@@ -385,11 +385,15 @@ async function tenantTicket(
 	return ticket
 }
 
-/** One ticket of a tenant, open or closed, with its customer-visible files and comments. */
+/**
+ * One ticket of a tenant, open or closed, with its customer-visible files and
+ * its comments; internal ones only with `internalComments`.
+ */
 export async function getTicket(
 	provider: ProviderId,
 	tenantId: number,
 	ticketId: number,
+	internalComments: boolean,
 ): Promise<Result<TicketDetailJson, Error>> {
 	const ticket = await tenantTicket(provider, tenantId, ticketId)
 	if (Result.isError(ticket)) {
@@ -412,7 +416,7 @@ export async function getTicket(
 		remitter,
 		assignment,
 		files,
-		comments,
+		comments: internalComments ? comments : comments.filter((comment) => !comment.internal),
 	})
 }
 

@@ -618,7 +618,7 @@ export const SECTIONS: readonly Section[] = [
 		// Reached from the top-bar ticket button and a tenant's open tickets.
 		path: 'tickets',
 		noun: (n: number): string => tp('entity.ticket', n),
-		permission: 'tickets.create',
+		permission: 'tickets.write',
 		hideInNav: true,
 		add: TicketAddPage,
 		detail: TicketDetailPage,

@@ -484,6 +484,13 @@
       "when": 1798024233723,
       "tag": "0068_device_id_digits",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798032657491,
+      "tag": "0069_tickets_manage",
+      "breakpoints": true
     }
   ]
 }

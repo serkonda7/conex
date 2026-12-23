@@ -53,7 +53,7 @@ function fetchTicketTargets(tenant: number): Promise<Result<TicketTargetsJson, E
 }
 
 /**
- * /tickets/add?device=&employee= — new external ticket (`tickets.create`)
+ * /tickets/add?device=&employee= — new external ticket (`tickets.write`)
  * for the tenant selected in the top bar (scoped users: their own): title,
  * description, priority (preset to the lowest) and the optional device and
  * employee of that tenant (only active ones linked to the ticket system, the

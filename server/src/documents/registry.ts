@@ -26,7 +26,7 @@ export interface BuildContext {
 	user: Pick<CurrentUser, 'username' | 'employee_id'>
 	/** The requester holds `changelog.view`: documents may list changes. */
 	changes: boolean
-	/** Holds `tickets.create`, the permission to read a tenant's tickets. */
+	/** Holds `tickets.write`, the permission to read a tenant's tickets. */
 	tickets: boolean
 	/** Holds `billing.manage` on a global account. */
 	billing: boolean

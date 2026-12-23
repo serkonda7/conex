@@ -17,7 +17,7 @@ function openDeviceId(): number | null {
 }
 
 /**
- * Top-bar "Ticket" button next to the tenant context (`tickets.create`):
+ * Top-bar "Ticket" button next to the tenant context (`tickets.write`):
  * opens `/tickets/add` as its own page, which uses the user's only tenant
  * or the selected tenant context. The device shown by the current route is
  * preselected, along with its employee when exactly one is assigned, when it
@@ -25,7 +25,7 @@ function openDeviceId(): number | null {
  */
 export function CreateTicketButton(props: { scopeTenantId: number | null }): JSX.Element {
 	const [device] = createRecord(
-		() => (can('tickets.create') ? openDeviceId() : null),
+		() => (can('tickets.write') ? openDeviceId() : null),
 		fetch_device,
 	)
 	const target = (): string => {
@@ -43,7 +43,7 @@ export function CreateTicketButton(props: { scopeTenantId: number | null }): JSX
 		return qs === '' ? '/tickets/add' : `/tickets/add?${qs}`
 	}
 	return (
-		<Show when={can('tickets.create')}>
+		<Show when={can('tickets.write')}>
 			<button
 				type="button"
 				class="app-topbar-ticket"

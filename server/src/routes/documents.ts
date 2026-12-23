@@ -51,7 +51,7 @@ async function buildDocument(
 		scope,
 		user: requestUser(c),
 		changes: can(requestUser(c), 'changelog.view'),
-		tickets: can(requestUser(c), 'tickets.create'),
+		tickets: can(requestUser(c), 'tickets.write'),
 		billing: scope === undefined && can(requestUser(c), 'billing.manage'),
 		integrations: can(requestUser(c), 'integrations.write'),
 	})

@@ -49,6 +49,7 @@ import {
 	TicketParamsSchema,
 } from 'shared/src/schemas'
 import {
+	can,
 	checkListTenantParam,
 	checkTenant,
 	checkTenants,
@@ -419,9 +420,10 @@ async function scopeCompany(
  * like tenants themselves; device and employee links follow the object's
  * tenant scope.
  * External company lists are global-only: scoped users must not see other
- * customers. `tickets.create` opens tickets for tenants in scope and lists
+ * customers. `tickets.write` opens tickets for tenants in scope and lists
  * their open tickets, shows one with its files and comments, adds to it and
- * lists the devices and employees a ticket can name.
+ * lists the devices and employees a ticket can name; `tickets.manage` also
+ * sees the internal comments of a ticket.
  * `integrations.write` may also create conex devices in the external system,
  * overwrite external device fields with conex values and (with `edit`)
  * import external employees into conex.
@@ -598,7 +600,7 @@ export const integrationsApp = new Hono()
 	)
 	.post(
 		'/:provider/tickets',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		ticketUploadLimit,
 		vValidator('form', TicketCreateSchema, onValidationError),
@@ -625,7 +627,7 @@ export const integrationsApp = new Hono()
 	)
 	.get(
 		'/:provider/tickets',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
@@ -638,7 +640,7 @@ export const integrationsApp = new Hono()
 	)
 	.get(
 		'/:provider/tickets/targets',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
@@ -651,7 +653,7 @@ export const integrationsApp = new Hono()
 	)
 	.get(
 		'/:provider/tickets/:ticket',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', TicketParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {
@@ -660,12 +662,13 @@ export const integrationsApp = new Hono()
 				return tenant
 			}
 			const { provider, ticket } = c.req.valid('param')
-			return sendResult(c, await getTicket(provider, tenant, ticket))
+			const internal = can(requestUser(c), 'tickets.manage')
+			return sendResult(c, await getTicket(provider, tenant, ticket, internal))
 		},
 	)
 	.post(
 		'/:provider/tickets/:ticket/comments',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', TicketParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		ticketUploadLimit,
@@ -699,7 +702,7 @@ export const integrationsApp = new Hono()
 	)
 	.get(
 		'/:provider/tickets/:ticket/files/:kind/:file',
-		requirePermissionMiddleware('tickets.create'),
+		requirePermissionMiddleware('tickets.write'),
 		vValidator('param', TicketFileParamsSchema, onValidationError),
 		vValidator('query', TicketListQuerySchema, onValidationError),
 		async (c) => {

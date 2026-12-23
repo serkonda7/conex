@@ -372,6 +372,7 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 										author: input.author,
 										title: null,
 										content: input.content,
+										internal: false,
 										created_at: now,
 									},
 								],
