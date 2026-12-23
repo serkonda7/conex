@@ -560,6 +560,8 @@ export function FormPage(props: {
 	aside?: JSX.Element
 	/** `FormSection`s as flat groups split by rules, like a detail page's spec sheet. */
 	flat?: boolean
+	/** Extra class of the page shell, e.g. for a page-specific width. */
+	class?: string
 	children: JSX.Element
 }): JSX.Element {
 	usePageMeta(() => ({ name: props.name, crumbs: props.crumbs }))
@@ -616,7 +618,7 @@ export function FormPage(props: {
 		</form>
 	)
 	return (
-		<div class="form-page" classList={{ 'form-page-wide': hasAside() }}>
+		<div class={`form-page ${props.class ?? ''}`} classList={{ 'form-page-wide': hasAside() }}>
 			<Show when={props.title}>
 				<h2>{props.title}</h2>
 			</Show>

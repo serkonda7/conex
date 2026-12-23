@@ -2767,40 +2767,93 @@ tbody tr:last-child td {
 	gap: 0.4rem;
 }
 
-/* Role form: permissions split into titled groups (objects, other). */
-.permission-groups {
-	gap: 1rem;
-	padding-top: 0.35rem;
+/* Role form: access level rows, then the remaining permissions as checkboxes,
+   in one bordered panel across the full form width. */
+.app-content div.role-form-page {
+	max-width: 60rem;
 }
 
-/* Group title and its controls in one row; the title column is shared. */
-.permission-group {
+.role-permissions-legend {
+	margin-bottom: 0.35rem;
+	padding: 0;
+}
+
+.role-permissions {
+	border: 1px solid var(--border);
+	border-radius: 0.35rem;
+}
+
+.role-access-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 1rem;
+	padding: 0.4rem 0.75rem;
+	border-bottom: 1px solid var(--border);
+}
+
+.role-access-text {
+	display: flex;
+	flex: 1 1 14rem;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.role-access-title {
+	font-weight: 500;
+}
+
+.role-access-row > .segmented-control {
+	align-self: center;
+}
+
+/* Equal segments, so the levels line up across the rows. */
+.role-access-row .segmented-control-segment {
+	min-width: 6.5rem;
+}
+
+.role-permission-groups {
 	display: grid;
-	grid-template-columns: 5.5rem minmax(0, 1fr);
-	align-items: baseline;
-	column-gap: 0.75rem;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.7rem 1.5rem;
+	padding: 0.6rem 0.75rem;
 }
 
-/* Stacked access level rows (objects, integrations) sit closer than the other groups. */
-.permission-group[role="radiogroup"] + .permission-group[role="radiogroup"] {
-	margin-top: -0.5rem;
-}
-
-.permission-group-title {
-	color: var(--text-secondary);
-}
-
-.permission-group-items {
+.role-permission-group {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: 0.35rem;
+	gap: 0.25rem;
+}
+
+/* Long labels wrap: the checkbox stays centered on the first line. */
+.role-permission-group .field-checkbox-label {
+	align-items: flex-start;
+	line-height: 1.25rem;
+}
+
+.app-content .form-stacked .role-permission-group .field-checkbox-label input {
+	flex: none;
+	width: 0.875rem;
+	height: 0.875rem;
+	margin: 0.1875rem 0 0;
+}
+
+.role-permission-group-title {
+	padding: 0;
+	margin-bottom: 0.15rem;
+	font-size: var(--font-size-sm);
+	color: var(--text-secondary);
 }
 
 @media (max-width: 36rem) {
-	.permission-group {
+	.role-access-row .segmented-control-segment {
+		min-width: 0;
+		padding-inline: 0.5rem;
+	}
+
+	.role-permission-groups {
 		grid-template-columns: 1fr;
-		row-gap: 0.35rem;
 	}
 }
 
@@ -2817,6 +2870,11 @@ tbody tr:last-child td {
 	--segmented-control-badge-color: var(--text-secondary);
 	align-self: flex-start;
 	justify-self: start;
+	border-radius: 0.35rem;
+}
+
+.segmented-control .segmented-control-segment {
+	border-radius: 0.25rem;
 }
 
 /* Beats the package's hover rule, which resets the text color. */

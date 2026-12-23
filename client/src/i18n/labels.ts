@@ -630,6 +630,25 @@ const OBJECT_ACCESS_KEYS: Record<string, MessageKey> = {
 	manage: 'objectAccess.manage',
 }
 
+/** Texts for permissions that a higher access level adds to the lower ones. */
+const ADDED_PERMISSION_KEYS: Partial<Record<Permission, MessageKey>> = {
+	edit: 'role.adds.edit',
+	delete: 'role.adds.delete',
+	'integrations.manage': 'role.adds.integrationsManage',
+	'tickets.manage': 'role.adds.ticketsManage',
+	'billing.manage': 'role.adds.billingManage',
+}
+
+/** What a cumulative access level grants, given its permissions weakest first. */
+export function accessLevelDescription(granted: readonly Permission[]): string {
+	const strongest = granted.at(-1)
+	if (strongest === undefined) {
+		return t('role.noObjectAccess')
+	}
+	const key = ADDED_PERMISSION_KEYS[strongest]
+	return key === undefined ? permissionLabel(strongest) : t(key)
+}
+
 /** Role object or integration access level (`read`, `write`, `manage`). */
 export function objectAccessLabel(value: string): string {
 	return lookup(OBJECT_ACCESS_KEYS, value)

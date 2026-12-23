@@ -5,7 +5,7 @@ import { createSignal, For, type JSX } from 'solid-js'
 import { create_role, fetch_role, type RoleJson, update_role } from '../../api/roles'
 import { DescriptionField, FormPage, NameField } from '../../components/form'
 import { type MessageKey, t } from '../../i18n'
-import { objectAccessLabel, permissionLabel } from '../../i18n/labels'
+import { accessLevelDescription, objectAccessLabel, permissionLabel } from '../../i18n/labels'
 import { type FormValues, submit_entity_form, text, useEntityForm } from '../../lib/form'
 import {
 	BILLING_ACCESS_LEVELS,
@@ -102,19 +102,28 @@ const TICKET_CHOICES: readonly TicketAccess[] = ['', ...TICKET_ACCESS_LEVELS]
 /** Segments of the billing access control, weakest first. */
 const BILLING_CHOICES: readonly BillingAccess[] = ['', ...BILLING_ACCESS_LEVELS]
 
-/** Segmented radio group choosing one cumulative access level ('' = no access). */
-function AccessLevelGroup<L extends string>(props: {
+/**
+ * Row choosing one cumulative access level ('' = no access): title and what
+ * the chosen level grants on the left, the segmented radio group on the right.
+ */
+function AccessLevelRow<L extends string>(props: {
 	id: string
 	title: string
 	choices: readonly L[]
 	value: L
+	grants: (level: L) => readonly Permission[]
 	onChange: (level: L) => void
 }): JSX.Element {
 	return (
-		<div class="permission-group">
-			<span class="permission-group-title" id={`${props.id}-label`}>
-				{props.title}
-			</span>
+		<div class="role-access-row">
+			<div class="role-access-text">
+				<span class="role-access-title" id={`${props.id}-label`}>
+					{props.title}
+				</span>
+				<span class="field-hint" aria-live="polite">
+					{accessLevelDescription(props.grants(props.value))}
+				</span>
+			</div>
 			<SegmentedControl
 				name={props.id}
 				labelledBy={`${props.id}-label`}
@@ -206,6 +215,7 @@ function RoleForm(props: { id?: number }): JSX.Element {
 			name={form.record()?.name}
 			loadingText={t('role.loadingOne')}
 			cancelTo="/roles"
+			class="role-form-page"
 			onSubmit={handleSubmit}
 		>
 			<NameField
@@ -221,70 +231,68 @@ function RoleForm(props: { id?: number }): JSX.Element {
 				onInput={setDescription}
 			/>
 			<fieldset class="field-fieldset">
-				<legend class="visually-hidden">{t('role.permissions')}</legend>
-				<div class="field">
-					<span class="field-group-label" aria-hidden="true">
-						{t('role.permissions')}
-					</span>
-					<div class="field-control permission-groups">
-						<AccessLevelGroup
-							id={`${prefix}-object-access`}
-							title={t('role.objectAccess')}
-							choices={ACCESS_CHOICES}
-							value={access()}
-							onChange={setAccess}
-						/>
-						<AccessLevelGroup
-							id={`${prefix}-integration-access`}
-							title={t('role.integrationAccess')}
-							choices={INTEGRATION_CHOICES}
-							value={integrations()}
-							onChange={setIntegrations}
-						/>
-						<AccessLevelGroup
-							id={`${prefix}-ticket-access`}
-							title={t('role.ticketAccess')}
-							choices={TICKET_CHOICES}
-							value={tickets()}
-							onChange={setTickets}
-						/>
-						<AccessLevelGroup
-							id={`${prefix}-billing-access`}
-							title={t('role.billingAccess')}
-							choices={BILLING_CHOICES}
-							value={billing()}
-							onChange={setBilling}
-						/>
+				<legend class="field-group-label role-permissions-legend">
+					{t('role.permissions')}
+				</legend>
+				<div class="role-permissions">
+					<AccessLevelRow
+						id={`${prefix}-object-access`}
+						title={t('role.objectAccess')}
+						choices={ACCESS_CHOICES}
+						value={access()}
+						grants={objectPermissions}
+						onChange={setAccess}
+					/>
+					<AccessLevelRow
+						id={`${prefix}-integration-access`}
+						title={t('role.integrationAccess')}
+						choices={INTEGRATION_CHOICES}
+						value={integrations()}
+						grants={integrationPermissions}
+						onChange={setIntegrations}
+					/>
+					<AccessLevelRow
+						id={`${prefix}-ticket-access`}
+						title={t('role.ticketAccess')}
+						choices={TICKET_CHOICES}
+						value={tickets()}
+						grants={ticketPermissions}
+						onChange={setTickets}
+					/>
+					<AccessLevelRow
+						id={`${prefix}-billing-access`}
+						title={t('role.billingAccess')}
+						choices={BILLING_CHOICES}
+						value={billing()}
+						grants={billingPermissions}
+						onChange={setBilling}
+					/>
+					<div class="role-permission-groups">
 						<For each={checkboxGroups()}>
 							{(group: CheckboxGroup): JSX.Element => (
-								<div class="permission-group">
-									<span class="permission-group-title" aria-hidden="true">
+								<fieldset class="field-fieldset role-permission-group">
+									<legend class="role-permission-group-title">
 										{t(GROUP_TITLES[group.key])}
-									</span>
-									<div class="permission-group-items">
-										<For each={group.permissions}>
-											{(permission: Permission): JSX.Element => (
-												<label class="field-checkbox-label">
-													<input
-														type="checkbox"
-														checked={permissions().has(permission)}
-														onChange={(
-															e: Event & {
-																currentTarget: HTMLInputElement
-															},
-														) =>
-															toggle(
-																permission,
-																e.currentTarget.checked,
-															)
-														}
-													/>
-													{permissionLabel(permission)}
-												</label>
-											)}
-										</For>
-									</div>
-								</div>
+									</legend>
+									<For each={group.permissions}>
+										{(permission: Permission): JSX.Element => (
+											<label class="field-checkbox-label">
+												<input
+													type="checkbox"
+													checked={permissions().has(permission)}
+													onChange={(
+														e: Event & {
+															currentTarget: HTMLInputElement
+														},
+													) =>
+														toggle(permission, e.currentTarget.checked)
+													}
+												/>
+												{permissionLabel(permission)}
+											</label>
+										)}
+									</For>
+								</fieldset>
 							)}
 						</For>
 					</div>

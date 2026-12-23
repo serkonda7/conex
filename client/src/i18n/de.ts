@@ -1342,6 +1342,12 @@ export const de: Messages = {
 	'role.groupContacts': 'Kontakte',
 	'role.groupFeatures': 'Funktionen',
 	'role.noObjectAccess': 'Kein Zugriff',
+	'role.adds.edit': 'Zusätzlich Objekte anlegen und bearbeiten',
+	'role.adds.delete': 'Zusätzlich Inventar- und Katalogeinträge löschen',
+	'role.adds.integrationsManage': 'Zusätzlich Integrationen konfigurieren und synchronisieren',
+	'role.adds.ticketsManage': 'Zusätzlich interne Ticketkommentare ansehen',
+	'role.adds.billingManage':
+		'Zusätzlich Abrechnungsmengen speichern, Bundle-Regeln und Grundpreis bearbeiten',
 	'role.objectAccessBadge': 'Objekte: {level}',
 	'role.integrationAccess': 'Integrationen',
 	'role.integrationAccessBadge': 'Integrationen: {level}',
