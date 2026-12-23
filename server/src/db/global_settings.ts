@@ -12,6 +12,7 @@ import { global_settings } from '../schema'
 import { nowSeconds } from '../util/time'
 import { type AttachmentUpload, setLogo } from './attachments'
 import { getDb } from './connection'
+import { nextFreeDeviceId } from './device_ids'
 import { errOf, pickDefined, tryWrite } from './list'
 
 /** The stored global settings; every field null until an admin saves one. */
@@ -22,6 +23,8 @@ export interface GlobalSettings {
 	billing_cutoff: BillingCutoff | null
 	/** The MSP logo attachment; null = none uploaded. */
 	logo_attachment_id: number | null
+	/** Counter of the next free device ID; null = `DEVICE_ID_START`. */
+	next_device_id: number | null
 	updated_at: number | null
 }
 
@@ -33,6 +36,7 @@ const EMPTY: GlobalSettings = {
 	ai_choices: [],
 	billing_cutoff: null,
 	logo_attachment_id: null,
+	next_device_id: null,
 	updated_at: null,
 }
 
@@ -54,6 +58,7 @@ export async function getGlobalSettings(): Promise<Result<GlobalSettings, Error>
 						ai_choices: row.ai_choices,
 						billing_cutoff: parseCutoff(row.billing_cutoff),
 						logo_attachment_id: row.logo_attachment_id,
+						next_device_id: row.next_device_id,
 						updated_at: row.updated_at,
 					}
 				: EMPTY,
@@ -67,11 +72,14 @@ export async function getGlobalSettings(): Promise<Result<GlobalSettings, Error>
 export async function updateGlobalSettings(
 	input: GlobalSettingsUpdate,
 ): Promise<Result<GlobalSettings, Error>> {
-	const { billing_cutoff, ...rest } = input
+	const { billing_cutoff, next_device_id, ...rest } = input
 	const values = {
 		...pickDefined(rest, ['ai_model', 'ai_variant', 'ai_choices']),
 		...(billing_cutoff !== undefined && {
 			billing_cutoff: billing_cutoff === null ? null : String(billing_cutoff),
+		}),
+		...(next_device_id !== undefined && {
+			next_device_id: next_device_id === null ? null : Number(next_device_id),
 		}),
 		updated_at: nowSeconds(),
 	}
@@ -128,8 +136,20 @@ async function linkMspLogo(id: number | null): Promise<void> {
 		.onConflictDoUpdate({ target: global_settings.id, set: values })
 }
 
-/** API shape: the stored values, and whether the AI is configured at all. */
-export function globalSettingsJson(settings: GlobalSettings): GlobalSettingsJson {
+/** API shape: the stored values, whether the AI is configured at all, and the next free device ID. */
+export async function globalSettingsJson(
+	settings: Result<GlobalSettings, Error>,
+): Promise<Result<GlobalSettingsJson, Error>> {
+	if (Result.isError(settings)) {
+		return settings
+	}
+	return (await nextFreeDeviceId()).map((nextDeviceId) => ({
+		...settingsJson(settings.value),
+		next_device_id: nextDeviceId,
+	}))
+}
+
+function settingsJson(settings: GlobalSettings): Omit<GlobalSettingsJson, 'next_device_id'> {
 	return {
 		ai_model: settings.ai_model,
 		ai_variant: settings.ai_variant,

@@ -91,7 +91,6 @@ export function toDevice(asset: AssetHeaderResponse, externalTenantId: string): 
 		kind: asset.deviceKind,
 		name: trimmedText(asset.displayName) ?? trimmedText(asset.deviceName) ?? asset.id,
 		serial: trimmedText(asset.serialNumber),
-		device_id: null,
 		manufacturer: trimmedText(asset.manufacturer),
 		model: trimmedText(asset.model),
 		macs: [],

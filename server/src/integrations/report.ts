@@ -84,7 +84,6 @@ import {
 	normalizeMacs,
 	normalizeName,
 	normalizeSerial,
-	normalizeTag,
 } from './match'
 import { comparePortPeers } from './port_peers'
 import { providerDefinition } from './registry'
@@ -148,7 +147,6 @@ export async function localDevices(where: SQL | undefined): Promise<LocalDeviceR
 const NORMALIZERS: Record<DeviceCompareField, (raw: string | null) => string | null> = {
 	name: normalizeName,
 	serial: normalizeSerial,
-	device_id: normalizeTag,
 	manufacturer: normalizeName,
 	model: normalizeName,
 }

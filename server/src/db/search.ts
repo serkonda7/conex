@@ -11,7 +11,12 @@ import {
 	vm_interfaces,
 } from '../schema'
 import { getDb } from './connection'
-import { macSearchCondition, scopeCondition, searchCondition } from './list'
+import {
+	deviceIdSearchCondition,
+	macSearchCondition,
+	scopeCondition,
+	searchCondition,
+} from './list'
 
 interface SearchGroup<T> {
 	items: T[]
@@ -123,6 +128,7 @@ export async function globalSearch(
 				and(
 					or(
 						searchCondition(query, [devices.name, devices.device_id, devices.serial]),
+						deviceIdSearchCondition(query, devices.device_id),
 						exists(
 							db
 								.select({ one: sql`1` })

@@ -274,16 +274,34 @@ export const TenantGroupUpdateSchema = v.strictObject({
 	tenant_ids: v.optional(TenantGroupTenantIdsSchema, undefined),
 })
 
-/** Optional customer number / device ID: free text, unique when set. */
+/** Optional customer number: free text, unique when set. */
 export const CustomerNumberSchema = v.optional(
 	v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))),
 	undefined,
 )
 
-export const DeviceIdSchema = v.optional(
-	v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))),
-	undefined,
+/** Device ID: six digits (`000001`–`999999`), stored without and shown with a space (`123 456`). */
+export const DEVICE_ID_PATTERN = /^(?!0{6})\d{6}$/
+
+/** Device ID with any spaces removed; empty is null. */
+const DeviceIdValueSchema = v.pipe(
+	v.string(),
+	v.transform((raw: string): string | null => raw.replace(/\s/g, '') || null),
+	v.nullable(v.pipe(v.string(), v.regex(DEVICE_ID_PATTERN, 'Device ID must be 6 digits'))),
 )
+
+/** Optional device ID, unique when set. */
+export const DeviceIdSchema = v.optional(v.nullable(DeviceIdValueSchema), undefined)
+
+/** `123456` as `123 456`; other values unchanged. */
+export function formatDeviceId(id: string): string {
+	return /^\d{6}$/.test(id) ? `${id.slice(0, 3)} ${id.slice(3)}` : id
+}
+
+/** `GET /devices/next-device-id`: the lowest free device ID from the counter on. */
+export interface NextDeviceIdJson {
+	device_id: string
+}
 
 /** Link target of a website: bare hosts get `https://`. */
 export function websiteUrl(website: string): string {
@@ -690,6 +708,9 @@ export const EmployeeListQuerySchema = v.object({
 export type EmployeeListQuery = v.InferOutput<typeof EmployeeListQuerySchema>
 
 export const EntityParamsSchema = v.object({ id: IdSchema })
+export const DeviceIdParamsSchema = v.object({
+	device_id: v.pipe(v.string(), v.regex(DEVICE_ID_PATTERN)),
+})
 export const TerraUploadSchema = v.object({
 	file: v.pipe(v.file(), v.maxSize(5 * 1024 * 1024, 'CSV exceeds 5 MB')),
 	/** The file's `lastModified` in milliseconds. */
@@ -2082,7 +2103,7 @@ export const DeviceUpdateSchema = v.strictObject({
 	position_u: v.optional(v.nullable(PositionUSchema), undefined),
 	shelf_id: NullableIdSchema,
 	serial: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
-	device_id: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
+	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	/** Replaces the whole assignment; omitted keeps it. */
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, undefined),
@@ -4404,7 +4425,7 @@ const ImportDeviceStatusSchema = v.pipe(
 
 export const DeviceImportRowSchema = v.object({
 	name: NameSchema,
-	device_id: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
+	device_id: DeviceIdSchema,
 	device_type_model: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
 	device_role_name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
 	site_name: v.optional(
@@ -4918,7 +4939,7 @@ export const EXTERNAL_PUSH_FIELDS = ['name', 'manufacturer', 'model'] as const
 export type ExternalPushField = (typeof EXTERNAL_PUSH_FIELDS)[number]
 
 /** Device fields whose external value can be taken into conex on a mismatch. */
-export const EXTERNAL_PULL_FIELDS = ['serial', 'device_id'] as const
+export const EXTERNAL_PULL_FIELDS = ['serial'] as const
 
 export type ExternalPullField = (typeof EXTERNAL_PULL_FIELDS)[number]
 
@@ -5262,7 +5283,6 @@ export interface ExternalDeviceJson {
 	kind: string
 	name: string
 	serial: string | null
-	device_id: string | null
 	manufacturer: string | null
 	model: string | null
 	macs: string[]
@@ -5332,13 +5352,7 @@ export interface ExternalLinkJson {
 	created_at: number
 }
 
-export const DEVICE_COMPARE_FIELDS = [
-	'name',
-	'serial',
-	'device_id',
-	'manufacturer',
-	'model',
-] as const
+export const DEVICE_COMPARE_FIELDS = ['name', 'serial', 'manufacturer', 'model'] as const
 
 export type DeviceCompareField = (typeof DEVICE_COMPARE_FIELDS)[number]
 
@@ -6014,6 +6028,8 @@ export const GlobalSettingsUpdateSchema = v.strictObject({
 		),
 	),
 	billing_cutoff: v.optional(v.nullable(BillingCutoffSchema), undefined),
+	/** Counter the next free device ID is searched from; null = the default. */
+	next_device_id: v.optional(v.nullable(DeviceIdValueSchema), undefined),
 })
 
 export type GlobalSettingsUpdate = v.InferOutput<typeof GlobalSettingsUpdateSchema>
@@ -6032,6 +6048,8 @@ export interface GlobalSettingsJson {
 	ai_configured: boolean
 	/** MSP logo (`GET /attachments/:id/file`); null = none uploaded. */
 	logo_attachment_id: number | null
+	/** Lowest free device ID from the counter on; null when none is left. */
+	next_device_id: string | null
 	updated_at: number | null
 }
 

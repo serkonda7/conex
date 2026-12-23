@@ -1,5 +1,5 @@
 import { IconDevices, IconKey, IconMail, IconPhone, IconUserPlus } from '@tabler/icons-solidjs'
-import { primaryPhone } from 'shared/src/schemas'
+import { formatDeviceId, primaryPhone } from 'shared/src/schemas'
 import { createSignal, For, type JSX, type Setter, Show } from 'solid-js'
 import { type DeviceListItem, fetch_device_list, fetch_devices } from '../../api/devices'
 import { delete_employee, fetch_employee } from '../../api/employees'
@@ -128,7 +128,8 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 			key: 'device_id',
 			width: '20%',
 			label: t('device.deviceId'),
-			getValue: (d: DeviceListItem): string => (d.kind === 'device' && d.device_id) || '—',
+			getValue: (d: DeviceListItem): string =>
+				(d.kind === 'device' && d.device_id && formatDeviceId(d.device_id)) || '—',
 		},
 	]
 	return (

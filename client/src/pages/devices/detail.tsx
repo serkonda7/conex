@@ -1,12 +1,12 @@
 import { IconPencil, IconQrcode } from '@tabler/icons-solidjs'
 import { OTHER_PORT_KINDS } from 'shared/src/ports'
+import { formatDeviceId } from 'shared/src/schemas'
 import type { ModuleKey, TraceEndToEnd, TraceLink } from 'shared/src/types'
 import { type Accessor, createMemo, createSignal, type JSX, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { delete_cable, fetch_trace } from '../../api/cables'
 import {
 	type DeviceDetail,
-	type DeviceDetailJson,
 	type DeviceListItem,
 	delete_device,
 	fetch_device,
@@ -318,7 +318,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					cloneInMenu
 					viewActions={
 						<>
-							<Show when={device()?.device_id && device()?.label_url}>
+							<Show when={device()?.device_id}>
 								<button
 									type="button"
 									class="icon-btn device-qr-btn"
@@ -388,7 +388,7 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							<dt>{t('device.serial')}</dt>
 							<dd>{device()?.serial || '—'}</dd>
 							<dt>{t('device.deviceId')}</dt>
-							<dd>{device()?.device_id || '—'}</dd>
+							<dd>{formatDeviceId(device()?.device_id ?? '') || '—'}</dd>
 						</dl>
 					</section>
 					<section>
@@ -625,11 +625,10 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 					/>
 				)}
 			</Show>
-			<Show when={showingQr() ? device() : undefined}>
-				{(row: () => DeviceDetailJson): JSX.Element => (
+			<Show when={showingQr() ? device()?.device_id : undefined}>
+				{(deviceId: () => string): JSX.Element => (
 					<DeviceQrDialog
-						deviceId={row().device_id ?? ''}
-						url={row().label_url ?? ''}
+						deviceId={deviceId()}
 						on_close={(): void => {
 							setShowingQr(false)
 						}}

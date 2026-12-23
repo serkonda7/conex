@@ -26,7 +26,6 @@ import { deviceRoleIds } from './device_scope'
 import { buildProvider } from './mock'
 import { providerDefinition } from './registry'
 import { decryptSecrets, emptySecrets, encryptSecrets, type IntegrationSecrets } from './secrets'
-import { tanssLabelUrl } from './tanss/definition'
 import type { ExternalTenant, IntegrationConfig, IntegrationProvider } from './types'
 
 export type IntegrationRow = typeof integrations.$inferSelect
@@ -137,16 +136,6 @@ export async function getIntegrationRow(
 /** Root of the provider's web UI: no trailing slash, TANSS' `/backend` API path stripped. */
 export function webBaseUrl(row: IntegrationRow): string | null {
 	return row.base_url?.replace(/\/+$/, '').replace(/\/backend$/i, '') ?? null
-}
-
-/** URL a device's QR code label points to: its TANSS page by device ID; null without either. */
-export async function deviceLabelUrl(deviceId: string | null): Promise<string | null> {
-	if (!deviceId) {
-		return null
-	}
-	const row = await getIntegrationRow('tanss')
-	const base = Result.isOk(row) ? webBaseUrl(row.value) : null
-	return base ? tanssLabelUrl(base, deviceId) : null
 }
 
 /** Page of a linked external tenant in the provider's web UI; null when unsupported. */

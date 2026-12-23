@@ -117,7 +117,6 @@ export async function importExternalDevice(
 			name: input.name,
 			status,
 			serial: clip(external.serial, 100),
-			device_id: clip(external.device_id, 100),
 			tenant_id: input.tenant_id,
 			...(scope.site_id !== null ? { site_id: scope.site_id } : {}),
 			employee_ids: [],

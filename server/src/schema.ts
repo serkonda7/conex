@@ -789,6 +789,7 @@ export const devices = pgTable(
 		status: text('status', { enum: DEVICE_STATUSES }).notNull().default('active'),
 		name: text('name').notNull(),
 		serial: text('serial'),
+		// Six digits (see `DEVICE_ID_PATTERN`), assigned in conex.
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
 		// Assigned contacts live in `device_employees`, modules in `object_modules`.
@@ -810,6 +811,10 @@ export const devices = pgTable(
 		trigramIndex('devices_name_trgm_idx', table.name),
 		trigramIndex('devices_device_id_trgm_idx', table.device_id),
 		trigramIndex('devices_serial_trgm_idx', table.serial),
+		check(
+			'devices_device_id_format',
+			sql`${table.device_id} ~ '^[0-9]{6}$' AND ${table.device_id} <> '000000'`,
+		),
 	],
 )
 
@@ -1785,6 +1790,9 @@ export const global_settings = pgTable('global_settings', {
 	logo_attachment_id: integer('logo_attachment_id').references(() => attachments.id, {
 		onDelete: 'set null',
 	}),
+	// Counter the next free device ID is searched from; null = `DEVICE_ID_START`.
+	// Assigning an ID at or above it moves it past that ID.
+	next_device_id: integer('next_device_id'),
 	updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
 })
 

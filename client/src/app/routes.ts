@@ -120,6 +120,9 @@ const DeviceAddPage = lazyPage(() => import('../pages/devices/add').then((m) => 
 const DeviceDetailPage = lazyPage(() =>
 	import('../pages/devices/detail').then((m) => m.DeviceDetailPage),
 )
+const DeviceLabelRedirect = lazyPage(() =>
+	import('../pages/devices/label_redirect').then((m) => m.DeviceLabelRedirect),
+)
 const DeviceEditPage = lazyPage(() => import('../pages/devices/edit').then((m) => m.DeviceEditPage))
 const DevicesPage = lazyPage(() => import('../pages/devices/list').then((m) => m.DevicesPage))
 const VirtualMachineDetailPage = lazyPage(() =>
@@ -417,6 +420,16 @@ export const SECTIONS: readonly Section[] = [
 		add: DeviceAddPage,
 		detail: DeviceDetailPage,
 		edit: DeviceEditPage,
+	},
+	{
+		// QR code label link by device ID (`/d/123456`); opens the device page.
+		path: 'd',
+		parent: 'devices',
+		noun: (n: number): string => tp('entity.device', n),
+		permission: 'view',
+		hideInNav: true,
+		hideAddInNav: true,
+		detail: DeviceLabelRedirect,
 	},
 	{
 		// Read-only: outlets are edited on their patch panel.

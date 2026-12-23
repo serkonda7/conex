@@ -35,12 +35,6 @@ export function normalizeSerial(raw: string | null | undefined): string | null {
 	return key
 }
 
-/** Device IDs: trimmed, upper case; null when empty. */
-export function normalizeTag(raw: string | null | undefined): string | null {
-	const key = (raw ?? '').trim().toUpperCase()
-	return key === '' ? null : key
-}
-
 /** Names: lower case, single spaces; null when empty. */
 export function normalizeName(raw: string | null | undefined): string | null {
 	const key = (raw ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
@@ -62,7 +56,7 @@ export interface LocalEmployee {
 	emails: EmployeeEmail[]
 }
 
-type MatchKey = 'serial' | 'device_id' | 'mac' | 'name'
+type MatchKey = 'serial' | 'mac' | 'name'
 type EmployeeMatchKey = 'email' | 'name'
 
 interface MatchPair {
@@ -232,11 +226,6 @@ export function matchDevices(locals: LocalDevice[], externals: ExternalDevice[])
 				'serial',
 				(d: LocalDevice): string[] => single(normalizeSerial(d.serial)),
 				(e: ExternalDevice): string[] => single(normalizeSerial(e.serial)),
-			],
-			[
-				'device_id',
-				(d: LocalDevice): string[] => single(normalizeTag(d.device_id)),
-				(e: ExternalDevice): string[] => single(normalizeTag(e.device_id)),
 			],
 			[
 				'mac',

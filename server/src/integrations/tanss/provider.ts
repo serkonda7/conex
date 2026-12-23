@@ -85,7 +85,6 @@ function toDevice(
 		kind: pc.server === true ? 'server' : 'pc',
 		name: trimmedText(pc.name) ?? `#${pc.id}`,
 		serial: trimmedText(pc.serialNumber),
-		device_id: String(pc.id),
 		manufacturer:
 			pc.manufacturerId !== undefined ? (manufacturers.get(pc.manufacturerId) ?? null) : null,
 		model: trimmedText(pc.model),

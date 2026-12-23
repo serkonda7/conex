@@ -6,6 +6,7 @@
  */
 import { IconDownload, IconPlus, IconSearch } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
+import { formatDeviceId } from 'shared/src/schemas'
 import type { InputEventAndTarget } from 'shared/src/types'
 import {
 	type Component,
@@ -174,7 +175,10 @@ function resultGroups(res: GlobalSearchResponse): PaletteGroup[] {
 			'devices',
 			'entity.device',
 			'/devices',
-			res.devices.items.map((d) => ({ ...d, detail: d.device_id })),
+			res.devices.items.map((d) => ({
+				...d,
+				detail: d.device_id && formatDeviceId(d.device_id),
+			})),
 		),
 		group('vms', 'entity.virtualMachine', '/devices/vm', res.virtual_machines.items),
 		group('racks', 'entity.rack', '/racks', res.racks.items),

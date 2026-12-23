@@ -362,7 +362,7 @@ const dentistFirewall: typeof devices.$inferSelect = await addDevice(
 	dentistRack.id,
 	dentist.id,
 	'DENT-FW-01',
-	'BSD-001',
+	'100001',
 	'FGT60F-DEMO-001',
 	10,
 )
@@ -373,7 +373,7 @@ const dentistPhoneSystem: typeof devices.$inferSelect = await addDevice(
 	dentistRack.id,
 	dentist.id,
 	'DENT-PBX-01',
-	'BSD-006',
+	'100006',
 	'UCM6302-DEMO-001',
 	6,
 )
@@ -384,7 +384,7 @@ await addDevice(
 	dentistRack.id,
 	dentist.id,
 	'DENT-PDU-01',
-	'BSD-007',
+	'100007',
 	'APC-PDU-DEMO-001',
 	4,
 )
@@ -395,7 +395,7 @@ await addDevice(
 	dentistRack.id,
 	dentist.id,
 	'DENT-CABLE-MGMT-01',
-	'BSD-008',
+	'100008',
 	'CM-PANEL-DEMO-001',
 	2,
 )
@@ -406,7 +406,7 @@ const dentistSwitch: typeof devices.$inferSelect = await addDevice(
 	dentistRack.id,
 	dentist.id,
 	'DENT-SW-01',
-	'BSD-002',
+	'100002',
 	'USW-DEMO-001',
 	8,
 )
@@ -417,7 +417,7 @@ const dentistBackofficeClient: typeof devices.$inferSelect = await addDevice(
 	null,
 	dentist.id,
 	'DENT-BACKOFFICE-01',
-	'BSD-003',
+	'100003',
 	'OPTIPLEX-DEMO-001',
 	null,
 )
@@ -428,7 +428,7 @@ const dentistEmpfangClient: typeof devices.$inferSelect = await addDevice(
 	null,
 	dentist.id,
 	'DENT-EMPFANG-01',
-	'BSD-004',
+	'100004',
 	'OPTIPLEX-DEMO-002',
 	null,
 )
@@ -439,7 +439,7 @@ const dentistBehandlung1Client: typeof devices.$inferSelect = await addDevice(
 	null,
 	dentist.id,
 	'DENT-BEHANDLUNG-1-01',
-	'BSD-005',
+	'100005',
 	'OPTIPLEX-DEMO-003',
 	null,
 )
@@ -450,7 +450,7 @@ const dentistTiConnector: typeof devices.$inferSelect = await addDevice(
 	null,
 	dentist.id,
 	'DENT-TI-CONNECTOR-01',
-	'BSD-009',
+	'100009',
 	'TI-CONNECTOR-DEMO-001',
 	null,
 )
@@ -461,7 +461,7 @@ const dentistCloudKey: typeof devices.$inferSelect = await addDevice(
 	null,
 	dentist.id,
 	'DENT-CLOUD-KEY-01',
-	'BSD-010',
+	'100010',
 	'UCK-GEN2-DEMO-001',
 	null,
 )
@@ -472,7 +472,7 @@ const dentistModem: typeof devices.$inferSelect = await addDevice(
 	null,
 	dentist.id,
 	'DENT-MODEM-01',
-	'BSD-011',
+	'100011',
 	'MODEM-DEMO-001',
 	null,
 )

@@ -2,6 +2,7 @@ import { parseFilterTableSelect } from '@serkonda7/solid-components'
 import { IconArrowsExchange, IconCloudPlus } from '@tabler/icons-solidjs'
 import {
 	DEVICE_STATUSES,
+	formatDeviceId,
 	LIST_FIELD_REFS,
 	MODULE_KEYS,
 	MODULES,
@@ -138,7 +139,8 @@ export function DevicesPage(): JSX.Element {
 			key: 'device_id',
 			label: t('device.deviceId'),
 			sortable: true,
-			getValue: (d: DeviceListItem): string => (d.kind === 'device' && d.device_id) || '—',
+			getValue: (d: DeviceListItem): string =>
+				(d.kind === 'device' && d.device_id && formatDeviceId(d.device_id)) || '—',
 		},
 		{
 			key: 'role',

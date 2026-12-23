@@ -1,7 +1,7 @@
 import { IconPaperclip, IconX } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { priorityLabel } from 'shared/src/priority'
-import { TICKET_FILE_MAX_BYTES, TICKET_FILES_MAX } from 'shared/src/schemas'
+import { formatDeviceId, TICKET_FILE_MAX_BYTES, TICKET_FILES_MAX } from 'shared/src/schemas'
 import type { TicketListJson, TicketTargetsJson } from 'shared/src/types'
 import {
 	createEffect,
@@ -234,7 +234,11 @@ export function TicketAddPage(): JSX.Element {
 		(devices() ?? []).map((row) => ({
 			value: row.id,
 			label: row.name,
-			detail: [row.device_id ? `#${row.device_id}` : '', row.type, row.location ?? ''],
+			detail: [
+				row.device_id ? `#${formatDeviceId(row.device_id)}` : '',
+				row.type,
+				row.location ?? '',
+			],
 		})),
 	)
 	const employeeOptions = createMemo(() =>

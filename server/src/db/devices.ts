@@ -63,6 +63,7 @@ import { cableEnds, deviceHasCables } from './cables'
 import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { type DbHandle, getDb, withTransaction } from './connection'
 import { atDesk, type DeskEmployeeRef, type DeskRef, deskEmployeesOf, deskIdOf } from './desks'
+import { claimDeviceId } from './device_ids'
 import { checkDeviceRoleExists, deviceRoleSubtrees } from './device_roles'
 import { checkEmployeeAssignments } from './employees'
 import { ConflictError, DuplicateError, NotFoundError } from './errors'
@@ -73,6 +74,7 @@ import type { ListParams, Page, TenantFilterParams } from './list'
 import {
 	checkExists,
 	checkTenantExists,
+	deviceIdSearchCondition,
 	findOne,
 	inScope,
 	insertedId,
@@ -489,6 +491,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 								devices.serial,
 							]),
 							matchesSoftware('device', sql`${devices}."id"`, params.search),
+							deviceIdSearchCondition(params.search, devices.device_id),
 							// `= ANY(ARRAY(…))`, not `IN (…)`: the type subquery runs once and
 							// the arm stays an index condition, so the trigram indexes on the
 							// device columns combine in one BitmapOr. An `IN` subquery in an OR
@@ -961,6 +964,18 @@ export async function getDevice(id: number): Promise<Result<DeviceRow, Error>> {
 	return row ? Result.ok(row) : Result.err(new NotFoundError('Device not found'))
 }
 
+/** Id and tenant of the device holding `deviceId` (six digits). */
+export async function getDeviceByDeviceId(
+	deviceId: string,
+): Promise<Result<{ id: number; tenant_id: number | null }, Error>> {
+	const [row] = await getDb()
+		.select({ id: devices.id, tenant_id: devices.tenant_id })
+		.from(devices)
+		.where(eq(devices.device_id, deviceId))
+		.limit(1)
+	return row ? Result.ok(row) : Result.err(new NotFoundError('Device not found'))
+}
+
 /**
  * A device with the display fields of its related rows, so the detail page
  * renders without a lookup per foreign key. Like list rows, the names of a
@@ -985,12 +1000,6 @@ export type DeviceDetail = DeviceRow &
 		/** Employees at that desk, by name. */
 		desk_employees: DeskEmployeeRef[]
 	}
-
-/** The detail page's device: `DeviceDetail` plus the target of its QR code label. */
-export type DeviceDetailJson = DeviceDetail & {
-	/** TANSS page of the device ID (see `deviceLabelUrl`); null without one. */
-	label_url: string | null
-}
 
 /**
  * The device row plus its related display fields in one statement (read
@@ -1180,6 +1189,7 @@ export async function createDevice(rawInput: DeviceCreate): Promise<Result<Devic
 					await db.insert(devices).values(values).returning({ id: devices.id }),
 				)
 				await insertAssignments(db, deviceId, input.employee_ids, values.tenant_id)
+				await claimDeviceId(values.device_id)
 				const plainIds = await insertPorts(
 					db,
 					deviceId,
@@ -1300,6 +1310,7 @@ export async function updateDevice(
 					}
 					if (!isPatchEmpty(patch)) {
 						await db.update(devices).set(patch).where(eq(devices.id, id))
+						await claimDeviceId(patch.device_id)
 					}
 					if (employeeIds !== undefined) {
 						const tenantId =
