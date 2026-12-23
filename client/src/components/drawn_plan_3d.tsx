@@ -4,8 +4,7 @@
  * markers and the room and desk labels as HTML on top, so they keep their
  * screen size and link like on the 2D plan. Loaded on demand with three.js.
  *
- * Drag rotates, right-drag pans, Ctrl + wheel and pinch
- * zoom (a plain wheel scrolls the page, like on the 2D stage). On the
+ * Drag rotates, right-drag pans, wheel and pinch zoom. On the
  * keyboard W A S D pan, the arrow keys rotate and tilt, Q / E and + / - zoom. The
  * cube in the corner turns with the camera; a click on a face turns the
  * camera to that side. The view renders only when something changed.
@@ -255,6 +254,15 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 	const labels = new CSS2DRenderer()
 	labels.domElement.classList.add('drawn-plan-3d-labels')
 	host.append(labels.domElement)
+	// Markers and labels cover the canvas: pass the wheel on, so it zooms over them too.
+	labels.domElement.addEventListener(
+		'wheel',
+		(e: WheelEvent): void => {
+			e.preventDefault()
+			renderer.domElement.dispatchEvent(new WheelEvent('wheel', e))
+		},
+		{ passive: false },
+	)
 
 	const scene = new Scene()
 	scene.background = new Color(background)
@@ -265,13 +273,6 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 	scene.add(sun)
 
 	const camera = new PerspectiveCamera(FOV, 1, 1, 10)
-	// A plain wheel scrolls the page; only Ctrl + wheel reaches the controls and zooms.
-	const passWheel = (e: WheelEvent): void => {
-		if (!e.ctrlKey && !e.metaKey) {
-			e.stopImmediatePropagation()
-		}
-	}
-	renderer.domElement.addEventListener('wheel', passWheel, { capture: true })
 	const controls = new OrbitControls(camera, renderer.domElement)
 	controls.enableDamping = true
 	controls.dampingFactor = 0.1
@@ -351,7 +352,6 @@ function createViewer(host: HTMLDivElement, background: string): Result<Viewer, 
 			clearTimeout(rest)
 			resize.disconnect()
 			controls.dispose()
-			renderer.domElement.removeEventListener('wheel', passWheel, { capture: true })
 			renderer.domElement.removeEventListener('pointerdown', leftRotates, { capture: true })
 			renderer.dispose()
 			renderer.forceContextLoss()

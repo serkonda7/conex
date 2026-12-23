@@ -103,7 +103,7 @@ export const EDITOR_SHORTCUTS: ShortcutGroup[] = [
 		title: 'drawnPlan.shortcutsView',
 		shortcuts: [
 			{ keys: [['W', 'A', 'S', 'D'], ['middleDrag']], label: 'drawnPlan.shortcutPan' },
-			{ keys: [['ctrl', 'scroll']], label: 'drawnPlan.shortcutZoom' },
+			{ keys: [['scroll']], label: 'drawnPlan.shortcutZoom' },
 		],
 	},
 ]
@@ -116,7 +116,7 @@ export const PLAN_SHORTCUTS: ShortcutGroup = {
 			keys: [['W', 'A', 'S', 'D'], ['drag'], ['middleDrag']],
 			label: 'drawnPlan.shortcutPanZoomed',
 		},
-		{ keys: [['ctrl', 'scroll']], label: 'drawnPlan.shortcutZoom' },
+		{ keys: [['scroll']], label: 'drawnPlan.shortcutZoom' },
 	],
 }
 
@@ -131,11 +131,7 @@ export const VIEW_3D_SHORTCUTS: ShortcutGroup = {
 			label: 'drawnPlan.shortcutPan',
 		},
 		{
-			keys: [
-				['ctrl', 'scroll'],
-				['Q', 'E'],
-				['+', '-'],
-			],
+			keys: [['scroll'], ['Q', 'E'], ['+', '-']],
 			label: 'drawnPlan.shortcutZoom',
 		},
 	],

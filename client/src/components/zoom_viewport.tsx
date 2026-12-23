@@ -7,7 +7,7 @@
  * `getBoundingClientRect` of the stage keeps working. Overlay pieces scale
  * back by `--inv-zoom` to keep their screen size.
  *
- * The stage zooms by the buttons in the bar below, Ctrl + wheel and pinch,
+ * The stage zooms by the buttons in the bar below, wheel and pinch,
  * and pans by a drag while zoomed in. Pieces on the stage that take a press
  * for their own drag still pan with the middle mouse button. With `keyPan`
  * (the drawn plan) W A S D pan too, also during a drag or while placing:
@@ -327,8 +327,8 @@ export function ZoomViewport(props: {
 		(e.target as Element).closest('.floorplan-popover, .zoom-overlay') !== null
 
 	const onWheel = (e: WheelEvent): void => {
-		// Plain wheel scrolls the page; Ctrl + wheel (and trackpad pinch) zooms.
-		if (!e.ctrlKey && !e.metaKey) {
+		// Popovers and the overlay scroll; Ctrl + wheel (trackpad pinch) zooms there too.
+		if (inPopover(e) && !e.ctrlKey && !e.metaKey) {
 			return
 		}
 		e.preventDefault()
@@ -565,7 +565,7 @@ export function ZoomViewport(props: {
 	})
 
 	onMount(() => {
-		// Non-passive, so Ctrl + wheel does not also zoom the page.
+		// Non-passive, so the wheel does not also scroll or zoom the page.
 		viewport.addEventListener('wheel', onWheel, { passive: false })
 		viewport.addEventListener('click', onClickCapture, true)
 		viewport.addEventListener('pointerdown', onPointerDownCapture, true)

@@ -1606,10 +1606,9 @@ export const de: Messages = {
 	'zoom.in': 'Vergrößern',
 	'zoom.out': 'Verkleinern',
 	'zoom.reset': 'Ganzes Bild zeigen',
-	'zoom.hint':
-		'Strg + Scrollen oder Zwei-Finger-Geste zum Zoomen; vergrößert zum Verschieben ziehen',
+	'zoom.hint': 'Scrollen oder Zwei-Finger-Geste zum Zoomen; vergrößert zum Verschieben ziehen',
 	'zoom.hintKeys':
-		'Strg + Scrollen oder Zwei-Finger-Geste zum Zoomen; vergrößert zum Verschieben ziehen oder W A S D',
+		'Scrollen oder Zwei-Finger-Geste zum Zoomen; vergrößert zum Verschieben ziehen oder W A S D',
 	'floorplan.undo': 'Rückgängig',
 	'floorplan.redo': 'Wiederholen',
 	'floorplan.saveAndClose': 'Speichern & schließen',
