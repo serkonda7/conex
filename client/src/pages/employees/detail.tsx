@@ -26,9 +26,15 @@ import { createRecord, createRows, createRowsFor } from '../../lib/resource'
 import { navigate } from '../../lib/router'
 import { can, sessionTenantIds } from '../../lib/session'
 import { recordCrumb } from '../../lib/trails'
-import { deviceListHref } from '../devices/links'
 import { useEmployeePages } from '../integrations/cards'
 import { AssignDeviceButton } from './assign_device'
+import {
+	createDeviceDrag,
+	type DeviceDrag,
+	DeviceDropSection,
+	DeviceNameLink,
+	type DevicePlace,
+} from './device_drag'
 import { EmployeeStatus } from './list'
 
 /**
@@ -38,7 +44,8 @@ import { EmployeeStatus } from './list'
  * contact person); user managers see the conex login as a pill in the
  * subheading, or "Create account" in the ⋯ menu without one, then the
  * personal devices and the devices at each desk; editors assign a device
- * to the employee or place one at a desk from there.
+ * to the employee or place one at a desk from there, or drag devices
+ * between these tables.
  */
 export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -95,13 +102,33 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 		listRoute: '/employees',
 	})
 
+	// With a desk there is somewhere to drag devices to.
+	const drag = createDeviceDrag(
+		() => can('edit') && (employee()?.desks.length ?? 0) > 0,
+		setError,
+	)
+	const personalPlace = (): DevicePlace | undefined => {
+		const row = employee()
+		return row
+			? {
+					target: { kind: 'employee', id: row.id, name: row.name },
+					tenantIds: row.tenant_ids,
+					tenantNames: memberTenants().map((member) => member.name),
+				}
+			: undefined
+	}
+
 	// Fixed shares, so the personal and desk tables line up.
-	const deviceColumns: DataTableColumn<DeviceListItem>[] = [
+	const deviceColumns = (
+		from: () => DevicePlace | undefined,
+	): DataTableColumn<DeviceListItem>[] => [
 		{
 			key: 'name',
 			width: '30%',
 			label: tp('entity.device', 1),
-			getValue: (d: DeviceListItem): JSX.Element => <a href={deviceListHref(d)}>{d.name}</a>,
+			getValue: (d: DeviceListItem): JSX.Element => (
+				<DeviceNameLink device={d} from={from()} drag={drag} />
+			),
 		},
 		{
 			key: 'role',
@@ -132,6 +159,7 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 				(d.kind === 'device' && d.device_id && formatDeviceId(d.device_id)) || '—',
 		},
 	]
+	const personalColumns = deviceColumns(personalPlace)
 	return (
 		<div>
 			<DetailShell
@@ -244,7 +272,12 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 				</section>
 			</DetailShell>
 			<div class="detail-sections">
-				<section class="component-section flat-table" id="employee-devices">
+				<DeviceDropSection
+					id="employee-devices"
+					label={t('employee.personalDevices')}
+					place={personalPlace()}
+					drag={drag}
+				>
 					<div class="card-header">
 						<h3>
 							{t('employee.personalDevices')}{' '}
@@ -259,7 +292,7 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 							columnLines
 							noun="noun.device"
 							emptyText={t('employee.noDevices')}
-							columns={deviceColumns}
+							columns={personalColumns}
 						/>
 					</Show>
 					<Show when={can('edit') && employee()}>
@@ -271,12 +304,14 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 							/>
 						)}
 					</Show>
-				</section>
+				</DeviceDropSection>
 				<For each={employee()?.desks ?? []}>
 					{(desk: { id: number; name: string }): JSX.Element => (
 						<DeskDevicesSection
 							desk={desk}
 							columns={deviceColumns}
+							drag={drag}
+							tenants={tenants()}
 							setError={setError}
 						/>
 					)}
@@ -330,7 +365,9 @@ function DeskDeviceCount(props: { desk: number; setError: Setter<string | null> 
 /** Devices at one desk of the employee (in it or below it): used, not assigned. */
 function DeskDevicesSection(props: {
 	desk: { id: number; name: string }
-	columns: DataTableColumn<DeviceListItem>[]
+	columns: (from: () => DevicePlace | undefined) => DataTableColumn<DeviceListItem>[]
+	drag: DeviceDrag
+	tenants: TenantRow[] | undefined
 	setError: Setter<string | null>
 }): JSX.Element {
 	const [devices] = createRowsFor(() => props.desk.id, fetch_desk_devices, props.setError)
@@ -339,8 +376,24 @@ function DeskDevicesSection(props: {
 		fetch_location,
 		props.setError,
 	)
+	const place = (): DevicePlace => {
+		const tenant = location()?.tenant_id
+		return {
+			target: { kind: 'desk', id: props.desk.id, name: props.desk.name },
+			tenantIds: typeof tenant === 'number' ? [tenant] : [],
+			tenantNames: (props.tenants ?? [])
+				.filter((row) => row.id === tenant)
+				.map((row) => row.name),
+		}
+	}
+	const columns = props.columns(place)
 	return (
-		<section class="component-section flat-table" id={deskDevicesId(props.desk.id)}>
+		<DeviceDropSection
+			id={deskDevicesId(props.desk.id)}
+			label={`${t('employee.deskDevices')} ${props.desk.name}`}
+			place={place()}
+			drag={props.drag}
+		>
 			<div class="card-header">
 				<h3>
 					{t('employee.deskDevices')}{' '}
@@ -356,7 +409,7 @@ function DeskDevicesSection(props: {
 					columnLines
 					noun="noun.device"
 					emptyText={t('employee.noDeskDevices')}
-					columns={props.columns}
+					columns={columns}
 				/>
 			</Show>
 			<Show when={can('edit')}>
@@ -366,6 +419,6 @@ function DeskDevicesSection(props: {
 					setError={props.setError}
 				/>
 			</Show>
-		</section>
+		</DeviceDropSection>
 	)
 }

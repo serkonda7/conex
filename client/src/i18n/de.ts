@@ -569,6 +569,10 @@ export const de: Messages = {
 	'employee.assignDevice': 'Gerät zuweisen',
 	'employee.assignDeviceTo': 'Gerät zuweisen: {name}',
 	'employee.moveDeviceTo': 'Gerät nach „{name}“ verschieben',
+	'employee.dropDevice': 'Verschieben nach: {name}',
+	'employee.dropWrongTenant': 'Gerät muss erst der Firma „{tenant}“ zugeordnet werden',
+	'employee.deviceDragHint':
+		'Zum Verschieben auf persönliche Geräte oder einen Arbeitsplatz ziehen',
 	'employee.assignedTo': '{names}',
 	'employee.moveFrom': 'Verschieben von {path}',
 	'employee.firstName': 'Vorname',

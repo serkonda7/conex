@@ -32,13 +32,14 @@ import { FloorplanLinks } from '../../components/floorplan_links'
 import { useSort } from '../../components/list_page'
 import { t, tp } from '../../i18n'
 import { faceLabel } from '../../i18n/labels'
+import { drag_inside } from '../../lib/drag'
 import { useNameOf } from '../../lib/lookup'
 import { createDerived, createRecord, createRows, createRowsFor } from '../../lib/resource'
 import { type Crumb, navigate } from '../../lib/router'
 import { can } from '../../lib/session'
 import { siteTrail } from '../../lib/trails'
 import { RackDeviceDialog } from './device_dialog'
-import { createRackDrag, drag_inside, RackElevation, type RackFace } from './elevation'
+import { createRackDrag, RackElevation, type RackFace } from './elevation'
 
 // Module-level loaders: their identity keys the query cache.
 const fetch_rack_devices = (rack: number): ReturnType<typeof fetch_devices> =>

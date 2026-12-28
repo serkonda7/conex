@@ -25,6 +25,14 @@ und Status. Filter: Firma (`?tenant=<id>`) und Aktiv/Inaktiv (`?active=true`).
 Persönliche Geräte sind dem Mitarbeiter zugewiesen; Geräte am Arbeitsplatz stehen
 dort (im Arbeitsplatz oder darunter) und werden nur genutzt.
 
+Geräte lassen sich am Griff vor dem Namen zwischen den Tabellen ziehen; mögliche
+Ziele sind dabei markiert. Auf einen Arbeitsplatz
+gezogen, steht das Gerät dort und ist dem Mitarbeiter nicht mehr zugewiesen; auf
+die persönlichen Geräte gezogen, ist es ihm zugewiesen und verlässt den
+Arbeitsplatz. Zuweisungen an andere Mitarbeiter bleiben. Virtuelle Maschinen
+lassen sich nicht ziehen. Ziele einer anderen Firma sind beim Ziehen grau: Das
+Gerät muss erst dieser Firma zugeordnet werden.
+
 ## Anlegen und bearbeiten
 
 | Abschnitt | Felder |

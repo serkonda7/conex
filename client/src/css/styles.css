@@ -5558,11 +5558,13 @@ tbody .plan-button:hover {
 }
 
 /* Drag and drop: move a device to free U, or onto another to swap. */
-.rack-u-movable {
+.rack-u-movable,
+.device-movable {
 	cursor: grab;
 }
 
-.rack-u-dragging {
+.rack-u-dragging,
+.device-dragging {
 	opacity: 0.45;
 }
 
@@ -5578,6 +5580,69 @@ tbody .plan-button:hover {
 	outline-offset: 0.25rem;
 	border-radius: 0.3rem;
 	background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.device-drag {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.device-drag-handle {
+	display: inline-flex;
+	color: var(--text-muted);
+}
+
+.device-drag:not(.device-movable) .device-drag-handle {
+	visibility: hidden;
+}
+
+.device-movable:hover .device-drag-handle {
+	color: var(--text);
+}
+
+/* Employee page: covers each section that takes the dragged device. */
+.device-drop {
+	position: relative;
+}
+
+.device-drop-area {
+	position: absolute;
+	inset: -0.25rem;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+	border: 2px dashed var(--primary-text);
+	border-radius: 0.3rem;
+	background-color: color-mix(in srgb, var(--primary-tint) 70%, transparent);
+}
+
+.device-drop-area > span {
+	padding: 0.3rem 0.75rem;
+	border-radius: 0.3rem;
+	background-color: var(--bg-raised);
+	font-weight: 600;
+}
+
+.device-drop-blocked {
+	border-color: var(--border-strong);
+	background-color: color-mix(in srgb, var(--bg-raised) 75%, transparent);
+}
+
+.device-drop-blocked > span {
+	color: var(--text-secondary);
+}
+
+.device-drop-over {
+	border-style: solid;
+	background-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.device-drop-over > span {
+	background-color: var(--primary);
+	color: var(--primary-contrast);
 }
 
 .rack-drop-preview {

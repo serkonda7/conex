@@ -9,6 +9,7 @@ import type {
 import { type Accessor, createSignal, For, type JSX, Show } from 'solid-js'
 import { t } from '../../i18n'
 import { deviceStatusLabel, faceLabel } from '../../i18n/labels'
+import { drag_inside } from '../../lib/drag'
 
 export type RackFace = DeviceFace
 
@@ -317,18 +318,6 @@ function grab_block(e: DragEvent, rows: number, label: string): number {
 		e.dataTransfer.setDragImage(block, e.clientX - rect.left, e.clientY - rect.top)
 	}
 	return grab
-}
-
-/** Whether the pointer is still inside `el` (drag leave also bubbles from children). */
-export function drag_inside(e: DragEvent, el: HTMLElement): boolean {
-	// Browsers often leave `relatedTarget` empty on drag events.
-	const rect = el.getBoundingClientRect()
-	return (
-		e.clientX > rect.left &&
-		e.clientX < rect.right &&
-		e.clientY > rect.top &&
-		e.clientY < rect.bottom
-	)
 }
 
 type Segment =

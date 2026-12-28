@@ -37,7 +37,7 @@ function currentNote(device: DeviceListDevice, target: AssignTarget): JSX.Elemen
 }
 
 /** Whether the device already is where `target` would put it. */
-function isAt(device: DeviceListDevice, target: AssignTarget): boolean {
+export function isAt(device: DeviceListDevice, target: AssignTarget): boolean {
 	return target.kind === 'employee'
 		? device.employee_ids.includes(target.id)
 		: device.location_id === target.id && device.rack_id === null
@@ -47,7 +47,7 @@ function isAt(device: DeviceListDevice, target: AssignTarget): boolean {
  * The patch that assigns the device: one more employee, or the desk as its
  * placement, which takes it out of a rack or off a shelf.
  */
-function assignPatch(
+export function assignPatch(
 	device: DeviceListDevice,
 	target: AssignTarget,
 ): Parameters<typeof update_device>[1] {
