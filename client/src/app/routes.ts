@@ -361,6 +361,7 @@ export const SECTIONS: readonly Section[] = [
 		// Linked at the top of the sidebar, outside the groups.
 		hideInNav: true,
 		hideAddInNav: true,
+		docs: 'tutorials/first-steps.html',
 		list: DashboardPage,
 	},
 	{
@@ -370,6 +371,7 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconUsers,
 		// Reached via the list button next to the top-bar tenant context.
 		hideInNav: true,
+		docs: 'tutorials/first-steps.html',
 		list: TenantsPage,
 		add: TenantAddPage,
 		detail: TenantDetailPage,
@@ -382,6 +384,7 @@ export const SECTIONS: readonly Section[] = [
 		parent: 'sites',
 		noun: (n: number): string => tp('entity.floorplan', n),
 		permission: 'view',
+		docs: 'tutorials/site-setup.html#5-grundriss-zeichnen',
 		detail: FloorplanDetailPage,
 	},
 	{
@@ -400,6 +403,7 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.site', n),
 		permission: 'view',
 		icon: IconMapPin,
+		docs: 'tutorials/site-setup.html',
 		list: SitesPage,
 		add: SiteAddPage,
 		detail: SiteDetailPage,
@@ -410,6 +414,7 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.location', n),
 		permission: 'view',
 		icon: IconLocation,
+		docs: 'tutorials/site-setup.html',
 		list: LocationsPage,
 		add: LocationAddPage,
 		detail: LocationDetailPage,
@@ -420,6 +425,7 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.rack', n),
 		permission: 'view',
 		icon: IconStack3,
+		docs: 'tutorials/network.html',
 		list: RacksPage,
 		add: RackAddPage,
 		detail: RackDetailPage,
@@ -430,6 +436,7 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.device', n),
 		permission: 'view',
 		icon: IconDevices,
+		docs: 'tutorials/network.html',
 		list: DevicesPage,
 		add: DeviceAddPage,
 		detail: DeviceDetailPage,
@@ -699,6 +706,7 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconFiles,
 		permission: 'view',
 		hideAddInNav: true,
+		docs: 'tutorials/documents.html',
 		list: DocumentTemplatesPage,
 		add: DocumentTemplateAddPage,
 		detail: DocumentTemplateDetailPage,
@@ -756,6 +764,7 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconFilter,
 		permission: null,
 		hideAddInNav: true,
+		docs: 'tutorials/lists.html',
 		list: SavedFiltersPage,
 	},
 	{
@@ -765,6 +774,7 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconLayoutColumns,
 		permission: null,
 		hideAddInNav: true,
+		docs: 'tutorials/lists.html',
 		list: SavedLayoutsPage,
 	},
 	{

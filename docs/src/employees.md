@@ -3,6 +3,8 @@
 Mitarbeiter sind die Personen bei den Firmen: Ansprechpartner, Nutzer von Geräten
 und Arbeitsplätzen, optional mit eigener CoNex-Anmeldung.
 
+Schritt für Schritt: [Mitarbeiter aufnehmen](tutorials/employee-onboarding.md).
+
 ## Liste
 
 Die Liste zeigt Name, Funktion, die erste E-Mail-Adresse, Telefon, Mobil, Firmen

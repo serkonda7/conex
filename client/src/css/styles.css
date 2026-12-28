@@ -7154,10 +7154,6 @@ a.rack-shelf-plate:hover {
 	color: var(--warning);
 }
 
-.settings-icon-tours {
-	color: var(--primary);
-}
-
 @media (max-width: 30rem) {
 	.settings-page .spec-sheet dl {
 		grid-template-columns: minmax(0, 1fr);
@@ -9461,104 +9457,6 @@ span.bundle-rule-op {
 
 [aria-expanded="true"] > .dropdown-caret {
 	transform: rotate(180deg);
-}
-
-/* Guided tour (`app/tour.tsx`): a full-viewport modal dialog holding the
-   dimmed backdrop, with a cut-out around the highlighted element, and the
-   step card next to it. */
-dialog.tour {
-	position: fixed;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	max-width: none;
-	max-height: none;
-	margin: 0;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	color: var(--text);
-	overflow: hidden;
-}
-
-dialog.tour::backdrop {
-	background: transparent;
-}
-
-.tour-backdrop {
-	position: fixed;
-	inset: 0;
-	background: rgba(0, 0, 0, 0.55);
-}
-
-.tour-backdrop.tour-spotlight {
-	inset: auto;
-	background: transparent;
-	border-radius: 6px;
-	outline: 2px solid var(--primary);
-	box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.55);
-	transition:
-		left 200ms ease,
-		top 200ms ease,
-		width 200ms ease,
-		height 200ms ease;
-}
-
-.tour-card {
-	position: fixed;
-	width: min(22rem, calc(100vw - 1rem));
-	padding: 1rem;
-	background: var(--bg-surface);
-	border: 1px solid var(--border);
-	border-radius: 8px;
-	box-shadow: var(--shadow);
-}
-
-.tour-card h3 {
-	margin: 0 0 0.4rem;
-	font-size: var(--font-size-lg);
-}
-
-.tour-card p {
-	margin: 0 0 0.6rem;
-}
-
-.tour-card .tour-progress {
-	margin-bottom: 0.25rem;
-	color: var(--text-muted);
-	font-size: var(--font-size-sm);
-}
-
-/* A sidebar entry the tour shows as hovered, hover actions included. */
-.app-sidebar .nav-sidebar-item.tour-hover {
-	background: var(--nav-sidebar-hover-bg);
-}
-
-.app-sidebar .nav-sidebar-item.tour-hover .nav-sidebar-action {
-	opacity: 1;
-}
-
-/* The pointer as if on its first action, the add button. */
-.app-sidebar .nav-sidebar-item.tour-hover .nav-sidebar-action:first-of-type:not(:disabled) {
-	border-color: var(--nav-sidebar-border);
-	background-color: var(--primary-tint);
-	color: inherit;
-}
-
-.tour-actions {
-	display: flex;
-	gap: 0.4rem;
-	margin-top: 0.8rem;
-}
-
-.tour-actions .tour-skip {
-	margin-left: auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.tour-backdrop.tour-spotlight {
-		transition: none;
-	}
 }
 
 /* ---------------------------------------------------------------------------

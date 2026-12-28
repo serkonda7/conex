@@ -301,57 +301,10 @@ export const de: Messages = {
 	'account.settingsSubtitle': 'Verwalten Sie Ihr Konto und Ihre Einstellungen.',
 	'account.sectionAuthentication': 'Authentifizierung',
 	'account.sectionPreferences': 'Voreinstellungen',
-	'account.sectionTours': 'Touren',
 	'account.password': 'Passwort',
 	'account.openItemsInNewTab': 'Objekte in neuem Tab öffnen',
 	'account.openItemsInNewTabDescription': 'Links zu Objekten in einem neuen Browser-Tab öffnen.',
 	'account.loadFailed': 'Konto konnte nicht geladen werden.',
-	// guided tour
-	'tour.progress': 'Schritt {step} von {total}',
-	'tour.next': 'Weiter',
-	'tour.list.title': 'Arbeiten mit Listen',
-	'tour.list.body': 'Die meisten Listen funktionieren wie diese.',
-	'tour.list.sort.title': 'Sortieren',
-	'tour.list.sort.body':
-		'Klick auf eine Spaltenüberschrift sortiert, erneut umgekehrt, ein drittes Mal unsortiert.',
-	'tour.list.columns.body':
-		'Spalten ein- und ausblenden und per Ziehen anordnen. Breite: Rand der Überschrift ziehen.',
-	'tour.list.layouts.body':
-		'Pfeil neben „{columns}“: aktuelle Spalten unter einem Namen speichern oder ein gespeichertes Layout anwenden.',
-	'tour.list.filters.body':
-		'Liste nach Feldern eingrenzen. Aktive Filter stehen über der Liste; Klick entfernt einen.',
-	'tour.list.savedFilters.body':
-		'Filter setzen, dann „{save}“ daneben: unter einem Namen sichern, optional mit Spaltenlayout. Gespeicherte Filter hier wählen.',
-	'tour.finish': 'Fertig',
-	'tour.skip': 'Tour überspringen',
-	'tour.start': 'Tour starten',
-	'tour.app.title': 'App-Überblick',
-	'tour.welcome.title': 'Willkommen bei {app}',
-	'tour.welcome.body': 'Ein kurzer Überblick zur Orientierung.',
-	'tour.dashboard.body': 'Überblick über die gewählte Firma.',
-	'tour.dashboard.scoped':
-		'Startseite: Ihre Firma auf einen Blick, mit Standorten, Geräten und offenen Tickets.',
-	'tour.nav.organization': 'Personen und Räumlichkeiten der Firma bis zum Grundriss.',
-	'tour.nav.devices': 'Die Hardware vor Ort: was wo steht und wie es verbunden ist.',
-	'tour.nav.catalog':
-		'Globale Stammdaten: Hersteller, Gerätetypen und -rollen, MSP Managed-Pakete, Service-Level und Prioritäten.',
-	'tour.nav.reports': 'Dokumententexte anpassen und Abrechnungsdaten der Pakete prüfen.',
-	'tour.nav.customization': 'Gespeicherte Filter und Tabellenlayouts.',
-	'tour.nav.integrations':
-		'Angebundene Systeme: synchronisieren, Objekte verknüpfen, Abweichungen klären.',
-	'tour.nav.administration': 'Nutzerverwaltung, Protokolle und Systemstatus.',
-	'tour.quickAdd.title': 'Schnell anlegen',
-	'tour.quickAdd.body': 'Neue Objekte direkt über die meisten Einträge der Seitenleiste anlegen.',
-	'tour.tenant.body': 'Zeigt nur Daten der gewählten Firma oder Gruppe.',
-	'tour.tenant.title': 'Firmenauswahl',
-	'tour.tenant.fixedTitle': 'Ihre Firma',
-	'tour.tenant.fixed': 'Alles, was Sie sehen, gehört zu dieser Firma.',
-	'tour.ticket.body':
-		'Neues Ticket erstellen. Gerät und Mitarbeiter werden nach Möglichkeit automatisch eingetragen.',
-	'tour.search.body': 'Objekte, Seiten und Aktionen suchen. Tastenkürzel: {key}.',
-	'tour.help.body': 'Dokumentation zur aktuellen Seite öffnen.',
-	'tour.account.body':
-		'Sprache, Passwort und weitere Einstellungen. Hier lässt sich die Tour neu starten.',
 	'viewAs.section': 'Als Rolle ansehen',
 	'viewAs.role': 'Rolle',
 	'viewAs.description':
@@ -2278,7 +2231,6 @@ export const de: Messages = {
 	'api.passwordChangeFailed': 'Das Passwort konnte nicht geändert werden.',
 	'api.viewAsRolesFailed': 'Die Rollen zum Ansehen konnten nicht geladen werden.',
 	'api.viewAsFailed': 'Die Rolle konnte nicht gewechselt werden.',
-	'api.tourSaveFailed': 'Der Stand der Tour konnte nicht gespeichert werden.',
 	'api.signInFailed': 'Anmeldung fehlgeschlagen.',
 	'api.networkError': 'Ein Netzwerkfehler ist aufgetreten. Bitte versuchen Sie es erneut.',
 	'api.notSignedIn': 'Nicht angemeldet',

@@ -299,58 +299,10 @@ export const en = {
 	'account.settingsSubtitle': 'Manage your account and preferences.',
 	'account.sectionAuthentication': 'Authentication',
 	'account.sectionPreferences': 'Preferences',
-	'account.sectionTours': 'Tours',
 	'account.password': 'Password',
 	'account.openItemsInNewTab': 'Open items in new tab',
 	'account.openItemsInNewTabDescription': 'Open links to items in a new browser tab.',
 	'account.loadFailed': 'Could not load your account.',
-	// guided tour
-	'tour.progress': 'Step {step} of {total}',
-	'tour.next': 'Next',
-	'tour.list.title': 'Working with lists',
-	'tour.list.body': 'Most lists work like this one.',
-	'tour.list.sort.title': 'Sort',
-	'tour.list.sort.body':
-		'Click a column header to sort, again to reverse, a third time to reset.',
-	'tour.list.columns.body':
-		'Show, hide and drag columns into order. Drag a header edge to resize.',
-	'tour.list.layouts.body':
-		'Arrow beside "{columns}": save the current columns under a name or apply a saved layout.',
-	'tour.list.filters.body':
-		'Narrow the list by field. Active filters show above the list; click one to remove it.',
-	'tour.list.savedFilters.body':
-		'Set filters, then "{save}" beside them to keep them under a name, optionally with a column layout. Pick saved filters here.',
-	'tour.finish': 'Finish',
-	'tour.skip': 'Skip tour',
-	'tour.start': 'Start tour',
-	'tour.app.title': 'App overview',
-	'tour.welcome.title': 'Welcome to {app}',
-	'tour.welcome.body': 'Here’s a quick look at where to find things.',
-	'tour.dashboard.body': 'Overview of the selected tenant.',
-	'tour.dashboard.scoped':
-		'Start page: your company at a glance, with sites, devices and open tickets.',
-	'tour.nav.organization':
-		"Who works where: the tenant's people and premises, down to floor plans.",
-	'tour.nav.devices': 'The hardware on site: what is installed where and how it is connected.',
-	'tour.nav.catalog':
-		'Shared master data: manufacturers, device types, device roles, rack types and, under MSP, managed bundles, service levels and priorities.',
-	'tour.nav.reports': 'Customize document text and review billing data for managed bundles.',
-	'tour.nav.customization': 'Your saved filters and table layouts.',
-	'tour.nav.integrations':
-		'Connected systems: sync them, link their records and settle differences.',
-	'tour.nav.administration': 'User management, logs and system status.',
-	'tour.quickAdd.title': 'Quick add',
-	'tour.quickAdd.body': 'Create items directly from most sidebar entries.',
-	'tour.tenant.body': 'Shows only data of the selected tenant or group.',
-	'tour.tenant.title': 'Tenant selection',
-	'tour.tenant.fixedTitle': 'Your company',
-	'tour.tenant.fixed': 'Everything you see belongs to this company.',
-	'tour.ticket.body':
-		'Create a ticket. Device and employee details are filled in when available.',
-	'tour.search.body': 'Find items, pages and actions. Shortcut: {key}.',
-	'tour.help.body': 'Open the documentation for this page.',
-	'tour.account.body':
-		'Language, password and other preferences. The tour can be restarted here.',
 	'viewAs.section': 'View as role',
 	'viewAs.role': 'Role',
 	'viewAs.description': 'Roles without permissions beyond your own. Ends on sign-out.',
@@ -2241,7 +2193,6 @@ export const en = {
 	'api.passwordChangeFailed': 'Changing the password failed.',
 	'api.viewAsRolesFailed': 'Could not load the roles to view as.',
 	'api.viewAsFailed': 'Could not switch the role.',
-	'api.tourSaveFailed': 'Could not save the tour state.',
 	'api.signInFailed': 'Sign-in failed.',
 	'api.networkError': 'A network error occurred. Please try again.',
 	'api.notSignedIn': 'Not signed in',

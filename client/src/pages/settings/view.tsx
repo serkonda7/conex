@@ -1,16 +1,10 @@
 /**
  * /settings — the signed-in user's own account settings: read-only identity,
  * UI language, the "open items in a new tab" preference, a self-service
- * password change, "view as role" and starting the guided tours. Available to every signed-in user, so
- * the section needs no permission beyond the session.
+ * password change and "view as role". Available to every signed-in user, so the
+ * section needs no permission beyond the session.
  */
-import {
-	IconAdjustments,
-	IconEye,
-	IconLock,
-	IconRoute,
-	IconShieldCheck,
-} from '@tabler/icons-solidjs'
+import { IconAdjustments, IconEye, IconLock, IconShieldCheck } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { createResource, createSignal, createUniqueId, For, type JSX, Show } from 'solid-js'
 import {
@@ -22,13 +16,11 @@ import {
 } from '../../api/auth'
 import { LanguageSwitcher } from '../../app/language_switcher'
 import { PasswordDialog } from '../../app/password_dialog'
-import { startTour } from '../../app/tour'
 import { InlineError, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
-import { startListTour } from '../../components/list_tour'
 import { t } from '../../i18n'
 import { openItemsInNewTab, setOpenItemsInNewTab } from '../../lib/preferences'
-import { can, updateSessionUser } from '../../lib/session'
+import { updateSessionUser } from '../../lib/session'
 
 /**
  * "View as role": try the app with the permissions of a role that grants
@@ -198,29 +190,6 @@ export function SettingsPage(): JSX.Element {
 									/>
 								</span>
 							</dd>
-						</dl>
-					</section>
-
-					<section aria-label={t('account.sectionTours')}>
-						<h4>
-							<IconRoute class="settings-icon-tours" size={16} aria-hidden="true" />
-							<span>{t('account.sectionTours')}</span>
-						</h4>
-						<dl>
-							<dt>{t('tour.app.title')}</dt>
-							<dd>
-								<button type="button" onClick={startTour}>
-									<IconLabel icon={IconRoute}>{t('tour.start')}</IconLabel>
-								</button>
-							</dd>
-							<Show when={can('view')}>
-								<dt>{t('tour.list.title')}</dt>
-								<dd>
-									<button type="button" onClick={startListTour}>
-										<IconLabel icon={IconRoute}>{t('tour.start')}</IconLabel>
-									</button>
-								</dd>
-							</Show>
 						</dl>
 					</section>
 

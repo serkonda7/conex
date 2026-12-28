@@ -526,6 +526,13 @@
       "when": 1798038162719,
       "tag": "0074_clusters",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798152235253,
+      "tag": "0075_drop_users_tour_version",
+      "breakpoints": true
     }
   ]
 }

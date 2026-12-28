@@ -206,7 +206,7 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 		<Show
 			when={!props.scoped}
 			fallback={
-				<span class="app-tenant-context app-tenant-context-fixed" data-tour="tenant">
+				<span class="app-tenant-context app-tenant-context-fixed">
 					<span class="visually-hidden">{t('app.tenantContext')}: </span>
 					<span class="app-tenant-context-label">
 						{contextTenantRows()[0]?.name ?? '…'}
@@ -214,7 +214,7 @@ export function TenantContextSelector(props: { scoped: boolean; canAdd: boolean 
 				</span>
 			}
 		>
-			<div class="app-tenant-context" ref={root} data-tour="tenant">
+			<div class="app-tenant-context" ref={root}>
 				<button
 					type="button"
 					class="app-tenant-context-button"
