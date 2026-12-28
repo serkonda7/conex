@@ -4549,6 +4549,75 @@ tbody .plan-button:hover {
 	align-items: start;
 }
 
+/* Location detail: a static crop of the floor plan, linking to it. */
+.plan-preview {
+	margin-bottom: 1.1rem;
+}
+
+.location-overview {
+	container: location-overview / inline-size;
+}
+
+/* Two columns: images move under the spec sheet, beside the preview. DOM order
+   keeps the preview above the images when stacked. */
+@container location-overview (min-width: 50rem) {
+	.detail-overview:has(> .plan-preview) {
+		grid-template-rows: auto 1fr;
+	}
+
+	.detail-overview > .plan-preview {
+		grid-area: 1 / 2 / span 2;
+	}
+
+	.detail-overview:has(> .plan-preview) > .location-images {
+		grid-area: 2 / 1;
+	}
+}
+
+.plan-preview-card {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	padding: 0.3rem;
+	background-color: var(--bg-surface);
+	border: 1px solid var(--border);
+	border-radius: 0.35rem;
+}
+
+.plan-preview-card:hover {
+	border-color: var(--primary);
+	text-decoration: none;
+}
+
+.plan-preview-figure {
+	position: relative;
+	aspect-ratio: 16 / 9;
+	overflow: hidden;
+	color: var(--text);
+	border-radius: 0.25rem;
+	pointer-events: none;
+}
+
+.plan-preview-figure .floorplan-marker {
+	transform: translate(-50%, -50%);
+	height: 1.25rem;
+}
+
+.plan-preview-figure .floorplan-marker:not(.floorplan-marker-jack, .floorplan-marker-jack-compact) {
+	width: 1.25rem;
+}
+
+.plan-preview-label {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	padding: 0 0.2rem;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: var(--font-size-sm);
+	color: var(--text-secondary);
+}
+
 /* Spec sheet as one column: groups split by horizontal rules instead of bars. */
 .spec-sheet.stacked {
 	grid-template-columns: minmax(0, 1fr);
