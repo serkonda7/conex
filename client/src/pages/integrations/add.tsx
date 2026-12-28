@@ -38,7 +38,7 @@ export function IntegrationAddPage(): JSX.Element {
 			optionalName: true,
 			validate: () => validateIntegrationForm(provider, fields),
 			save: () => create_integration(createBody(provider, fields)),
-			navigateTo: '/integrations',
+			navigateTo: '/integrations/connections',
 		})
 	}
 

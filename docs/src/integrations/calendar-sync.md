@@ -80,7 +80,7 @@ Testpostfach außerhalb der Techniker ist dann erfolgreich.
 
 
 ## 3. conex einrichten
-**Integrationen → Outlook-Kalendersynchronisation** (Berechtigung
+**Integrationen → Verbindungen → Outlook-Kalendersynchronisation** (Berechtigung
 `integrations.manage`):
 
 1. **Einrichten** klicken (später die Karte öffnen, Reiter **Einstellungen**),

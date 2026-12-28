@@ -56,7 +56,7 @@ export function ProviderSettings(props: { integration: IntegrationJson }): JSX.E
 		}
 		const res = await remove.run(() => delete_integration(props.integration.provider))
 		if (res) {
-			forgetDeleted(`/integrations/${props.integration.id}`, '/integrations')
+			forgetDeleted(`/integrations/${props.integration.id}`, '/integrations/connections')
 		}
 	}
 

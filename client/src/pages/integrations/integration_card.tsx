@@ -1,5 +1,5 @@
 /**
- * One integration on /integrations, top to bottom: icon tile, name and a
+ * One integration on /integrations/connections, top to bottom: icon tile, name and a
  * few-word description; one state pill (Connected, Syncing…, Connection
  * failed, Disabled) plus yellow warning pills for problems that keep the
  * connection working, followed in the same row by when it last synced
@@ -122,23 +122,6 @@ export function LastRunTime(props: { run: RunSummary | null }): JSX.Element {
 }
 
 /**
- * "Data as of …" at the end of a page header (report, matching): when the
- * shown data was last synced. `at` undefined = still loading (nothing shown),
- * null = never synced.
- */
-export function DataAsOf(props: { at: number | null | undefined }): JSX.Element {
-	return (
-		<Show when={props.at !== undefined}>
-			<p class="integration-meta page-header-asof">
-				{props.at
-					? t('integration.syncedAt', { time: formatTime(props.at) })
-					: t('integration.neverSynced')}
-			</p>
-		</Show>
-	)
-}
-
-/**
  * The error of the latest sync, when it failed. A failed sync also records
  * its error as the connection error; `shown` is that message, already on the
  * card, so the same text is not listed twice.
@@ -162,10 +145,12 @@ export function LastRunError(props: {
 export function SyncIconButton(props: {
 	syncing: boolean
 	disabled: boolean
+	/** Names what is synced; "Sync now" when omitted. */
+	label?: string
 	onClick: () => void
 }): JSX.Element {
 	const label = (): string =>
-		props.syncing ? t('integration.syncing') : t('integration.syncNow')
+		props.syncing ? t('integration.syncing') : (props.label ?? t('integration.syncNow'))
 	return (
 		<button
 			type="button"

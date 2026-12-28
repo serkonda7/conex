@@ -17,6 +17,7 @@ import {
 import type { ExternalPage } from '../../components/external_system_link'
 import { createDerived, createRowsFor, type QueryResource } from '../../lib/resource'
 import { can } from '../../lib/session'
+import { workspaceHref } from './workspace_href'
 
 /** Configured, enabled integrations visible to users who can manage them. */
 function useIntegrations(): () => IntegrationJson[] {
@@ -155,12 +156,11 @@ export function useEmployeePages(employeeId: () => number): QueryResource<Extern
 	)
 }
 
-/** Consistency report of the provider, narrowed to the tenant (and a finding kind). */
+/** Open issues of the provider, narrowed to the tenant (and a finding kind). */
 export function tenantReportHref(
 	integration: IntegrationJson,
 	tenantId: number,
 	kind?: FindingKind,
 ): string {
-	const query = kind === undefined ? `tenant=${tenantId}` : `tenant=${tenantId}&kind=${kind}`
-	return `/integrations/report?${query}#${integration.provider}`
+	return workspaceHref({ provider: integration.provider, tenant: tenantId, finding: kind })
 }

@@ -1,6 +1,6 @@
 # Terra Cloud Backup
 
-Unter **Integrationen → Terra Cloud Backup** können Benutzer mit globalen
+Unter **Integrationen → Verbindungen → Terra Cloud Backup** können Benutzer mit globalen
 Rechten zur Integrationsverwaltung und Bearbeitung eine CSV-Datei hochladen.
 Der Import benötigt keine Zugangsdaten zu Terra.
 

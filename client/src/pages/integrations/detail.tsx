@@ -11,7 +11,7 @@ import {
 import { Empty, InlineError, Loading } from '../../components/feedback'
 import type { RowMenuAction } from '../../components/list_page'
 import { t } from '../../i18n'
-import { providerDescription, providerLabel } from '../../i18n/labels'
+import { externalTenantLabel, providerDescription, providerLabel } from '../../i18n/labels'
 import { createRecord, useAction } from '../../lib/resource'
 import { usePageMeta } from '../../lib/router'
 import { can, canGlobal, sessionTenantId } from '../../lib/session'
@@ -22,9 +22,8 @@ import { ProviderSettings } from './settings'
 
 /**
  * /integrations/:id — detail page of one provider (design decision 0006): header with
- * status, Enabled switch and "Sync now", then the settings. The consistency report
- * has its own page (/integrations/report); linking objects happens on the
- * cross-integration matching page. "Sync now" follows the tenant selector.
+ * status, Enabled switch and "Sync now", then the settings. Open issues and
+ * links are settled on /integrations. "Sync now" follows the tenant selector.
  */
 export function IntegrationDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -59,7 +58,12 @@ export function IntegrationDetailPage(props: { id: number }): JSX.Element {
 		}
 		if (
 			clean &&
-			!window.confirm(t('integration.confirmFullSync', { name: providerLabel(row.provider) }))
+			!window.confirm(
+				t('integration.confirmFullSync', {
+					name: providerLabel(row.provider),
+					tenants: externalTenantLabel(row.provider, 2),
+				}),
+			)
 		) {
 			return
 		}

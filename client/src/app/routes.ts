@@ -9,7 +9,6 @@
  * (`devices/vm`); the longest matching section wins.
  */
 import {
-	IconArrowsJoin2,
 	IconBell,
 	IconBuildingFactory2,
 	IconBuildingSkyscraper,
@@ -30,7 +29,6 @@ import {
 	IconPackages,
 	IconPlugConnected,
 	IconReceipt2,
-	IconReportAnalytics,
 	IconSettings,
 	IconShieldLock,
 	IconStack3,
@@ -162,14 +160,17 @@ const CalendarSyncDetailPage = lazyPage(() =>
 const IntegrationDetailPage = lazyPage(() =>
 	import('../pages/integrations/detail').then((m) => m.IntegrationDetailPage),
 )
-const MatchingPage = lazyPage(() =>
-	import('../pages/integrations/matching').then((m) => m.MatchingPage),
+const ConnectionsPage = lazyPage(() =>
+	import('../pages/integrations/list').then((m) => m.ConnectionsPage),
 )
-const IntegrationReportPage = lazyPage(() =>
-	import('../pages/integrations/report').then((m) => m.IntegrationReportPage),
+const IntegrationsWorkspacePage = lazyPage(() =>
+	import('../pages/integrations/workspace').then((m) => m.IntegrationsWorkspacePage),
 )
-const IntegrationsPage = lazyPage(() =>
-	import('../pages/integrations/list').then((m) => m.IntegrationsPage),
+const MatchingRedirect = lazyPage(() =>
+	import('../pages/integrations/legacy_redirect').then((m) => m.MatchingRedirect),
+)
+const ReportRedirect = lazyPage(() =>
+	import('../pages/integrations/legacy_redirect').then((m) => m.ReportRedirect),
 )
 const LocationAddPage = lazyPage(() =>
 	import('../pages/locations/add').then((m) => m.LocationAddPage),
@@ -337,6 +338,8 @@ export interface Section {
 	docs?: string
 	/** Permission needed to open the section (and see it in the sidebar); `null` = none. */
 	permission: Permission | null
+	/** Also needed for the add, import, detail and edit pages, when they need more than the list. */
+	itemPermission?: Permission
 	/** Routed but left out of the sidebar (reached another way). */
 	hideInNav?: boolean
 	/** No sidebar "+" shortcut (the add page is reached from the list). */
@@ -590,10 +593,11 @@ export const SECTIONS: readonly Section[] = [
 		path: 'integrations',
 		noun: (n: number): string => tp('entity.integration', n),
 		icon: IconPlugConnected,
-		// One integration per provider.
-		permission: 'integrations.manage',
+		permission: 'integrations.write',
+		// Setup and settings of the connections.
+		itemPermission: 'integrations.manage',
 		hideAddInNav: true,
-		list: IntegrationsPage,
+		list: IntegrationsWorkspacePage,
 		add: IntegrationAddPage,
 		// Settings are a tab of the detail page (design decision 0006): no edit route.
 		detail: IntegrationDetailPage,
@@ -616,24 +620,29 @@ export const SECTIONS: readonly Section[] = [
 		list: CalendarSyncDetailPage,
 	},
 	{
-		// Cross-integration matching of tenants, devices and employees; also
-		// opened from the integrations page and the link boards.
-		path: 'integrations/matching',
-		noun: (): string => t('matching.title'),
-		icon: IconArrowsJoin2,
-		permission: 'integrations.write',
+		// Setup and health of the integrations, opened from the integrations page.
+		path: 'integrations/connections',
+		parent: 'integrations',
+		noun: (): string => t('integration.connections'),
+		permission: 'integrations.manage',
+		hideInNav: true,
 		hideAddInNav: true,
-		list: MatchingPage,
+		list: ConnectionsPage,
 	},
 	{
-		// Consistency report of one integration at a time; also opened from the
-		// integration detail page and a tenant's "Needs attention" list.
-		path: 'integrations/report',
-		noun: (): string => t('integration.viewReport'),
-		icon: IconReportAnalytics,
+		// Former pages; bookmarks continue on the integrations page.
+		path: 'integrations/matching',
+		noun: (n: number): string => tp('entity.integration', n),
 		permission: 'integrations.write',
-		hideAddInNav: true,
-		list: IntegrationReportPage,
+		hideInNav: true,
+		list: MatchingRedirect,
+	},
+	{
+		path: 'integrations/report',
+		noun: (n: number): string => tp('entity.integration', n),
+		permission: 'integrations.write',
+		hideInNav: true,
+		list: ReportRedirect,
 	},
 	{
 		// Reached from the top-bar ticket button and a tenant's open tickets.
@@ -809,9 +818,8 @@ export function canOpenSection(section: Section): boolean {
  * need `edit`, admin sections their own permission.
  */
 export function canAddInSection(section: Section): boolean {
-	return section.permission === null || section.permission === 'view'
-		? can('edit')
-		: can(section.permission)
+	const permission = section.itemPermission ?? section.permission
+	return permission === null || permission === 'view' ? can('edit') : can(permission)
 }
 
 /**
@@ -831,6 +839,9 @@ export function matchRoute(raw: string, checkPermission = true): RouteMatch | nu
 	}
 	if (second === undefined) {
 		return section.list ? { kind: 'list', section, page: section.list } : null
+	}
+	if (checkPermission && section.itemPermission && !can(section.itemPermission)) {
+		return null
 	}
 	if (third === undefined && (second === 'add' || second === 'import')) {
 		const page = section[second]

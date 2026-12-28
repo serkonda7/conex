@@ -1,16 +1,40 @@
 # Datenabgleich der Integrationen
 
-Der Abgleichbericht vergleicht conex mit den Daten der letzten Synchronisierung aus einem
-externen System (**TANSS**, **Octoja** oder **UniFi**) und listet jede Abweichung als *Befund*. Er umfasst
-die Mandanten des ausgewählten Mandantenkontexts und lädt sich neu, wenn der Kontext
-gewechselt wird.
+conex vergleicht seine Daten mit denen der letzten Synchronisierung aus den
+externen Systemen (**TANSS**, **Octoja**, **UniFi** und **Microsoft 365**) und listet jede
+Abweichung als *Befund*. Die Seite **Integrationen** zeigt die Befunde aller Integrationen
+für den ausgewählten Mandantenkontext und lädt sich neu, wenn der Kontext gewechselt wird.
+
+## Seite „Integrationen“
+
+- Die **Kacheln** oben zeigen je Integration die Zahl der Befunde und den Stand der Daten.
+  Ein Klick filtert die Liste.
+- **Offen** listet jedes Objekt mit seinen Befunden aus allen Integrationen; behoben wird
+  direkt in der Zeile. Ohne ausgewählten Mandanten steht hier die Zahl der Befunde je
+  Mandant.
+- **Alle Verknüpfungen** zeigt zu jedem Objekt sein Gegenstück in jeder Integration. Ein
+  Klick auf eine Zelle ändert die Verknüpfung.
+- **Erledigte anzeigen** blendet fertig abgeglichene und ignorierte Objekte ein.
+  Ignorierte lassen sich dort wiederherstellen.
+- **Verbindungen** (Berechtigung `integrations.manage`) enthält Status, Fehler,
+  Einrichtung und Einstellungen der Integrationen.
+
+Änderungen werden sofort gespeichert. Verknüpfen, Ignorieren und Akzeptieren lassen sich
+mit **Rückgängig** zurücknehmen, solange die Meldung sichtbar ist; Importe und Änderungen
+im externen System nicht.
 
 ## Synchronisierung
 
 Jede aktivierte Integration synchronisiert sich alle 30 Minuten automatisch vollständig
 (alle verknüpften Mandanten), sobald der letzte vollständige Lauf 30 Minuten zurückliegt –
-auch wenn dieser fehlgeschlagen ist. Im Modus `offline` entfällt das. Über
-**Jetzt synchronisieren** lässt sich jederzeit zusätzlich ein Lauf starten.
+auch wenn dieser fehlgeschlagen ist. Im Modus `offline` entfällt das. Zusätzliche Läufe
+starten auf der Seite **Integrationen**, für eine Integration über ihre Kachel, für alle
+über **Alle synchronisieren**:
+
+| Umfang                                              | Berechtigungen                                   |
+| --------------------------------------------------- | ------------------------------------------------ |
+| Ausgewählter Mandant                                | `edit` und `integrations.write`                  |
+| Alle Mandanten, **Vollständige Synchronisierung erzwingen** (unter **Verbindungen**) | `edit` und `integrations.manage` |
 
 - **Firmen:** bei der ersten oder einer erzwungenen vollständigen Synchronisierung alle,
   sonst nur die seit der letzten Synchronisierung geänderten. Octoja und UniFi liefern
@@ -58,9 +82,8 @@ werden nur verknüpft und verglichen, nicht in Octoja angelegt oder geändert.
 
 UniFi-Konsolen werden mit Standorten verknüpft, nicht mit Mandanten: jeder Standort mit
 höchstens einer Konsole, ein Mandant also mit einer Konsole je Standort. Die Geräte
-einer Konsole werden nur mit den conex-Geräten ihres Standorts abgeglichen. Der Reiter
-**Standorte verknüpfen** und die Objektart **Standorte** der Zuordnungsseite ersetzen
-für UniFi die Mandantenebene.
+einer Konsole werden nur mit den conex-Geräten ihres Standorts abgeglichen. Die Objektart
+**Standorte** ersetzt für UniFi die Mandantenebene.
 
 Die Anmeldung erfolgt mit einem Site-Manager-API-Schlüssel aus unifi.ui.com. Ein
 Organisationsschlüssel erreicht alle Konsolen der Organisation, ein persönlicher
@@ -137,6 +160,10 @@ abgeglichen.
 
 ## Befunde
 
+**Prüfen** stellt bei einer Abweichung beide Werte gegenüber und bietet an, einen davon zu
+übernehmen. Abweichungen bei Name, Hersteller und Modell lassen sich stattdessen
+**akzeptieren**: Sie bleiben ausgeblendet, bis sich einer der Werte ändert.
+
 ### Verknüpfte Objekte
 
 #### Mandanten
@@ -178,7 +205,7 @@ ein Offboarding). **In conex inaktiv setzen** behebt den Befund.
 | --------------------------- | -------------------------------------------------------------------- |
 | **Mandant nicht verknüpft** | Der Mandant hat keine Firma. Seine Geräte werden nicht geprüft.      |
 | **Standort nicht verknüpft** | Nur UniFi: Der Standort hat keine Konsole. Seine Geräte werden nicht geprüft. Standorte ohne UniFi-Geräte werden ignoriert. |
-| **Firma fehlt in conex**    | Aktive, nicht-private Firma ohne Mandanten (bei UniFi: Konsole ohne Standort). Nur im globalen Bericht. |
+| **Firma fehlt in conex**    | Aktive, nicht-private Firma ohne Mandanten (bei UniFi: Konsole ohne Standort). Nur ohne ausgewählten Mandanten. |
 
 #### Geräte
 
@@ -191,8 +218,8 @@ ein Offboarding). **In conex inaktiv setzen** behebt den Befund.
 #### Mitarbeiter
 
 Aktive TANSS-Mitarbeiter ohne Gegenstück können in conex übernommen oder direkt in
-TANSS inaktiv gesetzt werden. Auch bei einer möglichen Zuordnung ist das Inaktivsetzen
-möglich. Es betrifft alle zugeordneten Firmen; der Zuordnungsvorschlag bleibt erhalten.
+TANSS inaktiv gesetzt werden. Bei einer möglichen Zuordnung steht das
+Inaktivsetzen unter **Andere…**. Es betrifft alle zugeordneten Firmen.
 
 Aktive conex-Mitarbeiter ohne Gegenstück können in TANSS angelegt werden, bei der Firma
 ihres Mandanten, und werden sofort verknüpft. Übernommen werden Name, primäre
@@ -202,7 +229,7 @@ E-Mail-Adresse, Telefon- und Mobilnummer; Anrede und Funktion nicht.
 
 | Befund                   | Bedeutung                                                                                                                                                                                 |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Prioritäts-Tag fehlt** | Kein TANSS-Tag trägt die Bezeichnung der Priorität (`P<rank> - <name>`). Tickets mit dieser Priorität können nicht angelegt werden. Nur im globalen Bericht, nach einer Synchronisierung. |
+| **Prioritäts-Tag fehlt** | Kein TANSS-Tag trägt die Bezeichnung der Priorität (`P<rank> - <name>`). Tickets mit dieser Priorität können nicht angelegt werden. Nur ohne ausgewählten Mandanten, nach einer Synchronisierung. |
 
 ## Gerätezuordnung
 

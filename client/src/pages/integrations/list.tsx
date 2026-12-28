@@ -1,5 +1,5 @@
 import { SegmentedControl } from '@serkonda7/solid-components'
-import { IconLayoutGrid, IconList, IconPlus } from '@tabler/icons-solidjs'
+import { IconArrowLeft, IconLayoutGrid, IconList, IconPlus } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { INTEGRATION_PROVIDERS } from 'shared/src/schemas'
 import { createSignal, For, type JSX, Show } from 'solid-js'
@@ -13,10 +13,10 @@ import {
 import { InlineError, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
 import { t, tp } from '../../i18n'
-import { providerDescription, providerLabel } from '../../i18n/labels'
+import { externalTenantLabel, providerDescription, providerLabel } from '../../i18n/labels'
 import { providerIcon } from '../../lib/icons'
 import { createRecord, createRows } from '../../lib/resource'
-import { navigate } from '../../lib/router'
+import { navigate, usePageMeta } from '../../lib/router'
 import { can, canGlobal } from '../../lib/session'
 import { CalendarSyncCard, calendarNeedsAttention } from './calendar_sync'
 import {
@@ -150,8 +150,21 @@ function ProviderCard(props: {
 									<SyncIconButton
 										syncing={running()}
 										disabled={busy() || !integration().enabled}
+										label={t('integration.syncScope', {
+											scope: t('common.allTenants'),
+										})}
 										onClick={() => props.onSync(false)}
 									/>
+									<Show when={canGlobal('integrations.manage')}>
+										<button
+											type="button"
+											class="btn-small"
+											disabled={busy() || !integration().enabled}
+											onClick={() => props.onSync(true)}
+										>
+											{t('integration.forceFullSync')}
+										</button>
+									</Show>
 								</Show>
 							</Show>
 						}
@@ -188,16 +201,19 @@ function LayoutToggle(): JSX.Element {
 }
 
 /**
- * /integrations — every integration, set up or not, as a card in one grid,
+ * /integrations/connections — setup and health of every integration, apart
+ * from the everyday work on /integrations: set up or not, as a card in one grid,
  * with a grid / list switch (remembered per browser) and a
  * connected / needs-attention summary in the header. A card opens the detail
  * page (an unconfigured one its setup), never a form in place; it has no ⋯
- * menu and no remove action (design decision 0006). Admins set up providers here.
+ * menu and no remove action (design decision 0006). Admins set up providers
+ * here; syncs started here cover all tenants.
  * Outside `live` mode a banner says the integrations are mocked or offline.
  */
-export function IntegrationsPage(): JSX.Element {
+export function ConnectionsPage(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [syncing, setSyncing] = createSignal<IntegrationProvider | null>(null)
+	usePageMeta(() => ({ name: t('integration.connections') }))
 	const [integrations] = createRows(fetch_integrations, setError)
 
 	const configured = (provider: IntegrationProvider): IntegrationJson | undefined =>
@@ -220,7 +236,15 @@ export function IntegrationsPage(): JSX.Element {
 
 	async function handleSync(provider: IntegrationProvider, clean: boolean): Promise<void> {
 		const name = providerLabel(provider)
-		if (clean && !window.confirm(t('integration.confirmFullSync', { name }))) {
+		if (
+			clean &&
+			!window.confirm(
+				t('integration.confirmFullSync', {
+					name,
+					tenants: externalTenantLabel(provider, 2),
+				}),
+			)
+		) {
 			return
 		}
 		setError(null)
@@ -238,7 +262,10 @@ export function IntegrationsPage(): JSX.Element {
 			classList={{ 'integrations-list': integrationLayout() === 'list' }}
 		>
 			<div class="integrations-header">
-				<h2>{tp('entity.integration', 2)}</h2>
+				<button type="button" onClick={() => navigate('/integrations')}>
+					<IconLabel icon={IconArrowLeft}>{t('integration.backToReview')}</IconLabel>
+				</button>
+				<h2>{t('integration.connections')}</h2>
 				<div class="integrations-summary">
 					<Show when={okCount() > 0}>
 						<span>

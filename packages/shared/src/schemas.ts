@@ -4964,7 +4964,7 @@ export const ExternalIgnoreSchema = v.strictObject({
  * `server/src/integrations/links.ts` for the synthetic `external_id`.
  */
 /** Device mismatch fields that may be accepted as they are (naming differences). */
-export const ACCEPTABLE_MISMATCH_FIELDS = ['manufacturer', 'model'] as const
+export const ACCEPTABLE_MISMATCH_FIELDS = ['name', 'manufacturer', 'model'] as const
 
 export type AcceptableMismatchField = (typeof ACCEPTABLE_MISMATCH_FIELDS)[number]
 
@@ -4979,6 +4979,8 @@ export const ExternalAcceptMismatchSchema = v.strictObject({
 	field: v.picklist(ACCEPTABLE_MISMATCH_FIELDS),
 	local: v.nullable(v.pipe(v.string(), v.maxLength(1000))),
 	remote: v.nullable(v.pipe(v.string(), v.maxLength(1000))),
+	/** False takes an earlier acceptance back. */
+	accepted: v.optional(v.boolean(), true),
 })
 
 export const ExternalIgnoreLocalSchema = v.strictObject({

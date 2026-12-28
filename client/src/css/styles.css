@@ -1649,13 +1649,6 @@ tbody tr:last-child td {
 
 /* Consistency finding: field, conex value, external value. Fixed leading
    tracks keep the values aligned across rows; the last one takes the rest. */
-.finding-detail {
-	display: grid;
-	grid-template-columns: 8rem 12rem minmax(8rem, 1fr);
-	gap: 0.5rem;
-	overflow-wrap: anywhere;
-}
-
 .btn-danger:hover {
 	background-color: var(--error-bg);
 	border-color: var(--error);
@@ -6045,21 +6038,13 @@ a.rack-shelf-plate:hover {
 	color: var(--text-secondary);
 }
 
-/* Shared controls of the cross-integration matching page. */
-.link-board-hint {
-	margin: 0 0 0.5rem;
-	color: var(--text-muted);
-	font-size: var(--font-size-sm);
-}
-
 .link-board-detail {
 	display: block;
 	color: var(--text-muted);
 	font-size: var(--font-size-sm);
 }
 
-/* Cross-integration matching: conex objects as rows, one column per
-   integration with a combobox per cell; drafts until the sticky footer saves. */
+/* Links table: conex objects as rows, one column per integration. */
 .matching-heading {
 	flex: 1 1 16rem;
 	min-width: 0;
@@ -6073,16 +6058,6 @@ a.rack-shelf-plate:hover {
 	margin: 0;
 	padding-bottom: 0;
 	border-bottom: none;
-}
-
-.matching-tenant-hint {
-	margin: 0;
-}
-
-.matching-toolbar .link-board-search {
-	flex: 0 1 16rem;
-	width: auto;
-	min-width: 10rem;
 }
 
 /* No inner scrolling: the table, the external objects below it and the page
@@ -6123,11 +6098,6 @@ a.rack-shelf-plate:hover {
 
 .matching-table thead th:last-child {
 	border-top-right-radius: 0.5rem;
-}
-
-.matching-table tfoot td {
-	background-color: var(--bg-raised);
-	font-size: var(--font-size-sm);
 }
 
 .matching-table th,
@@ -6217,244 +6187,251 @@ a.rack-shelf-plate:hover {
 	color: var(--text-muted);
 }
 
-.matching-col {
-	min-width: 17rem;
+/* Counterparts read as text; a click turns the cell into a picker. */
+/* Opening a cell's picker must not move the others: a click on one of them
+   closes it between press and release. */
+.app-content .link-table {
+	min-width: 44rem;
+	table-layout: fixed;
 }
 
-.matching-col-head {
+.link-table tbody tr:has(.matching-object) {
+	height: 3.4rem;
+}
+
+.link-cell,
+.link-picker {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.35rem 0.6rem;
-}
-
-.matching-col-title {
-	font-weight: 600;
-}
-
-.matching-col-count {
-	color: var(--text-muted);
-	font-size: var(--font-size-sm);
-	font-weight: 400;
-	font-variant-numeric: tabular-nums;
-}
-
-.matching-col-bar {
-	height: 0.2rem;
-	margin-top: 0.4rem;
-	overflow: hidden;
-	border-radius: 999px;
-	background-color: var(--bg-hover);
-}
-
-.matching-col-bar > div {
-	height: 100%;
-	border-radius: inherit;
-	background-color: var(--primary);
-	transition: width 0.2s ease;
-}
-
-.matching-suggest-all {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	margin-left: auto;
-	padding: 0.1rem 0.5rem;
-	border: 1px dashed var(--link);
-	border-radius: 999px;
-	background-color: transparent;
-	color: var(--link);
-	font-size: var(--font-size-sm);
-	font-weight: 600;
-}
-
-.matching-suggest-all:hover {
-	border-style: solid;
-	background-color: color-mix(in srgb, var(--link) 12%, transparent);
-}
-
-.matching-pick {
-	display: flex;
-	align-items: center;
-	gap: 0.25rem;
-}
-
-.matching-pick .combobox {
-	flex: 1 1 auto;
-}
-
-.matching-pick .combobox-input {
-	padding-block: 0.3rem;
-}
-
-/* Linked cells read as values, open ones as empty inputs. */
-.matching-pick:has(.combobox-input:placeholder-shown) .combobox-input {
-	border-style: dashed;
-}
-
-.matching-pick.ignored .combobox-input {
-	color: var(--text-muted);
-	font-style: italic;
-}
-
-/* The built-in "ignore" entry (the only one with an icon) reads as muted. */
-.matching-pick .combobox-option:has(.combobox-option-icon) {
-	color: var(--text-muted);
-}
-
-/* Unsaved cell: accent bar on the left edge and an accent border. */
-.matching-cell.changed {
-	box-shadow: inset 3px 0 0 var(--primary);
-}
-
-.matching-cell.changed .combobox-input {
-	border-color: var(--primary);
-}
-
-.matching-suggestion {
-	display: flex;
-	align-items: center;
-	gap: 0.15rem;
-	margin-top: 0.3rem;
-}
-
-.matching-suggestion-accept {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.35rem;
-	min-width: 0;
-	max-width: 100%;
-	padding: 0.15rem 0.5rem;
-	border: 1px dashed var(--link);
-	border-radius: 0.3rem;
-	background-color: color-mix(in srgb, var(--link) 8%, transparent);
-	color: var(--link);
-	font-size: var(--font-size-sm);
-	text-align: left;
-}
-
-.matching-suggestion-accept:hover:not(:disabled) {
-	border-style: solid;
-	background-color: color-mix(in srgb, var(--link) 16%, transparent);
-}
-
-.matching-suggestion-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--text);
-}
-
-.matching-suggestion-via {
-	flex: none;
-	opacity: 0.85;
-}
-
-.matching-suggestion .icon-btn {
-	padding: 0.2rem;
-}
-
-.matching-footer {
-	position: sticky;
-	bottom: 0;
-	z-index: 3;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.5rem 1rem;
-	margin-top: 0.75rem;
-	padding: 0.6rem 0;
-	border-top: 1px solid var(--border);
-	background-color: var(--bg-base);
-}
-
-.matching-summary {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.4rem;
-	padding: 0.2rem 0.7rem;
-	border: 1px solid var(--warning);
-	border-radius: 999px;
-	color: var(--warning);
-	background-color: color-mix(in srgb, var(--warning) 10%, transparent);
-	font-size: var(--font-size-sm);
-	font-weight: 600;
-}
-
-.matching-summary.complete {
-	border-color: var(--success);
-	color: var(--success);
-	background-color: color-mix(in srgb, var(--success) 10%, transparent);
-}
-
-.matching-footer-actions {
-	display: inline-flex;
-	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.5rem;
 }
 
-/* External-only objects, grouped by integration: they have no row to match. */
-.matching-external {
-	margin-top: 1.5rem;
-	/* `#<level>/external` scrolls here: keep the heading below the top bar. */
-	scroll-margin-top: var(--topbar-height);
-}
-
-.matching-external h3 {
-	margin: 0 0 0.25rem;
-}
-
-.matching-external-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-	gap: 1rem;
-	align-items: start;
-}
-
-.matching-external-col {
+.link-picker {
 	min-width: 0;
-	padding: 0.6rem 0.8rem;
+	margin: 0;
+	padding: 0;
+	border: none;
+}
+
+.link-picker .combobox {
+	flex: 1 1 auto;
+}
+
+.link-cell-value {
+	min-width: 0;
+	margin-left: -0.4rem;
+	padding: 0.1rem 0.4rem;
+	border-color: transparent;
+	background-color: transparent;
+	font-weight: 400;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+.link-cell-value:disabled {
+	opacity: 1;
+	cursor: default;
+}
+
+/* Integrations page: one tile per system, both a filter and its sync button. */
+.source-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+	gap: 0.75rem;
+	margin-bottom: 1rem;
+}
+
+.source-tile {
+	display: flex;
+	align-items: center;
 	border: 1px solid var(--border);
 	border-radius: 0.5rem;
 	background-color: var(--bg-surface);
 }
 
-.matching-external-col h4 {
+.source-tile.selected {
+	border-color: var(--primary);
+	box-shadow: 0 0 0 1px var(--primary);
+}
+
+.source-tile-main {
+	flex: 1 1 auto;
 	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.2rem;
+	min-width: 0;
+	padding: 0.6rem 0.8rem;
+	border-color: transparent;
+	background-color: transparent;
+	font-weight: 400;
+	text-align: left;
+}
+
+.source-tile-name {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.source-tile .integration-sync-btn {
+	margin-right: 0.6rem;
+	padding: 0.45rem;
+}
+
+.integrations-workspace .toolbar-row .field {
+	display: flex;
+	align-items: center;
+}
+
+.show-completed {
+	display: inline-flex;
 	align-items: center;
 	gap: 0.4rem;
-	margin: 0 0 0.4rem;
 }
 
-.matching-external-item {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.25rem 0.5rem;
-	padding: 0.2rem 0;
+/* Open issues: the object left, one line per integration right. */
+.issue-bulk {
+	margin-bottom: 0.75rem;
 }
 
-.matching-external-item + .matching-external-item {
+.issue-list {
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background-color: var(--bg-surface);
+}
+
+.issue-list + .issue-list {
+	margin-top: 0.75rem;
+}
+
+.issue-group {
+	display: grid;
+	grid-template-columns: minmax(10rem, 1fr) minmax(0, 3.5fr);
+	gap: 0.25rem 1rem;
+	padding: 0.5rem 0.75rem;
+}
+
+.issue-group + .issue-group {
 	border-top: 1px solid var(--border);
 }
 
-.matching-external-item.inactive {
-	color: var(--text-muted);
-}
-
-.matching-external-name {
-	flex: 1 1 10rem;
+.issue-object {
 	min-width: 0;
+	padding-top: 0.3rem;
+	overflow-wrap: anywhere;
 }
 
-.matching-external-col .btn-small {
-	margin-top: 0.4rem;
+.issue-object > a {
+	font-weight: 600;
 }
 
-.integration-report .row-actions .icon-btn {
-	padding: 0.45rem;
+.issue-object > small {
+	display: block;
+}
+
+.app-content .issue-group > ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.issue-line {
+	display: grid;
+	grid-template-columns: 7rem minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
+	min-height: 2.25rem;
+	padding: 0.2rem 0;
+}
+
+.issue-line + .issue-line {
+	border-top: 1px dashed var(--border);
+}
+
+.issue-provider {
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+}
+
+.issue-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.issue-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+}
+
+.issue-panel {
+	grid-column: 1 / -1;
+	display: grid;
+	gap: 0.6rem;
+	padding: 0.6rem 0.75rem;
+	border-radius: 0.4rem;
+	background-color: var(--bg-raised);
+}
+
+.issue-values {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.75rem;
+	overflow-wrap: anywhere;
+}
+
+.issue-values small {
+	display: block;
+}
+
+.issue-match {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.issue-match .combobox {
+	flex: 1 1 14rem;
+	max-width: 28rem;
+}
+
+.completed-list {
+	margin-top: 1.5rem;
+}
+
+@media (max-width: 48rem) {
+	.issue-group {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.issue-line {
+		grid-template-columns: 5rem minmax(0, 1fr);
+	}
+
+	.issue-line > .issue-buttons {
+		grid-column: 2;
+	}
+}
+
+/* Last write with its Undo; stays in view while the list scrolls. */
+.write-status {
+	position: sticky;
+	bottom: 0.75rem;
+	z-index: 3;
+}
+
+.write-status-bar {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	width: fit-content;
+	margin: 1rem auto 0;
+	padding: 0.4rem 0.8rem;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background-color: var(--bg-raised);
 }
 
 /* Changelog before/after table: changed values tinted red (old) / green (new). */
@@ -7067,11 +7044,6 @@ a.rack-shelf-plate:hover {
 }
 
 /* "Data as of …" shares the header row (right-aligned) instead of taking its own. */
-.page-header-asof {
-	margin-left: auto;
-	white-space: nowrap;
-}
-
 /* User settings: flat key-value groups stacked with horizontal rules, like the
    detail pages' spec sheets — no cards. */
 .settings-page {

@@ -80,7 +80,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
 	{
 		label: 'app.navGroup.integrations',
 		tour: 'tour.nav.integrations',
-		paths: ['integrations', 'integrations/matching', 'integrations/report'],
+		paths: ['integrations'],
 	},
 	{
 		label: 'app.navGroup.administration',
@@ -98,6 +98,9 @@ const NAV_PARENT: Record<string, string> = {
 	priorities: 'managed-bundles',
 	roles: 'users',
 	'devices/vm': 'devices',
+	'integrations/connections': 'integrations',
+	'integrations/terra': 'integrations',
+	'integrations/calendar-sync': 'integrations',
 }
 
 /** Sections shown in a sidebar group: routed lists with an icon. */

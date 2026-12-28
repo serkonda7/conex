@@ -415,9 +415,9 @@ async function scopeCompany(
 /**
  * Integrations: `integrations.manage` configures providers (credentials
  * verified before saving, secrets never returned; enable, remove, test) and
- * runs syncs; `integrations.write` lists them and edits links from the
- * matching and report pages (role form: write = `integrations.write`,
- * manage = both). The reports
+ * syncs all tenants; `integrations.write` lists them, edits links and (with
+ * `edit`) syncs single tenants from the integrations page (role form: write =
+ * `integrations.write`, manage = both). The reports
  * and boards only need `view`. Links of tenants and sites are global-write
  * like tenants themselves; device and employee links follow the object's
  * tenant scope.
@@ -574,14 +574,19 @@ export const integrationsApp = new Hono()
 		vValidator('param', IntegrationParamsSchema, onValidationError),
 		vValidator('query', IntegrationSyncQuerySchema, onValidationError),
 		async (c) => {
+			const query = c.req.valid('query')
+			const clean = query.clean === 'true'
+			const tenant = defaultTenant(c, query.tenant)
+			// One tenant: whoever may match it. All tenants: managers only.
 			// Syncs create and update inventory, so they need `edit` as well.
 			const denied =
-				requirePermission(c, 'integrations.manage') ?? requirePermission(c, 'edit')
+				requirePermission(
+					c,
+					tenant === undefined || clean ? 'integrations.manage' : 'integrations.write',
+				) ?? requirePermission(c, 'edit')
 			if (denied) {
 				return denied
 			}
-			const query = c.req.valid('query')
-			const clean = query.clean === 'true'
 			// Scoped users may only sync their own tenant.
 			const scopeDenied =
 				(clean ? requireGlobalPermission(c, 'integrations.manage') : null) ??
@@ -589,7 +594,6 @@ export const integrationsApp = new Hono()
 			if (scopeDenied) {
 				return scopeDenied
 			}
-			const tenant = defaultTenant(c, query.tenant)
 			if (tenant === undefined && isScoped(c)) {
 				return jsonError(c, 'tenant is required', 400)
 			}
@@ -1105,6 +1109,7 @@ export const integrationsApp = new Hono()
 				input.field,
 				input.local,
 				input.remote,
+				input.accepted,
 			)
 			return sendResult(c, res.map(linkJson))
 		},

@@ -223,7 +223,7 @@ export async function tenantBoard(provider: ProviderId): Promise<LinkBoard> {
 	return {
 		provider,
 		entity_type: level,
-		synced_at: await lastSyncedAt(provider),
+		synced_at: await lastSyncedAt(provider, 'any'),
 		external_tenants: [],
 		local,
 		external,
@@ -406,7 +406,7 @@ export async function deviceBoard(provider: ProviderId, tenantId: number): Promi
 	return {
 		provider,
 		entity_type: 'device',
-		synced_at: await lastSyncedAt(provider),
+		synced_at: await lastSyncedAt(provider, tenantId),
 		external_tenants: companies,
 		local,
 		external,
@@ -485,7 +485,7 @@ export async function employeeBoard(provider: ProviderId, tenantId: number): Pro
 	return {
 		provider,
 		entity_type: 'employee',
-		synced_at: await lastSyncedAt(provider),
+		synced_at: await lastSyncedAt(provider, 'any'),
 		external_tenants: companies,
 		local,
 		external,

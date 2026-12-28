@@ -350,7 +350,8 @@ export async function deleteLink(
 
 /**
  * Accepts a mismatch of a linked device as it is: the report hides it while
- * the conex and external values stay the ones accepted.
+ * the conex and external values stay the ones accepted. `accepted` false takes
+ * that back.
  */
 export async function acceptMismatch(
 	provider: ProviderId,
@@ -358,15 +359,17 @@ export async function acceptMismatch(
 	field: AcceptableMismatchField,
 	local: string | null,
 	remote: string | null,
+	accepted = true,
 ): Promise<Result<ExternalLinkRow, Error>> {
 	const link = await linkOf(provider, 'device', deviceId)
 	if (!link) {
 		return Result.err(new NotFoundError('Link not found'))
 	}
+	const { [field]: _previous, ...others } = link.accepted
 	const row = (
 		await getDb()
 			.update(external_links)
-			.set({ accepted: { ...link.accepted, [field]: { local, remote } } })
+			.set({ accepted: accepted ? { ...others, [field]: { local, remote } } : others })
 			.where(eq(external_links.id, link.id))
 			.returning()
 	)[0]
