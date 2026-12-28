@@ -385,7 +385,9 @@ export interface EntityList<Row> {
 
 /**
  * State of a standard list page: search, sort and the page-specific
- * `filters` form the query for `fetch`. Deletes confirm first and report through `error`. Omit `sort` for endpoints without sorting; `manage` replaces the
+ * `filters` form the query for `fetch`. The search is seeded from the route's
+ * `?q=` query (deep links such as the command palette's filtered lists).
+ * Deletes confirm first and report through `error`. Omit `sort` for endpoints without sorting; `manage` replaces the
  * `edit`/`delete` permissions for admin lists (users, roles). `removeOf`
  * picks the delete call per row for lists mixing kinds (devices and VMs).
  */
@@ -413,7 +415,7 @@ export function useEntityList<
 	const canEdit = (): boolean => can(opts.manage ?? 'edit')
 	const canDelete = (): boolean => can(opts.manage ?? 'delete')
 	const [error, setError] = createSignal<string | null>(null)
-	const [search, setSearch] = createSignal('')
+	const [search, setSearch] = createSignal(queryParam('q'))
 	const { sort, order, handleSort, clearSort } = useSort<Sort>(opts.noun, opts.sort)
 
 	const paged = usePagedList({

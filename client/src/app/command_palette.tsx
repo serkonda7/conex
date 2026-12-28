@@ -2,9 +2,12 @@
  * Command palette (Ctrl+K / ⌘K, or the top-bar search button): one input
  * that jumps to pages, add/import forms and inventory objects. Pages and
  * actions are matched client-side from the route table; objects come from
- * the server's global search, debounced while typing.
+ * the server's global search, debounced while typing. Queries naming device
+ * filters (modules, roles, …) or installed software offer the device list
+ * prefiltered, above all other hits; module data hits link to the object
+ * having it. Without a query, example searches show what can be found.
  */
-import { IconDownload, IconPlus, IconSearch } from '@tabler/icons-solidjs'
+import { IconDownload, IconFilter, IconPlus, IconSearch } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { formatDeviceId } from 'shared/src/schemas'
 import type { InputEventAndTarget } from 'shared/src/types'
@@ -21,10 +24,20 @@ import {
 	onMount,
 	Show,
 } from 'solid-js'
+import { fetch_device_roles } from '../api/device_roles'
 import { type GlobalSearchResponse, search_objects } from '../api/search'
 import { type PluralKey, t, tp } from '../i18n'
+import { moduleLabel } from '../i18n/labels'
+import { createRowsFor } from '../lib/resource'
 import { goTo, navigate, opensInNewTab } from '../lib/router'
 import { can } from '../lib/session'
+import {
+	deviceFacets,
+	type FilterFacet,
+	type FilterSuggestion,
+	filteredDevicesHref,
+	suggestFilters,
+} from './palette_filters'
 import { canAddInSection, canOpenSection, routeSection, SECTIONS, type Section } from './routes'
 
 /** Delay after the last keystroke before the server is searched. */
@@ -45,7 +58,10 @@ interface PaletteItem {
 	detail?: string
 	/** Owning tenant of an object hit, at the right end. */
 	tenant?: string
-	href: string
+	/** Target; absent for example searches. */
+	href?: string
+	/** Example search: choosing the item enters this query. */
+	query?: string
 	icon?: Component<{ size?: number }>
 	/** Extra words the item matches without showing them (`+` for add forms). */
 	keywords?: string
@@ -89,6 +105,40 @@ function isAddQuery(query: string): boolean {
 	return query.trim().startsWith('+')
 }
 
+/** Example searches shown without a query, limited to what the user may open. */
+function exampleGroup(): PaletteGroup {
+	const examples: { query: string; detail: string }[] = []
+	if (can('view') && canOpenDevices()) {
+		examples.push(
+			{ query: t('palette.exampleFilter'), detail: t('palette.exampleFilterHint') },
+			{ query: 'Veeam', detail: t('palette.exampleSoftwareHint') },
+			{ query: '192.168.', detail: t('palette.exampleAddressHint') },
+		)
+	}
+	const page = SECTIONS.find((s) => s.list && !s.hideInNav && canOpenSection(s))
+	if (page) {
+		examples.push({
+			query: page.navLabel?.() ?? page.noun(2),
+			detail: t('palette.examplePageHint'),
+		})
+	}
+	const devices = routeSection('/devices')
+	if (devices?.add && canOpenSection(devices) && canAddInSection(devices)) {
+		examples.push({ query: `+ ${devices.noun(1)}`, detail: t('palette.exampleAddHint') })
+	}
+	return {
+		key: 'examples',
+		label: t('palette.examples'),
+		items: examples.map(({ query, detail }) => ({
+			key: `example:${query}`,
+			label: query,
+			detail,
+			query,
+			icon: IconSearch,
+		})),
+	}
+}
+
 /** Section lists the user may open, then their add/import forms. */
 function commandGroups(query: string): PaletteGroup[] {
 	const words = queryWords(query)
@@ -125,22 +175,82 @@ function commandGroups(query: string): PaletteGroup[] {
 			})
 		}
 	}
-	const groups: PaletteGroup[] = [
+	return [
 		{
 			key: 'pages',
 			label: t('palette.pages'),
 			items: pages.filter((i) => matches(i, words)),
 		},
-	]
-	// Without a query the actions would only bury the pages.
-	if (words.length > 0) {
-		groups.push({
+		{
 			key: 'actions',
 			label: t('palette.actions'),
 			items: actions.filter((i) => matches(i, words)),
-		})
+		},
+	]
+}
+
+function canOpenDevices(): boolean {
+	const section = routeSection('/devices')
+	return section !== null && canOpenSection(section)
+}
+
+/** Device list prefiltered by the query's facets, then by each software hit. */
+function filterGroup(
+	query: string,
+	roles: Parameters<typeof deviceFacets>[0],
+	software: readonly { name: string }[],
+): PaletteGroup {
+	const group: PaletteGroup = { key: 'filters', label: t('palette.filtered'), items: [] }
+	if (query.trim() === '' || isAddQuery(query) || !canOpenDevices()) {
+		return group
 	}
-	return groups
+	const suggestions = suggestFilters(query, deviceFacets(roles), {
+		filler: t('palette.fillerWords').split(' '),
+		objects: [tp('entity.device', 1), tp('entity.device', 2)],
+	})
+	const links = [
+		...suggestions.map(({ href, facets, search }: FilterSuggestion) => {
+			const filters = facets.map((f: FilterFacet) => f.label).join(' · ')
+			const label =
+				search === ''
+					? t('palette.filteredDevices', { filters })
+					: t('palette.filteredDevicesSearch', { filters, search })
+			return { href, label }
+		}),
+		...software.map(({ name }) => ({
+			href: filteredDevicesHref([
+				['module', 'software'],
+				['q', name],
+			]),
+			label: t('palette.devicesWith', { name }),
+		})),
+	]
+	const byHref = new Map(links.map((link) => [link.href, link.label]))
+	group.items = [...byHref].map(([href, label]) => ({
+		key: `filter:${href}`,
+		label,
+		href,
+		icon: IconFilter,
+	}))
+	return group
+}
+
+/** Module data hits, one per object and module, linking to the object. */
+function moduleGroup(hits: GlobalSearchResponse['modules']['items']): PaletteGroup {
+	const icon = sectionIcon(routeSection('/devices'))
+	return {
+		key: 'modules',
+		label: t('module.sheet'),
+		items: (canOpenDevices() ? hits : []).map((hit) => ({
+			key: `modules:${hit.kind}:${hit.id}:${hit.module}`,
+			label: hit.name,
+			detail: t('palette.moduleMatch', { module: moduleLabel(hit.module), match: hit.match }),
+			tenant: hit.tenant_name ?? t('common.noTenant'),
+			href: hit.kind === 'vm' ? `/devices/vm/${hit.id}` : `/devices/${hit.id}`,
+			icon,
+			isItem: true,
+		})),
+	}
 }
 
 /** Server hits grouped by entity, linking to their detail pages. */
@@ -181,6 +291,7 @@ function resultGroups(res: GlobalSearchResponse): PaletteGroup[] {
 			})),
 		),
 		group('vms', 'entity.virtualMachine', '/devices/vm', res.virtual_machines.items),
+		moduleGroup(res.modules.items),
 		group('clusters', 'entity.cluster', '/clusters', res.clusters.items),
 		group('racks', 'entity.rack', '/racks', res.racks.items),
 		group('sites', 'entity.site', '/sites', res.sites.items),
@@ -225,6 +336,11 @@ export function CommandPalette(props: {
 	let dialog: HTMLDialogElement | undefined
 	let input: HTMLInputElement | undefined
 	let list: HTMLDivElement | undefined
+	// Role names for the filtered lists, loaded once the palette is first used.
+	const [opened, setOpened] = createSignal(false)
+	const loadRoles = (_: true): ReturnType<typeof fetch_device_roles> => fetch_device_roles()
+	// Without an error sink: a failed load only drops the role filters.
+	const [roles] = createRowsFor(() => opened() && can('view') && canOpenDevices(), loadRoles)
 
 	onMount(() => {
 		const onShortcut = (e: KeyboardEvent): void => {
@@ -245,6 +361,7 @@ export function CommandPalette(props: {
 
 	createEffect(() => {
 		if (props.open) {
+			setOpened(true)
 			setQuery('')
 			setActive(0)
 			if (!dialog?.open) {
@@ -296,7 +413,14 @@ export function CommandPalette(props: {
 
 	const groups = createMemo((): IndexedGroup[] => {
 		const res = results()
-		const all = [...commandGroups(query()), ...(res ? resultGroups(res) : [])]
+		const all =
+			query().trim() === ''
+				? [exampleGroup()]
+				: [
+						filterGroup(query(), roles() ?? [], res?.software.items ?? []),
+						...commandGroups(query()),
+						...(res ? resultGroups(res) : []),
+					]
 		let index = 0
 		return all
 			.filter((group) => group.items.length > 0)
@@ -318,7 +442,19 @@ export function CommandPalette(props: {
 		props.setOpen(false)
 	}
 
+	function enterExample(example: string): void {
+		setQuery(example)
+		input?.focus()
+	}
+
 	function open(item: PaletteItem, newTab: boolean): void {
+		if (item.query !== undefined) {
+			enterExample(item.query)
+			return
+		}
+		if (item.href === undefined) {
+			return
+		}
 		close()
 		// Commands (add, go to a section) stay in this tab; object hits follow
 		// the same preference as a plain click on their detail link.
@@ -417,8 +553,12 @@ export function CommandPalette(props: {
 											// pointerdown keeps focus in the input.
 											onPointerDown={(e: PointerEvent) => e.preventDefault()}
 											onClick={(e: MouseEvent): void => {
-												close()
-												goTo(e, item.href)
+												if (item.query !== undefined) {
+													enterExample(item.query)
+												} else if (item.href !== undefined) {
+													close()
+													goTo(e, item.href)
+												}
 											}}
 										>
 											<span aria-hidden="true" class="command-palette-icon">

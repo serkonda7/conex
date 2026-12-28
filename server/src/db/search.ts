@@ -1,10 +1,12 @@
 import { and, asc, eq, exists, or, type SQL, sql } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
+import type { ModuleKey, ModuleTarget } from 'shared/src/schemas'
 import {
 	clusters,
 	devices,
 	hasPortAddress,
 	interfaces,
+	object_modules,
 	racks,
 	sites,
 	tenants,
@@ -18,6 +20,7 @@ import {
 	scopeCondition,
 	searchCondition,
 } from './list'
+import { installedSoftware, moduleTextMatch } from './object_modules'
 
 interface SearchGroup<T> {
 	items: T[]
@@ -31,6 +34,17 @@ interface TenantHit {
 	tenant_name: string | null
 }
 
+/** Object with matching module data; `match` is the matched text. */
+export interface ModuleHit {
+	kind: ModuleTarget
+	/** Device or VM id. */
+	id: number
+	name: string
+	module: ModuleKey
+	match: string
+	tenant_name: string | null
+}
+
 export interface GlobalSearchResponse {
 	q: string
 	tenants: SearchGroup<{ id: number; name: string }>
@@ -39,9 +53,15 @@ export interface GlobalSearchResponse {
 	devices: SearchGroup<TenantHit & { device_id: string | null }>
 	virtual_machines: SearchGroup<TenantHit>
 	clusters: SearchGroup<TenantHit>
+	/** Distinct names of installed software, most widespread first. */
+	software: SearchGroup<{ name: string }>
+	/** One hit per object and module. */
+	modules: SearchGroup<ModuleHit>
 }
 
 const GROUP_LIMIT = 10
+const SOFTWARE_LIMIT = 5
+const MATCH_LENGTH = 80
 
 /** Matches a MAC or IP address of a port (`interfaces` / `vm_interfaces` columns). */
 function addressCondition(
@@ -57,16 +77,91 @@ function addressCondition(
 	)
 }
 
+/** One line of at most `MATCH_LENGTH` characters around the match, cuts marked `…`. */
+function excerpt(text: string, query: string): string {
+	const line = text.replace(/[\r\n\t]+/g, ' ').trim()
+	if (line.length <= MATCH_LENGTH) {
+		return line
+	}
+	const width = MATCH_LENGTH - 2
+	const at = Math.max(line.toLowerCase().indexOf(query.toLowerCase()), 0)
+	// Center the match, never starting past it.
+	const before = Math.max(Math.floor((width - query.length) / 2), 0)
+	const start = Math.max(Math.min(at - before, line.length - width), 0)
+	const end = start + width
+	return `${start > 0 ? '…' : ''}${line.slice(start, end)}${end < line.length ? '…' : ''}`
+}
+
 function groupOf<T>(items: T[]): SearchGroup<T> {
 	return { items, total: items.length }
 }
 
 /**
- * Cross-entity substring search over name/device_id/serial columns, backing
- * the client's command palette. Only entities with a detail page are searched.
+ * Tenant of the object an `object_modules` row (`"om"`) belongs to; both
+ * queries below join `devices` and `virtual_machines` for it.
+ */
+const moduleTenant: SQL = sql`case when "om"."device_id" is not null
+	then ${devices.tenant_id} else ${virtual_machines.tenant_id} end`
+
+/** Names of installed software matching `query`, grouped ignoring case. */
+function searchSoftware(
+	query: string,
+	scopeTenantIds: readonly number[] | undefined,
+): Promise<{ name: string }[]> {
+	return getDb()
+		.select({ name: sql<string>`mode() within group (order by "app"."name")` })
+		.from(sql`${object_modules} as "om" cross join ${installedSoftware()} as "app"`)
+		.leftJoin(devices, eq(devices.id, sql`"om"."device_id"`))
+		.leftJoin(virtual_machines, eq(virtual_machines.id, sql`"om"."virtual_machine_id"`))
+		.where(
+			and(
+				searchCondition(query, [sql`"app"."name"`]),
+				scopeCondition(moduleTenant, scopeTenantIds),
+			),
+		)
+		.groupBy(sql`lower("app"."name")`)
+		.orderBy(
+			sql`count(distinct ("om"."device_id", "om"."virtual_machine_id")) desc`,
+			sql`lower("app"."name")`,
+		)
+		.limit(SOFTWARE_LIMIT)
+}
+
+/** Devices and VMs with module text matching `query`. */
+async function searchModules(
+	query: string,
+	scopeTenantIds: readonly number[] | undefined,
+): Promise<ModuleHit[]> {
+	const name = sql<string>`coalesce(${devices.name}, ${virtual_machines.name})`
+	const id = sql<number>`coalesce("om"."device_id", "om"."virtual_machine_id")`
+	const rows = await getDb()
+		.select({
+			kind: sql<ModuleTarget>`case when "om"."device_id" is not null then 'device' else 'vm' end`,
+			id,
+			name,
+			module: sql<ModuleKey>`"om"."module"`,
+			match: sql<string>`"hit"."value"`,
+			tenant_name: tenants.name,
+		})
+		.from(sql`${object_modules} as "om" cross join ${moduleTextMatch(query)} as "hit"`)
+		.leftJoin(devices, eq(devices.id, sql`"om"."device_id"`))
+		.leftJoin(virtual_machines, eq(virtual_machines.id, sql`"om"."virtual_machine_id"`))
+		.leftJoin(tenants, eq(tenants.id, moduleTenant))
+		.where(scopeCondition(moduleTenant, scopeTenantIds))
+		.orderBy(asc(name), asc(id), sql`"om"."device_id"`, sql`"om"."module"`)
+		.limit(GROUP_LIMIT)
+	return rows.map((row) => ({ ...row, match: excerpt(row.match, query) }))
+}
+
+/**
+ * Cross-entity substring search over name/device_id/serial columns, port
+ * addresses and module data of devices and VMs, backing the client's command
+ * palette. Only entities with a detail page are searched; `software` lists
+ * installed application names instead.
  * Tenants are documentation labels only, so one flat query spans every
- * group — no row-level isolation applies. Each group caps at 10 hits;
- * an empty query returns empty groups instead of the whole inventory.
+ * group — no row-level isolation applies. Each group caps at 10 hits
+ * (`software` at 5); an empty query returns empty groups instead of the whole
+ * inventory.
  *
  * `scopeTenantIds` limits scoped editors/viewers to their tenants, strictly:
  * the tenants group returns only the scope tenants, the other groups return
@@ -86,13 +181,24 @@ export async function globalSearch(
 			devices: groupOf([]),
 			virtual_machines: groupOf([]),
 			clusters: groupOf([]),
+			software: groupOf([]),
+			modules: groupOf([]),
 		}
 	}
 	const db = getDb()
 	const inScope = (column: PgColumn): SQL | undefined => scopeCondition(column, scopeTenantIds)
 
 	// Independent groups: run them concurrently.
-	const [tenantRows, siteRows, rackRows, deviceRows, vmRows, clusterRows] = await Promise.all([
+	const [
+		tenantRows,
+		siteRows,
+		rackRows,
+		deviceRows,
+		vmRows,
+		clusterRows,
+		softwareRows,
+		moduleRows,
+	] = await Promise.all([
 		db
 			.select({ id: tenants.id, name: tenants.name })
 			.from(tenants)
@@ -185,6 +291,8 @@ export async function globalSearch(
 			.where(and(searchCondition(query, [clusters.name]), inScope(clusters.tenant_id)))
 			.orderBy(asc(clusters.name), asc(clusters.id))
 			.limit(GROUP_LIMIT),
+		searchSoftware(query, scopeTenantIds),
+		searchModules(query, scopeTenantIds),
 	])
 
 	return {
@@ -195,5 +303,7 @@ export async function globalSearch(
 		devices: groupOf(deviceRows),
 		virtual_machines: groupOf(vmRows),
 		clusters: groupOf(clusterRows),
+		software: groupOf(softwareRows),
+		modules: groupOf(moduleRows),
 	}
 }

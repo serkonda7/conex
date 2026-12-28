@@ -838,12 +838,17 @@ tbody tr:last-child td {
 	white-space: nowrap;
 }
 
+/* Takes the room the label leaves, keeping a readable rest. */
 .command-palette-detail {
-	margin-left: auto;
 	padding-left: 0.75rem;
-	flex-shrink: 0;
+	flex: 1 1 0;
+	min-width: 4rem;
 	color: var(--text-muted);
 	font-size: var(--font-size-sm);
+	text-align: right;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* Tenant of an object hit: a pill at the right end, after the detail. */
