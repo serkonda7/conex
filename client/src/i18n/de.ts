@@ -1465,10 +1465,9 @@ export const de: Messages = {
 	'savedFilter.empty':
 		'Noch keine gespeicherten Filter. Speichern Sie einen im Tab „Gespeicherte Filter“ einer Liste.',
 	'savedFilter.editTitle': 'Gespeicherten Filter bearbeiten: {name}',
-	'savedFilter.parametersHint':
-		'JSON-Objekt aus Filterschlüsseln und ihren Werten (Text oder Liste von Texten), wie die Liste sie speichert.',
-	'savedFilter.invalidParameters':
-		'Parameter müssen ein JSON-Objekt sein, dessen Werte Text oder Listen von Text sind.',
+	'savedFilter.valueUnavailable': '{value} (nicht verfügbar)',
+	'savedFilter.isNot': '{label} ist nicht',
+	'savedFilter.unknownParameter': 'Kein Filter dieser Liste. Bei Bedarf entfernen.',
 
 	'savedLayout.columns': 'Spalten',
 	'savedLayout.layout': 'Layout',

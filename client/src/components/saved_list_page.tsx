@@ -17,9 +17,9 @@ import { MoreActionsButton } from './more_actions_button'
 
 /**
  * The part of a saved-list page that differs per kind (filters, layouts).
- * `X` is the value of the edit dialog's optional extra field.
+ * `P` is what the edit dialog changes besides the name.
  */
-export interface SavedListPageConfig<E extends SavedListEntryBase, P, X = undefined> {
+export interface SavedListPageConfig<E extends SavedListEntryBase, P> {
 	/** Page heading. */
 	title: string
 	/** Lower-case noun, singular for 1. */
@@ -30,30 +30,20 @@ export interface SavedListPageConfig<E extends SavedListEntryBase, P, X = undefi
 	remove: (entry: E) => Promise<Result<unknown, Error>>
 	/** The columns showing an entry's payload. */
 	payloadColumns: { key: string; label: string; render: (entry: E) => JSX.Element }[]
-	/** The edit dialog's raw JSON payload field. */
 	edit: {
 		title: (name: string) => string
 		/** Prefix of the dialog's field ids. */
 		idPrefix: string
-		label: string
-		hint: string
-		invalid: string
-		rows: number
-		payloadOf: (entry: E) => P
-		/** Checks the parsed JSON object; null when it is not a valid payload. */
-		parse: (raw: Record<string, unknown>) => P | null
-		/**
-		 * A field below the name, created once per dialog; its `value()` is
-		 * handed to `save`.
-		 */
-		extra?: (entry: E) => { field: JSX.Element; value: () => X }
-		save: (
-			entry: E,
-			name: string,
-			payload: P,
-			extra: X | undefined,
-		) => Promise<Result<unknown, Error>>
+		/** The fields below the name, created once per dialog. */
+		fields: (entry: E, onError: (message: string | null) => void) => PayloadFields<P>
+		save: (entry: E, name: string, payload: P) => Promise<Result<unknown, Error>>
 	}
+}
+
+/** Fields of an edit dialog and their current value, or why it is invalid. */
+export interface PayloadFields<P> {
+	fields: JSX.Element
+	value: () => Result<P, Error>
 }
 
 function parseJsonObject(raw: string): Record<string, unknown> | null {
@@ -68,35 +58,62 @@ function parseJsonObject(raw: string): Record<string, unknown> | null {
 		: null
 }
 
+/** A single field editing the payload as raw JSON. */
+export function jsonPayloadField<P>(opts: {
+	id: string
+	label: string
+	hint: string
+	invalid: string
+	rows: number
+	payload: P
+	/** Checks the parsed JSON object; null when it is not a valid payload. */
+	parse: (raw: Record<string, unknown>) => P | null
+}): PayloadFields<P> {
+	const [text, setText] = createSignal(JSON.stringify(opts.payload, null, 2))
+	return {
+		fields: (
+			<>
+				<TextAreaField
+					id={opts.id}
+					label={opts.label}
+					rows={opts.rows}
+					value={text()}
+					onInput={setText}
+				/>
+				<Hint>{opts.hint}</Hint>
+			</>
+		),
+		value: () => {
+			const raw = parseJsonObject(text())
+			const parsed = raw === null ? null : opts.parse(raw)
+			return parsed === null ? Result.err(new Error(opts.invalid)) : Result.ok(parsed)
+		},
+	}
+}
+
 function rowKey(entry: SavedListEntryBase): string {
 	return `${entry.table}/${entry.position}`
 }
 
-/** Renames a saved entry or edits its raw payload (JSON). */
-function EditSavedEntryDialog<E extends SavedListEntryBase, P, X>(props: {
+/** Renames a saved entry or edits its payload. */
+function EditSavedEntryDialog<E extends SavedListEntryBase, P>(props: {
 	entry: E
-	edit: SavedListPageConfig<E, P, X>['edit']
+	edit: SavedListPageConfig<E, P>['edit']
 	on_close: () => void
 }): JSX.Element {
 	const [name, setName] = createSignal(props.entry.name)
-	const [payload, setPayload] = createSignal(
-		JSON.stringify(props.edit.payloadOf(props.entry), null, 2),
-	)
 	const [error, setError] = createSignal<string | null>(null)
 	const save = useAction(setError)
-	const extra = props.edit.extra?.(props.entry)
+	const payload = props.edit.fields(props.entry, setError)
 
 	async function handleSave(e: SubmitEvent): Promise<void> {
 		e.preventDefault()
-		const raw = parseJsonObject(payload())
-		const parsed = raw === null ? null : props.edit.parse(raw)
-		if (parsed === null) {
-			setError(props.edit.invalid)
+		const value = payload.value()
+		if (Result.isError(value)) {
+			setError(value.error.message)
 			return
 		}
-		const saved = await save.run(() =>
-			props.edit.save(props.entry, name().trim(), parsed, extra?.value()),
-		)
+		const saved = await save.run(() => props.edit.save(props.entry, name().trim(), value.value))
 		if (saved) {
 			props.on_close()
 		}
@@ -114,15 +131,7 @@ function EditSavedEntryDialog<E extends SavedListEntryBase, P, X>(props: {
 					value={name()}
 					onInput={setName}
 				/>
-				{extra?.field}
-				<TextAreaField
-					id={`${props.edit.idPrefix}-payload`}
-					label={props.edit.label}
-					rows={props.edit.rows}
-					value={payload()}
-					onInput={setPayload}
-				/>
-				<Hint>{props.edit.hint}</Hint>
+				{payload.fields}
 				<ModalFormActions
 					disabled={name().trim() === '' || save.pending()}
 					submitLabel={save.pending() ? t('common.saving') : t('common.save')}
@@ -139,8 +148,8 @@ function EditSavedEntryDialog<E extends SavedListEntryBase, P, X>(props: {
  * users: entries are renamed, their payload edited, or deleted. Searchable
  * by name and filterable by table.
  */
-export function SavedListPage<E extends SavedListEntryBase, P, X = undefined>(
-	props: SavedListPageConfig<E, P, X>,
+export function SavedListPage<E extends SavedListEntryBase, P>(
+	props: SavedListPageConfig<E, P>,
 ): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [search, setSearch] = createSignal('')

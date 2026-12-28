@@ -1450,10 +1450,9 @@ export const en = {
 	'savedFilter.noValues': 'No filter values',
 	'savedFilter.empty': 'No saved filters yet. Save one from the "Saved filters" tab of a list.',
 	'savedFilter.editTitle': 'Edit saved filter: {name}',
-	'savedFilter.parametersHint':
-		'JSON object of filter keys and their values (text or a list of texts), as the list stores them.',
-	'savedFilter.invalidParameters':
-		'Parameters must be a JSON object whose values are text or lists of text.',
+	'savedFilter.valueUnavailable': '{value} (unavailable)',
+	'savedFilter.isNot': '{label} is not',
+	'savedFilter.unknownParameter': 'Not a filter of this list. Remove if unused.',
 
 	'savedLayout.columns': 'Columns',
 	'savedLayout.layout': 'Layout',

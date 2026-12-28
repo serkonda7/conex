@@ -150,7 +150,8 @@ export function selectedValues<T extends string>(
 
 /**
  * Multi-choice server-side filter shown in the FilterTable's Filters tab.
- * `value` holds the chosen option values as strings (`[]` = any).
+ * `value` holds the chosen option values as strings (`[]` = any). Lists with
+ * saved filters also need theirs in `pages/saved_filters/fields.tsx`.
  */
 export interface ListFilter {
 	key: string

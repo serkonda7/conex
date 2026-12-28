@@ -8,12 +8,10 @@ import {
 	update_saved_filter,
 } from '../../api/saved_filters'
 import { fetch_saved_layouts } from '../../api/saved_layouts'
-import { SelectField } from '../../components/form'
-import { SavedListPage } from '../../components/saved_list_page'
+import { FormSection, SelectField } from '../../components/form'
+import { type PayloadFields, SavedListPage } from '../../components/saved_list_page'
 import { t, tp } from '../../i18n'
-import { isStringArray } from '../../lib/router'
-
-type Values = SavedFilterJson['values']
+import { FilterValueFields, type Values } from './fields'
 
 /** `key = value` lines of a filter; lists join with commas. */
 function FilterValues(props: { values: Values }): JSX.Element {
@@ -38,18 +36,6 @@ function FilterValues(props: { values: Values }): JSX.Element {
 			</span>
 		</Show>
 	)
-}
-
-/** Checks the parameters JSON: an object of strings or string lists, else null. */
-function parseValues(raw: Record<string, unknown>): Values | null {
-	const values: Values = {}
-	for (const [key, value] of Object.entries(raw)) {
-		if (typeof value !== 'string' && !isStringArray(value)) {
-			return null
-		}
-		values[key] = value
-	}
-	return values
 }
 
 /**
@@ -90,46 +76,61 @@ function LayoutRef(props: { name: string | undefined; names: string[] | undefine
 	)
 }
 
-/** The edit dialog's layout picker over the table's saved layouts; `''` is none. */
-function layoutField(
+/**
+ * The edit dialog's fields: the table's filters and a picker over its saved
+ * layouts.
+ */
+function editFields(
 	entry: SavedFilterEntryJson,
 	names: (table: string) => string[] | undefined,
-): { field: JSX.Element; value: () => string } {
+	onError: (message: string | null) => void,
+): PayloadFields<Omit<SavedFilterJson, 'name'>> {
+	const [values, setValues] = createSignal<Values>(entry.values)
 	const [layout, setLayout] = createSignal(entry.layout ?? '')
-	const options = (): { value: string; label: string }[] => {
-		const known = names(entry.table) ?? []
-		const kept =
-			entry.layout !== undefined && !known.includes(entry.layout)
-				? [
-						{
-							value: entry.layout,
-							label: t('savedFilter.layoutMissing', { name: entry.layout }),
-						},
-					]
-				: []
-		return [...known.map((name) => ({ value: name, label: name })), ...kept]
+	const layoutOptions = (): { value: string; label: string }[] => {
+		const known = names(entry.table)
+		const options = (known ?? []).map((name) => ({ value: name, label: name }))
+		if (entry.layout !== undefined && !known?.includes(entry.layout)) {
+			options.push({
+				value: entry.layout,
+				label: known
+					? t('savedFilter.layoutMissing', { name: entry.layout })
+					: entry.layout,
+			})
+		}
+		return options
 	}
 	return {
-		field: (
-			<SelectField
-				id="saved-filter-layout"
-				label={t('savedFilter.layout')}
-				value={layout()}
-				onChange={setLayout}
-				options={options()}
-				emptyLabel={t('table.noLayout')}
-			/>
+		fields: (
+			<>
+				<SelectField
+					id="saved-filter-layout"
+					label={t('savedFilter.layout')}
+					value={layout()}
+					onChange={setLayout}
+					options={layoutOptions()}
+					emptyLabel={t('table.noLayout')}
+				/>
+				<FormSection title={t('table.filters')}>
+					<FilterValueFields
+						table={entry.table}
+						values={values()}
+						onChange={setValues}
+						onError={onError}
+					/>
+				</FormSection>
+			</>
 		),
-		value: layout,
+		value: () =>
+			Result.ok(layout() ? { values: values(), layout: layout() } : { values: values() }),
 	}
 }
 
 /**
  * /saved-filters — NetBox-style overview of the saved filters of every
  * list, shared by all users. Filters are created from a list's "Saved
- * filters" tab; here they are renamed, their raw parameters edited (for
- * values the table's own filter form cannot reach anymore, e.g. a removed
- * option), their column layout picked, or deleted. A layout reference no
+ * filters" tab; here they are renamed, their filters and column layout
+ * changed (also dropping values the list no longer offers), or deleted. A layout reference no
  * saved layout of the table matches anymore shows as missing.
  */
 export function SavedFiltersPage(): JSX.Element {
@@ -160,23 +161,14 @@ export function SavedFiltersPage(): JSX.Element {
 			edit={{
 				title: (name: string): string => t('savedFilter.editTitle', { name }),
 				idPrefix: 'saved-filter',
-				label: t('savedFilter.parameters'),
-				hint: t('savedFilter.parametersHint'),
-				invalid: t('savedFilter.invalidParameters'),
-				rows: 8,
-				payloadOf: (e: SavedFilterEntryJson): Values => e.values,
-				parse: parseValues,
-				extra: (entry: SavedFilterEntryJson) => layoutField(entry, layoutNames),
+				fields: (entry: SavedFilterEntryJson, onError: (message: string | null) => void) =>
+					editFields(entry, layoutNames, onError),
 				save: (
 					entry: SavedFilterEntryJson,
 					name: string,
-					values: Values,
-					layout: string | undefined,
+					payload: Omit<SavedFilterJson, 'name'>,
 				): Promise<Result<unknown, Error>> =>
-					update_saved_filter(
-						entry,
-						layout ? { name, values, layout } : { name, values },
-					),
+					update_saved_filter(entry, { name, ...payload }),
 			}}
 		/>
 	)
