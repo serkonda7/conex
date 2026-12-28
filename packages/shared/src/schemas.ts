@@ -567,7 +567,7 @@ export type SiteGroupUpdate = v.InferOutput<typeof SiteGroupUpdateSchema>
 
 // Query-string contracts. Query values always arrive as strings, so page/limit
 // coerce through Number instead of demanding JSON numbers like ListQuerySchema.
-// biome-ignore lint/nursery/useExplicitType: valibot schema inference must stay unannotated
+// Valibot schema inference must stay unannotated
 function coercedInt(min: number, max: number, fallback: number) {
 	return v.optional(
 		v.pipe(
@@ -586,7 +586,7 @@ const CoercedPageSchema = coercedInt(1, Number.MAX_SAFE_INTEGER, 1)
 
 const CoercedLimitSchema = coercedInt(1, 200, 50)
 
-// biome-ignore lint/nursery/useExplicitType: entries are spread into v.object schemas — an annotation would erase the per-field inference the query types depend on
+// Entries are spread into v.object schemas — an annotation would erase the per-field inference the query types depend on
 const ListQueryEntries = {
 	search: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(200)), ''),
 	page: CoercedPageSchema,
@@ -1276,7 +1276,7 @@ export const POE_TYPE_SHORT_NAMES: Record<PoeType, string> = {
 }
 
 /** Stub fields besides the name. */
-// biome-ignore lint/nursery/useExplicitType: valibot schema inference must stay unannotated
+// Valibot schema inference must stay unannotated
 const StubFieldEntries = { ...PortStubFieldEntries, rear_stub_id: v.optional(IdSchema, undefined) }
 
 /**
@@ -4597,8 +4597,7 @@ export const DEVICE_TYPE_UPDATE_PORT_FIELDS = [
 
 export interface DeviceTypeUpdateChange {
 	field:
-		| (typeof DEVICE_TYPE_UPDATE_FIELDS)[number]
-		| (typeof DEVICE_TYPE_UPDATE_PORT_FIELDS)[number]
+		(typeof DEVICE_TYPE_UPDATE_FIELDS)[number] | (typeof DEVICE_TYPE_UPDATE_PORT_FIELDS)[number]
 	from: string | null
 	to: string | null
 }

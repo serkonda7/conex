@@ -152,27 +152,23 @@ export async function loadRuleObjects(filter: ObjectFilter = {}): Promise<RuleOb
 	])
 	const roleIds = (roleId: number): number[] => lineages.get(roleId) ?? [roleId]
 	return [
-		...deviceRows.map(
-			(d): RuleObject => ({
-				...d,
-				kind: 'device',
-				role_ids: roleIds(d.device_role_id),
-				modules: moduleKeys(d.module_data),
-				m365_linked: null,
-				hostless: false,
-			}),
-		),
-		...vmRows.map(
-			(v): RuleObject => ({
-				...v,
-				kind: 'vm',
-				role_ids: roleIds(v.device_role_id),
-				device_type_id: null,
-				manufacturer_id: null,
-				modules: moduleKeys(v.module_data),
-				m365_linked: null,
-			}),
-		),
+		...deviceRows.map((d): RuleObject => ({
+			...d,
+			kind: 'device',
+			role_ids: roleIds(d.device_role_id),
+			modules: moduleKeys(d.module_data),
+			m365_linked: null,
+			hostless: false,
+		})),
+		...vmRows.map((v): RuleObject => ({
+			...v,
+			kind: 'vm',
+			role_ids: roleIds(v.device_role_id),
+			device_type_id: null,
+			manufacturer_id: null,
+			modules: moduleKeys(v.module_data),
+			m365_linked: null,
+		})),
 		...employeeObjects,
 	]
 }
@@ -214,24 +210,22 @@ async function loadEmployeeObjects(filter: ObjectFilter): Promise<RuleObject[]> 
 	])
 	const primaryTenant = new Map(memberships.map((m) => [m.employee_id, m.tenant_id]))
 	const linked = new Set(links.map((l) => l.employee_id))
-	return rows.map(
-		(e): RuleObject => ({
-			kind: 'employee',
-			id: e.id,
-			name: e.name,
-			status: e.active ? 'active' : 'inactive',
-			tenant_id: primaryTenant.get(e.id) ?? null,
-			device_role_id: null,
-			role_ids: [],
-			device_type_id: null,
-			manufacturer_id: null,
-			site_id: null,
-			hostless: false,
-			modules: null,
-			module_data: null,
-			m365_linked: linked.has(e.id),
-		}),
-	)
+	return rows.map((e): RuleObject => ({
+		kind: 'employee',
+		id: e.id,
+		name: e.name,
+		status: e.active ? 'active' : 'inactive',
+		tenant_id: primaryTenant.get(e.id) ?? null,
+		device_role_id: null,
+		role_ids: [],
+		device_type_id: null,
+		manufacturer_id: null,
+		site_id: null,
+		hostless: false,
+		modules: null,
+		module_data: null,
+		m365_linked: linked.has(e.id),
+	}))
 }
 
 /**

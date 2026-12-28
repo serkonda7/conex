@@ -983,8 +983,7 @@ export class TanssSession {
 		const settings = (
 			current.value as { content?: { aspects?: { COMPANY_ASSIGNMENT?: unknown } } } | null
 		)?.content?.aspects?.COMPANY_ASSIGNMENT as
-			| TnsEmployeeCompanyAssignmentSettingsValue
-			| undefined
+			TnsEmployeeCompanyAssignmentSettingsValue | undefined
 		const assignments = settings?.assignments ?? []
 		if (assignments.some((a) => a.companyId === companyId)) {
 			return Result.ok(undefined)

@@ -26,12 +26,12 @@ interface CrudOptions<Row> {
 	createSchema: v.GenericSchema
 	updateSchema: v.GenericSchema
 	paramSchema: v.GenericSchema
-	// biome-ignore lint/suspicious/noExplicitAny: factory bridges heterogeneous db signatures
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- factory bridges heterogeneous db signatures
 	list: (params: any) => Promise<unknown>
-	// biome-ignore lint/suspicious/noExplicitAny: factory bridges heterogeneous db signatures
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- factory bridges heterogeneous db signatures
 	create: (input: any) => Promise<Result<unknown, Error>>
 	get: (id: number) => Promise<Result<Row, Error>>
-	// biome-ignore lint/suspicious/noExplicitAny: factory bridges heterogeneous db signatures
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- factory bridges heterogeneous db signatures
 	update: (id: number, input: any) => Promise<Result<unknown, Error>>
 	remove: (id: number, query: DeleteQuery) => Promise<Result<unknown, Error>>
 	/**
@@ -40,22 +40,22 @@ interface CrudOptions<Row> {
 	 * `tenant_id` in the body. `undefined` when the parent is missing, which
 	 * `create` then reports.
 	 */
-	// biome-ignore lint/suspicious/noExplicitAny: validated create bodies vary per entity
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- validated create bodies vary per entity
 	createTenant?: (body: any) => Promise<number | null | undefined>
 	/**
 	 * Tenant-bearing rows a create body (`current` omitted) or an update body
 	 * points at, for `checkRefs`; on update only the changed ones (`changedRef`).
 	 */
-	// biome-ignore lint/suspicious/noExplicitAny: validated bodies and rows vary per entity
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- validated bodies and rows vary per entity
 	refs?: (body: any, current?: any) => TenantRefs
 	/** Extra list filters picked from the validated query, e.g. `(q) => ({ group: q.group })`. */
-	// biome-ignore lint/suspicious/noExplicitAny: validated query shapes vary per entity
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- validated query shapes vary per entity
 	filters?: (query: any) => Record<string, unknown>
 	/**
 	 * Catalog create/update gate on the validated body, in place of global
 	 * `edit`: a 403 response or null.
 	 */
-	// biome-ignore lint/suspicious/noExplicitAny: validated bodies vary per entity
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- validated bodies vary per entity
 	writeGate?: (c: Context, body: any) => Response | null
 }
 
@@ -95,7 +95,7 @@ function listParams<Row>(opts: CrudOptions<Row>, query: ListQuery): Record<strin
 }
 
 /** Five-route tenant-bearing CRUD: list/create/get/patch/delete with shared gates. */
-// biome-ignore lint/nursery/useExplicitType: return type intentionally inferred — naming it erases chained-route generics
+// Return type intentionally inferred — naming it erases chained-route generics
 export function makeTenantApp(
 	opts: CrudOptions<{ tenant_id: number | null } & Record<string, unknown>>,
 ) {
@@ -176,7 +176,7 @@ export function makeTenantApp(
 }
 
 /** Five-route shared-catalog CRUD: readable by all, writable by global editors. */
-// biome-ignore lint/nursery/useExplicitType: return type intentionally inferred — naming it erases chained-route generics
+// Return type intentionally inferred — naming it erases chained-route generics
 export function makeCatalogApp(opts: CrudOptions<unknown>) {
 	const writeGate = (c: Context, body: unknown): Response | null =>
 		opts.writeGate ? opts.writeGate(c, body) : requireGlobalPermission(c, 'edit')

@@ -7288,7 +7288,7 @@ export function DrawnPlanEditor(props: {
 							<>
 								<For each={stairPath(stair())}>
 									{(point: Point, index: () => number) => (
-										// biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only handle like the other corner handles; the double click is a shortcut.
+										// Pointer-only handle like the other corner handles; the double click is a shortcut.
 										<div
 											class="floorplan-handle floorplan-handle-vertex"
 											style={toPercent(point)}
@@ -7329,8 +7329,8 @@ export function DrawnPlanEditor(props: {
 								<span
 									class="drawn-plan-label drawn-plan-label-steps"
 									classList={{
-										'drawn-plan-label-warning': !stairMetrics(stair())
-											.comfortable,
+										'drawn-plan-label-warning':
+											!stairMetrics(stair()).comfortable,
 									}}
 									style={toPercent(stair().b)}
 									title={t('drawnPlan.stairStepsHint')}
@@ -7480,7 +7480,7 @@ export function DrawnPlanEditor(props: {
 						{(room: () => EditRoom) => (
 							<For each={room().points}>
 								{(point: Point, index: () => number) => (
-									// biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only handle like the other corner handles; the double click is a shortcut, Delete removes the room.
+									// Pointer-only handle like the other corner handles; the double click is a shortcut, Delete removes the room.
 									<div
 										class="floorplan-handle floorplan-handle-vertex"
 										style={toPercent(point)}
@@ -7540,7 +7540,7 @@ export function DrawnPlanEditor(props: {
 					</Show>
 					<Show when={drawsOnSheet()}>
 						{/* Covers the sheet so the pointer draws instead of moving what lies below. */}
-						{/* biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only drawing; Enter and Escape end a wall chain from the keyboard. */}
+						{/* Pointer-only drawing; Enter and Escape end a wall chain from the keyboard. */}
 						<div
 							class="floorplan-draw-layer"
 							classList={{

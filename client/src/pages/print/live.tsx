@@ -145,7 +145,7 @@ export function LivePreviewPage(): JSX.Element {
 	})
 
 	return (
-		// biome-ignore lint/a11y/useKeyWithClickEvents: the editor's outline reaches the sections by keyboard
+		// The editor's outline reaches the sections by keyboard
 		<main class="print-root print-live" id="main" onClick={handleClick}>
 			<Show when={model()?.issues?.length}>
 				<Issues issues={model()?.issues ?? []} closed />

@@ -248,7 +248,9 @@ export const audit_log = pgTable(
 		// Event filter and sort of `listAuditLog`.
 		index('audit_log_event_idx').on(table.event),
 		// `ON DELETE SET NULL` on user delete.
-		index('audit_log_user_id_idx').on(table.user_id).where(sql`${table.user_id} IS NOT NULL`),
+		index('audit_log_user_id_idx')
+			.on(table.user_id)
+			.where(sql`${table.user_id} IS NOT NULL`),
 	],
 )
 
@@ -282,8 +284,14 @@ export const tenants = pgTable(
 		website: text('website'),
 		// Company-wide mail addresses (first = primary, its domain completes
 		// employee addresses) and phone numbers, in display order.
-		emails: jsonb('emails').$type<TenantEmail[]>().notNull().default(sql`'[]'::jsonb`),
-		phones: jsonb('phones').$type<TenantPhone[]>().notNull().default(sql`'[]'::jsonb`),
+		emails: jsonb('emails')
+			.$type<TenantEmail[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
+		phones: jsonb('phones')
+			.$type<TenantPhone[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
 		comments: text('comments'),
 		// Not a billed customer: objects without a contract are no billing
 		// finding (`not_contracted`).
@@ -397,8 +405,14 @@ export const employees = pgTable(
 		// Job title / function (`Managing director`, …).
 		title: text('title'),
 		// Mail addresses (first = primary) and phone numbers, in display order.
-		emails: jsonb('emails').$type<EmployeeEmail[]>().notNull().default(sql`'[]'::jsonb`),
-		phones: jsonb('phones').$type<EmployeePhone[]>().notNull().default(sql`'[]'::jsonb`),
+		emails: jsonb('emails')
+			.$type<EmployeeEmail[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
+		phones: jsonb('phones')
+			.$type<EmployeePhone[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
 		active: boolean('active').notNull().default(true),
 		description: text('description'),
 		comments: text('comments'),
@@ -722,7 +736,10 @@ export const managed_bundles = pgTable('managed_bundles', {
 		.default(sql`'[]'::jsonb`),
 	// Alternatives (OR) of condition groups (AND), each with the object
 	// metrics it bills; validated by `BundleRulesSchema` on write.
-	device_rules: jsonb('device_rules').$type<BundleRules>().notNull().default(sql`'[]'::jsonb`),
+	device_rules: jsonb('device_rules')
+		.$type<BundleRules>()
+		.notNull()
+		.default(sql`'[]'::jsonb`),
 })
 
 export const tenant_bundles = pgTable(
@@ -1010,7 +1027,10 @@ export const object_modules = pgTable(
 		virtual_machine_id: integer('virtual_machine_id').references(() => virtual_machines.id, {
 			onDelete: 'cascade',
 		}),
-		data: jsonb('data').$type<ModuleData>().notNull().default(sql`'{}'::jsonb`),
+		data: jsonb('data')
+			.$type<ModuleData>()
+			.notNull()
+			.default(sql`'{}'::jsonb`),
 	},
 	(table) => [
 		// NULL object columns never collide, so each index covers one kind.
@@ -1096,7 +1116,10 @@ export const vm_interfaces = pgTable(
 		name: text('name').notNull(),
 		mac: text('mac'),
 		ip_mode: text('ip_mode', { enum: IP_MODES }),
-		ip_addresses: text('ip_addresses').array().notNull().default(sql`'{}'::text[]`),
+		ip_addresses: text('ip_addresses')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
 	},
 	(table) => [
 		// Leads with `vm_id`, so it also serves lookups by VM.
@@ -1204,7 +1227,10 @@ export const interfaces = pgTable(
 		// no address.
 		mac: text('mac'),
 		ip_mode: text('ip_mode', { enum: IP_MODES }),
-		ip_addresses: text('ip_addresses').array().notNull().default(sql`'{}'::text[]`),
+		ip_addresses: text('ip_addresses')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
 		// Network ports only: the provider hand-off (DSL, fiber, cable), where
 		// the network ends; `wan_provider` names the line, only on WAN ports.
 		wan: boolean('wan').notNull().default(false),
@@ -1297,7 +1323,10 @@ export const wireless_networks = pgTable(
 		security: text('security', { enum: WIRELESS_SECURITIES })
 			.notNull()
 			.default('wpa2-personal'),
-		bands: text('bands', { enum: WIRELESS_BANDS }).array().notNull().default(sql`'{}'::text[]`),
+		bands: text('bands', { enum: WIRELESS_BANDS })
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
 		vlan: integer('vlan'),
 		hidden: boolean('hidden').notNull().default(false),
 		guest: boolean('guest').notNull().default(false),
@@ -1630,7 +1659,10 @@ export const external_links = pgTable(
 		method: text('method').notNull().default('manual'),
 		// Device mismatches accepted as they are, per field: hidden from the
 		// report while both values stay the same.
-		accepted: jsonb('accepted').$type<AcceptedMismatches>().notNull().default(sql`'{}'::jsonb`),
+		accepted: jsonb('accepted')
+			.$type<AcceptedMismatches>()
+			.notNull()
+			.default(sql`'{}'::jsonb`),
 		created_by: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
 		created_at: bigint('created_at', { mode: 'number' }).notNull(),
 	},
@@ -1688,7 +1720,9 @@ export const sync_runs = pgTable(
 			.on(table.provider, table.finished_at)
 			.where(sql`${table.state} = 'ok'`),
 		// `failInterruptedRuns`.
-		index('sync_runs_running_idx').on(table.state).where(sql`${table.state} = 'running'`),
+		index('sync_runs_running_idx')
+			.on(table.state)
+			.where(sql`${table.state} = 'running'`),
 	],
 )
 
@@ -1754,11 +1788,14 @@ export const object_changes = pgTable(
  * (`table_key` is the client's table key, e.g. `devices`) whose `items` holds
  * the whole ordered list, replaced on every save.
  */
-// biome-ignore lint/nursery/useExplicitType: drizzle infers the table type from the columns
+// Drizzle infers the table type from the columns
 export function savedListTable<T>(name: string) {
 	return pgTable(name, {
 		table_key: text('table_key').primaryKey(),
-		items: jsonb('items').$type<T[]>().notNull().default(sql`'[]'::jsonb`),
+		items: jsonb('items')
+			.$type<T[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
 		updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
 	})
 }
@@ -1842,7 +1879,10 @@ export const global_settings = pgTable('global_settings', {
 	// Default variant (reasoning effort); null = the model's default.
 	ai_variant: text('ai_variant'),
 	// Model and variant pairs users may pick instead of the defaults; empty = no choice.
-	ai_choices: jsonb('ai_choices').$type<AiChoiceJson[]>().notNull().default(sql`'[]'::jsonb`),
+	ai_choices: jsonb('ai_choices')
+		.$type<AiChoiceJson[]>()
+		.notNull()
+		.default(sql`'[]'::jsonb`),
 	// When the billing period ends: a day of month ("1"–"28") or "last_friday";
 	// null = the last day of the month.
 	billing_cutoff: text('billing_cutoff'),

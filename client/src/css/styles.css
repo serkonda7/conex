@@ -65,7 +65,14 @@ body,
 }
 
 body {
-	font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	font-family:
+		system-ui,
+		-apple-system,
+		'Segoe UI',
+		Roboto,
+		'Helvetica Neue',
+		Arial,
+		sans-serif;
 	margin: 0;
 	padding: 0;
 	background-color: var(--bg-base);
@@ -122,17 +129,17 @@ a:hover {
 	text-decoration: underline;
 }
 
-a[target="_blank"],
-a[href^="http://"],
-a[href^="https://"] {
+a[target='_blank'],
+a[href^='http://'],
+a[href^='https://'] {
 	/* Keep the non-breaking space before the marker effective in detail grids. */
 	overflow-wrap: normal;
 }
 
-a[target="_blank"]::after,
-a[href^="http://"]::after,
-a[href^="https://"]::after {
-	content: "\202f\2197";
+a[target='_blank']::after,
+a[href^='http://']::after,
+a[href^='https://']::after {
+	content: '\202f\2197';
 	font-size: 0.85em;
 }
 
@@ -206,14 +213,14 @@ button:hover {
 	background-color: var(--bg-hover);
 }
 
-button[type="submit"],
+button[type='submit'],
 button.btn-primary {
 	background-color: var(--primary);
 	border-color: var(--primary);
 	color: var(--primary-contrast);
 }
 
-button[type="submit"]:hover,
+button[type='submit']:hover,
 button.btn-primary:hover {
 	background-color: var(--primary-hover);
 	border-color: var(--primary-hover);
@@ -267,7 +274,7 @@ tbody tr:last-child td {
 }
 
 .tree-child::before {
-	content: "";
+	content: '';
 	position: absolute;
 	left: calc(var(--tree-depth, 0) * 1.25rem - 0.55rem);
 	top: 0;
@@ -276,7 +283,7 @@ tbody tr:last-child td {
 }
 
 .tree-child::after {
-	content: "";
+	content: '';
 	position: absolute;
 	left: calc(var(--tree-depth, 0) * 1.25rem - 0.55rem);
 	top: 50%;
@@ -1155,7 +1162,7 @@ tbody tr:last-child td {
 	color: var(--text);
 }
 
-.jack-tile[aria-pressed="true"] {
+.jack-tile[aria-pressed='true'] {
 	border: 2px solid var(--primary-text);
 }
 
@@ -1231,7 +1238,7 @@ tbody tr:last-child td {
 
 /* Dot between the subheading's parts, whichever of them are shown. */
 .detail-subheading > :not(:empty) ~ :not(:empty)::before {
-	content: "·";
+	content: '·';
 	margin-right: 0.6rem;
 	color: var(--text-secondary);
 }
@@ -1421,7 +1428,7 @@ tbody tr:last-child td {
 	color: var(--text);
 }
 
-.related-tabs-bar button[aria-selected="true"] {
+.related-tabs-bar button[aria-selected='true'] {
 	color: var(--text);
 	border-bottom-color: var(--primary);
 }
@@ -2009,7 +2016,7 @@ tbody tr:last-child td {
 	text-decoration: none;
 }
 
-.list-tabs a[aria-current="page"] {
+.list-tabs a[aria-current='page'] {
 	color: var(--text);
 	border-bottom-color: var(--primary);
 }
@@ -2078,7 +2085,7 @@ tbody tr:last-child td {
 	display: flex;
 	width: 100%;
 	font-family:
-		ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+		ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
 		monospace;
 	background-color: var(--bg-input);
 	border: 1px solid var(--border-strong);
@@ -2202,7 +2209,7 @@ tbody tr:last-child td {
 	padding-top: 0;
 }
 
-.form-actions [role="status"] {
+.form-actions [role='status'] {
 	align-self: center;
 }
 
@@ -2312,11 +2319,11 @@ tbody tr:last-child td {
 	align-items: center;
 }
 
-.app-content .form-stacked .field .service-window input[type="time"] {
+.app-content .form-stacked .field .service-window input[type='time'] {
 	width: 8rem;
 }
 
-.app-content .form-stacked .field .service-window input[type="checkbox"] {
+.app-content .form-stacked .field .service-window input[type='checkbox'] {
 	width: auto;
 }
 
@@ -3029,7 +3036,7 @@ tbody tr:last-child td {
 
 :is(.field .field-toggle, .panel-row-switch, .integration-detail-switch, .settings-switch)
 	input.toggle::before {
-	content: "";
+	content: '';
 	position: absolute;
 	top: 0.1875rem;
 	left: 0.1875rem;
@@ -3716,9 +3723,8 @@ tbody tr:last-child td {
 }
 
 .panel-row-bridge.is-off .panel-row-switch {
-	background:
-		repeating-linear-gradient(90deg, var(--border-strong) 0 6px, transparent 6px 10px) center /
-		100% 2px no-repeat;
+	background: repeating-linear-gradient(90deg, var(--border-strong) 0 6px, transparent 6px 10px)
+		center / 100% 2px no-repeat;
 }
 
 .panel-row-switch > .toggle {
@@ -3771,8 +3777,8 @@ tbody tr:last-child td {
 
 /* The row selection column stays first at a set width, so it takes no resize
    handle and no place in the column customizer. */
-.data-table th[data-column-key="select"] .data-table-resize-handle,
-.data-table-wrap:has(th[data-column-key="select"]) .data-table-customizer-item:first-child {
+.data-table th[data-column-key='select'] .data-table-resize-handle,
+.data-table-wrap:has(th[data-column-key='select']) .data-table-customizer-item:first-child {
 	display: none;
 }
 
@@ -3917,7 +3923,7 @@ del.diff-removed {
 	margin-inline-end: auto;
 }
 
-.device-picker-toolbar button[aria-expanded="true"] {
+.device-picker-toolbar button[aria-expanded='true'] {
 	border-color: var(--primary);
 }
 
@@ -4016,7 +4022,7 @@ del.diff-removed {
 	white-space: nowrap;
 }
 
-.app-content .connect-port-toolbar .connect-free-only[aria-pressed="true"] {
+.app-content .connect-port-toolbar .connect-free-only[aria-pressed='true'] {
 	border-color: var(--primary);
 	background-color: var(--primary);
 	color: var(--primary-contrast);
@@ -4066,7 +4072,7 @@ del.diff-removed {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-family:
-		ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+		ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
 		monospace;
 }
 
@@ -4907,7 +4913,7 @@ tbody .plan-button:hover {
 	font-size: var(--font-size-sm);
 }
 
-.floorplan-layer-toggle[aria-pressed="false"] {
+.floorplan-layer-toggle[aria-pressed='false'] {
 	color: var(--text-muted);
 	border-style: dashed;
 }
@@ -6094,12 +6100,12 @@ a.rack-shelf-plate:hover {
 }
 
 .breadcrumbs li + li::before {
-	content: "›";
+	content: '›';
 	margin-right: 0.35rem;
 	color: var(--text-muted);
 }
 
-.breadcrumbs [aria-current="page"] {
+.breadcrumbs [aria-current='page'] {
 	color: var(--text-secondary);
 }
 
@@ -6715,12 +6721,12 @@ a.rack-shelf-plate:hover {
 	width: 0;
 }
 
-.terra-picker select:has(option[value=""]:checked),
-.terra-picker option[value=""] {
+.terra-picker select:has(option[value='']:checked),
+.terra-picker option[value=''] {
 	color: var(--text-muted);
 }
 
-.terra-picker option:not([value=""]) {
+.terra-picker option:not([value='']) {
 	color: var(--text);
 }
 
@@ -6776,7 +6782,7 @@ a.rack-shelf-plate:hover {
 	}
 
 	.terra-review td.terra-number::before {
-		content: attr(data-label) " ";
+		content: attr(data-label) ' ';
 		color: var(--text-secondary);
 		font-size: var(--font-size-sm);
 	}
@@ -6828,7 +6834,7 @@ a.rack-shelf-plate:hover {
 }
 
 .integration-card-link::after {
-	content: "";
+	content: '';
 	position: absolute;
 	inset: 0;
 	border-radius: inherit;
@@ -7377,7 +7383,7 @@ a.rack-shelf-plate:hover {
 	flex: 1;
 }
 
-.drawn-plan-layer[aria-pressed="false"] {
+.drawn-plan-layer[aria-pressed='false'] {
 	color: var(--text-muted);
 }
 
@@ -7398,7 +7404,7 @@ a.rack-shelf-plate:hover {
 	border-radius: 0.15rem;
 }
 
-.drawn-plan-layer[aria-pressed="false"] .drawn-plan-swatch {
+.drawn-plan-layer[aria-pressed='false'] .drawn-plan-swatch {
 	opacity: 0.35;
 }
 
@@ -8420,7 +8426,7 @@ a.drawn-plan-name:hover {
 	cursor: pointer;
 }
 
-.drawn-plan-tile[draggable="true"] {
+.drawn-plan-tile[draggable='true'] {
 	cursor: grab;
 }
 
@@ -8991,7 +8997,7 @@ button.billing-cell-button:hover {
 
 .bundle-rule-or::before,
 .bundle-rule-or::after {
-	content: "";
+	content: '';
 	flex: 1 1 auto;
 	border-top: 1px solid var(--border);
 }
@@ -9455,7 +9461,7 @@ span.bundle-rule-op {
 	transition: transform 150ms ease;
 }
 
-[aria-expanded="true"] > .dropdown-caret {
+[aria-expanded='true'] > .dropdown-caret {
 	transform: rotate(180deg);
 }
 
@@ -9493,7 +9499,7 @@ span.bundle-rule-op {
 	transition: transform 150ms ease;
 }
 
-.doc-template-section-toggle[aria-expanded="true"] svg {
+.doc-template-section-toggle[aria-expanded='true'] svg {
 	transform: rotate(90deg);
 }
 
@@ -9802,7 +9808,7 @@ span.bundle-rule-op {
 	grid-template-columns: auto minmax(0, 14rem);
 }
 
-.document-texts-actions button[aria-pressed="true"] {
+.document-texts-actions button[aria-pressed='true'] {
 	border-color: var(--primary);
 	background-color: var(--bg-hover);
 }

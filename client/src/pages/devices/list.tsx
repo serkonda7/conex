@@ -86,8 +86,7 @@ export function DevicesPage(): JSX.Element {
 		filters: () => ({
 			// Both kinds chosen is the same as no filter.
 			kind: (filterKind().length === 1 ? filterKind()[0] : undefined) as
-				| DeviceListKind
-				| undefined,
+				DeviceListKind | undefined,
 			rack: idsOf(filterRack()),
 			role: idsOf(roleSelect().include),
 			role_not: idsOf(roleSelect().exclude),

@@ -6,7 +6,7 @@
 # frontendUrl = "https://conex.example.com"
 
 [auth]
-secureCookies = false   # plain-HTTP local dev; keep true behind HTTPS
+secureCookies = false # plain-HTTP local dev; keep true behind HTTPS
 # >= 32 chars. Generate with: openssl rand -hex 48
 appKey = "REPLACE-ME-with-at-least-32-chars-long-random-secret"
 
@@ -27,7 +27,7 @@ attachmentsDir = "attachments"
 # Safety switch for every outbound integration request (TANSS, Microsoft Graph).
 # "mock" serves captured snapshots instead of contacting the external systems.
 # Override with CONEX_INTEGRATIONS_MODE.
-mode = "live"   # live | offline | mock
+mode = "live" # live | offline | mock
 # Snapshot files of the mock mode. Absolute or relative to the data dir.
 # Snapshots contain customer data and are never written by the server itself.
 mockDir = "integrations-mock"

@@ -362,7 +362,7 @@ export async function listDrawingStack(
 	)
 }
 
-// biome-ignore lint/nursery/useExplicitType: drizzle infers the selected row from this column map
+// Drizzle infers the selected row from this column map
 const linkLocationColumns = {
 	id: locations.id,
 	name: locations.name,

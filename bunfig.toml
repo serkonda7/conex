@@ -1,0 +1,14 @@
+[lint]
+ignorePatterns = ["generated/"]
+
+[lint.rules]
+"curly" = "error"
+"no-shadow" = "error"
+"no-return-assign" = "error"
+"no-unassigned-vars" = "off" # Solid refs are assigned by JSX
+
+[fmt]
+printWidth = 100
+semi = false
+singleQuote = true
+ignorePatterns = ["*.md", "docs/", "generated/", "openapi/", "server/drizzle/"]

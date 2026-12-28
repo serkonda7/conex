@@ -1423,9 +1423,11 @@ export const integrationsApp = new Hono()
 							? checkTenants(c, (await employeeTenants(row.entity_id)) ?? [])
 							: checkTenant(
 									c,
-									(await (row.entity_type === 'virtual_machine'
-										? vmTenant
-										: deviceTenant)(row.entity_id)) ?? null,
+									(await (
+										row.entity_type === 'virtual_machine'
+											? vmTenant
+											: deviceTenant
+									)(row.entity_id)) ?? null,
 								)
 					if (scopeDenied) {
 						return scopeDenied

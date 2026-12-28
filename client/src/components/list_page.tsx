@@ -181,16 +181,14 @@ export function useListFilters<Row>(opts: {
 	const list = (): readonly ListFilter[] => opts.filters?.() ?? []
 	return {
 		filters: () =>
-			list().map(
-				(f: ListFilter): FilterTableFilter<Row> => ({
-					key: f.key,
-					label: f.label,
-					type: 'select',
-					options: f.options,
-					// Most server filters only match ids/values, not `!`-prefixed exclusions.
-					exclude: f.exclude ?? false,
-				}),
-			),
+			list().map((f: ListFilter): FilterTableFilter<Row> => ({
+				key: f.key,
+				label: f.label,
+				type: 'select',
+				options: f.options,
+				// Most server filters only match ids/values, not `!`-prefixed exclusions.
+				exclude: f.exclude ?? false,
+			})),
 		filterValues: () => {
 			const values: FilterTableValues = { q: opts.search() }
 			for (const f of list()) {

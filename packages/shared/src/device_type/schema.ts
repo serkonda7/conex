@@ -29,7 +29,7 @@ export const CalendarDateSchema = v.pipe(
 	}, 'Invalid calendar date'),
 )
 
-// biome-ignore lint/nursery/useExplicitType: valibot schema inference must stay unannotated
+// Valibot schema inference must stay unannotated
 export function looseBoolean(emptyAsTrue: boolean) {
 	return v.pipe(
 		v.union([v.string(), v.number(), v.boolean()]),
@@ -109,7 +109,7 @@ export const StubPowerEntries = {
 }
 
 /** Stub fields besides the name and the rear stub a front stub maps onto. */
-// biome-ignore lint/nursery/useExplicitType: valibot schema inference must stay unannotated
+// Valibot schema inference must stay unannotated
 export const StubFieldEntries = {
 	count: v.optional(StubCountSchema, 1),
 	digits: v.optional(StubDigitsSchema, undefined),

@@ -593,7 +593,7 @@ const planTenantSql: SQL<number | null> = sql<
 	number | null
 >`coalesce(${sites.tenant_id}, ${locations.tenant_id})`
 
-// biome-ignore lint/nursery/useExplicitType: drizzle infers the selected row from this column map
+// Drizzle infers the selected row from this column map
 const planLinkColumns = {
 	drawing_id: floorplan_drawings.id,
 	site_id: floorplan_drawings.site_id,

@@ -90,7 +90,7 @@ function idleCutoff(now: number): number {
  * Statement of {@link authenticate}, built once per database handle: it runs
  * on every request, and building it cost more CPU than the rest of a request.
  */
-// biome-ignore lint/nursery/useExplicitType: the row type is inferred from the select
+// The row type is inferred from the select
 function prepareIdentityQuery(db: DbHandle) {
 	const now = sql.placeholder('now')
 	const live = and(

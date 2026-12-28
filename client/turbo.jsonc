@@ -2,7 +2,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/src/img/port-icons.svg"]
-    }
-  }
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/src/img/port-icons.svg"],
+    },
+  },
 }

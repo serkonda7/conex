@@ -45,8 +45,7 @@ function tenantFetchers(): Set<string> {
 	for (const file of sourceFiles(join(SRC, 'api'))) {
 		for (const match of readFileSync(file, 'utf8').matchAll(decl)) {
 			const schema = (schemas as Record<string, unknown>)[`${match[2]}Schema`] as
-				| { entries?: Record<string, unknown> }
-				| undefined
+				{ entries?: Record<string, unknown> } | undefined
 			if (schema?.entries && 'tenant' in schema.entries) {
 				found.add(match[1])
 			}

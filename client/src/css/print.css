@@ -1,5 +1,4 @@
 /* Page layout of printable documents, processed by Paged.js. */
-/* biome-ignore-all lint/correctness/noUnknownFunction: paged-media functions of Paged.js */
 
 @page {
 	size: A4 portrait;
@@ -486,7 +485,7 @@
 /* Leader between the entry and its page number. */
 
 .print-contents a::before {
-	content: "";
+	content: '';
 	order: 1;
 	flex: 1;
 	margin: 0 1.5mm;

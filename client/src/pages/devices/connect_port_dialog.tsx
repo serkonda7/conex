@@ -157,13 +157,11 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 			)
 			return res.value
 				.filter((i) => i.id !== local().id)
-				.map(
-					(iface): PortOption => ({
-						iface,
-						compatible: portsCompatible(local(), iface),
-						link: links.get(iface.id),
-					}),
-				)
+				.map((iface): PortOption => ({
+					iface,
+					compatible: portsCompatible(local(), iface),
+					link: links.get(iface.id),
+				}))
 		},
 	)
 	/**

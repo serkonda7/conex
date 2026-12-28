@@ -273,30 +273,26 @@ async function buildDocument(
 	const numbered = template.numbered
 	const heading = (text: string, number: string): string =>
 		numbered ? `${number} ${text}` : text
-	const body: Block[] = chapters.map(
-		(chapter, index): Block => ({
-			type: 'section',
-			heading: heading(chapter.section.heading, `${index + 1}`),
-			level: 1,
-			toc: true,
-			// The first one starts a page after the cover and contents.
-			break_before: index === 0 ? template.cover : template.page_breaks,
-			key: chapter.section.key,
-			blocks: [
-				...chapter.blocks,
-				...chapter.children.map(
-					(child, childIndex): Block => ({
-						type: 'section',
-						heading: heading(child.section.heading, `${index + 1}.${childIndex + 1}`),
-						level: 2,
-						toc: true,
-						key: child.section.key,
-						blocks: nested(child.blocks),
-					}),
-				),
-			],
-		}),
-	)
+	const body: Block[] = chapters.map((chapter, index): Block => ({
+		type: 'section',
+		heading: heading(chapter.section.heading, `${index + 1}`),
+		level: 1,
+		toc: true,
+		// The first one starts a page after the cover and contents.
+		break_before: index === 0 ? template.cover : template.page_breaks,
+		key: chapter.section.key,
+		blocks: [
+			...chapter.blocks,
+			...chapter.children.map((child, childIndex): Block => ({
+				type: 'section',
+				heading: heading(child.section.heading, `${index + 1}.${childIndex + 1}`),
+				level: 2,
+				toc: true,
+				key: child.section.key,
+				blocks: nested(child.blocks),
+			})),
+		],
+	}))
 
 	const title = template.name
 	const siteName = object ? object.names.site : (site?.site.name ?? null)

@@ -64,6 +64,15 @@ export default defineConfig({
 		__BUILD_TIME__: JSON.stringify(BUILD_TIME),
 		__BUILD_ID__: JSON.stringify(BUILD_ID),
 	},
+	resolve: {
+		// CSS reference data of Paged.js' css-tree; only its unused validation reads it.
+		alias: [
+			{
+				find: /^mdn-data\/.*/,
+				replacement: resolve(import.meta.dirname, 'src/lib/empty.json'),
+			},
+		],
+	},
 	// A second dev server runs next to the default one during the e2e tests, so
 	// port, API target and dep cache have to be overridable.
 	cacheDir: `node_modules/.vite-${CLIENT_PORT}`,

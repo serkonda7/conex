@@ -10,8 +10,8 @@
     "packages/plugins/*"
   ],
   "scripts": {
-    "lint": "biome check --write",
-    "lint:ci": "biome ci",
+    "lint": "bun lint --fix && bun fmt",
+    "lint:ci": "bun lint --no-script --max-warnings 0 && bun fmt --check",
     "check": "turbo run check",
     "build": "turbo run build",
     "dev": "turbo run dev",
@@ -28,14 +28,13 @@
   "catalog": {
     "drizzle-kit": "~0.31.11",
     "drizzle-orm": "~0.45.4",
-    "hono": "~5.0.4",
+    "hono": "~5.0.6",
     "@hono/valibot-validator": "~0.6.3",
     "better-result": "~3.0.1",
     "valibot": "~1.6.0",
     "@hey-api/openapi-ts": "~0.0.0-next-20260930190945"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
     "@playwright/test": "~1.66.1",
     "@types/bun": "1.5.0",
     "@types/node": "~26.6.12",

@@ -274,15 +274,13 @@ function DrawnPlanViewer(props: {
 			props.drawing.placements.length,
 	})
 	/** The drawing without the hidden layers, for the 3D view. */
-	const shownDrawing = createMemo(
-		(): FloorplanDrawingJson => ({
-			...props.drawing,
-			rooms: layerVisible('rooms') ? props.drawing.rooms : [],
-			desks: layerVisible('desks') ? props.drawing.desks : [],
-			desk_groups: layerVisible('desks') ? props.drawing.desk_groups : [],
-			placements: layerVisible('network') ? props.drawing.placements : [],
-		}),
-	)
+	const shownDrawing = createMemo((): FloorplanDrawingJson => ({
+		...props.drawing,
+		rooms: layerVisible('rooms') ? props.drawing.rooms : [],
+		desks: layerVisible('desks') ? props.drawing.desks : [],
+		desk_groups: layerVisible('desks') ? props.drawing.desk_groups : [],
+		placements: layerVisible('network') ? props.drawing.placements : [],
+	}))
 	const focusedPlacements = createMemo((): Set<number> => {
 		const focus = props.focus
 		return new Set(

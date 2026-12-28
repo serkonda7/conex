@@ -214,13 +214,11 @@ export function SavedListPage<E extends SavedListEntryBase, P>(
 				</Show>
 			),
 		},
-		...props.payloadColumns.map(
-			(column): DataTableColumn<E> => ({
-				key: column.key,
-				label: column.label,
-				getValue: column.render,
-			}),
-		),
+		...props.payloadColumns.map((column): DataTableColumn<E> => ({
+			key: column.key,
+			label: column.label,
+			getValue: column.render,
+		})),
 		{
 			key: 'updated',
 			label: t('savedFilter.updated'),

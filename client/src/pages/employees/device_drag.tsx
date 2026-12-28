@@ -166,7 +166,7 @@ export function DeviceNameLink(props: {
 }): JSX.Element {
 	const movable = (): boolean => props.drag.movable(props.device)
 	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only drag; "Assign device" is the keyboard way.
+		// Pointer-only drag; "Assign device" is the keyboard way.
 		<span
 			class="device-drag"
 			classList={{

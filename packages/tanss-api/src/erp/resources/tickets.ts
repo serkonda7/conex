@@ -20,11 +20,7 @@ import {
 	toTicketUploadBody,
 } from '../../shared/upload'
 
-export type {
-	TicketUploadFile,
-	TicketUploadInput,
-	TicketUploadOptions,
-} from '../../shared/upload'
+export type { TicketUploadFile, TicketUploadInput, TicketUploadOptions } from '../../shared/upload'
 
 export type CreateErpTicketBody = PostApiErpV1TicketsData['body']
 export type UploadTicketFileBody = NonNullable<PostApiErpV1TicketsTicketIdUploadData['body']>

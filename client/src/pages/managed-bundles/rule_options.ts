@@ -47,12 +47,10 @@ export function useRuleOptions(onError?: ErrorSink): RuleOptions {
 	})
 	// Rule summaries name a role by its full `parent > child` path, as they
 	// show no picker detail.
-	const names = createMemo(
-		(): Record<BundleRuleIdField, Map<number, string>> => ({
-			device_role: treePaths(roles() ?? [], deviceRoleLabel),
-			manufacturer: new Map(all().manufacturer.map((o) => [Number(o.value), o.label])),
-		}),
-	)
+	const names = createMemo((): Record<BundleRuleIdField, Map<number, string>> => ({
+		device_role: treePaths(roles() ?? [], deviceRoleLabel),
+		manufacturer: new Map(all().manufacturer.map((o) => [Number(o.value), o.label])),
+	}))
 	const roleLabels = createMemo(
 		() => new Map((roles() ?? []).map((role) => [role.id, deviceRoleLabel(role)])),
 	)

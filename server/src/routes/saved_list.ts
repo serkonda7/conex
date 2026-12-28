@@ -21,7 +21,7 @@ import { sendResult } from '../util/result_response'
  * whole list, `updateSchema` one entry's replacement, from which `itemOf`
  * picks the new item.
  */
-// biome-ignore lint/nursery/useExplicitType: return type intentionally inferred — naming it erases chained-route generics
+// Return type intentionally inferred — naming it erases chained-route generics
 export function savedListApp<
 	T extends { name: string },
 	E extends SavedListEntryBase,

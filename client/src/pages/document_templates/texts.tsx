@@ -213,8 +213,8 @@ function SectionText(props: {
 		),
 	)
 	const action = useAction(props.setError)
-	const status = createMemo(
-		(): SectionTextStatus => sectionTextStatus(draft(), props.row?.reviewed_at ?? null),
+	const status = createMemo((): SectionTextStatus =>
+		sectionTextStatus(draft(), props.row?.reviewed_at ?? null),
 	)
 	const fieldId = `${sectionId(props.section.key)}-body`
 	let editor: MarkdownEditorControl | undefined
