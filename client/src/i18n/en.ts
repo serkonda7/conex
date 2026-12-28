@@ -1823,6 +1823,7 @@ export const en = {
 	'elevation.plateTitle': 'Shelf {mount} ({mountHeight} U mount)',
 	'elevation.plateTitleReserved': 'Shelf {mount} ({mountHeight} U mount, {reserved} U reserved)',
 	'elevation.deviceTitle': '{name} ({model}, {role}, {height} U)',
+	'elevation.showShelfDevices': 'Show devices on shelf {name}',
 	'elevation.deviceInfo': 'Details of {name}',
 	'elevation.connections': 'Connections',
 	'elevation.noConnections': 'Nothing connected.',

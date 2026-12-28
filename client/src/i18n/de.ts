@@ -1849,6 +1849,7 @@ export const de: Messages = {
 	'elevation.plateTitleReserved':
 		'Fachboden {mount} ({mountHeight} HE Montage, {reserved} HE reserviert)',
 	'elevation.deviceTitle': '{name} ({model}, {role}, {height} HE)',
+	'elevation.showShelfDevices': 'Geräte auf Fachboden {name} anzeigen',
 	'elevation.deviceInfo': 'Details zu {name}',
 	'elevation.connections': 'Verbindungen',
 	'elevation.noConnections': 'Nichts verbunden.',

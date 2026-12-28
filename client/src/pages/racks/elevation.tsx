@@ -8,7 +8,17 @@ import type {
 	ElevationShelfRef,
 	ElevationUnit,
 } from 'shared/src/types'
-import { type Accessor, createSignal, For, type JSX, Show } from 'solid-js'
+import {
+	type Accessor,
+	createEffect,
+	createSignal,
+	For,
+	type JSX,
+	on,
+	onCleanup,
+	onMount,
+	Show,
+} from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { t } from '../../i18n'
 import { deviceRoleLabel, deviceStatusLabel, faceLabel } from '../../i18n/labels'
@@ -25,7 +35,7 @@ function u_label(u: number | undefined): string {
 }
 
 /** Display name of a shelf, falling back to the generic noun. */
-function shelf_name(shelf: ElevationShelfRef | undefined): string {
+export function shelf_name(shelf: ElevationShelfRef | undefined): string {
 	return shelf?.name || t('elevation.unnamedShelf')
 }
 
@@ -52,11 +62,19 @@ export interface DeviceInfo {
 	/** Key of the button whose popover is open. */
 	open: string | null
 	toggle: (device_id: number, key: string) => void
+	/** Opens or closes the list of all devices on a shelf. */
+	toggle_shelf: (shelf_id: number, key: string) => void
 }
 
 /** Value of `data-info-key`: a device can show on both faces. */
 function info_key(face: RackFace, device_id: number): string {
 	return `${face}:${device_id}`
+}
+
+/** Cancels a drag from a button, which would otherwise move the block around it. */
+function cancel_drag(e: DragEvent): void {
+	e.preventDefault()
+	e.stopPropagation()
 }
 
 /** Opens the device popover; a sibling of the device link. */
@@ -76,17 +94,53 @@ function InfoButton(props: {
 			title={label()}
 			aria-haspopup="dialog"
 			aria-expanded={props.info.open === key()}
-			// Draggable only to cancel the drag, which would otherwise move the block.
 			draggable={true}
-			onDragStart={(e: DragEvent): void => {
-				e.preventDefault()
-				e.stopPropagation()
-			}}
+			onDragStart={cancel_drag}
 			onClick={() => props.info.toggle(props.device.id, key())}
 		>
 			<IconInfoCircle size={14} aria-hidden="true" />
 		</button>
 	)
+}
+
+/** Rounding tolerance (px) when comparing edges. */
+const EDGE_SLACK = 1
+
+/**
+ * Hides the chips of `list` that do not fit its shelf area, leaving room for
+ * the `more` button, and returns how many are hidden. An area one line high
+ * gets the `rack-shelf-devices-line` class: its chips shrink before any hides.
+ */
+function fit_chips(list: HTMLElement, more: HTMLElement): number {
+	const area = list.parentElement
+	const chips = [...list.querySelectorAll<HTMLElement>(':scope > .rack-shelf-device')]
+	for (const chip of chips) {
+		chip.hidden = false
+	}
+	more.hidden = true
+	const last = chips.at(-1)
+	if (!area || !last) {
+		return 0
+	}
+	const bottom = area.getBoundingClientRect().bottom + EDGE_SLACK
+	const room = bottom - list.getBoundingClientRect().top
+	list.classList.toggle('rack-shelf-devices-line', room < 2 * last.offsetHeight)
+	const fits = (item: HTMLElement): boolean => {
+		const rect = item.getBoundingClientRect()
+		return (
+			rect.bottom <= bottom && rect.right <= list.getBoundingClientRect().right + EDGE_SLACK
+		)
+	}
+	if (fits(last)) {
+		return 0
+	}
+	more.hidden = false
+	let shown = chips.length
+	do {
+		shown -= 1
+		;(chips[shown] as HTMLElement).hidden = true
+	} while (shown > 0 && !fits(more))
+	return chips.length - shown
 }
 
 /** Mounted or shelved device of the elevation by id. */
@@ -578,7 +632,8 @@ interface ShelfDeviceActions {
 
 /**
  * Devices sitting on a shelf as removable chips, plus a hover action to select
- * an existing device to put on it.
+ * an existing device to put on it. With `info`, chips that do not fit give way
+ * to a "+N" button that lists all devices.
  */
 function ShelfDevices(props: {
 	shelf: ElevationShelfRef
@@ -612,8 +667,30 @@ function ShelfDevices(props: {
 		})
 		return props.drag ? `${base}\n${t('elevation.shelvedDragHint')}` : base
 	}
+
+	const [hiddenCount, setHiddenCount] = createSignal(0)
+	const moreKey = (): string => `${props.face}:shelf:${props.shelf.id}`
+	const moreLabel = (): string => t('elevation.showShelfDevices', { name: label() })
+	let list!: HTMLUListElement
+	let more: HTMLLIElement | undefined
+	function fit(): void {
+		if (more) {
+			setHiddenCount(fit_chips(list, more))
+		}
+	}
+	onMount(() => {
+		if (!more || !list.parentElement) {
+			return
+		}
+		const observer = new ResizeObserver(fit)
+		observer.observe(list.parentElement)
+		onCleanup(() => observer.disconnect())
+	})
+	createEffect(on(() => props.shelf.devices, fit))
+
 	return (
 		<ul
+			ref={list}
 			class="rack-shelf-devices"
 			aria-label={t('elevation.devicesOnShelf', { name: label() })}
 		>
@@ -661,6 +738,25 @@ function ShelfDevices(props: {
 					</li>
 				)}
 			</For>
+			<Show when={props.info}>
+				{(info: Accessor<DeviceInfo>): JSX.Element => (
+					<li ref={more} class="rack-shelf-more" hidden>
+						<button
+							type="button"
+							data-info-key={moreKey()}
+							aria-label={moreLabel()}
+							title={moreLabel()}
+							aria-haspopup="dialog"
+							aria-expanded={info().open === moreKey()}
+							draggable={true}
+							onDragStart={cancel_drag}
+							onClick={() => info().toggle_shelf(props.shelf.id, moreKey())}
+						>
+							+{hiddenCount()}
+						</button>
+					</li>
+				)}
+			</Show>
 			<Show when={!props.chips_only && props.readonly !== true}>
 				<li class="rack-shelf-device-actions">
 					<button

@@ -6088,6 +6088,73 @@ a.rack-shelf-plate:hover {
 	background-color: var(--error-bg);
 }
 
+/* One line of chips: they shrink to a readable width before any gives way. */
+.rack-shelf-devices-line {
+	flex-wrap: nowrap;
+}
+
+.rack-shelf-devices-line .rack-shelf-device {
+	min-width: 5rem;
+}
+
+/* The shelf's own name keeps its room next to them. */
+.rack-shelf-plate:has(+ .rack-shelf-devices-line) {
+	flex-shrink: 0;
+	max-width: 50%;
+}
+
+.rack-shelf-device[hidden],
+.rack-shelf-more[hidden] {
+	display: none;
+}
+
+/* "+N": the devices that do not fit on the shelf. */
+.rack-shelf-more {
+	flex-shrink: 0;
+}
+
+.rack-shelf-more button {
+	min-width: 2rem;
+	padding: 0.15rem 0.35rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 0.2rem;
+	background-color: var(--bg-raised);
+	color: var(--text);
+	font-size: var(--font-size-sm);
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.rack-shelf-more button:hover,
+.rack-shelf-more button[aria-expanded='true'] {
+	background-color: var(--bg-hover);
+}
+
+.rack-shelf-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rack-shelf-list li {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding-block: 0.25rem;
+}
+
+.rack-shelf-list li + li {
+	border-top: 1px solid var(--border);
+}
+
+.rack-shelf-list-device {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
 /* Info button of a device: shown on hover or focus, always on touch. */
 .rack-info-btn {
 	display: inline-flex;
@@ -6104,7 +6171,7 @@ a.rack-shelf-plate:hover {
 
 .rack-info-btn:hover,
 .rack-info-btn:focus-visible,
-.rack-info-btn[aria-expanded="true"] {
+.rack-info-btn[aria-expanded='true'] {
 	color: var(--text);
 }
 
@@ -6112,7 +6179,7 @@ a.rack-shelf-plate:hover {
 .rack-u-device:focus-within .rack-info-btn,
 .rack-shelf-device:hover .rack-info-btn,
 .rack-shelf-device:focus-within .rack-info-btn,
-.rack-info-btn[aria-expanded="true"] {
+.rack-info-btn[aria-expanded='true'] {
 	opacity: 1;
 }
 

@@ -39,7 +39,7 @@ import { type Crumb, navigate, path } from '../../lib/router'
 import { can } from '../../lib/session'
 import { siteTrail } from '../../lib/trails'
 import { RackDeviceDialog } from './device_dialog'
-import { RackDevicePopover } from './device_popover'
+import { RackDevicePopover, RackShelfPopover } from './device_popover'
 import { createRackDrag, elevation_device, RackElevation, type RackFace } from './elevation'
 
 // Module-level loaders: their identity keys the query cache.
@@ -53,6 +53,13 @@ const load_rack_trail = ({
 	site: Parameters<typeof siteTrail>[0]
 	location: number | null
 }): Promise<Crumb[]> => siteTrail(site, location)
+
+/** What the open popover shows and the `data-info-key` of its button. */
+interface OpenInfo {
+	kind: 'device' | 'shelf'
+	id: number
+	key: string
+}
 
 /**
  * /racks/:id — rack detail: header with name/description, two-column
@@ -160,20 +167,28 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 
 	const drag = createRackDrag()
 
-	/** Open device popover: the device and the info button it hangs on. */
-	const [info, setInfo] = createSignal<{ id: number; key: string } | null>(null)
+	/** Open popover: its device or shelf and the button it hangs on. */
+	const [info, setInfo] = createSignal<OpenInfo | null>(null)
 	const infoDevice = (): ReturnType<typeof elevation_device> => {
 		const open = info()
 		const data = elevation()
-		return open && data ? elevation_device(data.units, data.shelves, open.id) : undefined
+		return open?.kind === 'device' && data
+			? elevation_device(data.units, data.shelves, open.id)
+			: undefined
 	}
-	function toggleInfo(deviceId: number, key: string): void {
-		setInfo(info()?.key === key ? null : { id: deviceId, key })
+	const infoShelf = (): ElevationShelfRef | undefined => {
+		const open = info()
+		return open?.kind === 'shelf'
+			? elevation()?.shelves.find((shelf) => shelf.id === open.id)
+			: undefined
 	}
-	// Closed by navigating, dragging and the device leaving the rack.
+	function toggleInfo(open: OpenInfo): void {
+		setInfo(info()?.key === open.key ? null : open)
+	}
+	// Closed by navigating, dragging and the device or shelf leaving the rack.
 	createEffect(on(path, () => setInfo(null), { defer: true }))
 	createEffect(() => {
-		if (drag.item() || (info() && elevation() && !infoDevice())) {
+		if (drag.item() || (info() && elevation() && !infoDevice() && !infoShelf())) {
 			setInfo(null)
 		}
 	})
@@ -589,7 +604,10 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 									get open(): string | null {
 										return info()?.key ?? null
 									},
-									toggle: toggleInfo,
+									toggle: (deviceId: number, key: string): void =>
+										toggleInfo({ kind: 'device', id: deviceId, key }),
+									toggle_shelf: (shelfId: number, key: string): void =>
+										toggleInfo({ kind: 'shelf', id: shelfId, key }),
 								}}
 								shelf_actions={{
 									on_add_shelf_device: addShelfDevice,
@@ -635,23 +653,51 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 			<InlineError message={error()} />
 
 			<Show when={info()} keyed>
-				{(open: { id: number; key: string }): JSX.Element => (
-					<Show when={infoDevice()}>
-						{(
-							device: Accessor<NonNullable<ReturnType<typeof infoDevice>>>,
-						): JSX.Element => (
-							<RackDevicePopover
-								device={device()}
-								anchor_key={open.key}
-								anchor={() =>
-									root.querySelector<HTMLElement>(`[data-info-key="${open.key}"]`)
-								}
-								revision={elevation()}
-								on_close={() => setInfo(null)}
-							/>
-						)}
-					</Show>
-				)}
+				{(open: OpenInfo): JSX.Element => {
+					const anchor = {
+						anchor_key: open.key,
+						anchor: (): HTMLElement | null =>
+							root.querySelector<HTMLElement>(`[data-info-key="${open.key}"]`),
+						on_close: (): void => void setInfo(null),
+					}
+					return (
+						<>
+							<Show when={infoDevice()}>
+								{(
+									device: Accessor<NonNullable<ReturnType<typeof infoDevice>>>,
+								): JSX.Element => (
+									<RackDevicePopover
+										{...anchor}
+										device={device()}
+										revision={elevation()}
+									/>
+								)}
+							</Show>
+							<Show when={infoShelf()}>
+								{(shelf: Accessor<ElevationShelfRef>): JSX.Element => (
+									<RackShelfPopover
+										{...anchor}
+										shelf={shelf()}
+										revision={elevation()}
+										on_info={(device: ElevationShelfDeviceRef): void =>
+											void setInfo({
+												kind: 'device',
+												id: device.id,
+												key: open.key,
+											})
+										}
+										on_remove={
+											editable()
+												? (device: ElevationShelfDeviceRef): void =>
+														void removeFromShelf(device)
+												: undefined
+										}
+									/>
+								)}
+							</Show>
+						</>
+					)
+				}}
 			</Show>
 		</div>
 	)
