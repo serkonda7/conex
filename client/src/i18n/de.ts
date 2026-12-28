@@ -1848,7 +1848,11 @@ export const de: Messages = {
 	'elevation.plateTitle': 'Fachboden {mount} ({mountHeight} HE Montage)',
 	'elevation.plateTitleReserved':
 		'Fachboden {mount} ({mountHeight} HE Montage, {reserved} HE reserviert)',
-	'elevation.deviceTitle': '{name} ({model}, {height} HE)',
+	'elevation.deviceTitle': '{name} ({model}, {role}, {height} HE)',
+	'elevation.deviceInfo': 'Details zu {name}',
+	'elevation.connections': 'Verbindungen',
+	'elevation.noConnections': 'Nichts verbunden.',
+	'elevation.shelvedTitle': '{name} ({model}, {role})',
 	'elevation.onShelfTitle': 'Auf Fachboden {name} ({unit})',
 	'elevation.shelfUnit': 'Fachboden {unit}',
 	'elevation.dragHint':

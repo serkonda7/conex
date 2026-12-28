@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm'
 import { alias, unionAll } from 'drizzle-orm/pg-core'
 import { passThroughGroup, portKindsCompatible, WIFI_KINDS } from 'shared/src/ports'
+import { swapTargets } from 'shared/src/rack_spans'
 import type {
 	DeviceCreate,
 	DeviceListKind,
@@ -1482,7 +1483,13 @@ export async function swapDevices(
 	if (id === otherId) {
 		return Result.err(new ConflictError('A device cannot swap places with itself'))
 	}
-	const pair: { node: DeviceRow; height: number; is_full_depth: boolean }[] = []
+	const pair: {
+		node: DeviceRow
+		position_u: number
+		height_u: number
+		face: Face
+		is_full_depth: boolean
+	}[] = []
 	for (const deviceId of [id, otherId]) {
 		const current = await getDevice(deviceId)
 		if (Result.isError(current)) {
@@ -1499,7 +1506,9 @@ export async function swapDevices(
 		}
 		pair.push({
 			node: current.value,
-			height: template.value.u_height,
+			position_u: current.value.position_u,
+			height_u: template.value.u_height,
+			face: faceOf(current.value.face),
 			is_full_depth: template.value.is_full_depth,
 		})
 	}
@@ -1508,15 +1517,9 @@ export async function swapDevices(
 	if (b.node.rack_id !== rackId) {
 		return Result.err(new ConflictError('Only devices in the same rack can swap places'))
 	}
-	const aU = a.node.position_u as number
-	const bU = b.node.position_u as number
-	const [lower, upper] = aU <= bU ? [a, b] : [b, a]
-	const lowerU = lower.node.position_u as number
-	const upperTop = (upper.node.position_u as number) + upper.height
-	const targets = [
-		{ ...upper, position_u: lowerU, face: faceOf(lower.node.face) },
-		{ ...lower, position_u: upperTop - lower.height, face: faceOf(upper.node.face) },
-	]
+	const [aTarget, bTarget] = swapTargets(a, b)
+	// Upper device first: its bounds/overlap error is reported first.
+	const targets = a.position_u <= b.position_u ? [bTarget, aTarget] : [aTarget, bTarget]
 	const rack = await findOne(racks, eq(racks.id, rackId))
 	if (!rack) {
 		return Result.err(new NotFoundError('Rack not found'))
@@ -1529,7 +1532,7 @@ export async function swapDevices(
 		id: target.node.id,
 		name: target.node.name,
 		position_u: target.position_u,
-		height_u: target.height,
+		height_u: target.height_u,
 		face: target.face,
 		is_full_depth: target.is_full_depth,
 	}))

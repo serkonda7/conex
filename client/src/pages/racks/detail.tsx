@@ -4,7 +4,7 @@ import type {
 	ElevationShelfDeviceRef,
 	ElevationShelfRef,
 } from 'shared/src/types'
-import { createMemo, createSignal, type JSX, Show } from 'solid-js'
+import { type Accessor, createEffect, createMemo, createSignal, type JSX, on, Show } from 'solid-js'
 import { type DeviceRow, fetch_devices, swap_devices, update_device } from '../../api/devices'
 import { delete_rack, fetch_elevation, fetch_rack, fetch_racks } from '../../api/racks'
 import { update_shelf } from '../../api/shelves'
@@ -35,11 +35,12 @@ import { faceLabel } from '../../i18n/labels'
 import { drag_inside } from '../../lib/drag'
 import { useNameOf } from '../../lib/lookup'
 import { createDerived, createRecord, createRows, createRowsFor } from '../../lib/resource'
-import { type Crumb, navigate } from '../../lib/router'
+import { type Crumb, navigate, path } from '../../lib/router'
 import { can } from '../../lib/session'
 import { siteTrail } from '../../lib/trails'
 import { RackDeviceDialog } from './device_dialog'
-import { createRackDrag, RackElevation, type RackFace } from './elevation'
+import { RackDevicePopover } from './device_popover'
+import { createRackDrag, elevation_device, RackElevation, type RackFace } from './elevation'
 
 // Module-level loaders: their identity keys the query cache.
 const fetch_rack_devices = (rack: number): ReturnType<typeof fetch_devices> =>
@@ -61,6 +62,8 @@ const load_rack_trail = ({
  */
 export function RackDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
+	/** Failed drag and drop or shelf removal, shown right above the elevation. */
+	const [placementError, setPlacementError] = createSignal<string | null>(null)
 	const [pendingU, setPendingU] = createSignal<number | null>(null)
 	const [face, setFace] = createSignal<RackFace>('front')
 	const [selectingDevice, setSelectingDevice] = createSignal(false)
@@ -156,6 +159,26 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 	})
 
 	const drag = createRackDrag()
+
+	/** Open device popover: the device and the info button it hangs on. */
+	const [info, setInfo] = createSignal<{ id: number; key: string } | null>(null)
+	const infoDevice = (): ReturnType<typeof elevation_device> => {
+		const open = info()
+		const data = elevation()
+		return open && data ? elevation_device(data.units, data.shelves, open.id) : undefined
+	}
+	function toggleInfo(deviceId: number, key: string): void {
+		setInfo(info()?.key === key ? null : { id: deviceId, key })
+	}
+	// Closed by navigating, dragging and the device leaving the rack.
+	createEffect(on(path, () => setInfo(null), { defer: true }))
+	createEffect(() => {
+		if (drag.item() || (info() && elevation() && !infoDevice())) {
+			setInfo(null)
+		}
+	})
+	let root!: HTMLDivElement
+
 	const editable = (): boolean => can('edit')
 
 	/** An unracked device as the elevation drags it (no U, no face yet). */
@@ -170,6 +193,10 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 			status: device.status,
 			device_type_id: device.device_type_id,
 			device_type_model: type?.model ?? '',
+			// Only used for dragging; list rows carry no role.
+			role_name: '',
+			role_key: null,
+			role_icon: null,
 			is_full_depth: type?.is_full_depth ?? true,
 		}
 	}
@@ -333,25 +360,25 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 
 	function refreshPlacement(result: Result<DeviceRow, Error>): void {
 		if (Result.isError(result)) {
-			setError(result.error.message)
+			setPlacementError(result.error.message)
 		}
 	}
 
 	/** Takes a device off its shelf; it stays assigned to this rack. */
 	async function removeFromShelf(device: ElevationShelfDeviceRef): Promise<void> {
-		setError(null)
+		setPlacementError(null)
 		refreshPlacement(await update_device(device.id, { shelf_id: null }))
 	}
 
 	/** Drag and drop out of the elevation: the device stays assigned to this rack. */
 	async function unrackDevice(device: ElevationDeviceRef): Promise<void> {
-		setError(null)
+		setPlacementError(null)
 		refreshPlacement(await update_device(device.id, { position_u: null, face: null }))
 	}
 
 	/** Drag and drop onto a shelf. */
 	async function shelveDevice(deviceId: number, shelf: ElevationShelfRef): Promise<void> {
-		setError(null)
+		setPlacementError(null)
 		refreshPlacement(await update_device(deviceId, { shelf_id: shelf.id }))
 	}
 
@@ -361,10 +388,10 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 		position_u: number,
 		targetFace: RackFace | null,
 	): Promise<void> {
-		setError(null)
+		setPlacementError(null)
 		const result = await update_shelf(shelf.id, { position_u, face: targetFace })
 		if (Result.isError(result)) {
-			setError(result.error.message)
+			setPlacementError(result.error.message)
 		}
 	}
 
@@ -374,7 +401,7 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 		position_u: number,
 		targetFace: RackFace | null,
 	): Promise<void> {
-		setError(null)
+		setPlacementError(null)
 		refreshPlacement(await update_device(device.id, { position_u, face: targetFace }))
 	}
 
@@ -383,10 +410,10 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 		device: ElevationDeviceRef,
 		other: ElevationDeviceRef,
 	): Promise<void> {
-		setError(null)
+		setPlacementError(null)
 		const result = await swap_devices(device.id, other.id)
 		if (Result.isError(result)) {
-			setError(result.error.message)
+			setPlacementError(result.error.message)
 		}
 	}
 
@@ -403,7 +430,7 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 	}
 
 	return (
-		<div>
+		<div ref={root}>
 			<DetailShell
 				name={rack()?.name}
 				crumbs={trail()}
@@ -524,6 +551,7 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 								<span class="rack-util-fill" style={{ width: `${utilPct()}%` }} />
 							</span>
 						</div>
+						<InlineError message={placementError()} alert />
 						<Show
 							when={elevation()}
 							fallback={<Loading message={t('rack.loadingElevation')} />}
@@ -557,6 +585,12 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 								): void => void shelveDevice(deviceId, shelf)}
 								drag={drag}
 								readonly={!editable()}
+								device_info={{
+									get open(): string | null {
+										return info()?.key ?? null
+									},
+									toggle: toggleInfo,
+								}}
 								shelf_actions={{
 									on_add_shelf_device: addShelfDevice,
 									on_select_shelf_device: openShelfDeviceSelector,
@@ -599,6 +633,26 @@ export function RackDetailPage(props: { id: number }): JSX.Element {
 			</DetailShell>
 
 			<InlineError message={error()} />
+
+			<Show when={info()} keyed>
+				{(open: { id: number; key: string }): JSX.Element => (
+					<Show when={infoDevice()}>
+						{(
+							device: Accessor<NonNullable<ReturnType<typeof infoDevice>>>,
+						): JSX.Element => (
+							<RackDevicePopover
+								device={device()}
+								anchor_key={open.key}
+								anchor={() =>
+									root.querySelector<HTMLElement>(`[data-info-key="${open.key}"]`)
+								}
+								revision={elevation()}
+								on_close={() => setInfo(null)}
+							/>
+						)}
+					</Show>
+				)}
+			</Show>
 		</div>
 	)
 }

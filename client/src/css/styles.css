@@ -5546,6 +5546,7 @@ tbody .plan-button:hover {
 }
 
 .rack-u-device {
+	position: relative;
 	background-color: var(--bg-raised);
 }
 
@@ -5553,13 +5554,14 @@ tbody .plan-button:hover {
 	background-color: var(--bg-hover);
 }
 
-/* Back side of a full-depth device (NetBox-style diagonal stripes). */
+/* Back side of a full-depth device: broad neutral hatching, slanted against
+   the fine lines of a shelf reserve. */
 .rack-u-device-rear,
 .rack-u-device-rear:hover {
 	background-image: repeating-linear-gradient(
-		-45deg,
-		transparent 0 5px,
-		rgba(225, 71, 71, 0.35) 5px 7px
+		45deg,
+		transparent 0 4px,
+		color-mix(in srgb, var(--text) 10%, transparent) 4px 8px
 	);
 }
 
@@ -5577,6 +5579,14 @@ tbody .plan-button:hover {
 .rack-drop-swap,
 .rack-drop-onto {
 	outline: 2px dashed var(--primary);
+	outline-offset: -2px;
+}
+
+/* Swap the rack rejects; also covers hover and the rear stripes. */
+.rack-u-device.rack-drop-swap-invalid {
+	background-color: var(--error-bg);
+	background-image: none;
+	outline: 2px dashed var(--error);
 	outline-offset: -2px;
 }
 
@@ -5708,6 +5718,33 @@ tbody .plan-button:hover {
 	text-overflow: ellipsis;
 	flex-shrink: 2;
 	min-width: 0;
+}
+
+/* Role glyph, sized by the text so it fits screen and print rows. */
+.rack-role-icon {
+	flex-shrink: 0;
+	color: var(--text-secondary);
+}
+
+.rack-role-icon svg {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	vertical-align: -0.15em;
+}
+
+.rack-dev .rack-role-icon {
+	display: flex;
+}
+
+.rack-shelf-device-name .rack-role-icon {
+	margin-right: 0.25em;
+}
+
+.rack-u-device-rear .rack-role-icon {
+	padding: 1px;
+	border-radius: 3px;
+	background-color: var(--bg-raised);
 }
 
 .rack-u-device-rear .rack-dev-name {
@@ -5971,6 +6008,7 @@ a.rack-shelf-plate:hover {
 }
 
 .rack-shelf-device {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	flex-shrink: 1;
@@ -6048,6 +6086,144 @@ a.rack-shelf-plate:hover {
 .rack-shelf-device-remove:focus-visible {
 	color: var(--error);
 	background-color: var(--error-bg);
+}
+
+/* Info button of a device: shown on hover or focus, always on touch. */
+.rack-info-btn {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	padding: 0.15rem;
+	border: 0;
+	border-radius: 0.2rem;
+	background: transparent;
+	color: var(--text-muted);
+	opacity: 0;
+}
+
+.rack-info-btn:hover,
+.rack-info-btn:focus-visible,
+.rack-info-btn[aria-expanded="true"] {
+	color: var(--text);
+}
+
+.rack-u-device:hover .rack-info-btn,
+.rack-u-device:focus-within .rack-info-btn,
+.rack-shelf-device:hover .rack-info-btn,
+.rack-shelf-device:focus-within .rack-info-btn,
+.rack-info-btn[aria-expanded="true"] {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.rack-info-btn {
+		opacity: 1;
+	}
+}
+
+.rack-u-device > .rack-info-btn {
+	position: absolute;
+	top: 50%;
+	right: 0.2rem;
+	transform: translateY(-50%);
+	background-color: var(--bg-raised);
+}
+
+/* Lies over the end of the label, so a chip is no wider than without it. */
+.rack-shelf-device .rack-info-btn {
+	position: absolute;
+	top: 50%;
+	right: 1.2rem;
+	transform: translateY(-50%);
+	padding: 0.05rem;
+	background-color: var(--bg-raised);
+}
+
+/* Always shown on touch: the label keeps clear of it. */
+@media (hover: none) {
+	.rack-u-device:has(> .rack-info-btn) .rack-dev {
+		padding-inline: 1.5rem;
+	}
+
+	.rack-shelf-device:has(.rack-info-btn) .rack-shelf-device-link {
+		padding-right: 1.1rem;
+	}
+}
+
+/* Device popover of the rack page, in the top layer; shares the floor-plan
+   popover's look. */
+.rack-device-popover {
+	position: fixed;
+	inset: auto;
+	width: min(22rem, calc(100vw - 1rem));
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	color: var(--text);
+}
+
+.rack-device-popover .floorplan-popover-title {
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.rack-device-popover .floorplan-popover-title > a {
+	color: var(--link);
+	font-weight: 600;
+}
+
+.rack-device-popover .floorplan-popover-body {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding: 0.4rem 0.6rem;
+}
+
+.rack-device-popover .floorplan-popover-body > * {
+	flex-shrink: 0;
+	margin: 0;
+}
+
+.rack-device-popover dl {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0.15rem 0.6rem;
+}
+
+.rack-device-popover dt {
+	color: var(--text-muted);
+}
+
+.rack-device-popover dd {
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.rack-device-popover h5 {
+	margin: 0 0 0.2rem;
+	color: var(--text-muted);
+	font-size: inherit;
+	font-weight: 500;
+}
+
+.rack-device-connections {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rack-device-connections li {
+	display: grid;
+	grid-template-columns: minmax(3rem, 30%) minmax(0, 1fr);
+	gap: 0.6rem;
+	padding-block: 0.2rem;
+	overflow-wrap: anywhere;
+}
+
+.rack-device-connections li + li {
+	border-top: 1px solid var(--border);
 }
 
 .rack-shelf-device-actions {

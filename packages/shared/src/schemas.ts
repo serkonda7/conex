@@ -1085,6 +1085,10 @@ export interface ElevationShelfDeviceRef {
 	name: string
 	status: string
 	device_type_model: string
+	role_name: string
+	/** Built-in role key (localized label on the client). */
+	role_key: string | null
+	role_icon: DeviceRoleIcon | null
 }
 
 export interface ElevationShelfRef {
@@ -1118,6 +1122,10 @@ export interface ElevationDeviceRef {
 	status: string
 	device_type_id: number
 	device_type_model: string
+	role_name: string
+	/** Built-in role key (localized label on the client). */
+	role_key: string | null
+	role_icon: DeviceRoleIcon | null
 	/** NetBox `is_full_depth`: true renders striped on the opposite face, false leaves it free. */
 	is_full_depth: boolean
 }

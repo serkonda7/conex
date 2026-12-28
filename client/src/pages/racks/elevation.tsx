@@ -1,3 +1,5 @@
+import { IconInfoCircle } from '@tabler/icons-solidjs'
+import { type RackSpan, spansConflict, swapTargets } from 'shared/src/rack_spans'
 import { shelfBlockedRange } from 'shared/src/shelves'
 import type {
 	DeviceFace,
@@ -7,9 +9,11 @@ import type {
 	ElevationUnit,
 } from 'shared/src/types'
 import { type Accessor, createSignal, For, type JSX, Show } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import { t } from '../../i18n'
-import { deviceStatusLabel, faceLabel } from '../../i18n/labels'
+import { deviceRoleLabel, deviceStatusLabel, faceLabel } from '../../i18n/labels'
 import { drag_inside } from '../../lib/drag'
+import { deviceRoleIcon, type IconComponent } from '../../lib/icons'
 
 export type RackFace = DeviceFace
 
@@ -23,6 +27,79 @@ function u_label(u: number | undefined): string {
 /** Display name of a shelf, falling back to the generic noun. */
 function shelf_name(shelf: ElevationShelfRef | undefined): string {
 	return shelf?.name || t('elevation.unnamedShelf')
+}
+
+/** Localized role name of an elevation device. */
+export function role_label(device: { role_name: string; role_key: string | null }): string {
+	return deviceRoleLabel({ name: device.role_name, key: device.role_key })
+}
+
+/** Decorative role glyph before a device name; nothing for roles without one. */
+export function RoleIcon(props: { icon: string | null }): JSX.Element {
+	return (
+		<Show when={deviceRoleIcon(props.icon)}>
+			{(icon: Accessor<IconComponent>): JSX.Element => (
+				<span class="rack-role-icon" aria-hidden="true">
+					<Dynamic component={icon()} />
+				</span>
+			)}
+		</Show>
+	)
+}
+
+/** Info buttons of mounted and shelved devices. */
+export interface DeviceInfo {
+	/** Key of the button whose popover is open. */
+	open: string | null
+	toggle: (device_id: number, key: string) => void
+}
+
+/** Value of `data-info-key`: a device can show on both faces. */
+function info_key(face: RackFace, device_id: number): string {
+	return `${face}:${device_id}`
+}
+
+/** Opens the device popover; a sibling of the device link. */
+function InfoButton(props: {
+	info: DeviceInfo
+	face: RackFace
+	device: { id: number; name: string }
+}): JSX.Element {
+	const key = (): string => info_key(props.face, props.device.id)
+	const label = (): string => t('elevation.deviceInfo', { name: props.device.name })
+	return (
+		<button
+			type="button"
+			class="rack-info-btn"
+			data-info-key={key()}
+			aria-label={label()}
+			title={label()}
+			aria-haspopup="dialog"
+			aria-expanded={props.info.open === key()}
+			// Draggable only to cancel the drag, which would otherwise move the block.
+			draggable={true}
+			onDragStart={(e: DragEvent): void => {
+				e.preventDefault()
+				e.stopPropagation()
+			}}
+			onClick={() => props.info.toggle(props.device.id, key())}
+		>
+			<IconInfoCircle size={14} aria-hidden="true" />
+		</button>
+	)
+}
+
+/** Mounted or shelved device of the elevation by id. */
+export function elevation_device(
+	units: ElevationUnit[],
+	shelves: ElevationShelfRef[],
+	id: number,
+): ElevationDeviceRef | ElevationShelfDeviceRef | undefined {
+	const matches = (device: { id: number }): boolean => device.id === id
+	return (
+		units.flatMap(unit_devices).find(matches) ??
+		shelves.flatMap((shelf) => shelf.devices).find(matches)
+	)
 }
 
 /** Inclusive U span helper. */
@@ -188,6 +265,45 @@ function spans_overlap(a: USpan, b: USpan): boolean {
 	return a.first <= b.last && b.first <= a.last
 }
 
+function device_span(device: ElevationDeviceRef): RackSpan {
+	return {
+		position_u: device.position_u,
+		height_u: device.u_height,
+		face: device.face,
+		is_full_depth: device.is_full_depth,
+	}
+}
+
+/**
+ * Whether two mounted devices can trade places: both targets inside the rack,
+ * clear of each other, of other devices and of shelf blockers (mirrors the
+ * server's `swapDevices`, which re-validates).
+ */
+function can_swap(
+	units: ElevationUnit[],
+	shelves: ElevationShelfRef[],
+	device: ElevationDeviceRef,
+	other: ElevationDeviceRef,
+): boolean {
+	const top = units[0]?.u ?? 0
+	const [a, b] = swapTargets(device_span(device), device_span(other))
+	const rest: RackSpan[] = units
+		.flatMap(unit_devices)
+		.filter((d) => d.id !== device.id && d.id !== other.id)
+		.map(device_span)
+	for (const shelf of shelves) {
+		const blocked = shelfBlockedRange(shelf)
+		if (blocked) {
+			rest.push({ ...blocked, face: shelf.face, is_full_depth: shelf.is_full_depth })
+		}
+	}
+	const fits = (span: RackSpan): boolean =>
+		span.position_u >= 1 &&
+		span.position_u + span.height_u - 1 <= top &&
+		rest.every((taken) => !spansConflict(span, taken))
+	return fits(a) && fits(b) && !spansConflict(a, b)
+}
+
 /**
  * Whether `shelf` fits at `position_u` on `face`: mount and blocked range
  * inside the rack, the blocked range clear of devices and other shelves
@@ -255,7 +371,7 @@ export type DropTarget =
 			mount_face: RackFace | null
 			valid: boolean
 	  }
-	| { kind: 'swap'; face: RackFace; other: ElevationDeviceRef }
+	| { kind: 'swap'; face: RackFace; other: ElevationDeviceRef; valid: boolean }
 	/** Onto a shelf. */
 	| { kind: 'shelf'; face: RackFace; shelf: ElevationShelfRef }
 	/** Out of the rack (a drop zone outside the elevation). */
@@ -475,6 +591,8 @@ function ShelfDevices(props: {
 	readonly?: boolean
 	/** Makes the chips draggable onto other shelves. */
 	drag?: RackDrag
+	face: RackFace
+	info?: DeviceInfo
 }): JSX.Element {
 	const label = (): string => shelf_name(props.shelf)
 	function startDrag(e: DragEvent, device: ElevationShelfDeviceRef): void {
@@ -485,6 +603,14 @@ function ShelfDevices(props: {
 			e.dataTransfer.setData('text/plain', device.name)
 		}
 		props.drag?.start({ kind: 'shelved', device, shelf: props.shelf })
+	}
+	function shelvedTitle(device: ElevationShelfDeviceRef): string {
+		const base = t('elevation.shelvedTitle', {
+			name: device.name,
+			model: device.device_type_model,
+			role: role_label(device),
+		})
+		return props.drag ? `${base}\n${t('elevation.shelvedDragHint')}` : base
 	}
 	return (
 		<ul
@@ -499,11 +625,7 @@ function ShelfDevices(props: {
 							'rack-u-movable': props.drag !== undefined,
 							'rack-u-dragging': chip_dragged(props.drag, device),
 						}}
-						title={
-							props.drag
-								? `${device.name} (${device.device_type_model})\n${t('elevation.shelvedDragHint')}`
-								: `${device.name} (${device.device_type_model})`
-						}
+						title={shelvedTitle(device)}
 						draggable={props.drag !== undefined}
 						onDragStart={(e: DragEvent): void => startDrag(e, device)}
 						onDragEnd={(e: DragEvent): void => {
@@ -512,9 +634,17 @@ function ShelfDevices(props: {
 						}}
 					>
 						<a href={`/devices/${device.id}`} class="rack-shelf-device-link">
-							<span class="rack-shelf-device-name">{device.name}</span>
+							<span class="rack-shelf-device-name">
+								<RoleIcon icon={device.role_icon} />
+								{device.name}
+							</span>
 							<span class="rack-shelf-device-model">{device.device_type_model}</span>
 						</a>
+						<Show when={props.info}>
+							{(info: Accessor<DeviceInfo>): JSX.Element => (
+								<InfoButton info={info()} face={props.face} device={device} />
+							)}
+						</Show>
 						<Show when={props.readonly !== true}>
 							<button
 								type="button"
@@ -585,6 +715,8 @@ interface ElevationProps {
 	on_move_shelf?: (shelf: ElevationShelfRef, position_u: number, face: RackFace | null) => void
 	/** Drop of a device onto a shelf. Without it shelf chips are not draggable. */
 	on_shelve_device?: (device_id: number, shelf: ElevationShelfRef) => void
+	/** Adds info buttons to devices (not in print). */
+	device_info?: DeviceInfo
 }
 
 /** Whether the elevation allows dragging with `handler` set. */
@@ -754,6 +886,8 @@ function MountRow(props: RowProps<'mount'>): JSX.Element {
 						readonly={e().readonly}
 						actions={e().shelf_actions}
 						drag={chip_drag(e(), props.drag)}
+						face={props.face}
+						info={e().device_info}
 						chips_only
 					/>
 				</Show>
@@ -801,6 +935,8 @@ function ShelfBlock(props: RowProps<'shelf'> & { topU: number }): JSX.Element {
 			readonly={e().readonly}
 			actions={e().shelf_actions}
 			drag={chip_drag(e(), props.drag)}
+			face={props.face}
+			info={e().device_info}
 		/>
 	)
 	const reserved = (): string => t('elevation.reserved', { count: s().reserved_height })
@@ -910,15 +1046,19 @@ function DeviceBlock(props: RowProps<'device'> & { topU: number }): JSX.Element 
 		const base = t('elevation.deviceTitle', {
 			name: device().name,
 			model: device().device_type_model,
+			role: role_label(device()),
 			height: device().u_height,
 		})
 		return movable() ? `${base}\n${t('elevation.dragHint')}` : base
 	}
-	const swapTarget = (): boolean => {
+	/** Validity of a pending swap onto this block; undefined: not targeted. */
+	const swapTarget = (): boolean | undefined => {
 		const target = props.drag.target()
-		return (
-			target?.kind === 'swap' && target.face === props.face && target.other.id === device().id
-		)
+		return target?.kind === 'swap' &&
+			target.face === props.face &&
+			target.other.id === device().id
+			? target.valid
+			: undefined
 	}
 	function startDrag(e: DragEvent): void {
 		const grab = grab_block(e, props.segment.rows, device().name)
@@ -937,7 +1077,8 @@ function DeviceBlock(props: RowProps<'device'> & { topU: number }): JSX.Element 
 					'rack-u-device-rear': props.segment.rear,
 					'rack-u-movable': movable(),
 					'rack-u-dragging': dragging(),
-					'rack-drop-swap': swapTarget(),
+					'rack-drop-swap': swapTarget() === true,
+					'rack-drop-swap-invalid': swapTarget() === false,
 				}}
 				style={blockStyle(props.row, props.segment.rows)}
 				data-device-id={device().id}
@@ -946,6 +1087,11 @@ function DeviceBlock(props: RowProps<'device'> & { topU: number }): JSX.Element 
 				onDragEnd={() => props.drag.end()}
 			>
 				<DeviceLabel {...props} title={title()} shelfUnit={shelfUnit()} />
+				<Show when={props.elevation.device_info}>
+					{(info: Accessor<DeviceInfo>): JSX.Element => (
+						<InfoButton info={info()} face={props.face} device={device()} />
+					)}
+				</Show>
 			</li>
 		</>
 	)
@@ -960,6 +1106,7 @@ function DeviceLabel(
 	const shelfUnit = (): string => props.shelfUnit
 	return (
 		<a href={`/devices/${device().id}`} class="rack-dev" title={props.title}>
+			<RoleIcon icon={device().role_icon} />
 			<span class="rack-dev-name">{device().name}</span>
 			<span class="rack-dev-meta">{device().device_type_model}</span>
 			<Show when={props.segment.rear}>
@@ -1088,7 +1235,9 @@ function ElevationFace(props: {
 			const block = (e.target as Element | null)?.closest<HTMLElement>('[data-device-id]')
 			const other = block ? deviceById(Number(block.dataset.deviceId)) : undefined
 			if (other && other.id !== item.device.id) {
-				return { kind: 'swap', face: props.face, other }
+				const { units: all, shelves } = props.elevation
+				const valid = can_swap(all, shelves, item.device, other)
+				return { kind: 'swap', face: props.face, other, valid }
 			}
 		}
 		const move = moveTarget(e, item)
@@ -1103,7 +1252,7 @@ function ElevationFace(props: {
 		}
 		const target = dropTarget(e, item)
 		props.drag.over(target)
-		if (target && (target.kind !== 'move' || target.valid)) {
+		if (target && !('valid' in target && !target.valid)) {
 			e.preventDefault()
 			if (e.dataTransfer) {
 				e.dataTransfer.dropEffect = 'move'
@@ -1127,7 +1276,9 @@ function ElevationFace(props: {
 		e.preventDefault()
 		const elevation = props.elevation
 		if (target.kind === 'swap' && item.kind === 'device') {
-			elevation.on_swap_devices?.(item.device, target.other)
+			if (target.valid) {
+				elevation.on_swap_devices?.(item.device, target.other)
+			}
 			return
 		}
 		if (target.kind === 'shelf' && item.kind !== 'shelf') {
