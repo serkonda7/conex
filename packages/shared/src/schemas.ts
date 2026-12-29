@@ -101,6 +101,69 @@ export const PasswordChangeSchema = v.strictObject({
 
 export type PasswordChange = v.InferOutput<typeof PasswordChangeSchema>
 
+/** `POST /auth/passkeys/options`: the current password re-authenticates the session owner. */
+export const PasskeyOptionsSchema = v.strictObject({
+	current_password: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+})
+
+// Browser answers to a WebAuthn ceremony (`RegistrationResponseJSON` and
+// `AuthenticationResponseJSON`). Only the shape is checked here, SimpleWebAuthn
+// verifies the content; fields the server does not need are dropped.
+const Base64UrlSchema = v.pipe(
+	v.string(),
+	v.minLength(1),
+	v.maxLength(65_536),
+	v.regex(/^[A-Za-z0-9_-]+$/, 'Must be base64url'),
+)
+
+/** `POST /auth/passkeys`: the created credential and the name to list it under. */
+export const PasskeyCreateSchema = v.strictObject({
+	name: NameSchema,
+	response: v.object({
+		id: Base64UrlSchema,
+		rawId: Base64UrlSchema,
+		type: v.literal('public-key'),
+		clientExtensionResults: v.optional(v.object({}), {}),
+		response: v.object({
+			clientDataJSON: Base64UrlSchema,
+			attestationObject: Base64UrlSchema,
+			transports: v.optional(
+				v.pipe(v.array(v.pipe(v.string(), v.maxLength(50))), v.maxLength(10)),
+				[],
+			),
+		}),
+	}),
+})
+
+export type PasskeyCreate = v.InferOutput<typeof PasskeyCreateSchema>
+
+/** `POST /auth/passkey-login`: the signed sign-in challenge. */
+export const PasskeyLoginSchema = v.strictObject({
+	response: v.object({
+		id: Base64UrlSchema,
+		rawId: Base64UrlSchema,
+		type: v.literal('public-key'),
+		clientExtensionResults: v.optional(v.object({}), {}),
+		response: v.object({
+			clientDataJSON: Base64UrlSchema,
+			authenticatorData: Base64UrlSchema,
+			signature: Base64UrlSchema,
+		}),
+	}),
+})
+
+export type PasskeyLogin = v.InferOutput<typeof PasskeyLoginSchema>
+
+/** One of the signed-in user's passkeys (`GET /auth/passkeys`). */
+export interface PasskeyJson {
+	id: number
+	name: string
+	/** Unix seconds. */
+	created_at: number
+	/** Unix seconds; null = never used to sign in. */
+	last_used_at: number | null
+}
+
 // Shared list-query contract (?search=&page=&limit=) used by every P1+
 // list endpoint. Defaults keep callers from re-declaring pagination math.
 
@@ -3074,6 +3137,8 @@ export interface ApiTokenCreatedJson extends ApiTokenJson {
 /**
  * `password.change`: a user changed their own password. `password.reset`: a
  * user manager set another account's password (`AuditUserDetail`).
+ * `passkey.*`: a user added or removed one of their passkeys; logins with a
+ * passkey carry the same `AuditPasskeyDetail`.
  * `user.role_change`: an account got a role, on creation or by a change
  * (`AuditUserDetail` with the roles). `role.*`: a role was created, deleted,
  * renamed or had its permissions changed (`AuditRoleDetail`).
@@ -3086,6 +3151,8 @@ export const AUDIT_EVENTS = [
 	'login.failure',
 	'password.change',
 	'password.reset',
+	'passkey.create',
+	'passkey.delete',
 	'user.role_change',
 	'role.create',
 	'role.update',
@@ -3102,7 +3169,7 @@ export const AuditEventSchema = v.picklist(AUDIT_EVENTS)
 
 export type AuditEvent = v.InferOutput<typeof AuditEventSchema>
 
-/** `search` matches username, target user, role name, device name, ticket title, tenant name, API token name, peer IP or forwarded-for. Defaults to newest first. */
+/** `search` matches username, target user, role name, device name, ticket title, tenant name, API token name, passkey name, peer IP or forwarded-for. Defaults to newest first. */
 export const AuditLogListQuerySchema = v.object({
 	...ListQueryEntries,
 	event: v.optional(
@@ -3183,8 +3250,18 @@ export interface AuditApiTokenDetail {
 	expires_at?: number
 }
 
+/** Passkey added, removed or signed in with; null name = not known to conex. */
+export interface AuditPasskeyDetail {
+	passkey_name: string | null
+}
+
 export type AuditDetail =
-	AuditDeviceDetail | AuditUserDetail | AuditRoleDetail | AuditTicketDetail | AuditApiTokenDetail
+	| AuditDeviceDetail
+	| AuditUserDetail
+	| AuditRoleDetail
+	| AuditTicketDetail
+	| AuditApiTokenDetail
+	| AuditPasskeyDetail
 
 export interface AuditLogEntryJson {
 	id: number
@@ -3194,7 +3271,7 @@ export interface AuditLogEntryJson {
 	/** Acting user (for logins, the attempted username). */
 	username: string
 	user_id: number | null
-	/** Event-specific context; null for logins and own password changes. */
+	/** Event-specific context; null for password logins and own password changes. */
 	detail: AuditDetail | null
 	/** Socket peer address. */
 	ip: string

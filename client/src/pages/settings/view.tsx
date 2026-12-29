@@ -1,8 +1,8 @@
 /**
  * /settings — the signed-in user's own account settings: read-only identity,
  * UI language, the "open items in a new tab" preference, a self-service
- * password change and "view as role". Available to every signed-in user, so the
- * section needs no permission beyond the session.
+ * password change, passkeys and "view as role". Available to every signed-in user, so
+ * the section needs no permission beyond the session.
  */
 import { IconAdjustments, IconEye, IconLock, IconShieldCheck } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
@@ -21,6 +21,7 @@ import { IconLabel } from '../../components/icon_label'
 import { t } from '../../i18n'
 import { openItemsInNewTab, setOpenItemsInNewTab } from '../../lib/preferences'
 import { updateSessionUser } from '../../lib/session'
+import { PasskeysRow } from './passkeys'
 
 /**
  * "View as role": try the app with the permissions of a role that grants
@@ -152,6 +153,7 @@ export function SettingsPage(): JSX.Element {
 									</IconLabel>
 								</button>
 							</dd>
+							<PasskeysRow />
 						</dl>
 					</section>
 

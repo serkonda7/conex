@@ -84,6 +84,7 @@ export async function listAuditLog(
 			sql`${audit_log.detail}->>'title'`,
 			sql`${audit_log.detail}->>'tenant_name'`,
 			sql`${audit_log.detail}->>'token_name'`,
+			sql`${audit_log.detail}->>'passkey_name'`,
 			audit_log.ip,
 			audit_log.forwarded_for,
 		]),

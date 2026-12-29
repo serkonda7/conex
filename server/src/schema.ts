@@ -212,13 +212,6 @@ export const auth_states = pgTable(
 	(table) => [index('auth_states_expires_at_idx').on(table.expires_at)],
 )
 
-// Security audit trail (admin-only view). `event` is service-enforced
-// (`AuditEventSchema`). `username` keeps the name as typed, so failed
-// attempts against unknown accounts stay visible; `user_id` is set only
-// when it resolved to an account and survives its deletion as NULL.
-// `ip` is the socket peer; `forwarded_for` the raw, client-controlled
-// `X-Forwarded-For` header, kept separately so a spoofed header never
-// replaces the address the connection actually came from.
 /**
  * `jsonb` that hands values to the driver as-is. Drizzle's own `jsonb`
  * stringifies first, and Bun's SQL driver then stores that string as a JSON
@@ -229,6 +222,49 @@ const jsonb = customType<{ data: unknown; driverData: unknown }>({
 	toDriver: (value: unknown): unknown => value,
 })
 
+// Passkeys (WebAuthn credentials) an account signs in with instead of its
+// password. `credential_id` and `public_key` are base64url; `counter` is the
+// authenticator's signature counter (stays 0 for synced passkeys).
+export const passkeys = pgTable(
+	'passkeys',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		user_id: integer('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		credential_id: text('credential_id').notNull().unique(),
+		public_key: text('public_key').notNull(),
+		counter: bigint('counter', { mode: 'number' }).notNull(),
+		transports: jsonb('transports').$type<string[]>().notNull(),
+		created_at: bigint('created_at', { mode: 'number' }).notNull(),
+		last_used_at: bigint('last_used_at', { mode: 'number' }),
+	},
+	(table) => [index('passkeys_user_id_idx').on(table.user_id)],
+)
+
+// Single-use WebAuthn challenges. `user_id` is the account adding a passkey;
+// null = sign-in, where the account is only known from the answer.
+export const passkey_challenges = pgTable(
+	'passkey_challenges',
+	{
+		challenge: text('challenge').primaryKey(),
+		user_id: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
+		expires_at: bigint('expires_at', { mode: 'number' }).notNull(),
+	},
+	(table) => [
+		index('passkey_challenges_expires_at_idx').on(table.expires_at),
+		index('passkey_challenges_user_id_idx').on(table.user_id),
+	],
+)
+
+// Security audit trail (admin-only view). `event` is service-enforced
+// (`AuditEventSchema`). `username` keeps the name as typed, so failed
+// attempts against unknown accounts stay visible; `user_id` is set only
+// when it resolved to an account and survives its deletion as NULL.
+// `ip` is the socket peer; `forwarded_for` the raw, client-controlled
+// `X-Forwarded-For` header, kept separately so a spoofed header never
+// replaces the address the connection actually came from.
 export const audit_log = pgTable(
 	'audit_log',
 	{

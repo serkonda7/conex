@@ -3,7 +3,11 @@ import { Result } from 'better-result'
 import { type Context, Hono } from 'hono'
 import { deleteCookie, setCookie } from 'hono/cookie'
 import {
+	EntityParamsSchema,
 	LoginSchema,
+	PasskeyCreateSchema,
+	PasskeyLoginSchema,
+	PasskeyOptionsSchema,
 	PasswordChangeSchema,
 	type SessionUser,
 	SetupSchema,
@@ -11,6 +15,14 @@ import {
 } from 'shared/src/schemas'
 import { requestUser } from '../authz'
 import { isUniqueViolation } from '../db/errors'
+import {
+	createPasskey,
+	deletePasskey,
+	listPasskeys,
+	passkeyLoginOptions,
+	passkeyRegistrationOptions,
+	verifyPasskeyLogin,
+} from '../db/passkeys'
 import { fullAccessRoleId, listViewAsRoles, type ViewAsOwner } from '../db/roles'
 import {
 	canSignIn,
@@ -18,9 +30,10 @@ import {
 	createLocalUser,
 	getUserByUsername,
 	hasAnyUser,
+	verifyOwnPassword,
 } from '../db/users'
 import { authMiddleware } from '../middleware/auth'
-import { rate_limit } from '../middleware/rate_limit'
+import { ip_rate_limit, rate_limit } from '../middleware/rate_limit'
 import { onValidationError } from '../middleware/validation'
 import {
 	authenticate,
@@ -34,7 +47,7 @@ import type { CurrentUser, User } from '../types'
 import { auditRequest } from '../util/audit'
 import { peer_ip } from '../util/client_ip'
 import { jsonError } from '../util/http'
-import { sendResult } from '../util/result_response'
+import { sendCreated, sendResult } from '../util/result_response'
 import { normalize_username } from '../util/username'
 
 export const authApp = new Hono()
@@ -141,6 +154,115 @@ authApp.post(
 		)
 
 		return c.json({ success: true })
+	},
+)
+
+// ---------------------------------------------------------------------------
+// Passkeys (WebAuthn): sign-in without username and password, and the signed-in
+// user's own passkeys. Each ceremony fetches options with a single-use
+// challenge, which the browser signs. The options routes are POST so the
+// request carries the `Origin` header (`relyingParty`).
+// ---------------------------------------------------------------------------
+
+// Own limiter: `rate_limit` forgets failed logins on every success, and
+// fetching options always succeeds.
+authApp.post('/passkey-login/options', ip_rate_limit(100, 300), async (c) => {
+	return sendResult(c, await passkeyLoginOptions(c.req.header('origin')))
+})
+
+authApp.post(
+	'/passkey-login',
+	rate_limit(),
+	vValidator('json', PasskeyLoginSchema, onValidationError),
+	async (c) => {
+		const ip = peer_ip(c)
+		const { passkey, user } = await verifyPasskeyLogin(
+			c.req.valid('json').response,
+			c.req.header('origin'),
+		)
+		const detail = { passkey_name: passkey?.name ?? null }
+		// Accounts of inactive employees fail like an unknown passkey.
+		if (!user || !(await canSignIn(user))) {
+			await auditRequest(
+				c,
+				{
+					event: 'login.failure',
+					username: passkey?.username ?? '',
+					user_id: passkey?.user_id ?? null,
+					detail,
+				},
+				ip,
+			)
+			return jsonError(c, 'Passkey not accepted', 401)
+		}
+		await startSession(c, user)
+		await auditRequest(
+			c,
+			{ event: 'login.success', username: user.username, user_id: user.id, detail },
+			ip,
+		)
+		return c.json({ success: true })
+	},
+)
+
+authApp.get('/passkeys', authMiddleware, async (c) => {
+	return c.json(await listPasskeys(requestUser(c).id))
+})
+
+// Asks for the current password, so a borrowed session cannot be turned into
+// lasting access. `POST /passkeys` only accepts challenges issued here.
+authApp.post(
+	'/passkeys/options',
+	authMiddleware,
+	rate_limit(),
+	vValidator('json', PasskeyOptionsSchema, onValidationError),
+	async (c) => {
+		const user = await verifyOwnPassword(
+			requestUser(c).id,
+			c.req.valid('json').current_password,
+		)
+		if (Result.isError(user)) {
+			return sendResult(c, user)
+		}
+		return sendResult(c, await passkeyRegistrationOptions(user.value, c.req.header('origin')))
+	},
+)
+
+authApp.post(
+	'/passkeys',
+	authMiddleware,
+	vValidator('json', PasskeyCreateSchema, onValidationError),
+	async (c) => {
+		const user = requestUser(c)
+		const res = await createPasskey(user.id, c.req.valid('json'), c.req.header('origin'))
+		if (Result.isOk(res)) {
+			await auditRequest(c, {
+				event: 'passkey.create',
+				username: user.username,
+				user_id: user.id,
+				detail: { passkey_name: res.value.name },
+			})
+		}
+		return sendCreated(c, res)
+	},
+)
+
+authApp.delete(
+	'/passkeys/:id',
+	authMiddleware,
+	vValidator('param', EntityParamsSchema, onValidationError),
+	async (c) => {
+		const user = requestUser(c)
+		const res = await deletePasskey(user.id, c.req.valid('param').id)
+		if (Result.isOk(res)) {
+			await auditRequest(c, {
+				event: 'passkey.delete',
+				username: user.username,
+				user_id: user.id,
+				detail: { passkey_name: res.value.name },
+			})
+		}
+		return sendResult(c, res)
 	},
 )
 

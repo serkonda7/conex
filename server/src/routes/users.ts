@@ -9,6 +9,7 @@ import {
 	UserUpdateSchema,
 } from 'shared/src/schemas'
 import { requestUser } from '../authz'
+import { deleteUserPasskeys } from '../db/passkeys'
 import { createUser, deleteUser, getUserResult, listUsers, updateUser } from '../db/users'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
@@ -76,9 +77,11 @@ export const usersApp = new Hono()
 				}
 			}
 			if (Result.isOk(res) && input.password !== undefined) {
-				// A reset signs the account out everywhere except the actor's own session.
+				// A reset signs the account out everywhere except the actor's own session,
+				// and drops its passkeys, which would keep granting access.
 				const actor = requestUser(c)
 				await invalidateUserSessions(res.value.id, c.get('jwtPayload').jti)
+				await deleteUserPasskeys(res.value.id)
 				await auditRequest(c, {
 					event: 'password.reset',
 					username: actor.username,

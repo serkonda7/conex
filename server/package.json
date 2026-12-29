@@ -12,6 +12,7 @@
     "@hono/bun": "~1.0.3",
     "@hono/valibot-validator": "catalog:",
     "@serkonda7/unifi-api": "workspace:*",
+    "@simplewebauthn/server": "~14.2.1",
     "better-result": "catalog:",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",

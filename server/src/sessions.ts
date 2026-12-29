@@ -22,6 +22,7 @@ import {
 	auth_states,
 	employee_tenants,
 	employees,
+	passkey_challenges,
 	role_permissions,
 	roles,
 	sessions,
@@ -254,7 +255,7 @@ export async function invalidateUserSessions(userId: number, keepSid?: string): 
 }
 
 /**
- * Removes expired sessions and PKCE states in one scheduled sweep, plus
+ * Removes expired sessions, PKCE states and passkey challenges in one scheduled sweep, plus
  * audit log and changelog entries, done notifications and sync runs past
  * their retention.
  */
@@ -267,7 +268,11 @@ export async function sweepExpired(): Promise<number> {
 	const removed = await withTransaction(async () => {
 		const sessionsRemoved = await deleteCounted(sessions, expiredSessions)
 		const statesRemoved = await deleteCounted(auth_states, lte(auth_states.expires_at, now))
-		return sessionsRemoved + statesRemoved
+		const challengesRemoved = await deleteCounted(
+			passkey_challenges,
+			lte(passkey_challenges.expires_at, now),
+		)
+		return sessionsRemoved + statesRemoved + challengesRemoved
 	})
 	const auditRemoved = await pruneAuditLog(now)
 	const changesRemoved = await pruneChangelog(now)
