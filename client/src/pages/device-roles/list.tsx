@@ -14,6 +14,7 @@ import { t, tp } from '../../i18n'
 import { deviceRoleLabel } from '../../i18n/labels'
 import { createCollapsedTree } from '../../lib/collapsed_tree'
 import { deviceRoleIcon } from '../../lib/icons'
+import { typeTabs } from '../device_types/list'
 
 /**
  * /device-roles — device role list: search, sortable columns, nested roles
@@ -41,6 +42,7 @@ export function DeviceRolesPage(): JSX.Element {
 		<EntityListPage
 			list={{ ...list, rows: shown }}
 			title={tp('entity.deviceRole', 2)}
+			tabs={typeTabs('device-roles')}
 			addHref="/device-roles/add"
 			filters={[
 				{

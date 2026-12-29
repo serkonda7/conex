@@ -40,8 +40,8 @@ interface NavGroup {
 	paths: readonly string[]
 }
 
-/** Sidebar groups in display order, listing section paths. Group lists are
- * tabs of their parent page, so only the parents appear here. */
+/** Sidebar groups in display order, listing section paths. Lists that are
+ * tabs of another page are left out; only that page appears here. */
 const NAV_GROUPS: readonly NavGroup[] = [
 	{
 		label: 'app.navGroup.organization',
@@ -49,38 +49,42 @@ const NAV_GROUPS: readonly NavGroup[] = [
 	},
 	{
 		label: 'entity.device.other',
-		paths: ['racks', 'devices', 'clusters', 'outlets', 'wireless-networks'],
+		paths: ['devices', 'racks', 'clusters', 'outlets', 'wireless-networks'],
 	},
 	{
 		label: 'app.navGroup.catalog',
-		paths: ['manufacturers', 'device-types', 'device-roles', 'rack-types', 'managed-bundles'],
+		paths: ['device-types', 'manufacturers', 'managed-bundles'],
 	},
 	{
 		label: 'app.navGroup.reports',
 		paths: ['document-templates', 'billing'],
 	},
 	{
-		label: 'app.navGroup.customization',
-		paths: ['saved-filters', 'saved-layouts'],
-	},
-	{
-		label: 'app.navGroup.integrations',
-		paths: ['integrations'],
-	},
-	{
 		label: 'app.navGroup.administration',
-		paths: ['users', 'global-settings', 'audit-log', 'changelog', 'health'],
+		paths: [
+			'integrations',
+			'users',
+			'global-settings',
+			'saved-filters',
+			'audit-log',
+			'changelog',
+			'health',
+		],
 	},
 ]
 
 /** Routes without a nav entry mapped to the entry they highlight. */
 const NAV_PARENT: Record<string, string> = {
-	// The dashboard redirects to the home tenant page, so that page is "the dashboard".
+	// The dashboard redirects to the home tenant page, so that page is "the overview".
 	tenants: 'dashboard',
 	'site-groups': 'sites',
+	'rack-types': 'device-types',
+	'device-roles': 'device-types',
 	'service-levels': 'managed-bundles',
 	priorities: 'managed-bundles',
 	roles: 'users',
+	'api-tokens': 'users',
+	'saved-layouts': 'saved-filters',
 	'devices/vm': 'devices',
 	'integrations/connections': 'integrations',
 	'integrations/terra': 'integrations',

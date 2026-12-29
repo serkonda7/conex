@@ -14,6 +14,7 @@ import {
 	EntityListPage,
 	idOptions,
 	idsOf,
+	type ListTab,
 	useEntityList,
 	useQueryFilterList,
 } from '../../components/list_page'
@@ -35,6 +36,23 @@ import {
 } from './columns'
 import { EolPill } from './eol_pill'
 import { SpecLink } from './spec_link'
+
+/** Device types ↔ rack types ↔ device roles tabs. */
+export function typeTabs(active: 'device-types' | 'rack-types' | 'device-roles'): ListTab[] {
+	return [
+		{
+			label: tp('entity.deviceType', 2),
+			href: '/device-types',
+			active: active === 'device-types',
+		},
+		{ label: tp('entity.rackType', 2), href: '/rack-types', active: active === 'rack-types' },
+		{
+			label: tp('entity.deviceRole', 2),
+			href: '/device-roles',
+			active: active === 'device-roles',
+		},
+	]
+}
 
 /**
  * /device-types — device-type list: search (model, part number, manufacturer,
@@ -163,6 +181,7 @@ export function DeviceTypesPage(): JSX.Element {
 				selection={bulk.selection}
 				headerActions={<BulkAiActions bulk={bulk} />}
 				title={tp('entity.deviceType', 2)}
+				tabs={typeTabs('device-types')}
 				addHref="/device-types/import"
 				deletable={(dt: DeviceTypeListRow): boolean => dt.key === null}
 				filters={[

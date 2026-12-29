@@ -76,6 +76,7 @@ export function SavedLayoutsPage(): JSX.Element {
 	return (
 		<SavedListPage
 			title={tp('entity.savedLayout', 2)}
+			href="/saved-layouts"
 			noun={(n: number): string => tp('noun.savedLayout', n)}
 			emptyText={t('savedLayout.empty')}
 			fetch={fetch_all_saved_layouts}

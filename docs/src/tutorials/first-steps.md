@@ -1,6 +1,6 @@
 # Erste Schritte
 
-Am Ende sind Dashboard, Seitenleiste und Kopfleiste von CoNex bekannt, ein
+Am Ende sind Übersicht, Seitenleiste und Kopfleiste von CoNex bekannt, ein
 Mitarbeiter ist angelegt und ein Gerät über die Suche geöffnet.
 
 Die Tutorials nutzen die Beispielfirma **Bright Smile Dental**. Im eigenen System
@@ -16,27 +16,25 @@ Oben links die **Firmenauswahl** öffnen (zeigt zunächst **Alle Firmen**) und
 Listen wie **Geräte**, **Mitarbeiter** oder **Standorte** zeigen nun nur noch
 Daten dieser Firma. Der **Katalog** bleibt für alle Firmen gleich.
 
-## 2. Dashboard ansehen
+## 2. Übersicht ansehen
 
-In der Seitenleiste **Dashboard** öffnen. Es zeigt die gewählte Firma: Kacheln wie
+In der Seitenleiste **Übersicht** öffnen. Sie zeigt die gewählte Firma: Kacheln wie
 **PCs** oder **Netzwerkkomponenten** führen in die passende Liste, darunter stehen
 Standorte, Kontakt, **Offene Tickets** und **Letzte Änderungen**.
 
-![Dashboard der Firma Bright Smile Dental mit Kacheln, Standorten und letzten Änderungen](../img/tutorials/first-steps-02-dashboard.png)
+![Übersicht der Firma Bright Smile Dental mit Kacheln, Standorten und letzten Änderungen](../img/tutorials/first-steps-02-dashboard.png)
 
-Bei **Alle Firmen** öffnet **Dashboard** stattdessen die Liste der Firmen.
+Bei **Alle Firmen** öffnet **Übersicht** stattdessen die Liste der Firmen.
 
 ## 3. Die Seitenleiste kennenlernen
 
 | Gruppe | Inhalt |
 |--------|--------|
 | **Firma** | Personen und Räumlichkeiten: Mitarbeiter, Standorte, Bereiche |
-| **Geräte** | Hardware vor Ort: Racks, Geräte, Cluster, Dosen, WLANs |
-| **Katalog** | Stammdaten für alle Firmen: Hersteller, Gerätetypen, Geräterollen, Racktypen, MSP |
+| **Geräte** | Hardware vor Ort: Geräte, Racks, Cluster, Dosen, WLANs |
+| **Katalog** | Stammdaten für alle Firmen: Gerätetypen (mit Racktypen und Geräterollen als Tabs), Hersteller, MSP |
 | **Berichte** | Dokumentvorlagen, Abrechnungsmengen |
-| **Anpassung** | Gespeicherte Filter und Layouts |
-| **Integrationen** | Angebundene Systeme, offene Befunde, Verknüpfungen |
-| **Administration** | Nutzer und Rollen, Einstellungen, Protokolle, Serverstatus |
+| **Administration** | Integrationen, Nutzer und Rollen, Einstellungen, Filter und Layouts, Protokolle, Serverstatus |
 
 Ein Klick auf den Gruppennamen klappt die Gruppe ein oder aus. Welche Einträge
 sichtbar sind, hängt von den Rechten ab.

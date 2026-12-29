@@ -20,6 +20,7 @@ import { t, tp } from '../../i18n'
 import { formFactorOptions } from '../../i18n/labels'
 import { useNameOf } from '../../lib/lookup'
 import { createRows } from '../../lib/resource'
+import { typeTabs } from '../device_types/list'
 import {
 	rackTypeFormFactorColumn,
 	rackTypeHeightColumn,
@@ -104,6 +105,7 @@ export function RackTypesPage(): JSX.Element {
 		<EntityListPage
 			list={list}
 			title={tp('entity.rackType', 2)}
+			tabs={typeTabs('rack-types')}
 			addHref="/rack-types/add"
 			filters={[
 				{

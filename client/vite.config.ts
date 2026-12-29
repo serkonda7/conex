@@ -80,7 +80,8 @@ export default defineConfig({
 		host: CLIENT_HOST,
 		port: CLIENT_PORT,
 		proxy: {
-			'/api': {
+			// Only below `/api/`: a plain `/api` prefix would also catch the `/api-tokens` page.
+			'^/api/': {
 				target: process.env.CONEX_API_URL ?? 'http://localhost:3000',
 				changeOrigin: true,
 				rewrite: (path: string) => path.replace(/^\/api/, ''),

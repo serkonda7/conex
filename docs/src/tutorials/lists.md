@@ -68,12 +68,12 @@ Zum Ausprobieren **Alle entfernen** klicken, dann unter **Gespeicherte Filter**
 Die Firma ist nicht Teil des Filters: Er gilt für die Firma, die gerade in der
 Firmenauswahl gewählt ist.
 
-## 8. Unter Anpassung wiederfinden
+## 8. Filter und Layouts verwalten
 
-In der Seitenleiste unter **Anpassung** stehen **Gespeicherte Filter** und
-**Gespeicherte Layouts** aller Listen. **Alle PCs** steht dort neben bereits
-vorhandenen Filtern wie **PCs**, das Layout **PC-Übersicht** unter
-**Gespeicherte Layouts**.
+In der Seitenleiste unter **Administration** öffnet **Filter und Layouts** die Tabs
+**Gespeicherte Filter** und **Gespeicherte Layouts** aller Listen.
+**Alle PCs** steht dort neben bereits vorhandenen Filtern wie **PCs**, das Layout
+**PC-Übersicht** unter **Gespeicherte Layouts**.
 
 ![Liste Gespeicherte Filter mit dem neuen Filter Alle PCs](../img/tutorials/lists-06-saved-filters.png)
 

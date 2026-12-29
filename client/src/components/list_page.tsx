@@ -486,7 +486,7 @@ export interface ListTab {
  * Anchors keep the tabs deep-linkable; the active one gets
  * `aria-current="page"`.
  */
-function ListTabs(props: { title: string; tabs: readonly ListTab[] }): JSX.Element {
+export function ListTabs(props: { title: string; tabs: readonly ListTab[] }): JSX.Element {
 	return (
 		<nav class="list-tabs" aria-label={props.title}>
 			<h2 class="visually-hidden">{props.title}</h2>

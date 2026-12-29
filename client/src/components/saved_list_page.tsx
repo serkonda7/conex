@@ -3,7 +3,7 @@ import { IconPencil } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import type { SavedFilterListQuery, SavedListEntryBase, SavedListPageJson } from 'shared/src/types'
 import { createSignal, type JSX, Show } from 'solid-js'
-import { t } from '../i18n'
+import { t, tp } from '../i18n'
 import { usePagedList } from '../lib/paged_list'
 import { useAction } from '../lib/resource'
 import { tableHref, tableLabel } from '../lib/table_keys'
@@ -11,7 +11,14 @@ import { formatTime } from '../lib/time'
 import { type DataTableColumn, FilterTable } from './data_table'
 import { Empty, InlineError } from './feedback'
 import { Hint, TextAreaField, TextField } from './form'
-import { ListLoading, RowMenu, type RowMenuAnchor, useListFilters, useRowMenu } from './list_page'
+import {
+	ListLoading,
+	ListTabs,
+	RowMenu,
+	type RowMenuAnchor,
+	useListFilters,
+	useRowMenu,
+} from './list_page'
 import { Modal, ModalFormActions } from './modal'
 import { MoreActionsButton } from './more_actions_button'
 
@@ -22,6 +29,8 @@ import { MoreActionsButton } from './more_actions_button'
 export interface SavedListPageConfig<E extends SavedListEntryBase, P> {
 	/** Page heading. */
 	title: string
+	/** Path of the page, whose tab is active. */
+	href: '/saved-filters' | '/saved-layouts'
 	/** Lower-case noun, singular for 1. */
 	noun: (count: number) => string
 	/** Shown when nothing was saved yet. */
@@ -261,7 +270,21 @@ export function SavedListPage<E extends SavedListEntryBase, P>(
 	return (
 		<div>
 			<div class="page-header">
-				<h2>{props.title}</h2>
+				<ListTabs
+					title={props.title}
+					tabs={[
+						{
+							label: tp('entity.savedFilter', 2),
+							href: '/saved-filters',
+							active: props.href === '/saved-filters',
+						},
+						{
+							label: tp('entity.savedLayout', 2),
+							href: '/saved-layouts',
+							active: props.href === '/saved-layouts',
+						},
+					]}
+				/>
 			</div>
 
 			<FilterTable

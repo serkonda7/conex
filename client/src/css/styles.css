@@ -7608,6 +7608,15 @@ a.rack-shelf-plate:hover {
 	margin: 0 0 1rem;
 }
 
+/* Sections inside a form are spaced by its gap alone, matching those outside. */
+.app-content .integration-settings > .form-stacked {
+	gap: 1rem;
+}
+
+.integration-settings > .form-stacked > .integration-settings-section {
+	margin-bottom: 0;
+}
+
 .integration-settings-section h3 {
 	margin: 0 0 0.75rem;
 }

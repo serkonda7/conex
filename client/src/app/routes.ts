@@ -497,6 +497,8 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.deviceRole', n),
 		permission: 'view',
 		icon: IconTag,
+		// A tab of the device types page.
+		hideInNav: true,
 		list: DeviceRolesPage,
 		add: DeviceRoleAddPage,
 		detail: DeviceRoleDetailPage,
@@ -507,6 +509,8 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.rackType', n),
 		permission: 'view',
 		icon: IconTemplate,
+		// A tab of the device types page.
+		hideInNav: true,
 		list: RackTypesPage,
 		add: RackTypeAddPage,
 		detail: RackTypeDetailPage,
@@ -761,6 +765,7 @@ export const SECTIONS: readonly Section[] = [
 		// Filters are saved from each list's "Saved filters" tab.
 		path: 'saved-filters',
 		noun: (n: number): string => tp('entity.savedFilter', n),
+		navLabel: (): string => t('app.nav.filtersLayouts'),
 		icon: IconFilter,
 		permission: null,
 		hideAddInNav: true,
@@ -769,10 +774,12 @@ export const SECTIONS: readonly Section[] = [
 	},
 	{
 		// Layouts are saved from the arrow beside each table's "Columns" button.
+		// A tab of the saved filters page.
 		path: 'saved-layouts',
 		noun: (n: number): string => tp('entity.savedLayout', n),
 		icon: IconLayoutColumns,
 		permission: null,
+		hideInNav: true,
 		hideAddInNav: true,
 		docs: 'tutorials/lists.html',
 		list: SavedLayoutsPage,

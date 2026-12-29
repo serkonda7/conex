@@ -138,6 +138,7 @@ export function SavedFiltersPage(): JSX.Element {
 	return (
 		<SavedListPage
 			title={tp('entity.savedFilter', 2)}
+			href="/saved-filters"
 			noun={(n: number): string => tp('noun.savedFilter', n)}
 			emptyText={t('savedFilter.empty')}
 			fetch={fetch_all_saved_filters}
