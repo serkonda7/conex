@@ -3,9 +3,10 @@
  * that jumps to pages, add/import forms and inventory objects. Pages and
  * actions are matched client-side from the route table; objects come from
  * the server's global search, debounced while typing. Queries naming device
- * filters (modules, roles, …) or installed software offer the device list
- * prefiltered, above all other hits; module data hits link to the object
- * having it. Without a query, example searches show what can be found.
+ * filters (modules, roles, `status:active`, …) or installed software offer the
+ * device list prefiltered, above all other hits; module data hits link to the object
+ * having it. Tab completes a partly typed filter, shown greyed out behind the
+ * cursor. Without a query, example searches show what can be found.
  */
 import { IconDownload, IconFilter, IconPlus, IconSearch } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
@@ -32,6 +33,7 @@ import { createRowsFor } from '../lib/resource'
 import { goTo, navigate, opensInNewTab } from '../lib/router'
 import { can } from '../lib/session'
 import {
+	completeQuery,
 	deviceFacets,
 	type FilterFacet,
 	type FilterSuggestion,
@@ -63,6 +65,8 @@ interface PaletteItem {
 	/** Example search: choosing the item enters this query. */
 	query?: string
 	icon?: Component<{ size?: number }>
+	/** Filters of a prefiltered list, preferred when completing the query. */
+	facets?: readonly FilterFacet[]
 	/** Extra words the item matches without showing them (`+` for add forms). */
 	keywords?: string
 	/** Server hit for an object: a plain click follows the new-tab preference. */
@@ -112,7 +116,8 @@ function exampleGroup(): PaletteGroup {
 		examples.push(
 			{ query: t('palette.exampleFilter'), detail: t('palette.exampleFilterHint') },
 			{ query: t('palette.exampleWarranty'), detail: t('palette.exampleWarrantyHint') },
-			{ query: 'Veeam', detail: t('palette.exampleSoftwareHint') },
+			{ query: t('palette.exampleKeys'), detail: t('palette.exampleKeysHint') },
+			{ query: 'software:Veeam', detail: t('palette.exampleSoftwareHint') },
 			{ query: '192.168.', detail: t('palette.exampleAddressHint') },
 		)
 	}
@@ -198,25 +203,25 @@ function canOpenDevices(): boolean {
 /** Device list prefiltered by the query's facets, then by each software hit. */
 function filterGroup(
 	query: string,
-	roles: Parameters<typeof deviceFacets>[0],
+	available: readonly FilterFacet[],
 	software: readonly { name: string }[],
 ): PaletteGroup {
 	const group: PaletteGroup = { key: 'filters', label: t('palette.filtered'), items: [] }
 	if (query.trim() === '' || isAddQuery(query) || !canOpenDevices()) {
 		return group
 	}
-	const suggestions = suggestFilters(query, deviceFacets(roles), {
+	const suggestions = suggestFilters(query, available, {
 		filler: t('palette.fillerWords').split(' '),
 		objects: [tp('entity.device', 1), tp('entity.device', 2)],
 	})
-	const links = [
+	const links: { href: string; label: string; facets?: readonly FilterFacet[] }[] = [
 		...suggestions.map(({ href, facets, search }: FilterSuggestion) => {
 			const filters = facets.map((f: FilterFacet) => f.label).join(' · ')
 			const label =
 				search === ''
 					? t('palette.filteredDevices', { filters })
 					: t('palette.filteredDevicesSearch', { filters, search })
-			return { href, label }
+			return { href, label, facets }
 		}),
 		...software.map(({ name }) => ({
 			href: filteredDevicesHref([
@@ -226,11 +231,10 @@ function filterGroup(
 			label: t('palette.devicesWith', { name }),
 		})),
 	]
-	const byHref = new Map(links.map((link) => [link.href, link.label]))
-	group.items = [...byHref].map(([href, label]) => ({
-		key: `filter:${href}`,
-		label,
-		href,
+	const byHref = new Map(links.map((link) => [link.href, link]))
+	group.items = [...byHref.values()].map((link) => ({
+		...link,
+		key: `filter:${link.href}`,
 		icon: IconFilter,
 	}))
 	return group
@@ -412,13 +416,14 @@ export function CommandPalette(props: {
 	)
 	onCleanup(() => clearTimeout(timer))
 
+	const facets = createMemo(() => deviceFacets(roles() ?? []))
 	const groups = createMemo((): IndexedGroup[] => {
 		const res = results()
 		const all =
 			query().trim() === ''
 				? [exampleGroup()]
 				: [
-						filterGroup(query(), roles() ?? [], res?.software.items ?? []),
+						filterGroup(query(), facets(), res?.software.items ?? []),
 						...commandGroups(query()),
 						...(res ? resultGroups(res) : []),
 					]
@@ -431,6 +436,13 @@ export function CommandPalette(props: {
 			}))
 	})
 	const items = createMemo(() => groups().flatMap((group) => group.items))
+
+	/** Rest of the word being typed; empty without a completion. */
+	const completion = createMemo((): string =>
+		isAddQuery(query()) || !can('view') || !canOpenDevices()
+			? ''
+			: completeQuery(query(), facets(), items()[active()]?.facets ?? []),
+	)
 
 	// Back to the top whenever the hits change.
 	createEffect(on(items, () => setActive(0)))
@@ -463,12 +475,25 @@ export function CommandPalette(props: {
 		navigate(item.href, { newTab: useNewTab })
 	}
 
+	/** Tab, or → with the cursor at the end, accepts the completion. */
+	function acceptsCompletion(e: KeyboardEvent): boolean {
+		if (completion() === '' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) {
+			return false
+		}
+		const atEnd =
+			input?.selectionStart === query().length && input.selectionEnd === query().length
+		return e.key === 'Tab' || (e.key === 'ArrowRight' && atEnd)
+	}
+
 	function onKeyDown(e: KeyboardEvent): void {
 		const count = items().length
 		if (e.isComposing) {
 			return
 		}
-		if (e.key === 'ArrowDown') {
+		if (acceptsCompletion(e)) {
+			e.preventDefault()
+			setQuery(query() + completion())
+		} else if (e.key === 'ArrowDown') {
 			e.preventDefault()
 			setActive(count === 0 ? 0 : (active() + 1) % count)
 		} else if (e.key === 'ArrowUp') {
@@ -505,25 +530,33 @@ export function CommandPalette(props: {
 					<span aria-hidden="true" class="app-nav-icon">
 						<IconSearch size={18} />
 					</span>
-					<input
-						ref={input}
-						type="text"
-						class="command-palette-input"
-						placeholder={t('palette.placeholder')}
-						aria-label={t('palette.placeholder')}
-						role="combobox"
-						aria-expanded="true"
-						aria-controls={listId}
-						aria-autocomplete="list"
-						aria-activedescendant={
-							items()[active()] ? `${listId}-${active()}` : undefined
-						}
-						autocomplete="off"
-						spellcheck={false}
-						value={query()}
-						onInput={(e: InputEventAndTarget) => setQuery(e.currentTarget.value)}
-						onKeyDown={onKeyDown}
-					/>
+					<div class="command-palette-field">
+						<input
+							ref={input}
+							type="text"
+							class="command-palette-input"
+							placeholder={t('palette.placeholder')}
+							aria-label={t('palette.placeholder')}
+							role="combobox"
+							aria-expanded="true"
+							aria-controls={listId}
+							aria-autocomplete="list"
+							aria-activedescendant={
+								items()[active()] ? `${listId}-${active()}` : undefined
+							}
+							autocomplete="off"
+							spellcheck={false}
+							value={query()}
+							onInput={(e: InputEventAndTarget) => setQuery(e.currentTarget.value)}
+							onKeyDown={onKeyDown}
+						/>
+						<Show when={completion() !== ''}>
+							<div class="command-palette-completion" aria-hidden="true">
+								<span class="command-palette-typed">{query()}</span>
+								{completion()}
+							</div>
+						</Show>
+					</div>
 				</div>
 				<div
 					ref={list}
@@ -612,6 +645,11 @@ export function CommandPalette(props: {
 						<kbd>↑</kbd>
 						<kbd>↓</kbd> {t('palette.hintNavigate')}
 					</span>
+					<Show when={completion() !== ''}>
+						<span>
+							<kbd>{t('palette.tab')}</kbd> {t('palette.hintComplete')}
+						</span>
+					</Show>
 					<span>
 						<kbd>↵</kbd> {t('palette.hintOpen')}
 					</span>

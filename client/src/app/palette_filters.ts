@@ -1,8 +1,10 @@
 /**
  * Command palette queries as filtered device lists: words naming a module,
- * device role, status or kind and `warranty:<days>` become `/devices` query
- * params, the words naming none the list search ("servers with backup" → role +
- * module).
+ * device role, status, kind or EOL become `/devices` query params, the words
+ * naming none the list search ("servers with backup" → role + module).
+ * `<key>:<value>` words (`status:active`, `role:server`, `software:veeam`,
+ * `warranty:30`) name exactly one filter; without a value they list its choices.
+ * `completeQuery` finishes a partly typed key, value or filter name.
  */
 
 import {
@@ -16,7 +18,7 @@ import { t } from '../i18n'
 import { deviceRoleLabel, deviceStatusLabel, moduleLabel } from '../i18n/labels'
 
 /** `/devices` query params, in the order hrefs list them. */
-const DIMENSIONS = ['module', 'role', 'status', 'kind', 'warranty'] as const
+const DIMENSIONS = ['module', 'role', 'status', 'kind', 'past_eol', 'warranty'] as const
 
 export type FilterDimension = (typeof DIMENSIONS)[number]
 
@@ -26,6 +28,10 @@ export interface FilterFacet {
 	label: string
 	/** Words naming the facet beside its label; one covers it completely. */
 	aliases?: readonly string[]
+	/** Locale-independent or short names, matched only after the filter's key. */
+	names?: readonly string[]
+	/** Suggested only after the filter's key (`kind:device`). */
+	keyedOnly?: boolean
 	/** Window of the `expiring` warranty state. */
 	days?: number
 }
@@ -47,6 +53,8 @@ export interface FilterWords {
 }
 
 const MAX_SUGGESTIONS = 5
+/** Limit while a key still misses its value, so its choices are listed. */
+const MAX_CHOICES = 20
 const PLURAL_ENDINGS: readonly string[] = ['s', 'es', 'e', 'n', 'en']
 
 /** Every facet of the device list, in definition order. */
@@ -58,23 +66,46 @@ export function deviceFacets(
 			dimension: 'module',
 			value,
 			label: moduleLabel(value),
+			names: [value],
 		})),
 		...roles.map((role): FilterFacet => ({
 			dimension: 'role',
 			value: String(role.id),
 			label: deviceRoleLabel(role),
+			names: role.key ? [role.key] : [],
 		})),
 		...DEVICE_STATUSES.map((value): FilterFacet => ({
 			dimension: 'status',
 			value,
 			label: deviceStatusLabel(value),
+			names: [value],
 		})),
-		// Only VMs: "devices" names the listed objects in general.
+		// "devices" alone names the listed objects in general.
+		{
+			dimension: 'kind',
+			value: 'device' satisfies DeviceListKind,
+			label: t('entity.device.other'),
+			names: ['device'],
+			keyedOnly: true,
+		},
 		{
 			dimension: 'kind',
 			value: 'vm' satisfies DeviceListKind,
 			label: t('entity.virtualMachine.other'),
 			aliases: ['vm'],
+		},
+		{
+			dimension: 'past_eol',
+			value: 'true',
+			label: t('deviceType.eol.past'),
+			names: [t('common.yes').toLocaleLowerCase(), 'yes'],
+		},
+		{
+			dimension: 'past_eol',
+			value: 'false',
+			label: t('palette.notPastEol'),
+			names: [t('common.no').toLocaleLowerCase(), 'no'],
+			keyedOnly: true,
 		},
 	]
 }
@@ -103,7 +134,41 @@ function wordMatches(word: string, labelWord: string): boolean {
 interface QueryWord {
 	/** As typed. */
 	text: string
+	/** Words of the text, for a keyed word those of its value. */
 	parts: string[]
+	/** Filter named by the word's key. */
+	key?: FilterDimension | 'software'
+	/** What follows the key, as typed. */
+	value?: string
+}
+
+/**
+ * Filter keys in the active locale, completed first, and English; `warranty:`
+ * has its own values.
+ */
+function filterKeys(): Map<string, NonNullable<QueryWord['key']>> {
+	return new Map([
+		[t('module.filter').toLocaleLowerCase(), 'module'],
+		['module', 'module'],
+		[t('palette.roleKey'), 'role'],
+		['role', 'role'],
+		[t('common.status').toLocaleLowerCase(), 'status'],
+		['status', 'status'],
+		[t('vm.kind').toLocaleLowerCase(), 'kind'],
+		['kind', 'kind'],
+		['eol', 'past_eol'],
+		['software', 'software'],
+	])
+}
+
+function queryWord(text: string, keys: ReturnType<typeof filterKeys>): QueryWord {
+	const colon = text.indexOf(':')
+	const key = colon < 0 ? undefined : keys.get(text.slice(0, colon).toLocaleLowerCase())
+	if (key === undefined) {
+		return { text, parts: splitWords(text) }
+	}
+	const value = text.slice(colon + 1)
+	return { text, parts: splitWords(value), key, value }
 }
 
 interface Candidate {
@@ -114,6 +179,29 @@ interface Candidate {
 	mask: bigint
 	/** Whether the query covers the complete label. */
 	full: boolean
+}
+
+/** How a `<key>:<value>` word names the facet; null if it does not. */
+function keyedMatch(word: QueryWord, facet: FilterFacet): 'full' | 'partial' | null {
+	if (word.key === 'software') {
+		// Its value is searched for in the list.
+		return facet.dimension === 'module' && facet.value === 'software' ? 'full' : null
+	}
+	if (word.key !== facet.dimension) {
+		return null
+	}
+	if (!word.value) {
+		return 'full'
+	}
+	const names = [...(facet.names ?? []), ...(facet.aliases ?? [])]
+	if (names.includes(word.value.toLocaleLowerCase())) {
+		return 'full'
+	}
+	const known = [facet.label, ...names].flatMap(splitWords)
+	const named =
+		word.parts.length > 0 &&
+		word.parts.every((p) => known.some((k) => k.startsWith(p) || isSingularOrPlural(p, k)))
+	return named ? 'partial' : null
 }
 
 function candidate(
@@ -127,6 +215,20 @@ function candidate(
 	let alias = false
 	let mask = 0n
 	words.forEach((word: QueryWord, i: number) => {
+		if (word.key !== undefined) {
+			const match = keyedMatch(word, facet)
+			if (match === null) {
+				return
+			}
+			mask |= 1n << BigInt(i)
+			alias ||= match === 'full'
+			for (const l of labelWords) {
+				if (word.parts.some((p) => l.startsWith(p) || isSingularOrPlural(p, l))) {
+					covered.add(l)
+				}
+			}
+			return
+		}
 		const named = word.parts.some((p) => aliases.some((a) => isSingularOrPlural(p, a)))
 		const inLabel =
 			word.parts.length > 0 &&
@@ -142,7 +244,8 @@ function candidate(
 			}
 		}
 	})
-	if (mask === 0n) {
+	const keyed = words.some((w, i) => w.key !== undefined && (mask & (1n << BigInt(i))) !== 0n)
+	if (mask === 0n || (facet.keyedOnly && !keyed)) {
 		return null
 	}
 	return { facet, order, mask, full: alias || labelWords.every((l) => covered.has(l)) }
@@ -201,11 +304,15 @@ function bestCombos(candidates: readonly Candidate[]): Candidate[][] {
 	return best.sort(compareCombos)
 }
 
+/** Names of the `warranty:` key, the active locale's first. */
+function warrantyKeys(): string[] {
+	return [t('device.warranty').toLocaleLowerCase(), 'warranty']
+}
+
 /** `warranty:<value>`, or the bare word still missing its value. */
 function warrantyToken(text: string): string | null {
 	const [key = '', value, ...rest] = text.toLocaleLowerCase().split(':')
-	const names = ['warranty', t('device.warranty').toLocaleLowerCase()]
-	return names.includes(key) && rest.length === 0 ? (value ?? '') : null
+	return warrantyKeys().includes(key) && rest.length === 0 ? (value ?? '') : null
 }
 
 /**
@@ -220,16 +327,20 @@ function warrantyCandidates(words: readonly QueryWord[], order: number): Candida
 		return []
 	}
 	const days = /^\d+$/.test(value) ? Number(value) : undefined
-	const facet = (state: DeviceWarrantyFilter, label: string): FilterFacet => ({
+	const facet = (state: DeviceWarrantyFilter, label: string, names: string[]): FilterFacet => ({
 		dimension: 'warranty',
 		value: state,
 		label,
+		names,
 		days: state === 'expiring' ? days : undefined,
 	})
-	const expired = (): FilterFacet => facet('expired', t('palette.warrantyExpired'))
+	const expired = (): FilterFacet => facet('expired', t('palette.warrantyExpired'), ['0'])
 	const expiring = (): FilterFacet =>
-		facet('expiring', t('palette.warrantyExpiring', { days: days ?? WARRANTY_EXPIRING_DAYS }))
-	const none = (): FilterFacet => facet('none', t('palette.warrantyNone'))
+		facet('expiring', t('palette.warrantyExpiring', { days: days ?? WARRANTY_EXPIRING_DAYS }), [
+			String(days ?? WARRANTY_EXPIRING_DAYS),
+		])
+	const none = (): FilterFacet =>
+		facet('none', t('palette.warrantyNone'), [t('palette.warrantyNoneValue'), 'none'])
 	let asked: FilterFacet[] = []
 	if (value === '') {
 		asked = [expired(), expiring(), none()]
@@ -254,15 +365,19 @@ export function suggestFilters(
 	facets: readonly FilterFacet[],
 	{ filler, objects }: FilterWords,
 ): FilterSuggestion[] {
-	const typed: QueryWord[] = query
+	const keys = filterKeys()
+	const typed = query
 		.split(/\s+/)
 		.filter(Boolean)
-		.map((text) => ({ text, parts: splitWords(text) }))
-	const meaningful = typed.filter((w) => !filler.includes(w.parts.join(' ')))
+		.map((text) => queryWord(text, keys))
+	const meaningful = typed.filter(
+		(w) => w.key !== undefined || !filler.includes(w.parts.join(' ')),
+	)
 	let words = meaningful.length > 0 ? meaningful : typed
 
 	const objectBases = objects.flatMap(splitWords)
 	const isObject = (word: QueryWord): boolean =>
+		word.key === undefined &&
 		word.parts.length === 1 &&
 		objectBases.some((base) => isSingularOrPlural(word.parts[0] ?? '', base))
 	const others = words.filter((w) => !isObject(w))
@@ -286,8 +401,9 @@ export function suggestFilters(
 
 	/** Index of the first query word a facet matches. */
 	const first = (c: Candidate): number => bitCount((c.mask & -c.mask) - 1n)
+	const listsChoices = words.some((w) => w.value === '')
 	return bestCombos(candidates)
-		.slice(0, MAX_SUGGESTIONS)
+		.slice(0, listsChoices ? MAX_CHOICES : MAX_SUGGESTIONS)
 		.map((combo): FilterSuggestion => {
 			const params = combo.map((c): [string, string] => [c.facet.dimension, c.facet.value])
 			for (const { facet } of combo) {
@@ -297,8 +413,13 @@ export function suggestFilters(
 			}
 			const matched = combo.reduce((mask, c) => mask | c.mask, 0n)
 			const search = words
-				.filter((_, i) => (matched & (1n << BigInt(i))) === 0n)
-				.map((w) => w.text)
+				.map((w, i) => {
+					if ((matched & (1n << BigInt(i))) === 0n) {
+						return w.text
+					}
+					return w.key === 'software' ? (w.value ?? '') : ''
+				})
+				.filter(Boolean)
 				.join(' ')
 			if (search !== '') {
 				params.push(['q', search])
@@ -309,4 +430,71 @@ export function suggestFilters(
 				search,
 			}
 		})
+}
+
+/** Shortest partial key, and shortest partial filter name without a key, to complete. */
+const MIN_KEY_LENGTH = 2
+const MIN_NAME_LENGTH = 3
+
+/** What may follow the facet's key, preferred first; labels hyphenated to one word. */
+function valueTokens(facet: FilterFacet): string[] {
+	const names = [...(facet.names ?? []), ...(facet.aliases ?? [])]
+	if (facet.dimension === 'warranty') {
+		return names
+	}
+	const words = splitWords(facet.label)
+	const label = words.join('-')
+	return words.length === 1 ? [label, ...names] : [...names, label]
+}
+
+/** Rest of the first token continuing the text; empty if one is already complete. */
+function restOf(text: string, tokens: readonly string[]): string {
+	const typed = text.toLocaleLowerCase()
+	if (tokens.includes(typed)) {
+		return ''
+	}
+	return tokens.find((token) => token.startsWith(typed))?.slice(typed.length) ?? ''
+}
+
+/**
+ * Text completing the query's last word: a filter key (`sta` → `status:`), its
+ * value (`status:ac` → `active`) or a one-word filter name (`ser` → `server`).
+ * Empty without a completion. `preferred` facets, those of the highlighted
+ * suggestion, are tried first.
+ */
+export function completeQuery(
+	query: string,
+	facets: readonly FilterFacet[],
+	preferred: readonly FilterFacet[],
+): string {
+	const text = query.split(/\s+/).at(-1) ?? ''
+	const colon = text.indexOf(':')
+	const keys = filterKeys()
+	if (colon < 0) {
+		const keyNames = [...keys.keys(), ...warrantyKeys()].map((key) => `${key}:`)
+		const key = text.length >= MIN_KEY_LENGTH ? restOf(text, keyNames) : ''
+		if (key !== '' || text.length < MIN_NAME_LENGTH) {
+			return key
+		}
+		const names = facets
+			.filter((f) => !f.keyedOnly)
+			.map((f) => splitWords(f.label))
+			.filter((words) => words.length === 1)
+		return restOf(text, names.flat())
+	}
+
+	const value = text.slice(colon + 1)
+	const isWarranty = warrantyToken(text) !== null
+	// Any number of days is complete.
+	if (isWarranty && /^\d/.test(value)) {
+		return ''
+	}
+	const dimension = isWarranty ? 'warranty' : keys.get(text.slice(0, colon).toLocaleLowerCase())
+	const choices = isWarranty
+		? warrantyCandidates([{ text: 'warranty:', parts: [] }], 0).map((c) => c.facet)
+		: facets
+	const tokens = [...preferred, ...choices]
+		.filter((f) => f.dimension === dimension)
+		.flatMap(valueTokens)
+	return restOf(value, tokens)
 }

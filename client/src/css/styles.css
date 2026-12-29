@@ -772,9 +772,30 @@ tbody tr:last-child td {
 	color: var(--text-muted);
 }
 
-.command-palette-input {
+.command-palette-field {
+	position: relative;
 	flex: 1;
 	min-width: 0;
+}
+
+/* Lies exactly over the input's text, so the completion follows what is typed. */
+.command-palette-completion {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	overflow: hidden;
+	font-size: var(--font-size-lg);
+	white-space: pre;
+	pointer-events: none;
+}
+
+.command-palette-typed {
+	visibility: hidden;
+}
+
+.command-palette-input {
+	width: 100%;
 	padding: 0.35rem 0;
 	border: none;
 	background: transparent;
