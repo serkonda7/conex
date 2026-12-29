@@ -1,3 +1,4 @@
+import { WARRANTY_EXPIRING_DAYS } from 'shared/src/schemas'
 import { type Locale, locale } from '../i18n'
 
 /** One formatter per locale: building one costs far more than formatting. */
@@ -43,6 +44,16 @@ export function formatDate(date: string): string {
 /** Whether a `YYYY-MM-DD` end-of-life date has passed. */
 export function isPastEol(date: string | null | undefined): boolean {
 	return Boolean(date) && (date ?? '') < new Date().toISOString().slice(0, 10)
+}
+
+/** `expired` after the last warranty day, `expiring` shortly before it, else null. */
+export function warrantyState(date: string): 'expired' | 'expiring' | null {
+	const today = new Date()
+	if (date < today.toISOString().slice(0, 10)) {
+		return 'expired'
+	}
+	today.setUTCDate(today.getUTCDate() + WARRANTY_EXPIRING_DAYS)
+	return date <= today.toISOString().slice(0, 10) ? 'expiring' : null
 }
 
 const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [

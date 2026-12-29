@@ -30,6 +30,25 @@ export function spansConflict(a: RackSpan, b: RackSpan): boolean {
 	return sameFace || a.is_full_depth === true || b.is_full_depth === true
 }
 
+/**
+ * Where two mounted devices of one rack end up when they trade places, in
+ * argument order. Each takes the other's face; the upper one drops to the
+ * lower one's bottom U and the lower one's top meets the upper one's old top.
+ * With equal bottom U, `a` counts as the lower one. No bounds or overlap
+ * checks.
+ */
+export function swapTargets<S extends RackSpan>(a: S, b: S): [S, S] {
+	const aIsLower = a.position_u <= b.position_u
+	const [lower, upper] = aIsLower ? [a, b] : [b, a]
+	const raised = {
+		...lower,
+		position_u: upper.position_u + upper.height_u - lower.height_u,
+		face: upper.face,
+	}
+	const dropped = { ...upper, position_u: lower.position_u, face: lower.face }
+	return aIsLower ? [raised, dropped] : [dropped, raised]
+}
+
 /** Every U-consuming span of an elevation: mounted devices and shelf blockers. */
 export function elevationSpans(elevation: ElevationResponse): RackSpan[] {
 	const devices = new Map<number, RackSpan>()

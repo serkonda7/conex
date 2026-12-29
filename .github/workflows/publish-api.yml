@@ -5,7 +5,7 @@ name: Publish API client
 # via trusted publishing (OIDC), then creates a GitHub release.
 on:
   push:
-    tags: ["tanss-api@*", "octoja-api@*", "unifi-api@*"]
+    tags: ['tanss-api@*', 'octoja-api@*', 'unifi-api@*']
 
 permissions:
   id-token: write # For OIDC
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          registry-url: "https://registry.npmjs.org"
+          registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 
       - id: pkg

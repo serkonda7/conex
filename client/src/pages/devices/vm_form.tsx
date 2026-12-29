@@ -71,9 +71,10 @@ function hostLoader(
 		}
 		return devices.map(({ items, next }) => ({
 			items: [
-				...(clusters?.value.items ?? []).map(
-					(row): HostOption => ({ kind: 'cluster', ...row }),
-				),
+				...(clusters?.value.items ?? []).map((row): HostOption => ({
+					kind: 'cluster',
+					...row,
+				})),
 				...items,
 			],
 			next,

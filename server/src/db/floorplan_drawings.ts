@@ -12,7 +12,8 @@
  * Markers reference racks, devices, rear ports and jacks, so they live in
  * `floorplan_drawing_placements`; each object sits on at most one plan.
  * Markers outside a scoped requester's tenants are left out of reads and
- * kept as they are on save. A placed outlet takes its location from the
+ * kept as they are on save. A save naming the `updated_at` it is based on is
+ * refused when the plan changed since (`updated_at` only ever increases). A placed outlet takes its location from the
  * linked room its marker lies in (`inferOutletLocations`).
  * Walls, doors, windows, pillars, dividers, stairs, trays, desks and markers carry their
  * heights above the floor (cm); a placed rack reads its height in units
@@ -30,6 +31,7 @@ import {
 	and,
 	asc,
 	count,
+	desc,
 	eq,
 	getTableColumns,
 	inArray,
@@ -61,6 +63,7 @@ import {
 	floorplan_drawings,
 	interfaces,
 	locations,
+	object_changes,
 	panel_jacks,
 	rack_types,
 	racks,
@@ -71,7 +74,7 @@ import { nowSeconds } from '../util/time'
 import { toJson as attachmentJson } from './attachments'
 import { logCreate, logDelete, logUpdate } from './changelog'
 import { getDb, withTransaction } from './connection'
-import { ConflictError, NotFoundError, ValidationError } from './errors'
+import { ConflictError, NotFoundError, StaleDrawingError, ValidationError } from './errors'
 import {
 	checkOutlets,
 	containedIn,
@@ -79,6 +82,7 @@ import {
 	inferOutletLocations,
 	linkedLocationIds,
 	linkingPlans,
+	nextUpdatedAt,
 	outletNameSql,
 	outletPorts,
 	outsideScope,
@@ -362,7 +366,7 @@ export async function listDrawingStack(
 	)
 }
 
-// biome-ignore lint/nursery/useExplicitType: drizzle infers the selected row from this column map
+// Drizzle infers the selected row from this column map
 const linkLocationColumns = {
 	id: locations.id,
 	name: locations.name,
@@ -853,10 +857,31 @@ async function drawingSnapshot(row: DrawingRow): Promise<
 }
 
 /**
+ * Who saved the plan's current state, from the changelog; `undefined` when
+ * the latest entry is older (a change of its markers only) or has no user.
+ */
+async function lastSavedBy(row: DrawingRow): Promise<string | undefined> {
+	const [change] = await getDb()
+		.select({ username: object_changes.username, after: object_changes.postchange_data })
+		.from(object_changes)
+		.where(
+			and(
+				eq(object_changes.object_type, 'floorplan_drawing'),
+				eq(object_changes.object_id, row.id),
+			),
+		)
+		.orderBy(desc(object_changes.id))
+		.limit(1)
+	const saved = change?.after as { updated_at?: number } | null | undefined
+	return saved?.updated_at === row.updated_at ? change?.username || undefined : undefined
+}
+
+/**
  * Replaces the sheet, reference image, drawn elements and markers in one
  * transaction with one changelog entry. Markers hidden from a scoped
- * requester stay unchanged. Returns the saved plan as `getDrawing`
- * resolves it for the requester.
+ * requester stay unchanged. Refused (`StaleDrawingError`) when
+ * `base_updated_at` is given and no longer current. Returns the saved plan as
+ * `getDrawing` resolves it for the requester.
  */
 export async function putDrawing(
 	id: number,
@@ -873,6 +898,10 @@ export async function putDrawing(
 					.for('update')
 				if (!row) {
 					return Result.err(new NotFoundError(NOT_FOUND))
+				}
+				const base = input.base_updated_at
+				if (base !== undefined && base !== row.updated_at) {
+					return Result.err(new StaleDrawingError(row.updated_at, await lastSavedBy(row)))
 				}
 				const checked = await checkDrawingInput(row, input, scopeTenantIds)
 				if (Result.isError(checked)) {
@@ -928,7 +957,7 @@ export async function putDrawing(
 						desks: input.desks,
 						desk_groups: input.desk_groups,
 						rooms: input.rooms,
-						updated_at: nowSeconds(),
+						updated_at: nextUpdatedAt(),
 					})
 					.where(eq(floorplan_drawings.id, id))
 					.returning()
@@ -1022,7 +1051,7 @@ export async function moveDrawing(
 				}
 				const [updated] = await getDb()
 					.update(floorplan_drawings)
-					.set({ site_id, location_id, updated_at: nowSeconds() })
+					.set({ site_id, location_id, updated_at: nextUpdatedAt() })
 					.where(eq(floorplan_drawings.id, id))
 					.returning()
 				if (!updated) {

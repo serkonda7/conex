@@ -3,7 +3,7 @@ import path from 'node:path'
 import { SQL } from 'bun'
 import { closeDb, getDb, getSqlClient, initDb } from '../../server/src/db/connection'
 import { fullAccessRoleId } from '../../server/src/db/roles'
-import { createLocalUser, getUserByUsername, setTourVersion } from '../../server/src/db/users'
+import { createLocalUser, getUserByUsername } from '../../server/src/db/users'
 import {
 	device_roles,
 	device_types,
@@ -338,35 +338,18 @@ await db
 	.insert(employee_tenants)
 	.values({ employee_id: insertedEmployee.id, tenant_id: tenant.id, position: 0 })
 
-const e2eUser: { id: number } =
-	(await getUserByUsername(username)) ??
-	(await createLocalUser(username, await Bun.password.hash(password), await fullAccessRoleId()))
-// The guided tour opens as a modal on first sign-in and would block every
-// test: mark any tour version as seen.
-const tourSeen: Awaited<ReturnType<typeof setTourVersion>> = await setTourVersion(
-	e2eUser.id,
-	1_000_000,
-)
-if (tourSeen.isErr()) {
-	throw tourSeen.error
+if (!(await getUserByUsername(username))) {
+	await createLocalUser(username, await Bun.password.hash(password), await fullAccessRoleId())
 }
-
 // Own user for the logout suite: one session per account, so logging out or in
 // as `e2e-user` would sign out the session every other test shares.
 const logoutUsername: string = 'e2e-logout'
-const logoutUser: { id: number } =
-	(await getUserByUsername(logoutUsername)) ??
-	(await createLocalUser(
+if (!(await getUserByUsername(logoutUsername))) {
+	await createLocalUser(
 		logoutUsername,
 		await Bun.password.hash(password),
 		await fullAccessRoleId(),
-	))
-const logoutTourSeen: Awaited<ReturnType<typeof setTourVersion>> = await setTourVersion(
-	logoutUser.id,
-	1_000_000,
-)
-if (logoutTourSeen.isErr()) {
-	throw logoutTourSeen.error
+	)
 }
 
 await closeDb()

@@ -3,15 +3,36 @@
  * users, mapped onto the normalized external records. The app needs the
  * application permissions `Organization.Read.All` and `User.Read.All`.
  *
- * SDK models type nearly every field as optional and nullable, so records
- * without an id are skipped and missing values become null.
+ * Graph may omit nearly every field or send null, so records without an id
+ * are skipped and missing values become null.
  */
-import '@microsoft/msgraph-sdk-organization'
-import '@microsoft/msgraph-sdk-users'
-import type { Organization, User } from '@microsoft/msgraph-sdk/models'
 import { Result } from 'better-result'
 import { type GraphApiError, GraphClient, type GraphCredentials } from '../../microsoft/graph'
 import type { ExternalEmployee, ExternalTenant } from '../types'
+
+type Nullish<T> = { [K in keyof T]?: T[K] | null }
+
+/** The `organization` resource fields read. */
+type Organization = Nullish<{
+	id: string
+	displayName: string
+	verifiedDomains: Nullish<{ name: string; isDefault: boolean }>[]
+}>
+
+/** The `user` resource fields read. */
+type User = Nullish<{
+	id: string
+	givenName: string
+	surname: string
+	displayName: string
+	jobTitle: string
+	mail: string
+	userPrincipalName: string
+	businessPhones: string[]
+	mobilePhone: string
+	accountEnabled: boolean
+	assignedLicenses: unknown[]
+}>
 
 const USER_FIELDS = [
 	'id',
@@ -113,9 +134,10 @@ export class TenantDirectory {
 	}
 
 	async organization(): Promise<Result<M365Organization, GraphApiError | Error>> {
-		const orgs = await this.graph.getAll('organization read', this.graph.api.organization, {
-			queryParameters: { select: ['id', 'displayName', 'verifiedDomains'] },
-		})
+		const orgs = await this.graph.getAll<Organization>(
+			'organization read',
+			'/organization?$select=id,displayName,verifiedDomains',
+		)
 		if (Result.isError(orgs)) {
 			return orgs
 		}
@@ -130,9 +152,10 @@ export class TenantDirectory {
 		msTenantId: string,
 		licensedOnly: boolean,
 	): Promise<Result<ExternalEmployee[], GraphApiError>> {
-		const users = await this.graph.getAll('user list', this.graph.api.users, {
-			queryParameters: { filter: "userType eq 'Member'", select: USER_FIELDS, top: 999 },
-		})
+		const users = await this.graph.getAll<User>(
+			'user list',
+			`/users?$filter=${encodeURIComponent("userType eq 'Member'")}&$select=${USER_FIELDS.join(',')}&$top=999`,
+		)
 		if (Result.isError(users)) {
 			return users
 		}

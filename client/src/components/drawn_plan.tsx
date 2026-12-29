@@ -2,16 +2,18 @@
  * Floor plan of a site or location, the body of
  * `/floorplans/:id`: the sheet with its walls, doors, windows, pillars,
  * room dividers, stairs, cable trays, desks, desk groups and rooms over the optional reference
- * image, and the rack, device and outlet markers. A marker links to its rack
- * or device; an outlet opens its popover (trace and connect) like on image
- * plans. Rooms and desks linked to a location carry a label linking to it.
- * The view switches between the 2D stage and a 3D view (kept per browser;
- * three.js loads on first use). In 2D, another floor of the building may
- * show beneath the drawing (`drawn_plan_stack`). Edit swaps the view for the editor on the
- * same zoom, always in 2D. A deep link (`floorplan_link`) zooms the 2D view
- * to its marker or the rooms and desks of its location and highlights them.
+ * image, and the rack, device and outlet markers. Rooms and desks linked to
+ * a location carry a label. A click on a marker or label opens its popover
+ * (`floorplan_details`; an outlet's traces and connects its ports), a
+ * modified click its page. Every plan opens in 2D; a 3D view of the open
+ * plan is one toggle away (three.js loads on first use). In 2D, another floor
+ * of the building may show beneath the drawing (`drawn_plan_stack`). Edit
+ * swaps the view for the editor on the same zoom, always in 2D. A deep link
+ * (`floorplan_link`) and a search hit (`drawn_plan_search`) zoom the 2D view
+ * to their marker or the rooms and desks of their location and highlight them.
  */
 import { IconInfoCircle, IconKeyboard, IconPencil } from '@tabler/icons-solidjs'
+import { Result } from 'better-result'
 import {
 	createEffect,
 	createMemo,
@@ -19,11 +21,11 @@ import {
 	For,
 	type JSX,
 	lazy,
-	on,
 	onCleanup,
 	onMount,
 	Show,
 	Suspense,
+	untrack,
 } from 'solid-js'
 import {
 	delete_drawing,
@@ -32,14 +34,22 @@ import {
 	type FloorplanRoom,
 } from '../api/floorplan_drawings'
 import { t } from '../i18n'
+import { removeDraft } from '../lib/floorplan_draft'
 import { type FloorplanFocus, floorplanFocusFrom, placementMatches } from '../lib/floorplan_link'
 import { forgetDeleted, queryParam } from '../lib/router'
 import { can } from '../lib/session'
-import { readStored, writeStored } from '../lib/storage'
 import { useDetailDelete } from './detail_page'
+import type { Open3dPopover } from './drawn_plan_3d'
 import { type Point, polygonCenter } from './drawn_plan_geometry'
 import { MovePlanDialog, movePlanAction } from './drawn_plan_move'
-import { FloorsPanel, type LayerCounts, layerVisible, ViewPanel } from './drawn_plan_panels'
+import {
+	FloorsPanel,
+	type LayerCounts,
+	layerVisible,
+	showLayer,
+	ViewPanel,
+} from './drawn_plan_panels'
+import { PlanSearch } from './drawn_plan_search'
 import {
 	PLAN_SHORTCUTS,
 	ShortcutsDialog,
@@ -69,7 +79,13 @@ import {
 	WallLayer,
 } from './drawn_plan_stage'
 import { InlineError, Loading } from './feedback'
-import { isOutlet, type OutletPlacement, OutletPopover } from './floorplan_outlet'
+import {
+	isPlainClick,
+	labelTarget,
+	PlanPopover,
+	type PlanTarget,
+	placementTarget,
+} from './floorplan_details'
 import { IconLabel } from './icon_label'
 import { RowMenu, useRowMenu } from './list_page'
 import { MoreActionsButton } from './more_actions_button'
@@ -85,13 +101,11 @@ const DrawnPlanEditor = lazy(() =>
 	import('./drawn_plan_editor').then((m) => ({ default: m.DrawnPlanEditor })),
 )
 
-const MODE_STORAGE_KEY = 'conex:drawn-plan-3d'
-
-const [shown3d, setShown3d] = createSignal(readStored(MODE_STORAGE_KEY) === 'true')
-
-function setMode3d(next: boolean): void {
-	setShown3d(next)
-	writeStored(MODE_STORAGE_KEY, String(next))
+/** The open popover of the 2D stage: its item, at a sheet point. */
+interface OpenPopover {
+	target: PlanTarget
+	at: Point
+	trigger: HTMLElement
 }
 
 /** A room's or desk's label: on the stage at `at`, linking to its location when visible. */
@@ -158,11 +172,11 @@ export function planLabels(
 const FOCUS_MARGIN = 0.1
 
 /**
- * The plan as viewed, in 2D or 3D: inert walls, linked markers, the floors
+ * The plan as viewed, in 2D or 3D: inert walls, markers, the search, floors
  * and view panels beside it (mode and layers, the reference image among
- * them) and the underlay picker below. The markers and labels
- * `focus` points at are highlighted; once the 2D stage is measured it zooms
- * to them when `take_zoom` says so (only the first time, not again after
+ * them) and the underlay picker below. The markers and labels `focus` points
+ * at are highlighted; once the 2D stage is measured it zooms to them, showing
+ * their layers, when `take_zoom` says so (once per focus, not again after
  * editing).
  */
 function DrawnPlanViewer(props: {
@@ -170,25 +184,37 @@ function DrawnPlanViewer(props: {
 	zoom: StageZoom
 	stack: FloorStack
 	focus: FloorplanFocus | null
+	/** Replaces the focus and asks for a zoom to it. */
+	on_focus: (focus: FloorplanFocus) => void
 	take_zoom: () => boolean
 	/** Whether the shortcut overview is open; the page header has its button. */
 	shortcuts: boolean
 	on_shortcuts: (open: boolean) => void
 }): JSX.Element {
-	const [outlet, setOutlet] = createSignal<OutletPlacement | null>(null)
-	/** An outlet's marker in fractions (0..1) of the viewport, following zoom and pan. */
-	const outletAt = (placement: OutletPlacement): { x: number; y: number } => {
+	const [shown3d, setShown3d] = createSignal(false)
+	const [popover, setPopover] = createSignal<OpenPopover | null>(null)
+	/** A sheet point in fractions (0..1) of the viewport, following zoom and pan. */
+	const inViewport = (point: Point): { x: number; y: number } => {
 		const { scale, offset, size, view } = props.zoom
 		const shown = view()
 		return {
 			x:
-				(offset().x + (placement.x / props.drawing.width) * size().width * scale()) /
+				(offset().x + (point[0] / props.drawing.width) * size().width * scale()) /
 				shown.width,
 			y:
-				(offset().y + (placement.y / props.drawing.height) * size().height * scale()) /
+				(offset().y + (point[1] / props.drawing.height) * size().height * scale()) /
 				shown.height,
 		}
 	}
+	/** Click handler of a marker or label: its popover instead of its page. */
+	const openPopover =
+		(target: PlanTarget, anchor: Point) =>
+		(e: MouseEvent & { currentTarget: HTMLElement }): void => {
+			if (isPlainClick(e)) {
+				e.preventDefault()
+				setPopover({ target, at: anchor, trigger: e.currentTarget })
+			}
+		}
 	const [pointer, setPointer] = createSignal<Point | null>(null)
 	let stage: HTMLDivElement | undefined
 	let main: HTMLDivElement | undefined
@@ -210,8 +236,15 @@ function DrawnPlanViewer(props: {
 			: {}
 	/** Focus leaves the mode radios for the view, so its keys work right away. */
 	const switchMode = (next: boolean): void => {
-		setMode3d(next)
+		setPopover(null)
+		setShown3d(next)
 		main?.focus({ preventScroll: true })
+	}
+	/** Shows what a search hit or a room's entry points at, on the 2D stage. */
+	const select = (focus: FloorplanFocus): void => {
+		switchMode(false)
+		props.on_focus(focus)
+		main?.scrollIntoView({ block: 'nearest' })
 	}
 	onMount(() => {
 		const onKeyDown = (e: KeyboardEvent): void => {
@@ -274,15 +307,13 @@ function DrawnPlanViewer(props: {
 			props.drawing.placements.length,
 	})
 	/** The drawing without the hidden layers, for the 3D view. */
-	const shownDrawing = createMemo(
-		(): FloorplanDrawingJson => ({
-			...props.drawing,
-			rooms: layerVisible('rooms') ? props.drawing.rooms : [],
-			desks: layerVisible('desks') ? props.drawing.desks : [],
-			desk_groups: layerVisible('desks') ? props.drawing.desk_groups : [],
-			placements: layerVisible('network') ? props.drawing.placements : [],
-		}),
-	)
+	const shownDrawing = createMemo((): FloorplanDrawingJson => ({
+		...props.drawing,
+		rooms: layerVisible('rooms') ? props.drawing.rooms : [],
+		desks: layerVisible('desks') ? props.drawing.desks : [],
+		desk_groups: layerVisible('desks') ? props.drawing.desk_groups : [],
+		placements: layerVisible('network') ? props.drawing.placements : [],
+	}))
 	const focusedPlacements = createMemo((): Set<number> => {
 		const focus = props.focus
 		return new Set(
@@ -306,32 +337,45 @@ function DrawnPlanViewer(props: {
 			.filter(labelFocused)
 			.map((label: PlanLabel) => label.at),
 	]
-	createEffect(
-		on(
-			() => !shown3d() && props.zoom.size().width > 0,
-			(measured: boolean, before: boolean | undefined) => {
-				if (!measured || before) {
-					return
-				}
-				const points = focusPoints()
-				if (points.length === 0 || !props.take_zoom()) {
-					return
-				}
-				const xs = points.map((point: Point) => point[0] / props.drawing.width)
-				const ys = points.map((point: Point) => point[1] / props.drawing.height)
-				props.zoom.focus({
-					x0: Math.min(...xs) - FOCUS_MARGIN,
-					y0: Math.min(...ys) - FOCUS_MARGIN,
-					x1: Math.max(...xs) + FOCUS_MARGIN,
-					y1: Math.max(...ys) + FOCUS_MARGIN,
-				})
-			},
-		),
-	)
+	/** Shows the hidden layers of what is focused. */
+	const revealFocused = (): void => {
+		if (focusedPlacements().size > 0) {
+			showLayer('network')
+		}
+		for (const label of labels().filter(labelFocused)) {
+			if (label.kind === 'room') {
+				showLayer('rooms')
+			} else {
+				showLayer('desks')
+				showLayer('labels')
+			}
+		}
+	}
+	const zoomToFocus = (): void => {
+		const points = focusPoints()
+		if (points.length === 0 || !props.take_zoom()) {
+			return
+		}
+		revealFocused()
+		const xs = points.map((point: Point) => point[0] / props.drawing.width)
+		const ys = points.map((point: Point) => point[1] / props.drawing.height)
+		props.zoom.focus({
+			x0: Math.min(...xs) - FOCUS_MARGIN,
+			y0: Math.min(...ys) - FOCUS_MARGIN,
+			x1: Math.max(...xs) + FOCUS_MARGIN,
+			y1: Math.max(...ys) + FOCUS_MARGIN,
+		})
+	}
+	createEffect(() => {
+		if (props.focus && !shown3d() && props.zoom.size().width > 0) {
+			untrack(zoomToFocus)
+		}
+	})
 	return (
 		<div class="drawn-plan-view">
 			<div class="drawn-plan-layout">
 				<aside class="drawn-plan-side">
+					<PlanSearch drawing={props.drawing} on_pick={select} />
 					<FloorsPanel drawing={props.drawing} stack={props.stack} />
 					<ViewPanel
 						stack={props.stack}
@@ -352,6 +396,17 @@ function DrawnPlanViewer(props: {
 									reference_opacity={
 										referenceVisible() ? referenceOpacity() : null
 									}
+									popover={(open: Open3dPopover, on_close: () => void) => (
+										<PlanPopover
+											drawing={props.drawing}
+											target={open.target}
+											x={open.x}
+											y={open.y}
+											trigger={open.trigger}
+											on_close={on_close}
+											on_select={select}
+										/>
+									)}
 								/>
 							</Suspense>
 						}
@@ -370,13 +425,16 @@ function DrawnPlanViewer(props: {
 							onPointerLeave={() => setPointer(null)}
 							overlay={
 								// At screen size over the plan, so it is not clipped by or hidden under the stage.
-								<Show when={outlet()}>
-									{(open: () => OutletPlacement) => (
-										<OutletPopover
-											placement={open()}
-											x={outletAt(open()).x}
-											y={outletAt(open()).y}
-											on_close={() => setOutlet(null)}
+								<Show when={popover()} keyed>
+									{(open: OpenPopover) => (
+										<PlanPopover
+											drawing={props.drawing}
+											target={open.target}
+											x={inViewport(open.at).x}
+											y={inViewport(open.at).y}
+											trigger={open.trigger}
+											on_close={() => setPopover(null)}
+											on_select={select}
 										/>
 									)}
 								</Show>
@@ -441,6 +499,15 @@ function DrawnPlanViewer(props: {
 										{(id: () => number) => (
 											<a
 												href={`/locations/${id()}`}
+												aria-haspopup="dialog"
+												on:click={(
+													e: MouseEvent & { currentTarget: HTMLElement },
+												) => {
+													const target = labelTarget(label)
+													if (target) {
+														openPopover(target, label.at)(e)
+													}
+												}}
 												class="drawn-plan-name"
 												classList={{
 													'drawn-plan-name-desk': label.kind === 'desk',
@@ -459,44 +526,26 @@ function DrawnPlanViewer(props: {
 							</For>
 							<For each={layerVisible('network') ? props.drawing.placements : []}>
 								{(placement: FloorplanDrawingPlacementJson) => (
-									<Show
-										when={isOutlet(placement) ? placement : undefined}
-										fallback={
-											<a
-												href={markerHref(placement)}
-												class="floorplan-marker"
-												classList={{
-													...markerClasses(placement),
-													selected: focusedPlacements().has(placement.id),
-												}}
-												style={at(placement)}
-												title={markerTitle(placement)}
-												aria-label={markerTitle(placement)}
-												draggable={false}
-											>
-												<MarkerGlyph placement={placement} size={16} />
-												<MarkerName placement={placement} />
-											</a>
-										}
+									<a
+										href={markerHref(placement)}
+										class="floorplan-marker"
+										classList={{
+											...markerClasses(placement),
+											selected: focusedPlacements().has(placement.id),
+										}}
+										style={at(placement)}
+										title={markerTitle(placement)}
+										aria-label={markerTitle(placement)}
+										aria-haspopup="dialog"
+										draggable={false}
+										on:click={openPopover(placementTarget(placement), [
+											placement.x,
+											placement.y,
+										])}
 									>
-										{(outletPlacement: () => OutletPlacement) => (
-											<button
-												type="button"
-												class="floorplan-marker"
-												classList={{
-													...markerClasses(placement),
-													selected: focusedPlacements().has(placement.id),
-												}}
-												style={at(placement)}
-												title={markerTitle(placement)}
-												aria-label={markerTitle(placement)}
-												onClick={() => setOutlet(outletPlacement())}
-											>
-												<MarkerGlyph placement={placement} size={16} />
-												<MarkerName placement={placement} />
-											</button>
-										)}
-									</Show>
+										<MarkerGlyph placement={placement} size={16} />
+										<MarkerName placement={placement} />
+									</a>
 								)}
 							</For>
 						</DrawnPlanStage>
@@ -554,9 +603,15 @@ export function DrawnPlanView(props: {
 	const zoom = createStageZoom()
 	// Likewise the floor shown beneath.
 	const stack = createFloorStack(() => props.drawing, setError)
-	// A deep link zooms once; back from the editor the view keeps its zoom.
-	const focus = floorplanFocusFrom((key: string) => queryParam(key))
-	let zoomPending = focus !== null
+	// A deep link or search hit zooms once; back from the editor the view keeps its zoom.
+	const linked = floorplanFocusFrom((key: string) => queryParam(key))
+	// Picking the same hit again notifies too.
+	const [focus, setFocus] = createSignal(linked, { equals: false })
+	let zoomPending = linked !== null
+	const showFocus = (next: FloorplanFocus): void => {
+		zoomPending = true
+		setFocus(() => next)
+	}
 	const takeZoom = (): boolean => {
 		const pending = zoomPending
 		zoomPending = false
@@ -596,10 +651,15 @@ export function DrawnPlanView(props: {
 	const discard = async (): Promise<void> => {
 		if (unsaved()) {
 			setUnsaved(false)
-			await delete_drawing(props.drawing.id)
+			const res = await delete_drawing(props.drawing.id)
+			if (Result.isOk(res)) {
+				removeDraft(props.drawing.id)
+			}
 		}
 	}
 	onCleanup(() => void discard())
+	// A new key opens the editor anew on the current plan.
+	const [editorKey, setEditorKey] = createSignal(1)
 	const onCancel = (): void => {
 		if (!unsaved()) {
 			setEditing(false)
@@ -678,7 +738,8 @@ export function DrawnPlanView(props: {
 						drawing={props.drawing}
 						zoom={zoom}
 						stack={stack}
-						focus={focus}
+						focus={focus()}
+						on_focus={showFocus}
 						take_zoom={takeZoom}
 						shortcuts={shortcuts()}
 						on_shortcuts={setShortcuts}
@@ -686,23 +747,38 @@ export function DrawnPlanView(props: {
 				}
 			>
 				<Suspense fallback={<Loading message={t('common.loading')} />}>
-					<DrawnPlanEditor
-						drawing={props.drawing}
-						zoom={zoom}
-						stack={stack}
-						is_new={unsaved()}
-						on_saved={(saved: FloorplanDrawingJson, close: boolean) => {
-							setUnsaved(false)
-							props.on_saved(saved)
-							if (close) {
-								setEditing(false)
-							}
-						}}
-						on_cancel={onCancel}
-						actions_mount={actions()}
-						shortcuts={shortcuts()}
-						on_shortcuts={setShortcuts}
-					/>
+					<Show when={editorKey()} keyed>
+						{(_key: number) => (
+							<DrawnPlanEditor
+								drawing={props.drawing}
+								zoom={zoom}
+								stack={stack}
+								is_new={unsaved()}
+								on_saved={(saved: FloorplanDrawingJson, close: boolean) => {
+									setUnsaved(false)
+									props.on_saved(saved)
+									if (close) {
+										setEditing(false)
+									}
+								}}
+								on_cancel={onCancel}
+								// Someone else's work is on it now: never delete it as unsaved.
+								on_conflict={() => setUnsaved(false)}
+								on_reload={(fresh: FloorplanDrawingJson) => {
+									setUnsaved(false)
+									props.on_saved(fresh)
+									setEditorKey((key: number) => key + 1)
+								}}
+								on_later={() => {
+									setUnsaved(false)
+									setEditing(false)
+								}}
+								actions_mount={actions()}
+								shortcuts={shortcuts()}
+								on_shortcuts={setShortcuts}
+							/>
+						)}
+					</Show>
 				</Suspense>
 			</Show>
 			<InlineError message={error()} />

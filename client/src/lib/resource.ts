@@ -294,9 +294,8 @@ export function createSnapshot<S, T>(
 	load: (value: S) => Promise<Result<T, Error>>,
 	onError?: ErrorSink,
 ): ResourceReturn<T | null> {
-	return createResource(
-		source,
-		async (value: S): Promise<T | null> => unwrap(await load(value), null, onError),
+	return createResource(source, async (value: S): Promise<T | null> =>
+		unwrap(await load(value), null, onError),
 	)
 }
 

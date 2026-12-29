@@ -13,7 +13,9 @@ import { and, eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm'
 import {
 	type ChangeObjectType,
 	formatValibotIssues,
+	MODULE_KEYS,
 	MODULES,
+	type ModuleFieldKind,
 	type ModuleKey,
 	type ModuleTarget,
 	moduleAppliesTo,
@@ -80,6 +82,87 @@ export function matchesSoftware(
 		where om.module = 'software' and om.${owner} is not null
 		and ${searchCondition(search, [sql`concat_ws(' ', app->>'name', app->>'version')`])}
 	))`
+}
+
+/** `value` if it is an array, else an empty one: stored data may lack fields. */
+function arrayOrEmpty(value: SQL): SQL {
+	return sql`case when jsonb_typeof(${value}) = 'array' then ${value} else '[]'::jsonb end`
+}
+
+/** Selects of `("n", "value")` rows: the searchable texts of one field, by kind. */
+function searchedTexts(kind: ModuleFieldKind, value: SQL): SQL[] {
+	switch (kind) {
+		case 'text':
+		case 'multiline':
+			// One row per line, so a match is the line it is on.
+			return [
+				sql`select "t"."n", "t"."value"
+				from regexp_split_to_table(${value} #>> '{}', '[\\r\\n]+')
+				with ordinality as "t"("value", "n")`,
+			]
+		case 'software_list':
+			return [
+				sql`select "e"."n",
+					trim(concat_ws(' ', "e"."app" ->> 'name', "e"."app" ->> 'version')) as "value"
+				from jsonb_array_elements(${arrayOrEmpty(value)}) with ordinality as "e"("app", "n")`,
+			]
+		case 'backup_report':
+			return [
+				sql`select 0::bigint as "n", ${value} ->> 'computer' as "value"`,
+				sql`select "j"."n", "j"."job" ->> 'name' as "value"
+				from jsonb_array_elements(${arrayOrEmpty(sql`(${value} -> 'jobs')`)})
+				with ordinality as "j"("job", "n")`,
+			]
+		case 'date':
+		case 'number':
+		case 'integer':
+			return []
+	}
+}
+
+/**
+ * `union all` of the rows `select` builds for each field of each module, for
+ * the `object_modules` row aliased `"om"`.
+ */
+function unionOfFields(select: (kind: ModuleFieldKind, value: SQL) => SQL[]): SQL {
+	const selects = MODULE_KEYS.flatMap((key) =>
+		MODULES[key].fields.flatMap((field, f) =>
+			select(field.kind, sql`("om"."data" -> ${field.key}::text)`).map(
+				(rows) =>
+					sql`select ${sql.raw(String(f))} as "f", "r".* from (${rows}) as "r" where "om"."module" = ${key}`,
+			),
+		),
+	)
+	return sql.join(selects, sql` union all `)
+}
+
+/**
+ * Lateral subquery for the `object_modules` row aliased `"om"`: the first text
+ * of its data containing `search` as `"value"` (field order, then entry or
+ * line), no row without one. Dates and numbers are not searched.
+ */
+export function moduleTextMatch(search: string): SQL {
+	return sql`lateral (
+		select "c"."value" from (${unionOfFields(searchedTexts)}) as "c"
+		where ${searchCondition(search, [sql`"c"."value"`])}
+		order by "c"."f", "c"."n"
+		limit 1
+	)`
+}
+
+/**
+ * Lateral subquery for the `object_modules` row aliased `"om"`: the trimmed
+ * `"name"` of each installed application.
+ */
+export function installedSoftware(): SQL {
+	return sql`lateral (${unionOfFields((kind, value) =>
+		kind === 'software_list'
+			? [
+					sql`select trim("e"."app" ->> 'name') as "name"
+					from jsonb_array_elements(${arrayOrEmpty(value)}) as "e"("app")`,
+				]
+			: [],
+	)})`
 }
 
 /** The object whose id is `ownerId` has one of the `keys` modules attached. */

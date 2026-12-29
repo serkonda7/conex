@@ -169,8 +169,10 @@ export async function submit_form<T>(opts: SubmitFormOptions<T>): Promise<void> 
 }
 
 /** Options for {@link submit_entity_form}. */
-export interface EntitySubmitOptions<B extends object>
-	extends Omit<SubmitFormOptions<unknown>, 'form' | 'save' | 'onSuccess'> {
+export interface EntitySubmitOptions<B extends object> extends Omit<
+	SubmitFormOptions<unknown>,
+	'form' | 'save' | 'onSuccess'
+> {
 	form: EntityFormState<unknown>
 	/** The create body; an edit saves it {@link cleared}. */
 	body: (values: FormValues) => B

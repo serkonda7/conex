@@ -527,8 +527,7 @@ export function providerMethod<M extends OptionalMethod>(
 	Error
 > {
 	const fn = instance[method] as
-		| ((...args: never[]) => Promise<Result<unknown, Error>>)
-		| undefined
+		((...args: never[]) => Promise<Result<unknown, Error>>) | undefined
 	if (!fn) {
 		return Result.err(new ValidationError(`Integration does not support ${action}`))
 	}

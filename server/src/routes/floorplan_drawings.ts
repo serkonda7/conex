@@ -25,6 +25,7 @@ import {
 	putDrawing,
 } from '../db/floorplan_drawings'
 import { listFloorplanLinks, listOutlets } from '../db/floorplan_markers'
+import { listDrawingOccupants } from '../db/floorplan_occupants'
 import { deviceTenant, interfaceTenant, ownerTenant, rackTenant } from '../db/owners'
 import { authMiddleware } from '../middleware/auth'
 import { requirePermissionMiddleware } from '../middleware/permissions'
@@ -178,6 +179,18 @@ export const floorplanDrawingsApp = new Hono()
 			(await gateDrawing(c, id)) ?? sendResult(c, await listDrawingStack(id, requestScope(c)))
 		)
 	})
+	// Employees at desks, like `/locations/:id/employees`: `view`, desks in scope.
+	.get(
+		'/:id/occupants',
+		vValidator('param', EntityParamsSchema, onValidationError),
+		async (c) => {
+			const id = c.req.valid('param').id
+			return (
+				(await gateDrawing(c, id)) ??
+				sendResult(c, await listDrawingOccupants(id, requestScope(c)))
+			)
+		},
+	)
 	.delete(
 		'/:id',
 		requirePermissionMiddleware('delete'),

@@ -150,7 +150,8 @@ export function selectedValues<T extends string>(
 
 /**
  * Multi-choice server-side filter shown in the FilterTable's Filters tab.
- * `value` holds the chosen option values as strings (`[]` = any).
+ * `value` holds the chosen option values as strings (`[]` = any). Lists with
+ * saved filters also need theirs in `pages/saved_filters/fields.tsx`.
  */
 export interface ListFilter {
 	key: string
@@ -180,16 +181,14 @@ export function useListFilters<Row>(opts: {
 	const list = (): readonly ListFilter[] => opts.filters?.() ?? []
 	return {
 		filters: () =>
-			list().map(
-				(f: ListFilter): FilterTableFilter<Row> => ({
-					key: f.key,
-					label: f.label,
-					type: 'select',
-					options: f.options,
-					// Most server filters only match ids/values, not `!`-prefixed exclusions.
-					exclude: f.exclude ?? false,
-				}),
-			),
+			list().map((f: ListFilter): FilterTableFilter<Row> => ({
+				key: f.key,
+				label: f.label,
+				type: 'select',
+				options: f.options,
+				// Most server filters only match ids/values, not `!`-prefixed exclusions.
+				exclude: f.exclude ?? false,
+			})),
 		filterValues: () => {
 			const values: FilterTableValues = { q: opts.search() }
 			for (const f of list()) {
@@ -386,7 +385,9 @@ export interface EntityList<Row> {
 
 /**
  * State of a standard list page: search, sort and the page-specific
- * `filters` form the query for `fetch`. Deletes confirm first and report through `error`. Omit `sort` for endpoints without sorting; `manage` replaces the
+ * `filters` form the query for `fetch`. The search is seeded from the route's
+ * `?q=` query (deep links such as the command palette's filtered lists).
+ * Deletes confirm first and report through `error`. Omit `sort` for endpoints without sorting; `manage` replaces the
  * `edit`/`delete` permissions for admin lists (users, roles). `removeOf`
  * picks the delete call per row for lists mixing kinds (devices and VMs).
  */
@@ -414,7 +415,7 @@ export function useEntityList<
 	const canEdit = (): boolean => can(opts.manage ?? 'edit')
 	const canDelete = (): boolean => can(opts.manage ?? 'delete')
 	const [error, setError] = createSignal<string | null>(null)
-	const [search, setSearch] = createSignal('')
+	const [search, setSearch] = createSignal(queryParam('q'))
 	const { sort, order, handleSort, clearSort } = useSort<Sort>(opts.noun, opts.sort)
 
 	const paged = usePagedList({
@@ -485,7 +486,7 @@ export interface ListTab {
  * Anchors keep the tabs deep-linkable; the active one gets
  * `aria-current="page"`.
  */
-function ListTabs(props: { title: string; tabs: readonly ListTab[] }): JSX.Element {
+export function ListTabs(props: { title: string; tabs: readonly ListTab[] }): JSX.Element {
 	return (
 		<nav class="list-tabs" aria-label={props.title}>
 			<h2 class="visually-hidden">{props.title}</h2>

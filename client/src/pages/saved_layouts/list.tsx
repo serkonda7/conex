@@ -7,7 +7,7 @@ import {
 	type SavedLayoutJson,
 	update_saved_layout,
 } from '../../api/saved_layouts'
-import { SavedListPage } from '../../components/saved_list_page'
+import { jsonPayloadField, SavedListPage } from '../../components/saved_list_page'
 import { t, tp } from '../../i18n'
 import { isStringArray } from '../../lib/router'
 
@@ -76,6 +76,7 @@ export function SavedLayoutsPage(): JSX.Element {
 	return (
 		<SavedListPage
 			title={tp('entity.savedLayout', 2)}
+			href="/saved-layouts"
 			noun={(n: number): string => tp('noun.savedLayout', n)}
 			emptyText={t('savedLayout.empty')}
 			fetch={fetch_all_saved_layouts}
@@ -92,12 +93,16 @@ export function SavedLayoutsPage(): JSX.Element {
 			edit={{
 				title: (name: string): string => t('savedLayout.editTitle', { name }),
 				idPrefix: 'saved-layout',
-				label: t('savedLayout.layout'),
-				hint: t('savedLayout.layoutHint'),
-				invalid: t('savedLayout.invalidLayout'),
-				rows: 12,
-				payloadOf: (e: SavedLayoutEntryJson): Layout => e.layout,
-				parse: parseLayout,
+				fields: (entry: SavedLayoutEntryJson) =>
+					jsonPayloadField({
+						id: 'saved-layout-payload',
+						label: t('savedLayout.layout'),
+						hint: t('savedLayout.layoutHint'),
+						invalid: t('savedLayout.invalidLayout'),
+						rows: 12,
+						payload: entry.layout,
+						parse: parseLayout,
+					}),
 				save: (
 					entry: SavedLayoutEntryJson,
 					name: string,

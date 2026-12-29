@@ -24,7 +24,14 @@ import {
 	type TenantFilterParams,
 	tenantConditions,
 } from './list'
-import { cableTenants, deviceTenant, ownerTenant, rackTenant, vmTenant } from './owners'
+import {
+	cableTenants,
+	deviceTenant,
+	ownerTenant,
+	rackTenant,
+	subnetTenant,
+	vmTenant,
+} from './owners'
 
 /** Changes older than this are dropped by the periodic session sweep. */
 const CHANGELOG_RETENTION_S = 365 * 24 * 60 * 60
@@ -51,9 +58,9 @@ function resolveType<T>(objectType: ObjectTypeOf<T>, row: T): ChangeObjectType {
 	return typeof objectType === 'function' ? objectType(row) : objectType
 }
 
-/** Display name of an object: its name, model, label or file name, else `#id`. */
+/** Display name of an object: its CIDR, name, model, label, file name or first address, else `#id`. */
 function reprOf(row: Snapshot): string {
-	for (const key of ['name', 'model', 'label', 'filename']) {
+	for (const key of ['cidr', 'name', 'model', 'label', 'filename', 'start_ip']) {
 		const value = (row as Record<string, unknown>)[key]
 		if (typeof value === 'string' && value !== '') {
 			return value
@@ -110,6 +117,8 @@ async function tenantOf(
 		case 'virtual_machine':
 		case 'wireless_network':
 		case 'cluster':
+		case 'vlan':
+		case 'subnet':
 			return ref('tenant_id')
 		case 'floorplan_drawing':
 			return cached(`owner:${ref('site_id')}:${ref('location_id')}:null`, () =>
@@ -134,6 +143,11 @@ async function tenantOf(
 		case 'document_text':
 		case 'restore_plan':
 			return ref('tenant_id')
+		case 'ip_range':
+		case 'ip_reservation': {
+			const subnet = ref('subnet_id')
+			return subnet === null ? null : cached(`subnet:${subnet}`, () => subnetTenant(subnet))
+		}
 		case 'shelf': {
 			const rack = ref('rack_id')
 			return rack === null ? null : cached(`rack:${rack}`, () => rackTenant(rack))

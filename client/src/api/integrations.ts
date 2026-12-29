@@ -373,17 +373,21 @@ export async function ignore_external(
 	return to_result<ExternalLinkJson>(res, t('integration.linkFailed'))
 }
 
-/** Accepts a device mismatch as it is: hidden from the report while both values stay. */
+/**
+ * Accepts a device mismatch as it is: hidden from the report while both values
+ * stay. `accepted` false takes that back.
+ */
 export async function accept_mismatch(
 	provider: IntegrationProvider,
 	device_id: number,
 	field: AcceptableMismatchField,
 	local: string | null,
 	remote: string | null,
+	accepted = true,
 ): Promise<Result<ExternalLinkJson, Error>> {
 	const res = await client.integrations[':provider'].links['accept-mismatch'].$put({
 		param: { provider },
-		json: { device_id, field, local, remote },
+		json: { device_id, field, local, remote, accepted },
 	})
 	return to_result<ExternalLinkJson>(res, t('integration.acceptFailed'))
 }

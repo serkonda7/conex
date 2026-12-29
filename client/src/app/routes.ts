@@ -9,7 +9,6 @@
  * (`devices/vm`); the longest matching section wins.
  */
 import {
-	IconArrowsJoin2,
 	IconBell,
 	IconBuildingFactory2,
 	IconBuildingSkyscraper,
@@ -27,15 +26,16 @@ import {
 	IconListDetails,
 	IconLocation,
 	IconMapPin,
+	IconNetwork,
 	IconPackages,
 	IconPlugConnected,
 	IconReceipt2,
-	IconReportAnalytics,
 	IconSettings,
 	IconShieldLock,
 	IconStack3,
 	IconStopwatch,
 	IconTag,
+	IconTags,
 	IconTemplate,
 	IconTopologyRing3,
 	IconUser,
@@ -162,14 +162,17 @@ const CalendarSyncDetailPage = lazyPage(() =>
 const IntegrationDetailPage = lazyPage(() =>
 	import('../pages/integrations/detail').then((m) => m.IntegrationDetailPage),
 )
-const MatchingPage = lazyPage(() =>
-	import('../pages/integrations/matching').then((m) => m.MatchingPage),
+const ConnectionsPage = lazyPage(() =>
+	import('../pages/integrations/list').then((m) => m.ConnectionsPage),
 )
-const IntegrationReportPage = lazyPage(() =>
-	import('../pages/integrations/report').then((m) => m.IntegrationReportPage),
+const IntegrationsWorkspacePage = lazyPage(() =>
+	import('../pages/integrations/workspace').then((m) => m.IntegrationsWorkspacePage),
 )
-const IntegrationsPage = lazyPage(() =>
-	import('../pages/integrations/list').then((m) => m.IntegrationsPage),
+const MatchingRedirect = lazyPage(() =>
+	import('../pages/integrations/legacy_redirect').then((m) => m.MatchingRedirect),
+)
+const ReportRedirect = lazyPage(() =>
+	import('../pages/integrations/legacy_redirect').then((m) => m.ReportRedirect),
 )
 const LocationAddPage = lazyPage(() =>
 	import('../pages/locations/add').then((m) => m.LocationAddPage),
@@ -309,6 +312,16 @@ const ClusterEditPage = lazyPage(() =>
 	import('../pages/clusters/form').then((m) => m.ClusterEditPage),
 )
 const ClustersPage = lazyPage(() => import('../pages/clusters/list').then((m) => m.ClustersPage))
+const SubnetAddPage = lazyPage(() => import('../pages/subnets/form').then((m) => m.SubnetAddPage))
+const SubnetDetailPage = lazyPage(() =>
+	import('../pages/subnets/detail').then((m) => m.SubnetDetailPage),
+)
+const SubnetEditPage = lazyPage(() => import('../pages/subnets/form').then((m) => m.SubnetEditPage))
+const SubnetsPage = lazyPage(() => import('../pages/subnets/list').then((m) => m.SubnetsPage))
+const VlanAddPage = lazyPage(() => import('../pages/vlans/form').then((m) => m.VlanAddPage))
+const VlanDetailPage = lazyPage(() => import('../pages/vlans/detail').then((m) => m.VlanDetailPage))
+const VlanEditPage = lazyPage(() => import('../pages/vlans/form').then((m) => m.VlanEditPage))
+const VlansPage = lazyPage(() => import('../pages/vlans/list').then((m) => m.VlansPage))
 const WirelessNetworkAddPage = lazyPage(() =>
 	import('../pages/wireless_networks/form').then((m) => m.WirelessNetworkAddPage),
 )
@@ -337,6 +350,8 @@ export interface Section {
 	docs?: string
 	/** Permission needed to open the section (and see it in the sidebar); `null` = none. */
 	permission: Permission | null
+	/** Also needed for the add, import, detail and edit pages, when they need more than the list. */
+	itemPermission?: Permission
 	/** Routed but left out of the sidebar (reached another way). */
 	hideInNav?: boolean
 	/** No sidebar "+" shortcut (the add page is reached from the list). */
@@ -358,6 +373,7 @@ export const SECTIONS: readonly Section[] = [
 		// Linked at the top of the sidebar, outside the groups.
 		hideInNav: true,
 		hideAddInNav: true,
+		docs: 'tutorials/first-steps.html',
 		list: DashboardPage,
 	},
 	{
@@ -367,6 +383,7 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconUsers,
 		// Reached via the list button next to the top-bar tenant context.
 		hideInNav: true,
+		docs: 'tutorials/first-steps.html',
 		list: TenantsPage,
 		add: TenantAddPage,
 		detail: TenantDetailPage,
@@ -379,6 +396,7 @@ export const SECTIONS: readonly Section[] = [
 		parent: 'sites',
 		noun: (n: number): string => tp('entity.floorplan', n),
 		permission: 'view',
+		docs: 'tutorials/site-setup.html#5-grundriss-zeichnen',
 		detail: FloorplanDetailPage,
 	},
 	{
@@ -397,6 +415,7 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.site', n),
 		permission: 'view',
 		icon: IconMapPin,
+		docs: 'tutorials/site-setup.html',
 		list: SitesPage,
 		add: SiteAddPage,
 		detail: SiteDetailPage,
@@ -407,6 +426,7 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.location', n),
 		permission: 'view',
 		icon: IconLocation,
+		docs: 'tutorials/site-setup.html',
 		list: LocationsPage,
 		add: LocationAddPage,
 		detail: LocationDetailPage,
@@ -417,6 +437,7 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.rack', n),
 		permission: 'view',
 		icon: IconStack3,
+		docs: 'tutorials/network.html',
 		list: RacksPage,
 		add: RackAddPage,
 		detail: RackDetailPage,
@@ -427,6 +448,7 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.device', n),
 		permission: 'view',
 		icon: IconDevices,
+		docs: 'tutorials/network.html',
 		list: DevicesPage,
 		add: DeviceAddPage,
 		detail: DeviceDetailPage,
@@ -450,6 +472,28 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconPlugConnected,
 		hideAddInNav: true,
 		list: OutletsPage,
+	},
+	{
+		path: 'subnets',
+		noun: (n: number): string => tp('entity.subnet', n),
+		permission: 'view',
+		icon: IconNetwork,
+		docs: 'ip-addresses.html',
+		list: SubnetsPage,
+		add: SubnetAddPage,
+		detail: SubnetDetailPage,
+		edit: SubnetEditPage,
+	},
+	{
+		path: 'vlans',
+		noun: (n: number): string => tp('entity.vlan', n),
+		permission: 'view',
+		icon: IconTags,
+		docs: 'ip-addresses.html',
+		list: VlansPage,
+		add: VlanAddPage,
+		detail: VlanDetailPage,
+		edit: VlanEditPage,
 	},
 	{
 		path: 'wireless-networks',
@@ -487,6 +531,8 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.deviceRole', n),
 		permission: 'view',
 		icon: IconTag,
+		// A tab of the device types page.
+		hideInNav: true,
 		list: DeviceRolesPage,
 		add: DeviceRoleAddPage,
 		detail: DeviceRoleDetailPage,
@@ -497,6 +543,8 @@ export const SECTIONS: readonly Section[] = [
 		noun: (n: number): string => tp('entity.rackType', n),
 		permission: 'view',
 		icon: IconTemplate,
+		// A tab of the device types page.
+		hideInNav: true,
 		list: RackTypesPage,
 		add: RackTypeAddPage,
 		detail: RackTypeDetailPage,
@@ -590,10 +638,11 @@ export const SECTIONS: readonly Section[] = [
 		path: 'integrations',
 		noun: (n: number): string => tp('entity.integration', n),
 		icon: IconPlugConnected,
-		// One integration per provider.
-		permission: 'integrations.manage',
+		permission: 'integrations.write',
+		// Setup and settings of the connections.
+		itemPermission: 'integrations.manage',
 		hideAddInNav: true,
-		list: IntegrationsPage,
+		list: IntegrationsWorkspacePage,
 		add: IntegrationAddPage,
 		// Settings are a tab of the detail page (design decision 0006): no edit route.
 		detail: IntegrationDetailPage,
@@ -616,24 +665,29 @@ export const SECTIONS: readonly Section[] = [
 		list: CalendarSyncDetailPage,
 	},
 	{
-		// Cross-integration matching of tenants, devices and employees; also
-		// opened from the integrations page and the link boards.
-		path: 'integrations/matching',
-		noun: (): string => t('matching.title'),
-		icon: IconArrowsJoin2,
-		permission: 'integrations.write',
+		// Setup and health of the integrations, opened from the integrations page.
+		path: 'integrations/connections',
+		parent: 'integrations',
+		noun: (): string => t('integration.connections'),
+		permission: 'integrations.manage',
+		hideInNav: true,
 		hideAddInNav: true,
-		list: MatchingPage,
+		list: ConnectionsPage,
 	},
 	{
-		// Consistency report of one integration at a time; also opened from the
-		// integration detail page and a tenant's "Needs attention" list.
-		path: 'integrations/report',
-		noun: (): string => t('integration.viewReport'),
-		icon: IconReportAnalytics,
+		// Former pages; bookmarks continue on the integrations page.
+		path: 'integrations/matching',
+		noun: (n: number): string => tp('entity.integration', n),
 		permission: 'integrations.write',
-		hideAddInNav: true,
-		list: IntegrationReportPage,
+		hideInNav: true,
+		list: MatchingRedirect,
+	},
+	{
+		path: 'integrations/report',
+		noun: (n: number): string => tp('entity.integration', n),
+		permission: 'integrations.write',
+		hideInNav: true,
+		list: ReportRedirect,
 	},
 	{
 		// Reached from the top-bar ticket button and a tenant's open tickets.
@@ -690,6 +744,7 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconFiles,
 		permission: 'view',
 		hideAddInNav: true,
+		docs: 'tutorials/documents.html',
 		list: DocumentTemplatesPage,
 		add: DocumentTemplateAddPage,
 		detail: DocumentTemplateDetailPage,
@@ -744,18 +799,23 @@ export const SECTIONS: readonly Section[] = [
 		// Filters are saved from each list's "Saved filters" tab.
 		path: 'saved-filters',
 		noun: (n: number): string => tp('entity.savedFilter', n),
+		navLabel: (): string => t('app.nav.filtersLayouts'),
 		icon: IconFilter,
 		permission: null,
 		hideAddInNav: true,
+		docs: 'tutorials/lists.html',
 		list: SavedFiltersPage,
 	},
 	{
 		// Layouts are saved from the arrow beside each table's "Columns" button.
+		// A tab of the saved filters page.
 		path: 'saved-layouts',
 		noun: (n: number): string => tp('entity.savedLayout', n),
 		icon: IconLayoutColumns,
 		permission: null,
+		hideInNav: true,
 		hideAddInNav: true,
+		docs: 'tutorials/lists.html',
 		list: SavedLayoutsPage,
 	},
 	{
@@ -809,9 +869,8 @@ export function canOpenSection(section: Section): boolean {
  * need `edit`, admin sections their own permission.
  */
 export function canAddInSection(section: Section): boolean {
-	return section.permission === null || section.permission === 'view'
-		? can('edit')
-		: can(section.permission)
+	const permission = section.itemPermission ?? section.permission
+	return permission === null || permission === 'view' ? can('edit') : can(permission)
 }
 
 /**
@@ -831,6 +890,9 @@ export function matchRoute(raw: string, checkPermission = true): RouteMatch | nu
 	}
 	if (second === undefined) {
 		return section.list ? { kind: 'list', section, page: section.list } : null
+	}
+	if (checkPermission && section.itemPermission && !can(section.itemPermission)) {
+		return null
 	}
 	if (third === undefined && (second === 'add' || second === 'import')) {
 		const page = section[second]

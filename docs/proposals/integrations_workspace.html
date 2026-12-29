@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Conex · Integrations workspace</title><style>
+*{box-sizing:border-box}body{margin:0;color:var(--foreground,#222);font:14px/1.45 var(--font-sans,system-ui)}
+h2{font-size:20px;margin:0}button,input,select{font:inherit;color:inherit}
+button{background:var(--secondary,#eee);border:1px solid var(--border,#ccc);border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--ring,#888)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ring,#48f);outline-offset:1px}
+button:disabled{opacity:.55;cursor:default}
+.pri{background:var(--primary,#058a05);color:var(--primary-foreground,#fff);border-color:transparent}
+.ghost{background:none;border-color:transparent;color:var(--muted-foreground,#666)}
+input,select{background:var(--background,#fff);border:1px solid var(--border,#ccc);border-radius:6px;padding:4px 9px;min-width:0}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.grow{flex:1}
+.mut{color:var(--muted-foreground,#666)}.sm{font-size:12px}
+.seg{display:flex;border-bottom:1px solid var(--border,#ccc);gap:4px}
+.seg button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:7px 10px;color:var(--muted-foreground,#666)}
+.seg button[aria-selected=true]{border-color:var(--primary,#058a05);color:inherit;font-weight:600}
+.src{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.s{display:flex;border:1px solid var(--border,#ccc);border-radius:8px;overflow:hidden}
+.s.on{border-color:var(--primary,#058a05);box-shadow:0 0 0 1px var(--primary,#058a05)}
+.s button{border:0;border-radius:0;background:none}.s .f{flex:1;text-align:left;padding:7px 10px;white-space:normal}.s .y{padding:0 11px;border-left:1px solid var(--border,#ccc);font-size:16px}
+.s b{margin-right:4px}.warn{color:var(--warning,#a60)}.ok{color:var(--success,#080)}
+.box{border:1px solid var(--border,#ccc);border-radius:8px;overflow:hidden}
+.r{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--border,#ccc)}
+.box>:first-child{border-top:0}.r.hd{padding:5px 12px;background:var(--muted,#f3f3f3)}
+.obj b{display:block}.i{padding:6px 0;display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:8px;align-items:center}
+.i+.i{border-top:1px dashed var(--border,#ccc)}.i>span:nth-child(3){display:flex;gap:4px}
+.r.multi{grid-template-columns:minmax(0,1fr) minmax(0,2.6fr);align-items:start}.r.multi .i:first-child{padding-top:0}
+.cmp{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--muted,#f3f3f3);border-radius:6px;padding:10px}
+.cmp label{display:flex;gap:7px;align-items:start}.cmp .bar{grid-column:1/-1;margin:2px 0 0}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 12px;border-top:1px solid var(--border,#ccc);font-weight:400}thead th{border:0;background:var(--muted,#f3f3f3);font-size:12px;color:var(--muted-foreground,#666)}
+.c{background:none;border:1px solid transparent;padding:2px 6px;margin-left:-7px}.wrap{overflow-x:auto}
+.toast{display:flex;align-items:center;gap:8px;margin-top:10px;min-height:32px}
+@media(max-width:560px){.src{grid-template-columns:1fr}.r,.r.multi{grid-template-columns:1fr}.r.hd{display:none}.i{grid-template-columns:54px minmax(0,1fr)}.i>span:nth-child(3){grid-column:2;flex-wrap:wrap}.cmp{grid-template-columns:1fr}}
+</style></head><body><div id="app"></div><script>
+const P=['TANSS','Octoja','UniFi'];
+// p provider, k kind, t text, a actions
+const seed=()=>[
+{n:'NB-042',d:'Notebook · Dell Latitude 5450',x:[{p:0,k:'diff',t:'Name differs',c:['NB-042','NB-042-LT'],e:'NB-042-LT',b:['Update TANSS','Accept difference']},{p:1,k:'link',t:'Suggested <b>NB-042</b> · same name',a:['Link','Other…']}]},
+{n:'SW-02',d:'Switch · USW-24',x:[{p:2,k:'diff',t:'Port 7 enabled in conex, disabled in UniFi',c:['Enabled','Disabled'],e:'SW-02',b:['Update UniFi','Apply to conex']}]},
+{n:'PR-01',d:'Printer · HP LaserJet',x:[{p:0,k:'link',t:'Suggested <b>PR-01</b> · same name',a:['Link','Other…']}]},
+{n:'FS-01',d:'Server · ProLiant DL380',x:[{p:1,k:'miss',t:'No counterpart in Octoja',a:['Match…','Ignore']}]},
+{n:'NB-061',d:'Only in TANSS',ext:1,x:[{p:0,k:'miss',t:'Not in conex · serial L4058',a:['Import…','Ignore']}]}];
+let data=seed(),view=0,prov=-1,kind='',q='',open='',busy=[0,0,0],age=['12 min ago','3 min ago','26 min ago'],undo=null,msg='',comp=false,conn=false,err=[0,0,1];
+const DONE=[{n:'NB-017',l:['NB-017','NB-017','—']},{n:'AP-03',l:['—','—','AP-03']}];
+const $=s=>document.querySelector(s),esc=s=>s.replace(/[<&"]/g,c=>({'<':'&lt;','&':'&amp;','"':'&quot;'}[c]));
+const all=()=>data.flatMap((o,i)=>o.x.map((x,j)=>({o,x,id:i+'-'+j}))).filter(e=>!e.x.done);
+const cnt=p=>all().filter(e=>e.x.p===p).length;
+const links=()=>data.filter(o=>!o.ext).map(o=>[o.n,...P.map((_,p)=>{const x=o.x.find(x=>x.p===p);
+if(p===2&&o.n!=='SW-02'||p<2&&o.n==='SW-02')return'—';if(!x||x.e)return x?.e||o.n;
+return x.done==='Linked'?o.n:x.done||(x.k==='link'?'Suggested':'Not linked')})]);
+function sync(p){const l=p<0?[0,1,2]:[p];l.forEach(i=>busy[i]=1);draw();setTimeout(()=>{l.forEach(i=>{busy[i]=0;age[i]='just now'});undo=null;msg=(p<0?'All sources':P[p])+' synced for Nordwerk GmbH';draw()},1100)}
+function done(ids,txt,m){const xs=ids.map(id=>{const[i,j]=id.split('-');return data[i].x[j]});xs.forEach(x=>x.done=txt);undo=()=>xs.forEach(x=>delete x.done);msg=m;open='';draw()}
+function act(id,a){const[i,j]=id.split('-'),o=data[i],x=o.x[j];if(['Review','Other…','Match…','Import…'].includes(a)){open=open===id?'':id;return draw()}
+done([id],a==='Ignore'?'Ignored':'Linked',o.n+' · '+(a==='Link'?'linked to '+P[x.p]:'ignored in '+P[x.p]))}
+function panel(e){const{o,x,id}=e,p=P[x.p];
+if(x.k==='diff')return`<div class="cmp"><span><span class="mut sm">conex</span><br>${x.c[0]}</span><span><span class="mut sm">${p}</span><br>${x.c[1]}</span><div class="bar">${x.b.map(b=>`<button data-ok="${id}"${b[0]==='A'&&b[1]==='c'?' data-accept title="Hide until a value changes"':''}>${b}</button>`).join('')}<button class="ghost" data-act="${id}|Review">Cancel</button></div></div>`;
+if(o.ext)return`<div class="cmp"><label>Type <select><option>Lenovo T14</option></select></label><label>Role <select><option>Notebook</option></select></label><div class="bar"><button class="pri" data-ok="${id}">Import & link</button><button class="ghost" data-act="${id}|Review">Cancel</button></div></div>`;
+return`<div class="cmp"><label style="grid-column:1/-1"><select aria-label="${p} device"><option>Choose ${p} device</option><option>Reception printer</option><option>FILESRV</option></select></label><div class="bar"><button class="pri" data-ok="${id}">Link</button><button class="ghost" data-act="${id}|Review">Cancel</button></div></div>`}
+const btns=e=>(e.x.a||['Review']).map((a,i)=>`<button class="${i?'ghost':a==='Link'?'pri':''}" data-act="${e.id}|${a}">${a}</button>`).join('');
+function issues(){const es=all().filter(e=>(prov<0||e.x.p===prov)&&(!kind||e.x.k===kind)&&(e.o.n+e.o.d+e.x.t).toLowerCase().includes(q));
+const sug=es.filter(e=>e.x.k==='link'),g=new Map;es.forEach(e=>g.set(e.o,[...(g.get(e.o)||[]),e]));
+return`<div class="bar"><input id="q" type="search" placeholder="Search" aria-label="Search" value="${esc(q)}" style="width:150px"><select id="kind" aria-label="Issue type">${[['','All issues'],['link','Suggested links'],['diff','Differences'],['miss','Missing']].map(([v,l])=>`<option value="${v}"${v===kind?' selected':''}>${l}</option>`).join('')}</select><span class="grow"></span><label><input type="checkbox" id="comp" ${comp?'checked':''}> Show completed</label>${sug.length>1?`<button data-bulk="${sug.map(e=>e.id)}">Link ${sug.length} suggestions</button>`:''}</div>
+<div class="box">${[...g].map(([o,l])=>`<div class="r multi"><div class="obj"><b>${o.n}</b><span class="mut sm">${o.d}</span></div><div>${l.map(e=>`<div class="i"><span class="mut sm">${P[e.x.p]}</span><span>${e.x.t}</span><span>${btns(e)}</span>${open===e.id?panel(e):''}</div>`).join('')}</div></div>`).join('')||'<div class="r"><span class="ok">✓ Nothing open</span></div>'}</div>${comp?completed():''}`}
+function completed(){const own=data.flatMap((o,i)=>o.x.map((x,j)=>({o,x,id:i+'-'+j}))).filter(e=>e.x.done);
+return`<div class="bar"><b>Completed</b></div><div class="box">${own.map(e=>`<div class="r"><div class="obj"><b>${e.o.n}</b></div><span class="mut">${P[e.x.p]} · ${e.x.done}</span><span>${e.x.done==='Ignored'?`<button data-restore="${e.id}">Restore</button>`:''}</span></div>`).join('')}${DONE.map(o=>`<div class="r"><div class="obj"><b>${o.n}</b></div><span class="mut">${o.l.map((v,i)=>v==='—'?'':P[i]+' · '+v).filter(Boolean).join(', ')}</span><span class="ok">✓</span></div>`).join('')}</div>`}
+function connections(){return`<div class="bar" style="margin-top:0"><button data-cfg>← Back to review</button><h2>Connections</h2></div><div class="box">${P.map((n,i)=>`<div class="r"><div class="obj"><b>${n}</b><span class="${err[i]?'warn':'ok'} sm">● ${err[i]?'Connection failed':'Connected'}</span></div><div><span class="mut sm">${busy[i]?'Syncing…':'Synced '+age[i]+' · all tenants'}</span>${err[i]?'<br><span class="warn sm">401: API key was rejected</span>':''}</div><div><button data-full="${i}" ${busy[i]?'disabled':''}>Force full sync</button> <button class="ghost" data-set>Settings</button></div></div>`).join('')}</div><div class="toast sm" role="status">${msg||'<span class="mut">Credentials, on/off and setup open the existing settings pages</span>'}</div>`}
+function table(){const s=v=>v==='—'?'<span class="mut" title="Role not synced with this source">—</span>':`<button class="c ${v==='Suggested'||v==='Not linked'?'warn':v==='Ignored'?'mut':''}">${v}</button>`;
+return`<div class="bar"><input type="search" placeholder="Search" aria-label="Search" style="width:150px"><span class="mut sm">Click a cell to change it</span></div><div class="box wrap"><table><thead><tr><th>conex</th>${P.map(p=>`<th>${p}</th>`).join('')}</tr></thead><tbody>${links().map(r=>`<tr><th><b>${r[0]}</b></th>${r.slice(1).map(v=>`<td>${s(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+function draw(){if(conn)return void($('#app').innerHTML=connections());const any=busy.some(Boolean);$('#app').innerHTML=`<div class="bar" style="margin-top:0"><div><h2>Integrations</h2><span class="mut sm">Nordwerk GmbH</span></div><span class="grow"></span><button data-sync="-1" ${any?'disabled':''}>↻ Sync all</button><button data-cfg>⚙ Connections${err.some(Boolean)?' <span class="warn">●</span>':''}</button></div>
+<div class="src">${P.map((n,i)=>`<div class="s ${prov===i?'on':''}"><button class="f" data-prov="${i}" aria-pressed="${prov===i}"><b>${n}</b><span class="${cnt(i)?'warn':'ok'}">${cnt(i)?cnt(i)+' open':'✓'}</span><br><span class="mut sm">${busy[i]?'Syncing…':'Synced '+age[i]}</span></button><button class="y" data-sync="${i}" aria-label="Sync ${n}" title="Sync ${n}" ${busy[i]?'disabled':''}>↻</button></div>`).join('')}</div>
+<div class="bar" style="margin-bottom:0"><select aria-label="Object type"><option>Devices</option><option>Employees</option><option>Tenants & sites</option></select><div class="seg" role="tablist">${['Open '+all().length,'All links'].map((l,i)=>`<button role="tab" aria-selected="${view===i}" data-view="${i}">${l}</button>`).join('')}</div></div>
+${view?table():issues()}<div class="toast sm" role="status">${msg?`<span>${msg}</span>${undo?'<button data-undo>Undo</button>':''}`:'<span class="mut">Interactive mock, sample data</span>'}</div>`}
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.sync)sync(+d.sync);else if(d.prov){prov=prov===+d.prov?-1:+d.prov;open='';draw()}else if(d.view){view=+d.view;draw()}
+else if(d.act){const[i,a]=d.act.split('|');act(i,a)}else if(d.ok){const w=d.ok.split('-'),k=data[w[0]].x[w[1]].k,acc='accept'in d;done([d.ok],acc?'Accepted':'Linked',data[w[0]].n+(acc?' · difference accepted':' · resolved'));if(!acc&&(k==='diff'||data[w[0]].ext))undo=null;draw()}
+else if(d.bulk){const l=d.bulk.split(',');done(l,'Linked',l.length+' links saved')}else if('undo'in d){undo();undo=null;msg='Undone';draw()}
+else if('cfg'in d){undo=null;msg='';conn=!conn;draw()}else if('set'in d){msg='Opens the settings of this connection';draw()}
+else if(d.full){const i=+d.full;busy[i]=1;draw();setTimeout(()=>{busy[i]=0;err[i]=0;age[i]='just now';msg=P[i]+': full sync finished';draw()},1100)}
+else if(d.restore){const[i,j]=d.restore.split('-');delete data[i].x[j].done;undo=null;msg=data[i].n+' · restored';draw()}else if(b.className.startsWith('c')){undo=null;msg='Opens the device picker in this cell';draw()}});
+document.addEventListener('input',ev=>{if(ev.target.id==='q'){q=ev.target.value.toLowerCase();draw();const e=$('#q');e.focus();e.setSelectionRange(q.length,q.length)}if(ev.target.id==='kind'){kind=ev.target.value;draw()}if(ev.target.id==='comp'){comp=ev.target.checked;draw()}});
+open='0-0';draw()</script></body></html>

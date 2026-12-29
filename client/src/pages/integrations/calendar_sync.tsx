@@ -583,7 +583,10 @@ export function CalendarSyncDetailPage(): JSX.Element {
 											}
 										}}
 										onRemoved={(): void =>
-											forgetDeleted(CALENDAR_SYNC_HREF, '/integrations')
+											forgetDeleted(
+												CALENDAR_SYNC_HREF,
+												'/integrations/connections',
+											)
 										}
 									/>
 								</Show>

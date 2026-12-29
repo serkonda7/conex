@@ -1,7 +1,7 @@
 import { Result } from 'better-result'
 import type { Context } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
-import type { DeleteImpactErrorJson } from 'shared/src/schemas'
+import type { DeleteImpactErrorJson, StaleDrawingErrorJson } from 'shared/src/schemas'
 import {
 	AbortedError,
 	ConflictError,
@@ -12,6 +12,7 @@ import {
 	NotFoundError,
 	RateLimitedError,
 	ServiceUnavailableError,
+	StaleDrawingError,
 	ValidationError,
 } from '../db/errors'
 import { jsonError } from './http'
@@ -41,6 +42,16 @@ export function sendResult<T>(
 			error: err.message,
 			floorplan: err.floorplan,
 			...(err.contents && { contents: err.contents }),
+		}
+		return c.json(body, 409)
+	}
+	if (err instanceof StaleDrawingError) {
+		const body: StaleDrawingErrorJson = {
+			error: err.message,
+			stale: {
+				updated_at: err.updated_at,
+				...(err.updated_by && { updated_by: err.updated_by }),
+			},
 		}
 		return c.json(body, 409)
 	}

@@ -51,12 +51,14 @@ import {
 	service_levels,
 	site_groups,
 	sites,
+	subnets,
 	tenant_bundles,
 	tenant_contacts,
 	tenant_groups,
 	tenants,
 	user_tenants,
 	virtual_machines,
+	vlans,
 	wireless_networks,
 } from '../schema'
 import {
@@ -862,6 +864,8 @@ export async function deleteTenant(
 			eq(wireless_networks.tenant_id, id),
 			'Tenant still has wireless networks; delete them first',
 		],
+		[subnets, eq(subnets.tenant_id, id), 'Tenant still has subnets; delete them first'],
+		[vlans, eq(vlans.tenant_id, id), 'Tenant still has VLANs; delete them first'],
 		[clusters, eq(clusters.tenant_id, id), 'Tenant still has clusters; delete them first'],
 		[
 			employees,
@@ -1110,6 +1114,16 @@ export async function updateSite(id: number, input: SiteUpdate): Promise<Result<
 			new ConflictError('Site still has wireless networks; move or delete them first'),
 		)
 	}
+	if (
+		input.tenant_id !== undefined &&
+		input.tenant_id !== current.value.tenant_id &&
+		((await exists(subnets, eq(subnets.site_id, id))) ||
+			(await exists(vlans, eq(vlans.site_id, id))))
+	) {
+		return Result.err(
+			new ConflictError('Site still has subnets or VLANs; move or delete them first'),
+		)
+	}
 	const patch = pickDefined(input, [
 		'name',
 		'tenant_id',
@@ -1250,6 +1264,8 @@ export async function deleteSite(
 			eq(wireless_networks.site_id, id),
 			'Site still has wireless networks; move or delete them first',
 		],
+		[subnets, eq(subnets.site_id, id), 'Site still has subnets; move or delete them first'],
+		[vlans, eq(vlans.site_id, id), 'Site still has VLANs; move or delete them first'],
 	])
 	if (Result.isError(blocked)) {
 		return blocked

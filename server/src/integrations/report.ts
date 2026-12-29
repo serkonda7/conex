@@ -19,7 +19,7 @@
  * offboarding signal, resolved by deactivating the employee in conex.
  */
 import { Result } from 'better-result'
-import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, or, type SQL } from 'drizzle-orm'
 import { normalizePhone } from 'shared/src/phone'
 import { priorityLabel } from 'shared/src/priority'
 import type {
@@ -414,12 +414,26 @@ function finding(kind: FindingKind, values: Partial<IntegrationFinding>): Integr
 	}
 }
 
-export async function lastSyncedAt(provider: ProviderId): Promise<number | null> {
+/**
+ * When the last successful sync covering the devices of `tenantId` (null: of
+ * every tenant) finished: a run of another tenant does not make them fresh.
+ * `any` counts every run, for data each run fetches in full (tenants, employees).
+ */
+export async function lastSyncedAt(
+	provider: ProviderId,
+	tenantId: number | null | 'any',
+): Promise<number | null> {
+	const covers =
+		tenantId === 'any'
+			? undefined
+			: tenantId === null
+				? isNull(sync_runs.tenant_id)
+				: or(isNull(sync_runs.tenant_id), eq(sync_runs.tenant_id, tenantId))
 	const row = (
 		await getDb()
 			.select({ finished_at: sync_runs.finished_at })
 			.from(sync_runs)
-			.where(and(eq(sync_runs.provider, provider), eq(sync_runs.state, 'ok')))
+			.where(and(eq(sync_runs.provider, provider), eq(sync_runs.state, 'ok'), covers))
 			.orderBy(desc(sync_runs.finished_at))
 			.limit(1)
 	)[0]
@@ -623,7 +637,7 @@ export async function buildReport(
 			listLinks(provider, 'virtual_machine'),
 			// Unlinked devices outside the integration's role scope are not expected there.
 			deviceRoleScope(provider),
-			lastSyncedAt(provider),
+			lastSyncedAt(provider, filter.tenant ?? null),
 		])
 	const tenantName = new Map(tenantRows.map((t) => [t.id, t.name]))
 

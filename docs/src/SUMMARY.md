@@ -2,9 +2,19 @@
 
 [Einführung](index.md)
 
+# Tutorials
+
+- [Erste Schritte](tutorials/first-steps.md)
+- [Mit Listen arbeiten](tutorials/lists.md)
+- [Standort einrichten](tutorials/site-setup.md)
+- [Netzwerk dokumentieren](tutorials/network.md)
+- [Mitarbeiter aufnehmen](tutorials/employee-onboarding.md)
+- [Dokument erstellen](tutorials/documents.md)
+
 # Seiten
 
 - [Mitarbeiter](employees.md)
+- [IP-Adressen](ip-addresses.md)
 - [API-Tokens](api-tokens.md)
 
 # Alte Seiten

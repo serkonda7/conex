@@ -182,7 +182,12 @@ export function EditPortDialog(props: EditPortDialogProps): JSX.Element {
 								maxLength={100}
 							/>
 						</Show>
-						<AddressFields id="edit-port" fields={addresses} />
+						<AddressFields
+							id="edit-port"
+							fields={addresses}
+							tenant_id={props.tenant_id}
+							site_id={props.site_id}
+						/>
 					</Show>
 					<Show when={wifi}>
 						<Show

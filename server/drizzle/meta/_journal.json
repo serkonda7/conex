@@ -526,6 +526,34 @@
       "when": 1798038162719,
       "tag": "0074_clusters",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798152235253,
+      "tag": "0075_drop_users_tour_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798535595874,
+      "tag": "0076_device_warranty_end",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798557646982,
+      "tag": "0077_passkeys",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798559769884,
+      "tag": "0078_ipam",
+      "breakpoints": true
     }
   ]
 }

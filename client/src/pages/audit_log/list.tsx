@@ -39,6 +39,8 @@ const AUDIT_EVENT_BADGE: Record<AuditEvent, string> = {
 	'login.failure': 'badge-decommissioned',
 	'password.change': 'badge-planned',
 	'password.reset': 'badge-planned',
+	'passkey.create': 'badge-planned',
+	'passkey.delete': 'badge-decommissioned',
 	'user.role_change': 'badge-planned',
 	'role.create': 'badge-planned',
 	'role.update': 'badge-planned',
@@ -160,7 +162,7 @@ function ApiTokenDetail(props: { detail: AuditApiTokenDetail }): JSX.Element {
 	)
 }
 
-/** Event-specific context: the account hit, the role or API token changed, the device written or the ticket opened. */
+/** Event-specific context: the account hit, the passkey used, the role or API token changed, the device written or the ticket opened. */
 function AuditDetailCell(props: { detail: AuditDetail }): JSX.Element {
 	const detail = props.detail
 	if ('target_username' in detail) {
@@ -171,6 +173,15 @@ function AuditDetailCell(props: { detail: AuditDetail }): JSX.Element {
 	}
 	if ('token_name' in detail) {
 		return <ApiTokenDetail detail={detail} />
+	}
+	if ('passkey_name' in detail) {
+		return (
+			<span>
+				{detail.passkey_name === null
+					? t('audit.unknownPasskey')
+					: t('audit.passkey', { name: detail.passkey_name })}
+			</span>
+		)
 	}
 	return 'role_name' in detail ? <RoleDetail detail={detail} /> : <DeviceDetail detail={detail} />
 }

@@ -39,6 +39,7 @@ import {
 	SECTION_KEY_PATTERN,
 	TemplateDocOptionsSchema,
 } from './documents'
+import { formatIp, normalizeCidr, parseIp } from './ipam'
 import {
 	type BackupReport,
 	LIST_FIELD_REFS,
@@ -58,6 +59,7 @@ import {
 } from './network'
 
 export * from './device_type'
+export * from './ipam'
 export * from './modules'
 export * from './network'
 
@@ -100,6 +102,69 @@ export const PasswordChangeSchema = v.strictObject({
 })
 
 export type PasswordChange = v.InferOutput<typeof PasswordChangeSchema>
+
+/** `POST /auth/passkeys/options`: the current password re-authenticates the session owner. */
+export const PasskeyOptionsSchema = v.strictObject({
+	current_password: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+})
+
+// Browser answers to a WebAuthn ceremony (`RegistrationResponseJSON` and
+// `AuthenticationResponseJSON`). Only the shape is checked here, SimpleWebAuthn
+// verifies the content; fields the server does not need are dropped.
+const Base64UrlSchema = v.pipe(
+	v.string(),
+	v.minLength(1),
+	v.maxLength(65_536),
+	v.regex(/^[A-Za-z0-9_-]+$/, 'Must be base64url'),
+)
+
+/** `POST /auth/passkeys`: the created credential and the name to list it under. */
+export const PasskeyCreateSchema = v.strictObject({
+	name: NameSchema,
+	response: v.object({
+		id: Base64UrlSchema,
+		rawId: Base64UrlSchema,
+		type: v.literal('public-key'),
+		clientExtensionResults: v.optional(v.object({}), {}),
+		response: v.object({
+			clientDataJSON: Base64UrlSchema,
+			attestationObject: Base64UrlSchema,
+			transports: v.optional(
+				v.pipe(v.array(v.pipe(v.string(), v.maxLength(50))), v.maxLength(10)),
+				[],
+			),
+		}),
+	}),
+})
+
+export type PasskeyCreate = v.InferOutput<typeof PasskeyCreateSchema>
+
+/** `POST /auth/passkey-login`: the signed sign-in challenge. */
+export const PasskeyLoginSchema = v.strictObject({
+	response: v.object({
+		id: Base64UrlSchema,
+		rawId: Base64UrlSchema,
+		type: v.literal('public-key'),
+		clientExtensionResults: v.optional(v.object({}), {}),
+		response: v.object({
+			clientDataJSON: Base64UrlSchema,
+			authenticatorData: Base64UrlSchema,
+			signature: Base64UrlSchema,
+		}),
+	}),
+})
+
+export type PasskeyLogin = v.InferOutput<typeof PasskeyLoginSchema>
+
+/** One of the signed-in user's passkeys (`GET /auth/passkeys`). */
+export interface PasskeyJson {
+	id: number
+	name: string
+	/** Unix seconds. */
+	created_at: number
+	/** Unix seconds; null = never used to sign in. */
+	last_used_at: number | null
+}
 
 // Shared list-query contract (?search=&page=&limit=) used by every P1+
 // list endpoint. Defaults keep callers from re-declaring pagination math.
@@ -567,7 +632,7 @@ export type SiteGroupUpdate = v.InferOutput<typeof SiteGroupUpdateSchema>
 
 // Query-string contracts. Query values always arrive as strings, so page/limit
 // coerce through Number instead of demanding JSON numbers like ListQuerySchema.
-// biome-ignore lint/nursery/useExplicitType: valibot schema inference must stay unannotated
+// Valibot schema inference must stay unannotated
 function coercedInt(min: number, max: number, fallback: number) {
 	return v.optional(
 		v.pipe(
@@ -586,7 +651,7 @@ const CoercedPageSchema = coercedInt(1, Number.MAX_SAFE_INTEGER, 1)
 
 const CoercedLimitSchema = coercedInt(1, 200, 50)
 
-// biome-ignore lint/nursery/useExplicitType: entries are spread into v.object schemas — an annotation would erase the per-field inference the query types depend on
+// Entries are spread into v.object schemas — an annotation would erase the per-field inference the query types depend on
 const ListQueryEntries = {
 	search: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(200)), ''),
 	page: CoercedPageSchema,
@@ -1077,6 +1142,233 @@ export interface WirelessMemberJson {
 	ip_addresses: string[]
 }
 
+// ---------------------------------------------------------------------------
+// IP address management: VLANs, subnets with their ranges and reservations.
+// Addresses of devices and VMs stay on their ports; subnets only read them.
+// ---------------------------------------------------------------------------
+
+export const VlanCreateSchema = v.strictObject({
+	vid: VlanSchema,
+	name: NameSchema,
+	// Required; omitted only by users limited to a single tenant (server fills it).
+	tenant_id: v.optional(IdSchema, undefined),
+	/** null: all sites of the tenant. */
+	site_id: NullableIdSchema,
+	description: DescriptionSchema,
+	comments: CommentsSchema,
+})
+
+/** The tenant is fixed after create: the subnets belong to it. */
+export const VlanUpdateSchema = v.strictObject({
+	vid: v.optional(VlanSchema, undefined),
+	name: v.optional(NameSchema, undefined),
+	site_id: NullableIdSchema,
+	description: NullableDescriptionSchema,
+	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
+})
+
+export type VlanCreate = v.InferOutput<typeof VlanCreateSchema>
+export type VlanUpdate = v.InferOutput<typeof VlanUpdateSchema>
+
+export const VlanListQuerySchema = v.object({
+	...ListQueryEntries,
+	site: OptionalIdListEntry,
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(v.picklist(['vid', 'name', 'site', 'tenant', 'subnets']), 'vid'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type VlanListQuery = v.InferOutput<typeof VlanListQuerySchema>
+
+/** `container`: only groups smaller subnets, hands out no addresses itself. */
+export const SUBNET_STATUSES = ['active', 'container', 'reserved', 'deprecated'] as const
+export const SubnetStatusSchema = v.picklist(SUBNET_STATUSES)
+export type SubnetStatus = v.InferOutput<typeof SubnetStatusSchema>
+
+/**
+ * `dhcp`: pool of a DHCP server; `static`: preferred for the next free
+ * address; `reserved`: never offered.
+ */
+export const IP_RANGE_KINDS = ['dhcp', 'static', 'reserved'] as const
+export const IpRangeKindSchema = v.picklist(IP_RANGE_KINDS)
+export type IpRangeKind = v.InferOutput<typeof IpRangeKindSchema>
+
+const CidrSchema = v.pipe(
+	v.string(),
+	v.check((raw) => normalizeCidr(raw) !== null, 'Must be a subnet like 10.0.0.0/24'),
+	v.transform((raw) => normalizeCidr(raw) ?? raw),
+)
+
+/** One address without prefix length, in canonical form. */
+const IpHostSchema = v.pipe(
+	v.string(),
+	v.check((raw) => parseIp(raw) !== null, 'Must be an IP address without /prefix'),
+	v.transform((raw) => {
+		const ip = parseIp(raw)
+		return ip ? formatIp(ip.family, ip.value) : raw
+	}),
+)
+
+const SubnetNameSchema = v.optional(
+	v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))),
+	undefined,
+)
+const DnsServersSchema = v.pipe(
+	v.array(IpHostSchema),
+	v.maxLength(8),
+	v.transform((list) => [...new Set(list)]),
+)
+
+export const SubnetCreateSchema = v.strictObject({
+	cidr: CidrSchema,
+	name: SubnetNameSchema,
+	// Required; omitted only by users limited to a single tenant (server fills it).
+	tenant_id: v.optional(IdSchema, undefined),
+	/** null: all sites of the tenant. */
+	site_id: NullableIdSchema,
+	vlan_id: NullableIdSchema,
+	status: v.optional(SubnetStatusSchema, 'active'),
+	gateway: v.optional(v.nullable(IpHostSchema), null),
+	dns_servers: v.optional(DnsServersSchema, []),
+	description: DescriptionSchema,
+	comments: CommentsSchema,
+})
+
+/** The tenant is fixed after create. */
+export const SubnetUpdateSchema = v.strictObject({
+	cidr: v.optional(CidrSchema, undefined),
+	name: SubnetNameSchema,
+	site_id: NullableIdSchema,
+	vlan_id: NullableIdSchema,
+	status: v.optional(SubnetStatusSchema, undefined),
+	gateway: v.optional(v.nullable(IpHostSchema), undefined),
+	dns_servers: v.optional(DnsServersSchema, undefined),
+	description: NullableDescriptionSchema,
+	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
+})
+
+export type SubnetCreate = v.InferOutput<typeof SubnetCreateSchema>
+export type SubnetUpdate = v.InferOutput<typeof SubnetUpdateSchema>
+
+/** `search` also finds the subnets an IP address lies in. */
+export const SubnetListQuerySchema = v.object({
+	...ListQueryEntries,
+	site: OptionalIdListEntry,
+	vlan: OptionalIdListEntry,
+	status: v.optional(
+		v.pipe(CsvListSchema, v.array(SubnetStatusSchema), v.transform(emptyAsUndefined)),
+		undefined,
+	),
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(v.picklist(['cidr', 'name', 'vlan', 'site', 'status', 'tenant']), 'cidr'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type SubnetListQuery = v.InferOutput<typeof SubnetListQuerySchema>
+
+/** Params of a range or reservation below its subnet. */
+export const SubnetItemParamsSchema = v.object({ id: IdSchema, itemId: IdSchema })
+
+/** Create and (complete) update body of a range. */
+export const IpRangeInputSchema = v.strictObject({
+	kind: IpRangeKindSchema,
+	start_ip: IpHostSchema,
+	end_ip: IpHostSchema,
+	description: DescriptionSchema,
+})
+export type IpRangeInput = v.InferOutput<typeof IpRangeInputSchema>
+
+/** Create and (complete) update body of a reservation. */
+export const IpReservationInputSchema = v.strictObject({
+	address: IpHostSchema,
+	/** Host or DNS name. */
+	name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(255)),
+	/** Set for a DHCP reservation. */
+	mac: MacSchema,
+	description: DescriptionSchema,
+})
+export type IpReservationInput = v.InferOutput<typeof IpReservationInputSchema>
+
+/** `exclude`: addresses already picked but not saved yet. */
+export const NextAddressQuerySchema = v.object({
+	exclude: v.optional(CsvListSchema, undefined),
+})
+
+/** Occupancy of a subnet; counts beyond the safe integers (large IPv6 subnets) are null. */
+export interface SubnetUsageJson {
+	/** Usable addresses. */
+	size: number | null
+	free: number | null
+	/** Distinct addresses of ports, reservations and the gateway. */
+	assigned: number
+	/** Taken share, 0 to 100: addresses, DHCP and reserved ranges, smaller subnets. */
+	percent: number
+}
+
+export interface IpRangeJson {
+	id: number
+	subnet_id: number
+	kind: IpRangeKind
+	start_ip: string
+	end_ip: string
+	description: string | null
+}
+
+export interface IpReservationJson {
+	id: number
+	subnet_id: number
+	address: string
+	name: string
+	mac: string | null
+	description: string | null
+}
+
+/**
+ * Likely mistakes: used more than once, static inside a DHCP range, the
+ * network or broadcast address, or a prefix length other than the subnet's.
+ */
+export type IpIssue = 'duplicate' | 'in_dhcp' | 'not_usable' | 'prefix'
+
+/** One use of an address: a port, a reservation, or the gateway no one else documents. */
+export interface SubnetAddressJson {
+	/** Unique within the subnet only. */
+	id: number
+	address: string
+	gateway: boolean
+	/** The port having the address, or the one with the MAC of the reservation. */
+	port: {
+		kind: 'device' | 'vm'
+		owner_id: number
+		owner_name: string
+		name: string
+	} | null
+	reservation: IpReservationJson | null
+	mac: string | null
+	issues: IpIssue[]
+}
+
+export interface SubnetRefJson {
+	id: number
+	cidr: string
+	name: string | null
+}
+
+/** What a subnet's page shows besides its own row. */
+export interface SubnetDetailJson {
+	usage: SubnetUsageJson
+	/** Subnets around it, largest first. */
+	parents: SubnetRefJson[]
+	/** Next smaller subnets inside it. */
+	children: (SubnetRefJson & { status: SubnetStatus; usage: SubnetUsageJson })[]
+	ranges: IpRangeJson[]
+	/** Uses of addresses outside the smaller subnets, in address order. */
+	addresses: SubnetAddressJson[]
+	/** Unused blocks between the smaller subnets; empty without any, except for containers. */
+	free_blocks: string[]
+}
+
 // Elevation response (server-built, read by the client elevation view).
 
 /** Device sitting on a shelf (consumes no U of its own). */
@@ -1085,6 +1377,10 @@ export interface ElevationShelfDeviceRef {
 	name: string
 	status: string
 	device_type_model: string
+	role_name: string
+	/** Built-in role key (localized label on the client). */
+	role_key: string | null
+	role_icon: DeviceRoleIcon | null
 }
 
 export interface ElevationShelfRef {
@@ -1118,6 +1414,10 @@ export interface ElevationDeviceRef {
 	status: string
 	device_type_id: number
 	device_type_model: string
+	role_name: string
+	/** Built-in role key (localized label on the client). */
+	role_key: string | null
+	role_icon: DeviceRoleIcon | null
 	/** NetBox `is_full_depth`: true renders striped on the opposite face, false leaves it free. */
 	is_full_depth: boolean
 }
@@ -1276,7 +1576,7 @@ export const POE_TYPE_SHORT_NAMES: Record<PoeType, string> = {
 }
 
 /** Stub fields besides the name. */
-// biome-ignore lint/nursery/useExplicitType: valibot schema inference must stay unannotated
+// Valibot schema inference must stay unannotated
 const StubFieldEntries = { ...PortStubFieldEntries, rear_stub_id: v.optional(IdSchema, undefined) }
 
 /**
@@ -2122,6 +2422,8 @@ export const DeviceCreateSchema = v.strictObject({
 	// Place on a shelf instead of a U: rack follows the shelf, no position.
 	shelf_id: NullableIdSchema,
 	serial: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
+	/** Last day of the warranty. */
+	warranty_end: v.optional(v.nullable(CalendarDateSchema), undefined),
 	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, []),
@@ -2141,6 +2443,7 @@ export const DeviceUpdateSchema = v.strictObject({
 	position_u: v.optional(v.nullable(PositionUSchema), undefined),
 	shelf_id: NullableIdSchema,
 	serial: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
+	warranty_end: v.optional(v.nullable(CalendarDateSchema), undefined),
 	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	/** Replaces the whole assignment; omitted keeps it. */
@@ -2504,6 +2807,15 @@ export const DeviceListKindSchema = v.picklist(DEVICE_LIST_KINDS)
 
 export type DeviceListKind = v.InferOutput<typeof DeviceListKindSchema>
 
+/** Days before its end from which a warranty counts as expiring. */
+export const WARRANTY_EXPIRING_DAYS = 90
+/** Longest window `?warranty_days=` accepts. */
+export const WARRANTY_MAX_DAYS = 3650
+
+/** Warranty state of a device; several values match any of them. */
+export const DEVICE_WARRANTY_FILTERS = ['expired', 'expiring', 'none'] as const
+export type DeviceWarrantyFilter = (typeof DEVICE_WARRANTY_FILTERS)[number]
+
 export const DeviceListQuerySchema = v.object({
 	...ListQueryEntries,
 	site: OptionalIdEntry,
@@ -2544,6 +2856,17 @@ export const DeviceListQuerySchema = v.object({
 	mountable: v.optional(looseBoolean(false), undefined),
 	/** Devices whose type is past its EOL date, or the others when false (hides VMs). */
 	past_eol: v.optional(looseBoolean(false), undefined),
+	/** Devices in one of these warranty states (hides VMs). */
+	warranty: v.optional(
+		v.pipe(
+			CsvListSchema,
+			v.array(v.picklist(DEVICE_WARRANTY_FILTERS)),
+			v.transform(emptyAsUndefined),
+		),
+		undefined,
+	),
+	/** Window of the `expiring` warranty state in days. */
+	warranty_days: v.optional(coercedInt(1, WARRANTY_MAX_DAYS, WARRANTY_EXPIRING_DAYS), undefined),
 	/** Devices and VMs with one of these modules attached (`?module=backup,rental`). */
 	module: v.optional(
 		v.pipe(CsvListSchema, v.array(ModuleKeySchema), v.transform(emptyAsUndefined)),
@@ -2563,6 +2886,7 @@ export const DeviceListQuerySchema = v.object({
 			'location',
 			'floorplan',
 			'serial',
+			'warranty_end',
 			'description',
 			// A module field (`backup.size_gb`).
 			...LIST_FIELD_REFS,
@@ -2868,16 +3192,9 @@ export const SessionUserSchema = v.object({
 	 * `role` stays the user's own.
 	 */
 	view_as: v.nullable(v.object({ id: v.number(), name: v.string() })),
-	/** Guided tour version the user finished or skipped; null = never seen. */
-	tour_version: v.nullable(v.number()),
 })
 
 export type SessionUser = v.InferOutput<typeof SessionUserSchema>
-
-/** `PUT /auth/tour`: the guided tour version the user finished or skipped. */
-export const TourSeenSchema = v.strictObject({
-	version: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1_000_000)),
-})
 
 /** `PUT /auth/view-as`: the role to view the app as, null to return to the own role. */
 export const ViewAsSchema = v.strictObject({
@@ -3049,6 +3366,8 @@ export interface ApiTokenCreatedJson extends ApiTokenJson {
 /**
  * `password.change`: a user changed their own password. `password.reset`: a
  * user manager set another account's password (`AuditUserDetail`).
+ * `passkey.*`: a user added or removed one of their passkeys; logins with a
+ * passkey carry the same `AuditPasskeyDetail`.
  * `user.role_change`: an account got a role, on creation or by a change
  * (`AuditUserDetail` with the roles). `role.*`: a role was created, deleted,
  * renamed or had its permissions changed (`AuditRoleDetail`).
@@ -3061,6 +3380,8 @@ export const AUDIT_EVENTS = [
 	'login.failure',
 	'password.change',
 	'password.reset',
+	'passkey.create',
+	'passkey.delete',
 	'user.role_change',
 	'role.create',
 	'role.update',
@@ -3077,7 +3398,7 @@ export const AuditEventSchema = v.picklist(AUDIT_EVENTS)
 
 export type AuditEvent = v.InferOutput<typeof AuditEventSchema>
 
-/** `search` matches username, target user, role name, device name, ticket title, tenant name, API token name, peer IP or forwarded-for. Defaults to newest first. */
+/** `search` matches username, target user, role name, device name, ticket title, tenant name, API token name, passkey name, peer IP or forwarded-for. Defaults to newest first. */
 export const AuditLogListQuerySchema = v.object({
 	...ListQueryEntries,
 	event: v.optional(
@@ -3158,8 +3479,18 @@ export interface AuditApiTokenDetail {
 	expires_at?: number
 }
 
+/** Passkey added, removed or signed in with; null name = not known to conex. */
+export interface AuditPasskeyDetail {
+	passkey_name: string | null
+}
+
 export type AuditDetail =
-	AuditDeviceDetail | AuditUserDetail | AuditRoleDetail | AuditTicketDetail | AuditApiTokenDetail
+	| AuditDeviceDetail
+	| AuditUserDetail
+	| AuditRoleDetail
+	| AuditTicketDetail
+	| AuditApiTokenDetail
+	| AuditPasskeyDetail
 
 export interface AuditLogEntryJson {
 	id: number
@@ -3169,7 +3500,7 @@ export interface AuditLogEntryJson {
 	/** Acting user (for logins, the attempted username). */
 	username: string
 	user_id: number | null
-	/** Event-specific context; null for logins and own password changes. */
+	/** Event-specific context; null for password logins and own password changes. */
 	detail: AuditDetail | null
 	/** Socket peer address. */
 	ip: string
@@ -3347,6 +3678,17 @@ export interface DeleteImpactErrorJson {
 	contents?: DeleteContentsJson
 }
 
+/** 409 body of a floor-plan save whose `base_updated_at` is outdated. */
+export interface StaleDrawingErrorJson {
+	error: string
+	stale: {
+		/** The plan's current `updated_at`. */
+		updated_at: number
+		/** Who saved that state, when known. */
+		updated_by?: string
+	}
+}
+
 /**
  * `GET /floorplan-drawings/links?location=|rack=|device=|interface=`: the
  * plan placing the rack, device or outlet port (itself or through its
@@ -3451,6 +3793,15 @@ export type FloorplanListQuery = v.InferOutput<typeof FloorplanListQuerySchema>
 // Drawn floor plans: walls, doors, windows, stairs and markers drawn on a sheet
 // in centimeters, optionally over a reference image
 // ---------------------------------------------------------------------------
+
+/** Most items of a kind on one drawn plan, where editor bulk actions add them. */
+export const MAX_DRAWING_ITEMS = {
+	pillars: 2000,
+	partitions: 2000,
+	stairs: 500,
+	desks: 2000,
+	desk_groups: 1000,
+}
 
 /** Largest sheet side and coordinate of a drawn plan: 1 km. */
 export const MAX_DRAWING_CM = 100_000
@@ -4035,14 +4386,32 @@ export const FloorplanDrawingPutSchema = v.pipe(
 		walls: v.pipe(v.array(FloorplanWallSchema), v.maxLength(2000)),
 		openings: v.pipe(v.array(FloorplanOpeningSchema), v.maxLength(2000)),
 		span_doors: v.optional(v.pipe(v.array(FloorplanSpanDoorSchema), v.maxLength(2000)), []),
-		pillars: v.optional(v.pipe(v.array(FloorplanPillarSchema), v.maxLength(2000)), []),
-		partitions: v.optional(v.pipe(v.array(FloorplanPartitionSchema), v.maxLength(2000)), []),
-		stairs: v.optional(v.pipe(v.array(FloorplanStairSchema), v.maxLength(500)), []),
+		pillars: v.optional(
+			v.pipe(v.array(FloorplanPillarSchema), v.maxLength(MAX_DRAWING_ITEMS.pillars)),
+			[],
+		),
+		partitions: v.optional(
+			v.pipe(v.array(FloorplanPartitionSchema), v.maxLength(MAX_DRAWING_ITEMS.partitions)),
+			[],
+		),
+		stairs: v.optional(
+			v.pipe(v.array(FloorplanStairSchema), v.maxLength(MAX_DRAWING_ITEMS.stairs)),
+			[],
+		),
 		trays: v.optional(v.pipe(v.array(FloorplanTraySchema), v.maxLength(2000)), []),
-		desks: v.optional(v.pipe(v.array(FloorplanDeskSchema), v.maxLength(2000)), []),
-		desk_groups: v.optional(v.pipe(v.array(FloorplanDeskGroupSchema), v.maxLength(1000)), []),
+		desks: v.optional(
+			v.pipe(v.array(FloorplanDeskSchema), v.maxLength(MAX_DRAWING_ITEMS.desks)),
+			[],
+		),
+		desk_groups: v.optional(
+			v.pipe(v.array(FloorplanDeskGroupSchema), v.maxLength(MAX_DRAWING_ITEMS.desk_groups)),
+			[],
+		),
 		rooms: v.optional(v.pipe(v.array(FloorplanRoomSchema), v.maxLength(500)), []),
 		placements: v.pipe(v.array(DrawingPlacementInputSchema), v.maxLength(2000)),
+		// `updated_at` of the loaded plan: refused with 409 (`StaleDrawingErrorJson`)
+		// when the plan changed since. Omitted, the save overwrites. Not stored.
+		base_updated_at: v.optional(v.pipe(v.number(), v.integer())),
 	}),
 	v.check(
 		(plan) =>
@@ -4218,6 +4587,24 @@ export interface FloorplanStackFloorJson {
 	offset: FloorplanOffset
 }
 
+/**
+ * `GET /floorplan-drawings/:id/occupants`, over the plan and its building's
+ * other floors: the employees at the desks of linked rooms and desks (one row
+ * per employee and desk; `within` is the desk and its ancestors), the placed
+ * outlets located at those desks, and the devices in the placed racks.
+ */
+export interface FloorplanOccupantsJson {
+	employees: {
+		id: number
+		name: string
+		location_id: number
+		location_name: string
+		within: number[]
+	}[]
+	outlets: { placement_id: number; location_id: number }[]
+	racked_devices: { id: number; name: string; rack_id: number }[]
+}
+
 /** `GET /floorplan-drawings/owner`: the owner's drawn plan, or `null`. */
 export interface FloorplanDrawingRefJson {
 	id: number
@@ -4285,6 +4672,10 @@ export const CHANGE_OBJECT_TYPES = [
 	'document_template',
 	'wireless_network',
 	'cluster',
+	'vlan',
+	'subnet',
+	'ip_range',
+	'ip_reservation',
 ] as const
 
 export const ChangeObjectTypeSchema = v.picklist(CHANGE_OBJECT_TYPES)
@@ -4604,8 +4995,7 @@ export const DEVICE_TYPE_UPDATE_PORT_FIELDS = [
 
 export interface DeviceTypeUpdateChange {
 	field:
-		| (typeof DEVICE_TYPE_UPDATE_FIELDS)[number]
-		| (typeof DEVICE_TYPE_UPDATE_PORT_FIELDS)[number]
+		(typeof DEVICE_TYPE_UPDATE_FIELDS)[number] | (typeof DEVICE_TYPE_UPDATE_PORT_FIELDS)[number]
 	from: string | null
 	to: string | null
 }
@@ -4964,7 +5354,7 @@ export const ExternalIgnoreSchema = v.strictObject({
  * `server/src/integrations/links.ts` for the synthetic `external_id`.
  */
 /** Device mismatch fields that may be accepted as they are (naming differences). */
-export const ACCEPTABLE_MISMATCH_FIELDS = ['manufacturer', 'model'] as const
+export const ACCEPTABLE_MISMATCH_FIELDS = ['name', 'manufacturer', 'model'] as const
 
 export type AcceptableMismatchField = (typeof ACCEPTABLE_MISMATCH_FIELDS)[number]
 
@@ -4979,6 +5369,8 @@ export const ExternalAcceptMismatchSchema = v.strictObject({
 	field: v.picklist(ACCEPTABLE_MISMATCH_FIELDS),
 	local: v.nullable(v.pipe(v.string(), v.maxLength(1000))),
 	remote: v.nullable(v.pipe(v.string(), v.maxLength(1000))),
+	/** False takes an earlier acceptance back. */
+	accepted: v.optional(v.boolean(), true),
 })
 
 export const ExternalIgnoreLocalSchema = v.strictObject({

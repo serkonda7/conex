@@ -33,11 +33,7 @@ import {
 	toTicketUploadBody,
 } from '../../shared/upload'
 
-export type {
-	TicketUploadFile,
-	TicketUploadInput,
-	TicketUploadOptions,
-} from '../../shared/upload'
+export type { TicketUploadFile, TicketUploadInput, TicketUploadOptions } from '../../shared/upload'
 
 export type CreateTicketBody = PostApiV1TicketsData['body']
 export type CreateTicketCommentBody = PostApiV1TicketsTicketIdCommentsData['body']

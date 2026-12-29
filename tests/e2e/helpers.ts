@@ -13,6 +13,6 @@ export async function loginAsE2E(page: Page, username: string = e2eUsername): Pr
 	await page.goto('/')
 	await page.getByLabel('Benutzername').fill(username)
 	await page.locator('input[type="password"]').fill(e2ePassword)
-	await page.getByRole('button', { name: 'Anmelden' }).click()
+	await page.getByRole('button', { name: 'Anmelden', exact: true }).click()
 	await expect(page.getByRole('link', { name: 'CoNex', exact: true })).toBeVisible()
 }

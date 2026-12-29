@@ -1,25 +1,13 @@
 /**
  * Microsoft Graph access shared by the calendar sync and the M365
- * integration, on top of `@microsoft/msgraph-sdk`. Every call returns a
- * `Result`; SDK and auth failures become a `GraphApiError`.
+ * integration, on top of `fetch`. Every call returns a `Result` with a
+ * `GraphApiError` on failure.
  *
  * Auth is the OAuth 2.0 client-credentials flow of an Entra app; each feature
- * brings its own app registration and permissions (least privilege). One
- * credential (and with it MSAL's token cache) is kept per tenant/app/secret.
- * The SDK's default middleware retries throttled requests (429, 503, 504),
- * honouring `Retry-After`.
- *
- * The fluent API only exposes the resources whose package is imported, e.g.
- * `import '@microsoft/msgraph-sdk-users'` for `api.users`.
+ * brings its own app registration and permissions (least privilege). Tokens
+ * are cached per tenant/app/secret.
  */
 import { createHash } from 'node:crypto'
-import { AuthenticationError, ClientSecretCredential } from '@azure/identity'
-import {
-	createGraphServiceClient,
-	GraphRequestAdapter,
-	type GraphServiceClient,
-} from '@microsoft/msgraph-sdk'
-import { GraphAzureIdentityAuthenticationProvider } from '@microsoft/msgraph-sdk-core'
 import { Result } from 'better-result'
 import { ensureIntegrationsLive } from '../config'
 
@@ -46,217 +34,199 @@ export function isGraphNotFound(error: Error): boolean {
 	return error instanceof GraphApiError && error.status === 404
 }
 
+const LOGIN_URL = 'https://login.microsoftonline.com'
+const GRAPH_URL = 'https://graph.microsoft.com/v1.0'
 const SCOPE = 'https://graph.microsoft.com/.default'
 
 /** Upper bound for `getAll`, against a server that keeps returning next links. */
 const MAX_PAGES = 1000
 
-const credentials = new Map<string, ClientSecretCredential>()
+/** Per attempt, including the response body. */
+const TIMEOUT_MS = 60_000
+
+/** Throttled or temporarily unavailable. */
+const RETRY_STATUSES: ReadonlySet<number> = new Set([429, 503, 504])
+const MAX_RETRIES = 3
+/** First wait without a `Retry-After`; doubles with each retry. */
+const RETRY_DELAY_MS = 3000
+const MAX_RETRY_DELAY_MS = 180_000
+
+/** Tokens are renewed this long before they expire. */
+const EXPIRY_MARGIN_MS = 5 * 60_000
+
+interface TokenResponse {
+	access_token?: string
+	/** Lifetime in seconds. */
+	expires_in?: number
+}
+
+/** Error bodies: Entra sends `error` as a string, Graph as an object. */
+interface ErrorBody {
+	error?: string | { code?: string; message?: string }
+	error_description?: string
+}
+
+interface Page<T> {
+	value?: T[]
+	'@odata.nextLink'?: string
+}
 
 /** Cached per tenant/app/secret, so tokens outlive one `GraphClient`. */
-function credentialOf(creds: GraphCredentials): ClientSecretCredential {
-	const key = createHash('sha256')
+const tokens = new Map<string, { token: string; expiresAt: number }>()
+
+function tokenKey(creds: GraphCredentials): string {
+	return createHash('sha256')
 		.update(`${creds.ms_tenant_id}\n${creds.client_id}\n${creds.client_secret}`)
 		.digest('hex')
-	let credential = credentials.get(key)
-	if (!credential) {
-		credential = new ClientSecretCredential(
-			creds.ms_tenant_id,
-			creds.client_id,
-			creds.client_secret,
-		)
-		credentials.set(key, credential)
-	}
-	return credential
 }
 
-/** First line of a message; Entra error descriptions append trace ids and timestamps. */
-function firstLine(text: unknown): string {
-	const s = typeof text === 'string' ? text : safeString(text)
-	return s.split(/\r?\n/)[0] ?? s
+/** Wait before retry `attempt` (from 0): `Retry-After` in seconds or as a date, else a backoff. */
+function retryDelay(res: Response, attempt: number): number {
+	const header = res.headers.get('Retry-After')
+	const seconds = Number(header)
+	const wait = header
+		? Number.isNaN(seconds)
+			? Date.parse(header) - Date.now()
+			: seconds * 1000
+		: NaN
+	const delay = Number.isNaN(wait) ? RETRY_DELAY_MS * 2 ** attempt : wait
+	return Math.min(MAX_RETRY_DELAY_MS, Math.max(0, delay))
 }
 
-/** `String(value)`, which throws for e.g. null-prototype objects. */
-function safeString(value: unknown): string {
-	try {
-		return String(value)
-	} catch {
-		return Object.prototype.toString.call(value)
-	}
-}
-
-/**
- * Entra's answer inside MSAL's `ServerError` (wrapped as the `cause` of
- * `AuthenticationRequiredError`). `errorMessage` reads
- * `Error(s): … - Description: AADSTS…: <text> Trace ID: …`.
- */
-function msalError(what: string, e: Error): GraphApiError | null {
-	const cause: unknown = e.cause
-	if (!(cause instanceof Error) || !('errorCode' in cause) || !('errorMessage' in cause)) {
-		return null
-	}
-	const code = typeof cause.errorCode === 'string' && cause.errorCode ? cause.errorCode : null
-	const raw = typeof cause.errorMessage === 'string' ? cause.errorMessage : ''
-	const detail =
-		raw.match(/Description: (.*?)(?:\s+Trace ID:|\r?\n|$)/s)?.[1] ||
-		firstLine(raw) ||
-		code ||
-		e.message
-	const status = 'status' in cause && typeof cause.status === 'number' ? cause.status : null
+/** Error of a refused request; Entra descriptions append trace ids and timestamps. */
+function responseError(what: string, status: number, text: string): GraphApiError {
+	const body = Result.try((): ErrorBody | null => JSON.parse(text)).unwrapOr(null)
+	const error = body?.error
+	const code = (typeof error === 'string' ? error : error?.code) || null
+	const message = typeof error === 'string' ? body?.error_description : error?.message
+	const detail = message?.split(/\s+Trace ID:|\r?\n/)[0] || code || `HTTP ${status}`
 	return new GraphApiError(`Microsoft Graph ${what} failed: ${detail}`, status, code)
 }
 
-/**
- * Graph `ODataError`/`ApiError`, Entra/MSAL auth errors, or a network failure.
- * Never throws: a throwing `catch` handler would turn the error into a Panic.
- */
-function toGraphError(what: string, e: unknown): GraphApiError {
-	try {
-		return describeGraphError(what, e)
-	} catch (inner) {
-		console.error(`Mapping a Microsoft Graph ${what} error failed:`, inner, e)
-		const detail =
-			e instanceof Error && typeof e.message === 'string' ? e.message : safeString(e)
-		return new GraphApiError(`Microsoft Graph ${what} failed: ${firstLine(detail)}`, null)
-	}
-}
-
-function describeGraphError(what: string, e: unknown): GraphApiError {
-	if (e instanceof GraphApiError) {
-		return e
-	}
-	const msal = e instanceof Error ? msalError(what, e) : null
-	if (msal) {
-		return msal
-	}
-	if (e instanceof AuthenticationError) {
-		const { error, errorDescription } = e.errorResponse
-		const detail = errorDescription ? firstLine(errorDescription) : error
-		return new GraphApiError(
-			`Microsoft Graph ${what} failed: ${detail}`,
-			e.statusCode,
-			error || null,
-		)
-	}
-	// Kiota throws the deserialized ODataError as a plain object (not an
-	// `Error`); `DefaultApiError` and network failures are real `Error`s.
-	if (typeof e === 'object' && e !== null) {
-		const status =
-			'responseStatusCode' in e && typeof e.responseStatusCode === 'number'
-				? e.responseStatusCode
-				: null
-		// ODataError carries Graph's `{ error: { code, message } }` as `errorEscaped`.
-		const main =
-			'errorEscaped' in e && typeof e.errorEscaped === 'object' && e.errorEscaped !== null
-				? (e.errorEscaped as { code?: unknown; message?: unknown })
-				: null
-		const message = 'message' in e && typeof e.message === 'string' ? e.message : ''
-		const name = e instanceof Error ? e.name : 'unknown error'
-		const code = typeof main?.code === 'string' && main.code ? main.code : null
-		const detail =
-			(typeof main?.message === 'string' && main.message) ||
-			code ||
-			message ||
-			(status ? `HTTP ${status}` : name)
-		return new GraphApiError(
-			`Microsoft Graph ${what} failed: ${firstLine(detail)}`,
-			status,
-			code,
-		)
-	}
-	return new GraphApiError(`Microsoft Graph ${what} failed: ${safeString(e)}`, null)
-}
-
-/** One page of a collection as the SDK returns it. */
-interface Page<T> {
-	value?: T[] | null
-	odataNextLink?: string | null
-}
-
-/** A collection request builder (`api.users`, `api.users.byUserId(id).events`, …). */
-interface CollectionRequestBuilder<T, C> {
-	get(config?: C): Promise<Page<T> | undefined>
-	withUrl(rawUrl: string): CollectionRequestBuilder<T, C>
-}
-
-/**
- * One app registration in one Entra tenant. `token` and `call` are its network
- * choke points (guarded by `ensureIntegrationsLive`); use `api` only inside `call`.
- */
-export class GraphClient {
-	readonly api: GraphServiceClient
-	private readonly credential: ClientSecretCredential
-
-	constructor(creds: GraphCredentials) {
-		this.credential = credentialOf(creds)
-		const auth = new GraphAzureIdentityAuthenticationProvider(this.credential, [SCOPE])
-		this.api = createGraphServiceClient(new GraphRequestAdapter(auth))
-	}
-
-	/** Access token from MSAL's cache or a new client-credentials request. */
-	async token(): Promise<Result<string, Error>> {
-		const live = ensureIntegrationsLive('Microsoft Graph')
-		if (Result.isError(live)) {
-			return live
-		}
-		return Result.tryPromise({
-			try: async () => {
-				const token = await this.credential.getToken(SCOPE)
-				if (!token?.token) {
-					throw new GraphApiError(
-						'Microsoft Graph token request returned no access token',
-						null,
-					)
+/** Sends a request, retrying while throttled; undefined for an empty response. */
+async function send<T>(
+	what: string,
+	url: string,
+	init: RequestInit,
+): Promise<Result<T | undefined, GraphApiError>> {
+	return Result.tryPromise({
+		try: async () => {
+			for (let attempt = 0; ; attempt++) {
+				const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
+				const text = await res.text()
+				if (res.ok) {
+					return text ? (JSON.parse(text) as T) : undefined
 				}
-				return token.token
-			},
-			catch: (e: unknown) => toGraphError('token request', e),
-		})
-	}
+				if (!RETRY_STATUSES.has(res.status) || attempt >= MAX_RETRIES) {
+					throw responseError(what, res.status, text)
+				}
+				await Bun.sleep(retryDelay(res, attempt))
+			}
+		},
+		catch: (e: unknown) =>
+			e instanceof GraphApiError
+				? e
+				: new GraphApiError(
+						`Microsoft Graph ${what} failed: ${e instanceof Error ? e.message : String(e)}`,
+						null,
+					),
+	})
+}
 
-	/** Runs one SDK call; `what` names it in error messages. */
-	async call<T>(
-		what: string,
-		fn: (api: GraphServiceClient) => Promise<T>,
-	): Promise<Result<T, GraphApiError>> {
+/** One app registration in one Entra tenant. */
+export class GraphClient {
+	constructor(private readonly creds: GraphCredentials) {}
+
+	/**
+	 * Cached access token or a new client-credentials request. Every call needs
+	 * one, so the `ensureIntegrationsLive` guard sits here.
+	 */
+	async token(): Promise<Result<string, GraphApiError>> {
 		const live = ensureIntegrationsLive('Microsoft Graph')
 		if (Result.isError(live)) {
 			return Result.err(new GraphApiError(live.error.message, null))
 		}
-		return Result.tryPromise({
-			try: () => fn(this.api),
-			catch: (e: unknown) => toGraphError(what, e),
-		})
+		const key = tokenKey(this.creds)
+		const cached = tokens.get(key)
+		if (cached && cached.expiresAt > Date.now()) {
+			return Result.ok(cached.token)
+		}
+		const res = await send<TokenResponse>(
+			'token request',
+			`${LOGIN_URL}/${encodeURIComponent(this.creds.ms_tenant_id)}/oauth2/v2.0/token`,
+			{
+				method: 'POST',
+				body: new URLSearchParams({
+					grant_type: 'client_credentials',
+					client_id: this.creds.client_id,
+					client_secret: this.creds.client_secret,
+					scope: SCOPE,
+				}),
+			},
+		)
+		if (Result.isError(res)) {
+			return res
+		}
+		const token = res.value?.access_token
+		if (!token) {
+			return Result.err(
+				new GraphApiError('Microsoft Graph token request returned no access token', null),
+			)
+		}
+		const lifetime = (res.value?.expires_in ?? 0) * 1000
+		tokens.set(key, { token, expiresAt: Date.now() + lifetime - EXPIRY_MARGIN_MS })
+		return Result.ok(token)
 	}
 
 	/**
-	 * Every item of a collection: follows `@odata.nextLink`. `config` (query
-	 * parameters, headers) applies to the first page; next links already carry
-	 * the query, later pages only get its headers and options.
+	 * Requests `path`, relative to the API version and with its query;
+	 * `what` names the call in error messages.
 	 */
-	async getAll<T, C extends { headers?: unknown; options?: unknown }>(
+	async call<T>(
 		what: string,
-		builder: CollectionRequestBuilder<T, C>,
-		config?: C,
-	): Promise<Result<T[], GraphApiError>> {
+		method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+		path: string,
+		body?: unknown,
+	): Promise<Result<T | undefined, GraphApiError>> {
+		const token = await this.token()
+		if (Result.isError(token)) {
+			return token
+		}
+		const headers: Record<string, string> = { Authorization: `Bearer ${token.value}` }
+		if (body !== undefined) {
+			headers['Content-Type'] = 'application/json'
+		}
+		return send<T>(what, GRAPH_URL + path, {
+			method,
+			headers,
+			body: body === undefined ? undefined : JSON.stringify(body),
+		})
+	}
+
+	/** Every item of a collection: follows `@odata.nextLink`. */
+	async getAll<T>(what: string, path: string): Promise<Result<T[], GraphApiError>> {
 		const items: T[] = []
-		let page = await this.call(what, () => builder.get(config))
-		for (let n = 1; ; n++) {
+		let next = path
+		for (let n = 0; n < MAX_PAGES; n++) {
+			const page = await this.call<Page<T>>(what, 'GET', next)
 			if (Result.isError(page)) {
 				return page
 			}
 			items.push(...(page.value?.value ?? []))
-			const next = page.value?.odataNextLink
-			if (!next) {
+			const link = page.value?.['@odata.nextLink']
+			if (!link) {
 				return Result.ok(items)
 			}
-			if (n >= MAX_PAGES) {
+			// The token must not go to another host.
+			if (!link.startsWith(`${GRAPH_URL}/`)) {
 				return Result.err(
-					new GraphApiError(`Microsoft Graph ${what} returned too many pages`, null),
+					new GraphApiError(`Microsoft Graph ${what} returned a foreign next link`, null),
 				)
 			}
-			const rest = { headers: config?.headers, options: config?.options } as C
-			page = await this.call(what, () => builder.withUrl(next).get(rest))
+			next = link.slice(GRAPH_URL.length)
 		}
+		return Result.err(
+			new GraphApiError(`Microsoft Graph ${what} returned too many pages`, null),
+		)
 	}
 }

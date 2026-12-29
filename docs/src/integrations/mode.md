@@ -11,7 +11,7 @@ UniFi und Microsoft Graph (für die [Outlook-Kalendersynchronisation](calendar-s
 
 Im Modus `offline` schlagen Synchronisierungen und andere Integrationsaktionen mit der
 Meldung „integrations are offline“ fehl, bevor eine Verbindung aufgebaut wird. Bereits
-gespeicherte Daten (z. B. der letzte Abgleichbericht) bleiben sichtbar. Eingehende
+gespeicherte Daten (z. B. die letzten Befunde) bleiben sichtbar. Eingehende
 Schnittstellen wie das Kontaktverzeichnis für das [AGFEO-Dashboard](agfeo.md) sind nicht
 betroffen.
 

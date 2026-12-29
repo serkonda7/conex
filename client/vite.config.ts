@@ -64,6 +64,15 @@ export default defineConfig({
 		__BUILD_TIME__: JSON.stringify(BUILD_TIME),
 		__BUILD_ID__: JSON.stringify(BUILD_ID),
 	},
+	resolve: {
+		// CSS reference data of Paged.js' css-tree; only its unused validation reads it.
+		alias: [
+			{
+				find: /^mdn-data\/.*/,
+				replacement: resolve(import.meta.dirname, 'src/lib/empty.json'),
+			},
+		],
+	},
 	// A second dev server runs next to the default one during the e2e tests, so
 	// port, API target and dep cache have to be overridable.
 	cacheDir: `node_modules/.vite-${CLIENT_PORT}`,
@@ -71,7 +80,8 @@ export default defineConfig({
 		host: CLIENT_HOST,
 		port: CLIENT_PORT,
 		proxy: {
-			'/api': {
+			// Only below `/api/`: a plain `/api` prefix would also catch the `/api-tokens` page.
+			'^/api/': {
 				target: process.env.CONEX_API_URL ?? 'http://localhost:3000',
 				changeOrigin: true,
 				rewrite: (path: string) => path.replace(/^\/api/, ''),

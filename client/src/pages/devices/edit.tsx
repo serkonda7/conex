@@ -48,6 +48,7 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 	const [name, setName] = createSignal('')
 	const [description, setDescription] = createSignal('')
 	const [serial, setSerial] = createSignal('')
+	const [warrantyEnd, setWarrantyEnd] = createSignal('')
 	const [deviceId, setDeviceId] = createSignal('')
 	const [status, setStatus] = createSignal<DeviceStatus>('active')
 	const [typeId, setTypeId] = createSignal('')
@@ -68,6 +69,7 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 			setName(row.name)
 			setDescription(row.description ?? '')
 			setSerial(row.serial ?? '')
+			setWarrantyEnd(row.warranty_end ?? '')
 			setDeviceId(formatDeviceId(row.device_id ?? ''))
 			setStatus(row.status)
 			setTypeId(id_value(row.device_type_id))
@@ -138,6 +140,7 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 					status: status(),
 					description: text(description()) ?? null,
 					serial: text(serial()) ?? null,
+					warranty_end: text(warrantyEnd()) ?? null,
 					device_id: text(deviceId()) ?? null,
 					device_role_id: Number(roleId()),
 					...placementIds(placement()),
@@ -208,6 +211,13 @@ export function DeviceEditPage(props: { id: number }): JSX.Element {
 						id="device-edit-device-id"
 						value={deviceId()}
 						onInput={setDeviceId}
+					/>
+					<TextField
+						id="device-edit-warranty-end"
+						label={t('device.warrantyEnd')}
+						type="date"
+						value={warrantyEnd()}
+						onInput={setWarrantyEnd}
 					/>
 				</FormSection>
 				<FormSection title={t('device.locationSection')}>

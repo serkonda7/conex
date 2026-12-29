@@ -263,7 +263,11 @@ export async function findById<T extends TableWithId>(
 
 /** True when any row of `table` matches `where`. */
 export async function exists(table: PgTable, where: SQL | undefined): Promise<boolean> {
-	const rows = await getDb().select({ one: sql`1` }).from(table).where(where).limit(1)
+	const rows = await getDb()
+		.select({ one: sql`1` })
+		.from(table)
+		.where(where)
+		.limit(1)
 	return rows.length > 0
 }
 

@@ -26,6 +26,7 @@ import { useObjectExport } from '../../components/document_export_dialog'
 import { useCreateDrawing } from '../../components/drawn_plan_link'
 import { InlineError } from '../../components/feedback'
 import { LocationName } from '../../components/location_name'
+import { LocationPlanPreview } from '../../components/plan_preview'
 import { PlanButton, storeyTopDown, treeIndent } from '../../components/plan_tree'
 import { t } from '../../i18n'
 import { locationTypeLabel } from '../../i18n/labels'
@@ -118,7 +119,8 @@ function LocationTree(props: {
 /**
  * /locations/:id — location detail: header, the type pill and description,
  * a strip of rack/device/outlet counts linking their lists, spec sheet
- * (employees of a desk, the location tree with floor plans) and images.
+ * (employees of a desk, the location tree with floor plans), the floor plan
+ * preview and images. With a preview the images sit under the spec sheet.
  */
 export function LocationDetailPage(props: { id: number }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
@@ -243,34 +245,37 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 				</div>
 				<DetailStats label={t('location.related')} stats={stats()} />
 
-				<div class="detail-overview">
-					<section class="spec-sheet stacked" aria-label={t('location.details')}>
-						<Show when={location()?.type === 'desk'}>
+				<div class="location-overview">
+					<div class="detail-overview">
+						<section class="spec-sheet stacked" aria-label={t('location.details')}>
+							<Show when={location()?.type === 'desk'}>
+								<section>
+									<h4>{t('location.section.general')}</h4>
+									<dl>
+										<dt>{t('location.employees')}</dt>
+										<dd>
+											<EmployeeLinks employees={employees() ?? []} />
+										</dd>
+									</dl>
+								</section>
+							</Show>
 							<section>
-								<h4>{t('location.section.general')}</h4>
-								<dl>
-									<dt>{t('location.employees')}</dt>
-									<dd>
-										<EmployeeLinks employees={employees() ?? []} />
-									</dd>
-								</dl>
+								<h4>{t('location.section.locations')}</h4>
+								<LocationTree
+									id={props.id}
+									site={trail()?.[0]}
+									siteId={siteId()}
+									locations={siteLocations() ?? []}
+									offer={ownPlanAllowed() && can('edit')}
+									onError={setError}
+								/>
 							</section>
-						</Show>
-						<section>
-							<h4>{t('location.section.locations')}</h4>
-							<LocationTree
-								id={props.id}
-								site={trail()?.[0]}
-								siteId={siteId()}
-								locations={siteLocations() ?? []}
-								offer={ownPlanAllowed() && can('edit')}
-								onError={setError}
-							/>
 						</section>
-					</section>
 
-					<div>
-						<AttachmentsSection id="location-attachments" images={images} />
+						<LocationPlanPreview location={props.id} onError={setError} />
+						<div class="location-images">
+							<AttachmentsSection id="location-attachments" images={images} />
+						</div>
 					</div>
 				</div>
 			</DetailShell>

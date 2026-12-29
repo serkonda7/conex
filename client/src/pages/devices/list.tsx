@@ -2,12 +2,14 @@ import { parseFilterTableSelect } from '@serkonda7/solid-components'
 import { IconArrowsExchange, IconCloudPlus } from '@tabler/icons-solidjs'
 import {
 	DEVICE_STATUSES,
+	DEVICE_WARRANTY_FILTERS,
 	formatDeviceId,
 	LIST_FIELD_REFS,
 	MODULE_KEYS,
 	MODULES,
 	type ModuleField,
 	parseFieldRef,
+	WARRANTY_MAX_DAYS,
 } from 'shared/src/schemas'
 import type { DeviceListKind, DeviceStatus, ModuleKey } from 'shared/src/types'
 import { createMemo, createSignal, type JSX, Show } from 'solid-js'
@@ -37,6 +39,7 @@ import { t, tp } from '../../i18n'
 import {
 	deviceRoleLabel,
 	deviceStatusLabel,
+	deviceWarrantyOptions,
 	moduleColumnLabel,
 	moduleLabel,
 } from '../../i18n/labels'
@@ -52,10 +55,11 @@ import { deviceListHref } from './links'
 import { displayValue, softwareSummary } from './modules'
 import { MoveTenantDialog } from './move_tenant_dialog'
 import { DeviceStatusBadge } from './status'
+import { WarrantyEnd } from './warranty'
 
 /**
  * /devices — NetBox-style device list of devices and virtual machines:
- * search, sortable columns, kind / status / rack / role / EOL / tenant filters (kept in the
+ * search, sortable columns, kind / status / rack / role / EOL / warranty / tenant filters (kept in the
  * query, e.g. `?role=<id>,!<id>` where `!` excludes; `?tenant=<id>`, `?device_type=<id>`,
  * `?site=<id>` and `?location=<id>` narrow the list beyond them), and icon actions with clone, move to another tenant
  * and delete in a row menu. Ids collide across the two kinds, so rows are
@@ -73,11 +77,18 @@ export function DevicesPage(): JSX.Element {
 	const [filterEmployee, setFilterEmployee] = useQueryFilterList('employee')
 	const [filterKind, setFilterKind] = useQueryFilterList('kind')
 	const [filterPastEol, setFilterPastEol] = useQueryFilterList('past_eol')
+	const [filterWarranty, setFilterWarranty] = useQueryFilterList('warranty')
+	const [filterWarrantyDays, setFilterWarrantyDays] = useQueryFilter('warranty_days')
 	const [filterStatus, setFilterStatus] = useQueryFilterList('status')
 	const [filterModule, setFilterModule] = useQueryFilterList('module')
 	const [movingRow, setMovingRow] = createSignal<DeviceListItem | null>(null)
 	const roleSelect = (): ReturnType<typeof parseFilterTableSelect> =>
 		parseFilterTableSelect(filterRole())
+	/** Window of the `expiring` warranty filter, set by deep links only. */
+	const warrantyDays = (): number | undefined => {
+		const days = parseId(filterWarrantyDays())
+		return days !== null && days <= WARRANTY_MAX_DAYS ? days : undefined
+	}
 	const tenantFilters = (): ReturnType<typeof tenantContextFilters> =>
 		tenantContextFilters(parseId(filterTenant()) ?? undefined)
 	const list = useEntityList({
@@ -86,8 +97,7 @@ export function DevicesPage(): JSX.Element {
 		filters: () => ({
 			// Both kinds chosen is the same as no filter.
 			kind: (filterKind().length === 1 ? filterKind()[0] : undefined) as
-				| DeviceListKind
-				| undefined,
+				DeviceListKind | undefined,
 			rack: idsOf(filterRack()),
 			role: idsOf(roleSelect().include),
 			role_not: idsOf(roleSelect().exclude),
@@ -99,6 +109,8 @@ export function DevicesPage(): JSX.Element {
 			employee: idsOf(filterEmployee()),
 			// Both values chosen is the same as no filter.
 			past_eol: filterPastEol().length === 1 ? filterPastEol()[0] === 'true' : undefined,
+			warranty: selectedValues(DEVICE_WARRANTY_FILTERS, filterWarranty()),
+			warranty_days: warrantyDays(),
 			status: selectedValues(DEVICE_STATUSES, filterStatus()),
 			module: selectedValues(MODULE_KEYS, filterModule()),
 			...tenantFilters(),
@@ -270,6 +282,14 @@ export function DevicesPage(): JSX.Element {
 			getValue: (d: DeviceListItem): string => (d.kind === 'device' && d.serial) || '—',
 		},
 		{
+			key: 'warranty_end',
+			label: t('device.warrantyEnd'),
+			sortable: true,
+			getValue: (d: DeviceListItem): JSX.Element => (
+				<WarrantyEnd date={d.kind === 'device' ? d.warranty_end : null} />
+			),
+		},
+		{
 			key: 'software',
 			label: t('module.software'),
 			getValue: (d: DeviceListItem): string =>
@@ -355,6 +375,18 @@ export function DevicesPage(): JSX.Element {
 						],
 						value: filterPastEol,
 						onChange: setFilterPastEol,
+					},
+					{
+						key: 'warranty',
+						label: t('device.warranty'),
+						options: deviceWarrantyOptions(warrantyDays()),
+						value: filterWarranty,
+						onChange: (value: string[]): void => {
+							setFilterWarranty(value)
+							if (!value.includes('expiring')) {
+								setFilterWarrantyDays('')
+							}
+						},
 					},
 					{
 						key: 'module',

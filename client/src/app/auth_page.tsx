@@ -1,14 +1,17 @@
 /**
- * Sign-in gate: the login form, or the first-run form that creates the
+ * Sign-in gate: the login form (password or passkey), or the first-run form that creates the
  * admin account on a fresh database.
  */
 
-import { IconInfoCircle } from '@tabler/icons-solidjs'
+import { browserSupportsWebAuthn } from '@simplewebauthn/browser'
+import { IconFingerprint, IconInfoCircle } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import type { InputEventAndTarget } from 'shared/src/types'
 import { createSignal, type JSX, onMount, Show } from 'solid-js'
 import { fetchMe, login, type SessionUser, setupAdmin } from '../api/auth'
+import { login_with_passkey } from '../api/passkeys'
 import { InlineError } from '../components/feedback'
+import { IconLabel } from '../components/icon_label'
 import { t } from '../i18n'
 
 export const APP_TITLE = 'CoNex'
@@ -81,6 +84,7 @@ export function LoginPage(props: {
 	const [username, setUsername] = createSignal('')
 	const [password, setPassword] = createSignal('')
 	const [error, setError] = createSignal<string | null>(null)
+	const [prompting, setPrompting] = createSignal(false)
 
 	onMount(() => {
 		document.title = APP_TITLE
@@ -102,9 +106,21 @@ export function LoginPage(props: {
 			tenant_ids: null,
 			employee_id: null,
 			view_as: null,
-			tour_version: null,
 		}
 		props.onLogin((await fetchMe()) ?? fallback)
+	}
+
+	async function handlePasskey(): Promise<void> {
+		setError(null)
+		setPrompting(true)
+		const res = await login_with_passkey()
+		const user = Result.isOk(res) ? await fetchMe() : null
+		setPrompting(false)
+		if (user === null) {
+			setError(Result.isError(res) ? res.error.message : t('api.signInFailed'))
+			return
+		}
+		props.onLogin(user)
 	}
 
 	return (
@@ -134,6 +150,16 @@ export function LoginPage(props: {
 					onInput={setPassword}
 				/>
 				<button type="submit">{t('auth.login')}</button>
+				<Show when={browserSupportsWebAuthn()}>
+					<button
+						type="button"
+						class="btn-outline"
+						disabled={prompting()}
+						onClick={() => void handlePasskey()}
+					>
+						<IconLabel icon={IconFingerprint}>{t('passkey.login')}</IconLabel>
+					</button>
+				</Show>
 				<InlineError message={error()} alert />
 			</form>
 		</AuthShell>
@@ -185,7 +211,6 @@ export function SetupPage(props: {
 				tenant_ids: null,
 				employee_id: null,
 				view_as: null,
-				tour_version: null,
 			},
 		)
 	}

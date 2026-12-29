@@ -19,12 +19,7 @@ export type {
 	ConnectorRequestOptions,
 	ConnectorResource,
 } from './resources/connector'
-export type {
-	Device,
-	DevicesResource,
-	HostDevices,
-	ListDevicesOptions,
-} from './resources/devices'
+export type { Device, DevicesResource, HostDevices, ListDevicesOptions } from './resources/devices'
 export type { Host, HostDetails, HostsResource, ListHostsOptions } from './resources/hosts'
 export type {
 	GetIspMetricsOptions,

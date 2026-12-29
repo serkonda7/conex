@@ -22,6 +22,7 @@ import {
 	auth_states,
 	employee_tenants,
 	employees,
+	passkey_challenges,
 	role_permissions,
 	roles,
 	sessions,
@@ -90,7 +91,7 @@ function idleCutoff(now: number): number {
  * Statement of {@link authenticate}, built once per database handle: it runs
  * on every request, and building it cost more CPU than the rest of a request.
  */
-// biome-ignore lint/nursery/useExplicitType: the row type is inferred from the select
+// The row type is inferred from the select
 function prepareIdentityQuery(db: DbHandle) {
 	const now = sql.placeholder('now')
 	const live = and(
@@ -141,7 +142,6 @@ function prepareIdentityQuery(db: DbHandle) {
 			role_id: users.role_id,
 			role_name: roles.name,
 			employee_id: users.employee_id,
-			tour_version: users.tour_version,
 			view_as_role_id: session.view_as_role_id,
 			permissions: sql<string[]>`coalesce((${permissions}), '[]'::jsonb)`,
 			tenant_ids: sql<number[] | null>`case when ${users.employee_id} is not null
@@ -211,7 +211,6 @@ export async function authenticate(sid: string, sub: string): Promise<CurrentUse
 		view_as: viewed ? { role_id: viewed.id, role_name: viewed.name } : null,
 		tenant_ids: row.tenant_ids,
 		employee_id: row.employee_id,
-		tour_version: row.tour_version,
 	}
 }
 
@@ -256,7 +255,7 @@ export async function invalidateUserSessions(userId: number, keepSid?: string): 
 }
 
 /**
- * Removes expired sessions and PKCE states in one scheduled sweep, plus
+ * Removes expired sessions, PKCE states and passkey challenges in one scheduled sweep, plus
  * audit log and changelog entries, done notifications and sync runs past
  * their retention.
  */
@@ -269,7 +268,11 @@ export async function sweepExpired(): Promise<number> {
 	const removed = await withTransaction(async () => {
 		const sessionsRemoved = await deleteCounted(sessions, expiredSessions)
 		const statesRemoved = await deleteCounted(auth_states, lte(auth_states.expires_at, now))
-		return sessionsRemoved + statesRemoved
+		const challengesRemoved = await deleteCounted(
+			passkey_challenges,
+			lte(passkey_challenges.expires_at, now),
+		)
+		return sessionsRemoved + statesRemoved + challengesRemoved
 	})
 	const auditRemoved = await pruneAuditLog(now)
 	const changesRemoved = await pruneChangelog(now)

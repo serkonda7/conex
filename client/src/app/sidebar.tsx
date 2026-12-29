@@ -35,69 +35,64 @@ function setCollapsed(next: boolean): void {
 	writeStored(COLLAPSED_KEY, next ? '1' : '0')
 }
 
-/** While the guided tour runs, the sidebar shows full width with every group unfolded (not persisted). */
-const [tourExpanded, setTourExpandedSignal] = createSignal(false)
-
-export function setTourExpanded(on: boolean): void {
-	setTourExpandedSignal(on)
-}
-
 interface NavGroup {
 	label: MessageKey
-	/** What the group holds, shown by the guided tour. */
-	tour: MessageKey
 	paths: readonly string[]
 }
 
-/** Sidebar groups in display order, listing section paths. Group lists are
- * tabs of their parent page, so only the parents appear here. */
+/** Sidebar groups in display order, listing section paths. Lists that are
+ * tabs of another page are left out; only that page appears here. */
 const NAV_GROUPS: readonly NavGroup[] = [
 	{
 		label: 'app.navGroup.organization',
-		tour: 'tour.nav.organization',
 		paths: ['employees', 'sites', 'locations'],
 	},
 	{
 		label: 'entity.device.other',
-		tour: 'tour.nav.devices',
-		paths: ['racks', 'devices', 'clusters', 'outlets', 'wireless-networks'],
+		paths: ['devices', 'racks', 'clusters', 'outlets'],
+	},
+	{
+		label: 'app.navGroup.network',
+		paths: ['subnets', 'vlans', 'wireless-networks'],
 	},
 	{
 		label: 'app.navGroup.catalog',
-		tour: 'tour.nav.catalog',
-		paths: ['manufacturers', 'device-types', 'device-roles', 'rack-types', 'managed-bundles'],
+		paths: ['device-types', 'manufacturers', 'managed-bundles'],
 	},
 	{
 		label: 'app.navGroup.reports',
-		tour: 'tour.nav.reports',
 		paths: ['document-templates', 'billing'],
 	},
 	{
-		label: 'app.navGroup.customization',
-		tour: 'tour.nav.customization',
-		paths: ['saved-filters', 'saved-layouts'],
-	},
-	{
-		label: 'app.navGroup.integrations',
-		tour: 'tour.nav.integrations',
-		paths: ['integrations', 'integrations/matching', 'integrations/report'],
-	},
-	{
 		label: 'app.navGroup.administration',
-		tour: 'tour.nav.administration',
-		paths: ['users', 'global-settings', 'audit-log', 'changelog', 'health'],
+		paths: [
+			'integrations',
+			'users',
+			'global-settings',
+			'saved-filters',
+			'audit-log',
+			'changelog',
+			'health',
+		],
 	},
 ]
 
 /** Routes without a nav entry mapped to the entry they highlight. */
 const NAV_PARENT: Record<string, string> = {
-	// The dashboard redirects to the home tenant page, so that page is "the dashboard".
+	// The dashboard redirects to the home tenant page, so that page is "the overview".
 	tenants: 'dashboard',
 	'site-groups': 'sites',
+	'rack-types': 'device-types',
+	'device-roles': 'device-types',
 	'service-levels': 'managed-bundles',
 	priorities: 'managed-bundles',
 	roles: 'users',
+	'api-tokens': 'users',
+	'saved-layouts': 'saved-filters',
 	'devices/vm': 'devices',
+	'integrations/connections': 'integrations',
+	'integrations/terra': 'integrations',
+	'integrations/calendar-sync': 'integrations',
 }
 
 /** Sections shown in a sidebar group: routed lists with an icon. */
@@ -179,46 +174,6 @@ function navGroups(): NavSidebarGroup[] {
 	]
 }
 
-/** A sidebar group as the guided tour presents it. */
-export interface TourNavGroup {
-	label: string
-	description: string
-	/** The group's label key, to pick out a group. */
-	key: MessageKey
-	/** The group's element in the rendered sidebar; null when not shown (mobile drawer closed). */
-	element: () => Element | null
-}
-
-/**
- * The labeled sidebar groups the signed-in user sees, for the guided tour.
- * `NavSidebar` leaves out groups without items, so a group's element is
- * found by its position among the non-empty ones.
- */
-export function tourNavGroups(): TourNavGroup[] {
-	const rendered = navGroups().filter((group) => group.items.length > 0)
-	const out: TourNavGroup[] = []
-	for (const group of NAV_GROUPS) {
-		const sections = navSections(group.paths)
-		if (sections.length === 0) {
-			continue
-		}
-		const index = rendered.findIndex((g) => g.id === group.label)
-		out.push({
-			key: group.label,
-			label: t(group.label),
-			description: t(group.tour),
-			element: () =>
-				document.querySelectorAll('.app-sidebar .nav-sidebar-group').item(index) ?? null,
-		})
-	}
-	return out
-}
-
-/** The dashboard's sidebar link; null when not shown. */
-export function tourDashboardElement(): Element | null {
-	return document.querySelector('.app-sidebar a.nav-sidebar-link[href="/dashboard"]')
-}
-
 /** Version (with commit when known) and build date of the client bundle. */
 function buildInfo(): string {
 	return t('app.buildInfo', {
@@ -233,7 +188,7 @@ interface SidebarProps {
 }
 
 export function Sidebar(props: SidebarProps): JSX.Element {
-	const isCollapsed = (): boolean => !props.mobile && collapsed() && !tourExpanded()
+	const isCollapsed = (): boolean => !props.mobile && collapsed()
 	return (
 		<NavSidebar
 			class="app-sidebar"
@@ -242,7 +197,6 @@ export function Sidebar(props: SidebarProps): JSX.Element {
 			collapsed={isCollapsed()}
 			expandOnHover
 			storageKey={FOLDED_GROUPS_KEY}
-			foldedGroups={tourExpanded() ? [] : undefined}
 			onNavigate={(e: MouseEvent, href: string): void => {
 				goTo(e, href, { sameTab: true })
 				props.onClose?.()

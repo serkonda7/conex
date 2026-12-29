@@ -119,7 +119,7 @@ export function ContactListField<T>(props: {
 				<Index each={props.rows}>
 					{(entry: () => T, index: number): JSX.Element => (
 						<>
-							{/* biome-ignore lint/a11y/noStaticElementInteractions: drag target; the handle button moves rows by keyboard. */}
+							{/* Drag target; the handle button moves rows by keyboard. */}
 							<div
 								class="contact-row"
 								classList={{ 'contact-row-dragging': dragging() === index }}

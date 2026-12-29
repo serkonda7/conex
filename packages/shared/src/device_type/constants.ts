@@ -102,15 +102,7 @@ const PORT_KINDS = [
 export type PortKind = (typeof PORT_KINDS)[number]
 
 /** Interface kinds that never connect to network ports. */
-export const OTHER_PORT_KINDS = new Set<string>([
-	'port',
-	...GENERAL_PORT_KINDS,
-	'power',
-	...POWER_INPUT_KINDS,
-	'power-outlet',
-	...POWER_OUTLET_KINDS,
-	...DISPLAY_PORT_KINDS,
-])
+export const OTHER_PORT_KINDS = new Set<string>(PORT_KINDS.filter((kind) => kind !== 'ethernet'))
 
 /**
  * Patch-panel pass-through sides: front ports (incoming) map onto rear

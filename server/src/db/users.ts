@@ -33,7 +33,7 @@ export async function getUserByUsername(username: string): Promise<User | null> 
 	return (await findOne(users, eq(users.username, normalize_username(username)))) ?? null
 }
 
-async function getUserById(id: number): Promise<User | null> {
+export async function getUserById(id: number): Promise<User | null> {
 	return (await findOne(users, eq(users.id, id))) ?? null
 }
 
@@ -514,37 +514,35 @@ export async function deleteUser(id: number, actorId: number): Promise<Result<Us
 	return Result.ok(current)
 }
 
+/** Re-authenticates `id` by its current password. */
+export async function verifyOwnPassword(
+	id: number,
+	password: string,
+): Promise<Result<User, Error>> {
+	const current = await getUserById(id)
+	if (!current) {
+		return Result.err(new NotFoundError('User not found'))
+	}
+	if (!current.password_hash || !(await Bun.password.verify(password, current.password_hash))) {
+		return Result.err(new ValidationError('Current password is incorrect'))
+	}
+	return Result.ok(current)
+}
+
 /** Replaces `id`'s password after re-checking the current one. */
 export async function changeOwnPassword(
 	id: number,
 	input: PasswordChange,
 ): Promise<Result<undefined, Error>> {
-	const current = await getUserById(id)
-	if (!current) {
-		return Result.err(new NotFoundError('User not found'))
-	}
-	if (
-		!current.password_hash ||
-		!(await Bun.password.verify(input.current_password, current.password_hash))
-	) {
-		return Result.err(new ValidationError('Current password is incorrect'))
+	const current = await verifyOwnPassword(id, input.current_password)
+	if (Result.isError(current)) {
+		return current
 	}
 	const written = await tryWrite(async () => {
 		await getDb()
 			.update(users)
 			.set({ password_hash: await Bun.password.hash(input.new_password) })
 			.where(eq(users.id, id))
-	})
-	return written.map(() => undefined)
-}
-
-/** Records the guided tour version `id` finished or skipped. */
-export async function setTourVersion(
-	id: number,
-	version: number,
-): Promise<Result<undefined, Error>> {
-	const written = await tryWrite(async () => {
-		await getDb().update(users).set({ tour_version: version }).where(eq(users.id, id))
 	})
 	return written.map(() => undefined)
 }

@@ -20,6 +20,7 @@ import { logout, type SessionUser } from '../api/auth'
 import { type SignedOutReason, set_unauthorized_handler } from '../api/client'
 import { Loading } from '../components/feedback'
 import { type Locale, locale, t } from '../i18n'
+import { clearDrafts, setDraftUser } from '../lib/floorplan_draft'
 import { loadUserPreferences } from '../lib/preferences'
 import { queryClient } from '../lib/query'
 import { goTo, navigate, path, routeSegments } from '../lib/router'
@@ -34,7 +35,6 @@ import { RouteContent } from './route_content'
 import { pageTitle, preloadRoute, routeDocs } from './routes'
 import { MobileSidebar, Sidebar, SidebarCorner } from './sidebar'
 import { TenantContextSelector } from './tenant_context_selector'
-import { GuidedTour } from './tour'
 import { UpdateBanner } from './update_banner'
 import { HelpLink, LogoutButton, UserMenu } from './user_menu'
 import { ViewAsBanner } from './view_as_banner'
@@ -140,6 +140,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 	// Before the page mounts: pages read the session while they render.
 	createRenderEffect(() => {
 		loadUserPreferences(props.user.username)
+		setDraftUser(props.user.username)
 		setSessionAccess({
 			permissions: props.user.permissions,
 			tenantIds: props.user.tenant_ids,
@@ -152,6 +153,7 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 	})
 	onCleanup(() => {
 		loadUserPreferences(null)
+		setDraftUser(null)
 		setSessionAccess({ permissions: [], tenantIds: null, employeeId: null })
 		// Cached rows belong to the session's user and tenant scope.
 		queryClient.clear()
@@ -198,7 +200,6 @@ function Workspace(props: { user: SessionUser; onLogout: () => void }): JSX.Elem
 				</div>
 			</header>
 			<CommandPalette open={paletteOpen()} setOpen={setPaletteOpen} />
-			<GuidedTour user={props.user} />
 			<div class="app-body">
 				<Show when={mobile()} fallback={<Sidebar />}>
 					<MobileSidebar
@@ -268,6 +269,8 @@ function App(props: {
 		if (!navigate('/')) {
 			return // unsaved work: the user chose to stay
 		}
+		// Plans may be sensitive: no drafts stay behind on this machine.
+		clearDrafts()
 		await logout()
 		setUser(null)
 	}

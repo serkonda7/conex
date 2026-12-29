@@ -118,6 +118,7 @@ export function UserEditPage(props: { id: number }): JSX.Element {
 				type="password"
 				class="keepassxc-ignore-search"
 				placeholder={t('user.keepPassword')}
+				hint={t('user.newPasswordHint')}
 				value={password()}
 				onInput={setPassword}
 				autocomplete="new-password"

@@ -68,6 +68,21 @@ export class DeleteImpactError extends ConflictError {
 	}
 }
 
+/**
+ * Wrapped in a `Result.err` when a floor-plan save is based on an outdated
+ * `updated_at` (`base_updated_at`). Mapped to 409 with the current value and,
+ * when known, who saved it.
+ */
+export class StaleDrawingError extends ConflictError {
+	constructor(
+		readonly updated_at: number,
+		readonly updated_by?: string,
+	) {
+		super('The floor plan was changed in the meantime')
+		this.name = 'StaleDrawingError'
+	}
+}
+
 /** Wrapped in a `Result.err` when RBAC refuses an operation. Mapped to 403. */
 export class ForbiddenError extends Error {
 	constructor(message = 'Forbidden') {

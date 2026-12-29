@@ -4,6 +4,7 @@ import {
 	bigint,
 	boolean,
 	check,
+	cidr,
 	customType,
 	date,
 	doublePrecision,
@@ -11,6 +12,7 @@ import {
 	foreignKey,
 	type IndexBuilder,
 	index,
+	inet,
 	integer,
 	pgTable,
 	primaryKey,
@@ -35,6 +37,7 @@ import {
 	type EmployeePhone,
 	HOLIDAY_REGIONS,
 	IP_MODES,
+	IP_RANGE_KINDS,
 	LOCATION_TYPES,
 	MODULE_KEYS,
 	type ModuleData,
@@ -46,6 +49,7 @@ import {
 	type SavedFilterJson,
 	type SavedLayoutJson,
 	type ServiceWindow,
+	SUBNET_STATUSES,
 	type TenantEmail,
 	type TenantPhone,
 	WIRELESS_BANDS,
@@ -126,10 +130,6 @@ export const users = pgTable('users', {
 	employee_id: integer('employee_id')
 		.unique()
 		.references(() => employees.id),
-	// Version of the guided tour the user finished or skipped; null = never
-	// seen. The client starts the tour on sign-in while it is below its
-	// current version.
-	tour_version: integer('tour_version'),
 })
 
 // Tenant scope of accounts without employee: none = global (all tenants),
@@ -216,13 +216,6 @@ export const auth_states = pgTable(
 	(table) => [index('auth_states_expires_at_idx').on(table.expires_at)],
 )
 
-// Security audit trail (admin-only view). `event` is service-enforced
-// (`AuditEventSchema`). `username` keeps the name as typed, so failed
-// attempts against unknown accounts stay visible; `user_id` is set only
-// when it resolved to an account and survives its deletion as NULL.
-// `ip` is the socket peer; `forwarded_for` the raw, client-controlled
-// `X-Forwarded-For` header, kept separately so a spoofed header never
-// replaces the address the connection actually came from.
 /**
  * `jsonb` that hands values to the driver as-is. Drizzle's own `jsonb`
  * stringifies first, and Bun's SQL driver then stores that string as a JSON
@@ -233,6 +226,49 @@ const jsonb = customType<{ data: unknown; driverData: unknown }>({
 	toDriver: (value: unknown): unknown => value,
 })
 
+// Passkeys (WebAuthn credentials) an account signs in with instead of its
+// password. `credential_id` and `public_key` are base64url; `counter` is the
+// authenticator's signature counter (stays 0 for synced passkeys).
+export const passkeys = pgTable(
+	'passkeys',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		user_id: integer('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		credential_id: text('credential_id').notNull().unique(),
+		public_key: text('public_key').notNull(),
+		counter: bigint('counter', { mode: 'number' }).notNull(),
+		transports: jsonb('transports').$type<string[]>().notNull(),
+		created_at: bigint('created_at', { mode: 'number' }).notNull(),
+		last_used_at: bigint('last_used_at', { mode: 'number' }),
+	},
+	(table) => [index('passkeys_user_id_idx').on(table.user_id)],
+)
+
+// Single-use WebAuthn challenges. `user_id` is the account adding a passkey;
+// null = sign-in, where the account is only known from the answer.
+export const passkey_challenges = pgTable(
+	'passkey_challenges',
+	{
+		challenge: text('challenge').primaryKey(),
+		user_id: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
+		expires_at: bigint('expires_at', { mode: 'number' }).notNull(),
+	},
+	(table) => [
+		index('passkey_challenges_expires_at_idx').on(table.expires_at),
+		index('passkey_challenges_user_id_idx').on(table.user_id),
+	],
+)
+
+// Security audit trail (admin-only view). `event` is service-enforced
+// (`AuditEventSchema`). `username` keeps the name as typed, so failed
+// attempts against unknown accounts stay visible; `user_id` is set only
+// when it resolved to an account and survives its deletion as NULL.
+// `ip` is the socket peer; `forwarded_for` the raw, client-controlled
+// `X-Forwarded-For` header, kept separately so a spoofed header never
+// replaces the address the connection actually came from.
 export const audit_log = pgTable(
 	'audit_log',
 	{
@@ -252,7 +288,9 @@ export const audit_log = pgTable(
 		// Event filter and sort of `listAuditLog`.
 		index('audit_log_event_idx').on(table.event),
 		// `ON DELETE SET NULL` on user delete.
-		index('audit_log_user_id_idx').on(table.user_id).where(sql`${table.user_id} IS NOT NULL`),
+		index('audit_log_user_id_idx')
+			.on(table.user_id)
+			.where(sql`${table.user_id} IS NOT NULL`),
 	],
 )
 
@@ -286,8 +324,14 @@ export const tenants = pgTable(
 		website: text('website'),
 		// Company-wide mail addresses (first = primary, its domain completes
 		// employee addresses) and phone numbers, in display order.
-		emails: jsonb('emails').$type<TenantEmail[]>().notNull().default(sql`'[]'::jsonb`),
-		phones: jsonb('phones').$type<TenantPhone[]>().notNull().default(sql`'[]'::jsonb`),
+		emails: jsonb('emails')
+			.$type<TenantEmail[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
+		phones: jsonb('phones')
+			.$type<TenantPhone[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
 		comments: text('comments'),
 		// Not a billed customer: objects without a contract are no billing
 		// finding (`not_contracted`).
@@ -401,8 +445,14 @@ export const employees = pgTable(
 		// Job title / function (`Managing director`, …).
 		title: text('title'),
 		// Mail addresses (first = primary) and phone numbers, in display order.
-		emails: jsonb('emails').$type<EmployeeEmail[]>().notNull().default(sql`'[]'::jsonb`),
-		phones: jsonb('phones').$type<EmployeePhone[]>().notNull().default(sql`'[]'::jsonb`),
+		emails: jsonb('emails')
+			.$type<EmployeeEmail[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
+		phones: jsonb('phones')
+			.$type<EmployeePhone[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
 		active: boolean('active').notNull().default(true),
 		description: text('description'),
 		comments: text('comments'),
@@ -726,7 +776,10 @@ export const managed_bundles = pgTable('managed_bundles', {
 		.default(sql`'[]'::jsonb`),
 	// Alternatives (OR) of condition groups (AND), each with the object
 	// metrics it bills; validated by `BundleRulesSchema` on write.
-	device_rules: jsonb('device_rules').$type<BundleRules>().notNull().default(sql`'[]'::jsonb`),
+	device_rules: jsonb('device_rules')
+		.$type<BundleRules>()
+		.notNull()
+		.default(sql`'[]'::jsonb`),
 })
 
 export const tenant_bundles = pgTable(
@@ -818,6 +871,8 @@ export const devices = pgTable(
 		status: text('status', { enum: DEVICE_STATUSES }).notNull().default('active'),
 		name: text('name').notNull(),
 		serial: text('serial'),
+		// Last day of the warranty of this unit.
+		warranty_end: date('warranty_end', { mode: 'string' }),
 		// Six digits (see `DEVICE_ID_PATTERN`), assigned in conex.
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),
@@ -1014,7 +1069,10 @@ export const object_modules = pgTable(
 		virtual_machine_id: integer('virtual_machine_id').references(() => virtual_machines.id, {
 			onDelete: 'cascade',
 		}),
-		data: jsonb('data').$type<ModuleData>().notNull().default(sql`'{}'::jsonb`),
+		data: jsonb('data')
+			.$type<ModuleData>()
+			.notNull()
+			.default(sql`'{}'::jsonb`),
 	},
 	(table) => [
 		// NULL object columns never collide, so each index covers one kind.
@@ -1100,7 +1158,10 @@ export const vm_interfaces = pgTable(
 		name: text('name').notNull(),
 		mac: text('mac'),
 		ip_mode: text('ip_mode', { enum: IP_MODES }),
-		ip_addresses: text('ip_addresses').array().notNull().default(sql`'{}'::text[]`),
+		ip_addresses: text('ip_addresses')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
 	},
 	(table) => [
 		// Leads with `vm_id`, so it also serves lookups by VM.
@@ -1208,7 +1269,10 @@ export const interfaces = pgTable(
 		// no address.
 		mac: text('mac'),
 		ip_mode: text('ip_mode', { enum: IP_MODES }),
-		ip_addresses: text('ip_addresses').array().notNull().default(sql`'{}'::text[]`),
+		ip_addresses: text('ip_addresses')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
 		// Network ports only: the provider hand-off (DSL, fiber, cable), where
 		// the network ends; `wan_provider` names the line, only on WAN ports.
 		wan: boolean('wan').notNull().default(false),
@@ -1301,7 +1365,10 @@ export const wireless_networks = pgTable(
 		security: text('security', { enum: WIRELESS_SECURITIES })
 			.notNull()
 			.default('wpa2-personal'),
-		bands: text('bands', { enum: WIRELESS_BANDS }).array().notNull().default(sql`'{}'::text[]`),
+		bands: text('bands', { enum: WIRELESS_BANDS })
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
 		vlan: integer('vlan'),
 		hidden: boolean('hidden').notNull().default(false),
 		guest: boolean('guest').notNull().default(false),
@@ -1341,6 +1408,110 @@ export const wireless_memberships = pgTable(
 		uniqueIndex('wireless_memberships_client_idx')
 			.on(table.interface_id)
 			.where(sql`${table.role} = 'client'`),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// IP address management. VLANs and subnets belong to a tenant and optionally
+// one site, so sites may reuse numbers and address space. Subnets nest by
+// their address space alone (no parent column). Addresses in use are read
+// from the ports (`interfaces`, `vm_interfaces`); only ranges and reservations
+// are stored here and go with their subnet.
+// ---------------------------------------------------------------------------
+
+export const vlans = pgTable(
+	'vlans',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
+		site_id: integer('site_id').references(() => sites.id),
+		vid: integer('vid').notNull(),
+		name: text('name').notNull(),
+		description: text('description'),
+		comments: text('comments'),
+	},
+	(table) => [
+		index('vlans_site_id_idx').on(table.site_id),
+		// Leads with `tenant_id`, so it also serves lookups by tenant.
+		unique('vlans_tenant_site_vid_unique')
+			.on(table.tenant_id, table.site_id, table.vid)
+			.nullsNotDistinct(),
+		check('vlans_vid_check', sql`${table.vid} BETWEEN 1 AND 4094`),
+	],
+)
+
+export const subnets = pgTable(
+	'subnets',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
+		site_id: integer('site_id').references(() => sites.id),
+		// Same tenant, and the subnet's site when the VLAN has one (service layer).
+		vlan_id: integer('vlan_id').references(() => vlans.id),
+		cidr: cidr('cidr').notNull(),
+		name: text('name'),
+		status: text('status', { enum: SUBNET_STATUSES }).notNull().default('active'),
+		gateway: inet('gateway'),
+		dns_servers: text('dns_servers')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
+		description: text('description'),
+		comments: text('comments'),
+	},
+	(table) => [
+		index('subnets_site_id_idx').on(table.site_id),
+		index('subnets_vlan_id_idx').on(table.vlan_id),
+		// Leads with `tenant_id`, so it also serves lookups by tenant.
+		unique('subnets_tenant_site_cidr_unique')
+			.on(table.tenant_id, table.site_id, table.cidr)
+			.nullsNotDistinct(),
+		check(
+			'subnets_gateway_check',
+			sql`${table.gateway} IS NULL OR ${table.gateway} <<= ${table.cidr}`,
+		),
+	],
+)
+
+// Ranges of one subnet do not overlap (service layer).
+export const ip_ranges = pgTable(
+	'ip_ranges',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		subnet_id: integer('subnet_id')
+			.notNull()
+			.references(() => subnets.id, { onDelete: 'cascade' }),
+		kind: text('kind', { enum: IP_RANGE_KINDS }).notNull(),
+		start_ip: inet('start_ip').notNull(),
+		end_ip: inet('end_ip').notNull(),
+		description: text('description'),
+	},
+	(table) => [
+		index('ip_ranges_subnet_id_idx').on(table.subnet_id),
+		check('ip_ranges_order_check', sql`${table.start_ip} <= ${table.end_ip}`),
+	],
+)
+
+// Addresses set aside without a port; with a `mac` a DHCP reservation.
+export const ip_reservations = pgTable(
+	'ip_reservations',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		subnet_id: integer('subnet_id')
+			.notNull()
+			.references(() => subnets.id, { onDelete: 'cascade' }),
+		address: inet('address').notNull(),
+		name: text('name').notNull(),
+		mac: text('mac'),
+		description: text('description'),
+	},
+	(table) => [
+		// Leads with `subnet_id`, so it also serves lookups by subnet.
+		unique('ip_reservations_subnet_address_unique').on(table.subnet_id, table.address),
 	],
 )
 
@@ -1634,7 +1805,10 @@ export const external_links = pgTable(
 		method: text('method').notNull().default('manual'),
 		// Device mismatches accepted as they are, per field: hidden from the
 		// report while both values stay the same.
-		accepted: jsonb('accepted').$type<AcceptedMismatches>().notNull().default(sql`'{}'::jsonb`),
+		accepted: jsonb('accepted')
+			.$type<AcceptedMismatches>()
+			.notNull()
+			.default(sql`'{}'::jsonb`),
 		created_by: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
 		created_at: bigint('created_at', { mode: 'number' }).notNull(),
 	},
@@ -1692,7 +1866,9 @@ export const sync_runs = pgTable(
 			.on(table.provider, table.finished_at)
 			.where(sql`${table.state} = 'ok'`),
 		// `failInterruptedRuns`.
-		index('sync_runs_running_idx').on(table.state).where(sql`${table.state} = 'running'`),
+		index('sync_runs_running_idx')
+			.on(table.state)
+			.where(sql`${table.state} = 'running'`),
 	],
 )
 
@@ -1758,11 +1934,14 @@ export const object_changes = pgTable(
  * (`table_key` is the client's table key, e.g. `devices`) whose `items` holds
  * the whole ordered list, replaced on every save.
  */
-// biome-ignore lint/nursery/useExplicitType: drizzle infers the table type from the columns
+// Drizzle infers the table type from the columns
 export function savedListTable<T>(name: string) {
 	return pgTable(name, {
 		table_key: text('table_key').primaryKey(),
-		items: jsonb('items').$type<T[]>().notNull().default(sql`'[]'::jsonb`),
+		items: jsonb('items')
+			.$type<T[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
 		updated_at: bigint('updated_at', { mode: 'number' }).notNull(),
 	})
 }
@@ -1846,7 +2025,10 @@ export const global_settings = pgTable('global_settings', {
 	// Default variant (reasoning effort); null = the model's default.
 	ai_variant: text('ai_variant'),
 	// Model and variant pairs users may pick instead of the defaults; empty = no choice.
-	ai_choices: jsonb('ai_choices').$type<AiChoiceJson[]>().notNull().default(sql`'[]'::jsonb`),
+	ai_choices: jsonb('ai_choices')
+		.$type<AiChoiceJson[]>()
+		.notNull()
+		.default(sql`'[]'::jsonb`),
 	// When the billing period ends: a day of month ("1"–"28") or "last_friday";
 	// null = the last day of the month.
 	billing_cutoff: text('billing_cutoff'),

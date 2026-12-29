@@ -65,7 +65,14 @@ body,
 }
 
 body {
-	font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	font-family:
+		system-ui,
+		-apple-system,
+		'Segoe UI',
+		Roboto,
+		'Helvetica Neue',
+		Arial,
+		sans-serif;
 	margin: 0;
 	padding: 0;
 	background-color: var(--bg-base);
@@ -122,17 +129,17 @@ a:hover {
 	text-decoration: underline;
 }
 
-a[target="_blank"],
-a[href^="http://"],
-a[href^="https://"] {
+a[target='_blank'],
+a[href^='http://'],
+a[href^='https://'] {
 	/* Keep the non-breaking space before the marker effective in detail grids. */
 	overflow-wrap: normal;
 }
 
-a[target="_blank"]::after,
-a[href^="http://"]::after,
-a[href^="https://"]::after {
-	content: "\202f\2197";
+a[target='_blank']::after,
+a[href^='http://']::after,
+a[href^='https://']::after {
+	content: '\202f\2197';
 	font-size: 0.85em;
 }
 
@@ -206,14 +213,14 @@ button:hover {
 	background-color: var(--bg-hover);
 }
 
-button[type="submit"],
+button[type='submit'],
 button.btn-primary {
 	background-color: var(--primary);
 	border-color: var(--primary);
 	color: var(--primary-contrast);
 }
 
-button[type="submit"]:hover,
+button[type='submit']:hover,
 button.btn-primary:hover {
 	background-color: var(--primary-hover);
 	border-color: var(--primary-hover);
@@ -267,7 +274,7 @@ tbody tr:last-child td {
 }
 
 .tree-child::before {
-	content: "";
+	content: '';
 	position: absolute;
 	left: calc(var(--tree-depth, 0) * 1.25rem - 0.55rem);
 	top: 0;
@@ -276,7 +283,7 @@ tbody tr:last-child td {
 }
 
 .tree-child::after {
-	content: "";
+	content: '';
 	position: absolute;
 	left: calc(var(--tree-depth, 0) * 1.25rem - 0.55rem);
 	top: 50%;
@@ -765,9 +772,30 @@ tbody tr:last-child td {
 	color: var(--text-muted);
 }
 
-.command-palette-input {
+.command-palette-field {
+	position: relative;
 	flex: 1;
 	min-width: 0;
+}
+
+/* Lies exactly over the input's text, so the completion follows what is typed. */
+.command-palette-completion {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	overflow: hidden;
+	font-size: var(--font-size-lg);
+	white-space: pre;
+	pointer-events: none;
+}
+
+.command-palette-typed {
+	visibility: hidden;
+}
+
+.command-palette-input {
+	width: 100%;
 	padding: 0.35rem 0;
 	border: none;
 	background: transparent;
@@ -831,12 +859,17 @@ tbody tr:last-child td {
 	white-space: nowrap;
 }
 
+/* Takes the room the label leaves, keeping a readable rest. */
 .command-palette-detail {
-	margin-left: auto;
 	padding-left: 0.75rem;
-	flex-shrink: 0;
+	flex: 1 1 0;
+	min-width: 4rem;
 	color: var(--text-muted);
 	font-size: var(--font-size-sm);
+	text-align: right;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* Tenant of an object hit: a pill at the right end, after the detail. */
@@ -1155,7 +1188,7 @@ tbody tr:last-child td {
 	color: var(--text);
 }
 
-.jack-tile[aria-pressed="true"] {
+.jack-tile[aria-pressed='true'] {
 	border: 2px solid var(--primary-text);
 }
 
@@ -1231,7 +1264,7 @@ tbody tr:last-child td {
 
 /* Dot between the subheading's parts, whichever of them are shown. */
 .detail-subheading > :not(:empty) ~ :not(:empty)::before {
-	content: "·";
+	content: '·';
 	margin-right: 0.6rem;
 	color: var(--text-secondary);
 }
@@ -1421,7 +1454,7 @@ tbody tr:last-child td {
 	color: var(--text);
 }
 
-.related-tabs-bar button[aria-selected="true"] {
+.related-tabs-bar button[aria-selected='true'] {
 	color: var(--text);
 	border-bottom-color: var(--primary);
 }
@@ -1649,13 +1682,6 @@ tbody tr:last-child td {
 
 /* Consistency finding: field, conex value, external value. Fixed leading
    tracks keep the values aligned across rows; the last one takes the rest. */
-.finding-detail {
-	display: grid;
-	grid-template-columns: 8rem 12rem minmax(8rem, 1fr);
-	gap: 0.5rem;
-	overflow-wrap: anywhere;
-}
-
 .btn-danger:hover {
 	background-color: var(--error-bg);
 	border-color: var(--error);
@@ -2016,7 +2042,7 @@ tbody tr:last-child td {
 	text-decoration: none;
 }
 
-.list-tabs a[aria-current="page"] {
+.list-tabs a[aria-current='page'] {
 	color: var(--text);
 	border-bottom-color: var(--primary);
 }
@@ -2085,7 +2111,7 @@ tbody tr:last-child td {
 	display: flex;
 	width: 100%;
 	font-family:
-		ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+		ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
 		monospace;
 	background-color: var(--bg-input);
 	border: 1px solid var(--border-strong);
@@ -2209,7 +2235,7 @@ tbody tr:last-child td {
 	padding-top: 0;
 }
 
-.form-actions [role="status"] {
+.form-actions [role='status'] {
 	align-self: center;
 }
 
@@ -2319,11 +2345,11 @@ tbody tr:last-child td {
 	align-items: center;
 }
 
-.app-content .form-stacked .field .service-window input[type="time"] {
+.app-content .form-stacked .field .service-window input[type='time'] {
 	width: 8rem;
 }
 
-.app-content .form-stacked .field .service-window input[type="checkbox"] {
+.app-content .form-stacked .field .service-window input[type='checkbox'] {
 	width: auto;
 }
 
@@ -3036,7 +3062,7 @@ tbody tr:last-child td {
 
 :is(.field .field-toggle, .panel-row-switch, .integration-detail-switch, .settings-switch)
 	input.toggle::before {
-	content: "";
+	content: '';
 	position: absolute;
 	top: 0.1875rem;
 	left: 0.1875rem;
@@ -3723,9 +3749,8 @@ tbody tr:last-child td {
 }
 
 .panel-row-bridge.is-off .panel-row-switch {
-	background:
-		repeating-linear-gradient(90deg, var(--border-strong) 0 6px, transparent 6px 10px) center /
-		100% 2px no-repeat;
+	background: repeating-linear-gradient(90deg, var(--border-strong) 0 6px, transparent 6px 10px)
+		center / 100% 2px no-repeat;
 }
 
 .panel-row-switch > .toggle {
@@ -3778,8 +3803,8 @@ tbody tr:last-child td {
 
 /* The row selection column stays first at a set width, so it takes no resize
    handle and no place in the column customizer. */
-.data-table th[data-column-key="select"] .data-table-resize-handle,
-.data-table-wrap:has(th[data-column-key="select"]) .data-table-customizer-item:first-child {
+.data-table th[data-column-key='select'] .data-table-resize-handle,
+.data-table-wrap:has(th[data-column-key='select']) .data-table-customizer-item:first-child {
 	display: none;
 }
 
@@ -3924,7 +3949,7 @@ del.diff-removed {
 	margin-inline-end: auto;
 }
 
-.device-picker-toolbar button[aria-expanded="true"] {
+.device-picker-toolbar button[aria-expanded='true'] {
 	border-color: var(--primary);
 }
 
@@ -4023,7 +4048,7 @@ del.diff-removed {
 	white-space: nowrap;
 }
 
-.app-content .connect-port-toolbar .connect-free-only[aria-pressed="true"] {
+.app-content .connect-port-toolbar .connect-free-only[aria-pressed='true'] {
 	border-color: var(--primary);
 	background-color: var(--primary);
 	color: var(--primary-contrast);
@@ -4073,7 +4098,7 @@ del.diff-removed {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-family:
-		ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+		ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
 		monospace;
 }
 
@@ -4545,6 +4570,75 @@ tbody .plan-button:hover {
 	align-items: start;
 }
 
+/* Location detail: a static crop of the floor plan, linking to it. */
+.plan-preview {
+	margin-bottom: 1.1rem;
+}
+
+.location-overview {
+	container: location-overview / inline-size;
+}
+
+/* Two columns: images move under the spec sheet, beside the preview. DOM order
+   keeps the preview above the images when stacked. */
+@container location-overview (min-width: 50rem) {
+	.detail-overview:has(> .plan-preview) {
+		grid-template-rows: auto 1fr;
+	}
+
+	.detail-overview > .plan-preview {
+		grid-area: 1 / 2 / span 2;
+	}
+
+	.detail-overview:has(> .plan-preview) > .location-images {
+		grid-area: 2 / 1;
+	}
+}
+
+.plan-preview-card {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	padding: 0.3rem;
+	background-color: var(--bg-surface);
+	border: 1px solid var(--border);
+	border-radius: 0.35rem;
+}
+
+.plan-preview-card:hover {
+	border-color: var(--primary);
+	text-decoration: none;
+}
+
+.plan-preview-figure {
+	position: relative;
+	aspect-ratio: 16 / 9;
+	overflow: hidden;
+	color: var(--text);
+	border-radius: 0.25rem;
+	pointer-events: none;
+}
+
+.plan-preview-figure .floorplan-marker {
+	transform: translate(-50%, -50%);
+	height: 1.25rem;
+}
+
+.plan-preview-figure .floorplan-marker:not(.floorplan-marker-jack, .floorplan-marker-jack-compact) {
+	width: 1.25rem;
+}
+
+.plan-preview-label {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	padding: 0 0.2rem;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: var(--font-size-sm);
+	color: var(--text-secondary);
+}
+
 /* Spec sheet as one column: groups split by horizontal rules instead of bars. */
 .spec-sheet.stacked {
 	grid-template-columns: minmax(0, 1fr);
@@ -4914,7 +5008,7 @@ tbody .plan-button:hover {
 	font-size: var(--font-size-sm);
 }
 
-.floorplan-layer-toggle[aria-pressed="false"] {
+.floorplan-layer-toggle[aria-pressed='false'] {
 	color: var(--text-muted);
 	border-style: dashed;
 }
@@ -5097,6 +5191,78 @@ tbody .plan-button:hover {
 
 .floorplan-popover-title > a {
 	color: var(--text-muted);
+}
+
+.floorplan-popover:focus {
+	outline: none;
+}
+
+.floorplan-popover-kind {
+	color: var(--text-muted);
+}
+
+.floorplan-popover-facts {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0.2rem 0.75rem;
+	margin: 0.4rem 0.6rem;
+}
+
+.floorplan-popover-facts dt {
+	color: var(--text-muted);
+}
+
+.floorplan-popover-facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.floorplan-popover-section {
+	margin: 0.4rem 0.6rem;
+}
+
+.floorplan-popover-section h4 {
+	margin: 0 0 0.15rem;
+	font-size: var(--font-size-sm);
+	font-weight: 500;
+	color: var(--text-muted);
+}
+
+.floorplan-popover-section ul {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.floorplan-popover-section li {
+	display: flex;
+	align-items: baseline;
+	gap: 0.4rem;
+}
+
+.floorplan-popover-more {
+	color: var(--text-muted);
+}
+
+.floorplan-popover-select {
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--link);
+	text-align: left;
+}
+
+.floorplan-popover-select:hover {
+	text-decoration: underline;
+}
+
+.floorplan-popover-page {
+	display: block;
+	padding: 0.4rem 0.6rem;
+	border-top: 1px solid var(--border);
 }
 
 /* Scrolls on its own when the ports do not fit; the page stays put. */
@@ -5547,6 +5713,7 @@ tbody .plan-button:hover {
 }
 
 .rack-u-device {
+	position: relative;
 	background-color: var(--bg-raised);
 }
 
@@ -5554,22 +5721,25 @@ tbody .plan-button:hover {
 	background-color: var(--bg-hover);
 }
 
-/* Back side of a full-depth device (NetBox-style diagonal stripes). */
+/* Back side of a full-depth device: broad neutral hatching, slanted against
+   the fine lines of a shelf reserve. */
 .rack-u-device-rear,
 .rack-u-device-rear:hover {
 	background-image: repeating-linear-gradient(
-		-45deg,
-		transparent 0 5px,
-		rgba(225, 71, 71, 0.35) 5px 7px
+		45deg,
+		transparent 0 4px,
+		color-mix(in srgb, var(--text) 10%, transparent) 4px 8px
 	);
 }
 
 /* Drag and drop: move a device to free U, or onto another to swap. */
-.rack-u-movable {
+.rack-u-movable,
+.device-movable {
 	cursor: grab;
 }
 
-.rack-u-dragging {
+.rack-u-dragging,
+.device-dragging {
 	opacity: 0.45;
 }
 
@@ -5579,12 +5749,83 @@ tbody .plan-button:hover {
 	outline-offset: -2px;
 }
 
+/* Swap the rack rejects; also covers hover and the rear stripes. */
+.rack-u-device.rack-drop-swap-invalid {
+	background-color: var(--error-bg);
+	background-image: none;
+	outline: 2px dashed var(--error);
+	outline-offset: -2px;
+}
+
 /* Unracked devices list while a racked or shelved device is dragged over it. */
 .rack-drop-unrack {
 	outline: 2px dashed var(--primary);
 	outline-offset: 0.25rem;
 	border-radius: 0.3rem;
 	background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.device-drag {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.device-drag-handle {
+	display: inline-flex;
+	color: var(--text-muted);
+}
+
+.device-drag:not(.device-movable) .device-drag-handle {
+	visibility: hidden;
+}
+
+.device-movable:hover .device-drag-handle {
+	color: var(--text);
+}
+
+/* Employee page: covers each section that takes the dragged device. */
+.device-drop {
+	position: relative;
+}
+
+.device-drop-area {
+	position: absolute;
+	inset: -0.25rem;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+	border: 2px dashed var(--primary-text);
+	border-radius: 0.3rem;
+	background-color: color-mix(in srgb, var(--primary-tint) 70%, transparent);
+}
+
+.device-drop-area > span {
+	padding: 0.3rem 0.75rem;
+	border-radius: 0.3rem;
+	background-color: var(--bg-raised);
+	font-weight: 600;
+}
+
+.device-drop-blocked {
+	border-color: var(--border-strong);
+	background-color: color-mix(in srgb, var(--bg-raised) 75%, transparent);
+}
+
+.device-drop-blocked > span {
+	color: var(--text-secondary);
+}
+
+.device-drop-over {
+	border-style: solid;
+	background-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.device-drop-over > span {
+	background-color: var(--primary);
+	color: var(--primary-contrast);
 }
 
 .rack-drop-preview {
@@ -5644,6 +5885,33 @@ tbody .plan-button:hover {
 	text-overflow: ellipsis;
 	flex-shrink: 2;
 	min-width: 0;
+}
+
+/* Role glyph, sized by the text so it fits screen and print rows. */
+.rack-role-icon {
+	flex-shrink: 0;
+	color: var(--text-secondary);
+}
+
+.rack-role-icon svg {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	vertical-align: -0.15em;
+}
+
+.rack-dev .rack-role-icon {
+	display: flex;
+}
+
+.rack-shelf-device-name .rack-role-icon {
+	margin-right: 0.25em;
+}
+
+.rack-u-device-rear .rack-role-icon {
+	padding: 1px;
+	border-radius: 3px;
+	background-color: var(--bg-raised);
 }
 
 .rack-u-device-rear .rack-dev-name {
@@ -5907,6 +6175,7 @@ a.rack-shelf-plate:hover {
 }
 
 .rack-shelf-device {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	flex-shrink: 1;
@@ -5986,6 +6255,211 @@ a.rack-shelf-plate:hover {
 	background-color: var(--error-bg);
 }
 
+/* One line of chips: they shrink to a readable width before any gives way. */
+.rack-shelf-devices-line {
+	flex-wrap: nowrap;
+}
+
+.rack-shelf-devices-line .rack-shelf-device {
+	min-width: 5rem;
+}
+
+/* The shelf's own name keeps its room next to them. */
+.rack-shelf-plate:has(+ .rack-shelf-devices-line) {
+	flex-shrink: 0;
+	max-width: 50%;
+}
+
+.rack-shelf-device[hidden],
+.rack-shelf-more[hidden] {
+	display: none;
+}
+
+/* "+N": the devices that do not fit on the shelf. */
+.rack-shelf-more {
+	flex-shrink: 0;
+}
+
+.rack-shelf-more button {
+	min-width: 2rem;
+	padding: 0.15rem 0.35rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 0.2rem;
+	background-color: var(--bg-raised);
+	color: var(--text);
+	font-size: var(--font-size-sm);
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.rack-shelf-more button:hover,
+.rack-shelf-more button[aria-expanded='true'] {
+	background-color: var(--bg-hover);
+}
+
+.rack-shelf-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rack-shelf-list li {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding-block: 0.25rem;
+}
+
+.rack-shelf-list li + li {
+	border-top: 1px solid var(--border);
+}
+
+.rack-shelf-list-device {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* Info button of a device: shown on hover or focus, always on touch. */
+.rack-info-btn {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	padding: 0.15rem;
+	border: 0;
+	border-radius: 0.2rem;
+	background: transparent;
+	color: var(--text-muted);
+	opacity: 0;
+}
+
+.rack-info-btn:hover,
+.rack-info-btn:focus-visible,
+.rack-info-btn[aria-expanded='true'] {
+	color: var(--text);
+}
+
+.rack-u-device:hover .rack-info-btn,
+.rack-u-device:focus-within .rack-info-btn,
+.rack-shelf-device:hover .rack-info-btn,
+.rack-shelf-device:focus-within .rack-info-btn,
+.rack-info-btn[aria-expanded='true'] {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.rack-info-btn {
+		opacity: 1;
+	}
+}
+
+.rack-u-device > .rack-info-btn {
+	position: absolute;
+	top: 50%;
+	right: 0.2rem;
+	transform: translateY(-50%);
+	background-color: var(--bg-raised);
+}
+
+/* Lies over the end of the label, so a chip is no wider than without it. */
+.rack-shelf-device .rack-info-btn {
+	position: absolute;
+	top: 50%;
+	right: 1.2rem;
+	transform: translateY(-50%);
+	padding: 0.05rem;
+	background-color: var(--bg-raised);
+}
+
+/* Always shown on touch: the label keeps clear of it. */
+@media (hover: none) {
+	.rack-u-device:has(> .rack-info-btn) .rack-dev {
+		padding-inline: 1.5rem;
+	}
+
+	.rack-shelf-device:has(.rack-info-btn) .rack-shelf-device-link {
+		padding-right: 1.1rem;
+	}
+}
+
+/* Device popover of the rack page, in the top layer; shares the floor-plan
+   popover's look. */
+.rack-device-popover {
+	position: fixed;
+	inset: auto;
+	width: min(22rem, calc(100vw - 1rem));
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	color: var(--text);
+}
+
+.rack-device-popover .floorplan-popover-title {
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.rack-device-popover .floorplan-popover-title > a {
+	color: var(--link);
+	font-weight: 600;
+}
+
+.rack-device-popover .floorplan-popover-body {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding: 0.4rem 0.6rem;
+}
+
+.rack-device-popover .floorplan-popover-body > * {
+	flex-shrink: 0;
+	margin: 0;
+}
+
+.rack-device-popover dl {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0.15rem 0.6rem;
+}
+
+.rack-device-popover dt {
+	color: var(--text-muted);
+}
+
+.rack-device-popover dd {
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.rack-device-popover h5 {
+	margin: 0 0 0.2rem;
+	color: var(--text-muted);
+	font-size: inherit;
+	font-weight: 500;
+}
+
+.rack-device-connections {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rack-device-connections li {
+	display: grid;
+	grid-template-columns: minmax(3rem, 30%) minmax(0, 1fr);
+	gap: 0.6rem;
+	padding-block: 0.2rem;
+	overflow-wrap: anywhere;
+}
+
+.rack-device-connections li + li {
+	border-top: 1px solid var(--border);
+}
+
 .rack-shelf-device-actions {
 	display: none;
 	position: absolute;
@@ -6036,20 +6510,13 @@ a.rack-shelf-plate:hover {
 }
 
 .breadcrumbs li + li::before {
-	content: "›";
+	content: '›';
 	margin-right: 0.35rem;
 	color: var(--text-muted);
 }
 
-.breadcrumbs [aria-current="page"] {
+.breadcrumbs [aria-current='page'] {
 	color: var(--text-secondary);
-}
-
-/* Shared controls of the cross-integration matching page. */
-.link-board-hint {
-	margin: 0 0 0.5rem;
-	color: var(--text-muted);
-	font-size: var(--font-size-sm);
 }
 
 .link-board-detail {
@@ -6058,8 +6525,7 @@ a.rack-shelf-plate:hover {
 	font-size: var(--font-size-sm);
 }
 
-/* Cross-integration matching: conex objects as rows, one column per
-   integration with a combobox per cell; drafts until the sticky footer saves. */
+/* Links table: conex objects as rows, one column per integration. */
 .matching-heading {
 	flex: 1 1 16rem;
 	min-width: 0;
@@ -6073,16 +6539,6 @@ a.rack-shelf-plate:hover {
 	margin: 0;
 	padding-bottom: 0;
 	border-bottom: none;
-}
-
-.matching-tenant-hint {
-	margin: 0;
-}
-
-.matching-toolbar .link-board-search {
-	flex: 0 1 16rem;
-	width: auto;
-	min-width: 10rem;
 }
 
 /* No inner scrolling: the table, the external objects below it and the page
@@ -6123,11 +6579,6 @@ a.rack-shelf-plate:hover {
 
 .matching-table thead th:last-child {
 	border-top-right-radius: 0.5rem;
-}
-
-.matching-table tfoot td {
-	background-color: var(--bg-raised);
-	font-size: var(--font-size-sm);
 }
 
 .matching-table th,
@@ -6217,244 +6668,251 @@ a.rack-shelf-plate:hover {
 	color: var(--text-muted);
 }
 
-.matching-col {
-	min-width: 17rem;
+/* Counterparts read as text; a click turns the cell into a picker. */
+/* Opening a cell's picker must not move the others: a click on one of them
+   closes it between press and release. */
+.app-content .link-table {
+	min-width: 44rem;
+	table-layout: fixed;
 }
 
-.matching-col-head {
+.link-table tbody tr:has(.matching-object) {
+	height: 3.4rem;
+}
+
+.link-cell,
+.link-picker {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.35rem 0.6rem;
-}
-
-.matching-col-title {
-	font-weight: 600;
-}
-
-.matching-col-count {
-	color: var(--text-muted);
-	font-size: var(--font-size-sm);
-	font-weight: 400;
-	font-variant-numeric: tabular-nums;
-}
-
-.matching-col-bar {
-	height: 0.2rem;
-	margin-top: 0.4rem;
-	overflow: hidden;
-	border-radius: 999px;
-	background-color: var(--bg-hover);
-}
-
-.matching-col-bar > div {
-	height: 100%;
-	border-radius: inherit;
-	background-color: var(--primary);
-	transition: width 0.2s ease;
-}
-
-.matching-suggest-all {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	margin-left: auto;
-	padding: 0.1rem 0.5rem;
-	border: 1px dashed var(--link);
-	border-radius: 999px;
-	background-color: transparent;
-	color: var(--link);
-	font-size: var(--font-size-sm);
-	font-weight: 600;
-}
-
-.matching-suggest-all:hover {
-	border-style: solid;
-	background-color: color-mix(in srgb, var(--link) 12%, transparent);
-}
-
-.matching-pick {
-	display: flex;
-	align-items: center;
-	gap: 0.25rem;
-}
-
-.matching-pick .combobox {
-	flex: 1 1 auto;
-}
-
-.matching-pick .combobox-input {
-	padding-block: 0.3rem;
-}
-
-/* Linked cells read as values, open ones as empty inputs. */
-.matching-pick:has(.combobox-input:placeholder-shown) .combobox-input {
-	border-style: dashed;
-}
-
-.matching-pick.ignored .combobox-input {
-	color: var(--text-muted);
-	font-style: italic;
-}
-
-/* The built-in "ignore" entry (the only one with an icon) reads as muted. */
-.matching-pick .combobox-option:has(.combobox-option-icon) {
-	color: var(--text-muted);
-}
-
-/* Unsaved cell: accent bar on the left edge and an accent border. */
-.matching-cell.changed {
-	box-shadow: inset 3px 0 0 var(--primary);
-}
-
-.matching-cell.changed .combobox-input {
-	border-color: var(--primary);
-}
-
-.matching-suggestion {
-	display: flex;
-	align-items: center;
-	gap: 0.15rem;
-	margin-top: 0.3rem;
-}
-
-.matching-suggestion-accept {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.35rem;
-	min-width: 0;
-	max-width: 100%;
-	padding: 0.15rem 0.5rem;
-	border: 1px dashed var(--link);
-	border-radius: 0.3rem;
-	background-color: color-mix(in srgb, var(--link) 8%, transparent);
-	color: var(--link);
-	font-size: var(--font-size-sm);
-	text-align: left;
-}
-
-.matching-suggestion-accept:hover:not(:disabled) {
-	border-style: solid;
-	background-color: color-mix(in srgb, var(--link) 16%, transparent);
-}
-
-.matching-suggestion-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--text);
-}
-
-.matching-suggestion-via {
-	flex: none;
-	opacity: 0.85;
-}
-
-.matching-suggestion .icon-btn {
-	padding: 0.2rem;
-}
-
-.matching-footer {
-	position: sticky;
-	bottom: 0;
-	z-index: 3;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.5rem 1rem;
-	margin-top: 0.75rem;
-	padding: 0.6rem 0;
-	border-top: 1px solid var(--border);
-	background-color: var(--bg-base);
-}
-
-.matching-summary {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.4rem;
-	padding: 0.2rem 0.7rem;
-	border: 1px solid var(--warning);
-	border-radius: 999px;
-	color: var(--warning);
-	background-color: color-mix(in srgb, var(--warning) 10%, transparent);
-	font-size: var(--font-size-sm);
-	font-weight: 600;
-}
-
-.matching-summary.complete {
-	border-color: var(--success);
-	color: var(--success);
-	background-color: color-mix(in srgb, var(--success) 10%, transparent);
-}
-
-.matching-footer-actions {
-	display: inline-flex;
-	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.5rem;
 }
 
-/* External-only objects, grouped by integration: they have no row to match. */
-.matching-external {
-	margin-top: 1.5rem;
-	/* `#<level>/external` scrolls here: keep the heading below the top bar. */
-	scroll-margin-top: var(--topbar-height);
-}
-
-.matching-external h3 {
-	margin: 0 0 0.25rem;
-}
-
-.matching-external-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-	gap: 1rem;
-	align-items: start;
-}
-
-.matching-external-col {
+.link-picker {
 	min-width: 0;
-	padding: 0.6rem 0.8rem;
+	margin: 0;
+	padding: 0;
+	border: none;
+}
+
+.link-picker .combobox {
+	flex: 1 1 auto;
+}
+
+.link-cell-value {
+	min-width: 0;
+	margin-left: -0.4rem;
+	padding: 0.1rem 0.4rem;
+	border-color: transparent;
+	background-color: transparent;
+	font-weight: 400;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+.link-cell-value:disabled {
+	opacity: 1;
+	cursor: default;
+}
+
+/* Integrations page: one tile per system, both a filter and its sync button. */
+.source-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+	gap: 0.75rem;
+	margin-bottom: 1rem;
+}
+
+.source-tile {
+	display: flex;
+	align-items: center;
 	border: 1px solid var(--border);
 	border-radius: 0.5rem;
 	background-color: var(--bg-surface);
 }
 
-.matching-external-col h4 {
+.source-tile.selected {
+	border-color: var(--primary);
+	box-shadow: 0 0 0 1px var(--primary);
+}
+
+.source-tile-main {
+	flex: 1 1 auto;
 	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.2rem;
+	min-width: 0;
+	padding: 0.6rem 0.8rem;
+	border-color: transparent;
+	background-color: transparent;
+	font-weight: 400;
+	text-align: left;
+}
+
+.source-tile-name {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.source-tile .integration-sync-btn {
+	margin-right: 0.6rem;
+	padding: 0.45rem;
+}
+
+.integrations-workspace .toolbar-row .field {
+	display: flex;
+	align-items: center;
+}
+
+.show-completed {
+	display: inline-flex;
 	align-items: center;
 	gap: 0.4rem;
-	margin: 0 0 0.4rem;
 }
 
-.matching-external-item {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.25rem 0.5rem;
-	padding: 0.2rem 0;
+/* Open issues: the object left, one line per integration right. */
+.issue-bulk {
+	margin-bottom: 0.75rem;
 }
 
-.matching-external-item + .matching-external-item {
+.issue-list {
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background-color: var(--bg-surface);
+}
+
+.issue-list + .issue-list {
+	margin-top: 0.75rem;
+}
+
+.issue-group {
+	display: grid;
+	grid-template-columns: minmax(10rem, 1fr) minmax(0, 3.5fr);
+	gap: 0.25rem 1rem;
+	padding: 0.5rem 0.75rem;
+}
+
+.issue-group + .issue-group {
 	border-top: 1px solid var(--border);
 }
 
-.matching-external-item.inactive {
-	color: var(--text-muted);
-}
-
-.matching-external-name {
-	flex: 1 1 10rem;
+.issue-object {
 	min-width: 0;
+	padding-top: 0.3rem;
+	overflow-wrap: anywhere;
 }
 
-.matching-external-col .btn-small {
-	margin-top: 0.4rem;
+.issue-object > a {
+	font-weight: 600;
 }
 
-.integration-report .row-actions .icon-btn {
-	padding: 0.45rem;
+.issue-object > small {
+	display: block;
+}
+
+.app-content .issue-group > ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.issue-line {
+	display: grid;
+	grid-template-columns: 7rem minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
+	min-height: 2.25rem;
+	padding: 0.2rem 0;
+}
+
+.issue-line + .issue-line {
+	border-top: 1px dashed var(--border);
+}
+
+.issue-provider {
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+}
+
+.issue-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.issue-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+}
+
+.issue-panel {
+	grid-column: 1 / -1;
+	display: grid;
+	gap: 0.6rem;
+	padding: 0.6rem 0.75rem;
+	border-radius: 0.4rem;
+	background-color: var(--bg-raised);
+}
+
+.issue-values {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.75rem;
+	overflow-wrap: anywhere;
+}
+
+.issue-values small {
+	display: block;
+}
+
+.issue-match {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.issue-match .combobox {
+	flex: 1 1 14rem;
+	max-width: 28rem;
+}
+
+.completed-list {
+	margin-top: 1.5rem;
+}
+
+@media (max-width: 48rem) {
+	.issue-group {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.issue-line {
+		grid-template-columns: 5rem minmax(0, 1fr);
+	}
+
+	.issue-line > .issue-buttons {
+		grid-column: 2;
+	}
+}
+
+/* Last write with its Undo; stays in view while the list scrolls. */
+.write-status {
+	position: sticky;
+	bottom: 0.75rem;
+	z-index: 3;
+}
+
+.write-status-bar {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	width: fit-content;
+	margin: 1rem auto 0;
+	padding: 0.4rem 0.8rem;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background-color: var(--bg-raised);
 }
 
 /* Changelog before/after table: changed values tinted red (old) / green (new). */
@@ -6673,12 +7131,12 @@ a.rack-shelf-plate:hover {
 	width: 0;
 }
 
-.terra-picker select:has(option[value=""]:checked),
-.terra-picker option[value=""] {
+.terra-picker select:has(option[value='']:checked),
+.terra-picker option[value=''] {
 	color: var(--text-muted);
 }
 
-.terra-picker option:not([value=""]) {
+.terra-picker option:not([value='']) {
 	color: var(--text);
 }
 
@@ -6734,7 +7192,7 @@ a.rack-shelf-plate:hover {
 	}
 
 	.terra-review td.terra-number::before {
-		content: attr(data-label) " ";
+		content: attr(data-label) ' ';
 		color: var(--text-secondary);
 		font-size: var(--font-size-sm);
 	}
@@ -6786,7 +7244,7 @@ a.rack-shelf-plate:hover {
 }
 
 .integration-card-link::after {
-	content: "";
+	content: '';
 	position: absolute;
 	inset: 0;
 	border-radius: inherit;
@@ -7067,11 +7525,6 @@ a.rack-shelf-plate:hover {
 }
 
 /* "Data as of …" shares the header row (right-aligned) instead of taking its own. */
-.page-header-asof {
-	margin-left: auto;
-	white-space: nowrap;
-}
-
 /* User settings: flat key-value groups stacked with horizontal rules, like the
    detail pages' spec sheets — no cards. */
 .settings-page {
@@ -7105,6 +7558,22 @@ a.rack-shelf-plate:hover {
 	align-self: center;
 }
 
+.settings-passkeys {
+	max-width: 28rem;
+	list-style: none;
+	margin: 0 0 0.75rem;
+	padding: 0;
+}
+
+.settings-passkeys li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.4rem 0;
+	border-bottom: 1px solid var(--border);
+}
+
 .settings-icon-auth {
 	color: var(--success);
 }
@@ -7115,10 +7584,6 @@ a.rack-shelf-plate:hover {
 
 .settings-icon-view-as {
 	color: var(--warning);
-}
-
-.settings-icon-tours {
-	color: var(--primary);
 }
 
 @media (max-width: 30rem) {
@@ -7141,6 +7606,15 @@ a.rack-shelf-plate:hover {
 .integration-settings-section {
 	padding: 1rem;
 	margin: 0 0 1rem;
+}
+
+/* Sections inside a form are spaced by its gap alone, matching those outside. */
+.app-content .integration-settings > .form-stacked {
+	gap: 1rem;
+}
+
+.integration-settings > .form-stacked > .integration-settings-section {
+	margin-bottom: 0;
 }
 
 .integration-settings-section h3 {
@@ -7193,6 +7667,90 @@ a.rack-shelf-plate:hover {
 	flex-direction: column;
 	gap: 1rem;
 	margin: 0.6rem 0;
+}
+
+/* Search over the panels; its results float over the stage. */
+.drawn-plan-search {
+	position: relative;
+}
+
+.drawn-plan-search-field {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.drawn-plan-search-field > svg {
+	flex: none;
+	color: var(--text-muted);
+}
+
+.drawn-plan-search-field input {
+	width: 100%;
+	min-width: 0;
+}
+
+.drawn-plan-search-results {
+	position: absolute;
+	top: calc(100% + 0.25rem);
+	left: 0;
+	z-index: 5;
+	width: max(100%, 20rem);
+	max-width: calc(100vw - 2rem);
+	max-height: min(24rem, 60vh);
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: 0.25rem;
+	background-color: var(--bg-raised);
+	border: 1px solid var(--border);
+	border-radius: 0.35rem;
+	box-shadow: var(--shadow);
+}
+
+.drawn-plan-search-floor {
+	padding: 0.3rem 0.4rem 0.1rem;
+	font-size: var(--font-size-sm);
+	font-weight: 700;
+	color: var(--text-muted);
+}
+
+.drawn-plan-search-option {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.25rem 0.4rem;
+	border-radius: 0.35rem;
+	color: var(--text);
+	text-decoration: none;
+}
+
+.drawn-plan-search-option[aria-selected='true'] {
+	background-color: var(--bg-hover);
+}
+
+.drawn-plan-search-option > svg {
+	flex: none;
+	color: var(--text-muted);
+}
+
+.drawn-plan-search-label,
+.drawn-plan-search-detail {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.drawn-plan-search-detail {
+	margin-left: auto;
+	padding-left: 0.5rem;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+}
+
+.drawn-plan-search-note {
+	padding: 0.25rem 0.4rem;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
 }
 
 .drawn-plan-panel {
@@ -7344,7 +7902,7 @@ a.rack-shelf-plate:hover {
 	flex: 1;
 }
 
-.drawn-plan-layer[aria-pressed="false"] {
+.drawn-plan-layer[aria-pressed='false'] {
 	color: var(--text-muted);
 }
 
@@ -7365,7 +7923,7 @@ a.rack-shelf-plate:hover {
 	border-radius: 0.15rem;
 }
 
-.drawn-plan-layer[aria-pressed="false"] .drawn-plan-swatch {
+.drawn-plan-layer[aria-pressed='false'] .drawn-plan-swatch {
 	opacity: 0.35;
 }
 
@@ -7411,6 +7969,10 @@ a.rack-shelf-plate:hover {
 		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
 		gap: 1rem 1.5rem;
 		margin-bottom: 0;
+	}
+
+	.drawn-plan-search {
+		grid-column: 1 / -1;
 	}
 
 	/* Side by side here; the gap separates the sections. */
@@ -8271,6 +8833,148 @@ a.drawn-plan-name:hover {
 	color: var(--error);
 }
 
+.drawn-plan-action:disabled {
+	background: none;
+	color: var(--text-muted);
+	opacity: 0.5;
+}
+
+/* Align and distribute, over the other actions of several items. */
+.drawn-plan-card-arrange {
+	position: static;
+}
+
+/* A catalog tile's key, in its corner. */
+.drawn-plan-tile-key {
+	position: absolute;
+	top: 0.2rem;
+	right: 0.2rem;
+	background-color: var(--bg-surface);
+}
+
+/* Repeat and numbering: a corner of the stage, beside the preview. */
+.drawn-plan-card.drawn-plan-bulk {
+	top: 0.75rem;
+	right: 0.75rem;
+	width: min(20rem, calc(100% - 1.5rem));
+	max-height: calc(100% - 1.5rem);
+}
+
+.drawn-plan-card.drawn-plan-bulk-left {
+	right: auto;
+	left: 3.75rem;
+}
+
+.drawn-plan-bulk > * {
+	flex: none;
+}
+
+/* Phones: below the top of the stage, so part of the preview stays visible. */
+@media (max-width: 36rem) {
+	.drawn-plan-card.drawn-plan-bulk {
+		top: auto;
+		bottom: 0.5rem;
+		max-height: 70%;
+	}
+}
+
+/* Over the page's inline forms. */
+.drawn-plan-card .drawn-plan-bulk-form {
+	display: flex;
+	flex-direction: column;
+	flex-wrap: nowrap;
+	align-items: stretch;
+	gap: 0.5rem;
+	padding: 0 0.65rem;
+}
+
+/* The actions stay in reach while a short panel scrolls. */
+.drawn-plan-bulk-form .modal-actions {
+	position: sticky;
+	bottom: 0;
+	flex-wrap: wrap;
+	margin: 0 -0.65rem;
+	padding: 0.45rem 0.65rem;
+	background-color: var(--bg-surface);
+}
+
+.drawn-plan-bulk-form .floorplan-inspector label.drawn-plan-bulk-check {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.drawn-plan-bulk-form .floorplan-inspector .drawn-plan-bulk-check input {
+	flex: none;
+	width: 1rem;
+	margin: 0;
+}
+
+/* Too long for half the panel. */
+.drawn-plan-bulk-form .floorplan-inspector .drawn-plan-bulk-wide {
+	grid-column: 1 / -1;
+}
+
+.drawn-plan-bulk-note {
+	margin: 0;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+}
+
+.drawn-plan-bulk-list {
+	flex: none;
+	max-height: 9rem;
+	margin: 0;
+	padding: 0 0 0 1.8rem;
+	overflow-y: auto;
+	font-size: var(--font-size-sm);
+}
+
+.drawn-plan-bulk-list li span {
+	overflow-wrap: anywhere;
+}
+
+.drawn-plan-bulk-list li span + span {
+	margin-left: 0.6rem;
+	color: var(--text-muted);
+}
+
+.drawn-plan-bulk-list li[data-status='used'],
+.drawn-plan-bulk-list li[data-status='ambiguous'] {
+	color: var(--error);
+}
+
+.drawn-plan-bulk-ghost polygon {
+	fill: color-mix(in srgb, var(--primary) 18%, transparent);
+	stroke: var(--primary);
+	stroke-width: 1.5px;
+	stroke-dasharray: 4 3;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+
+.drawn-plan-bulk-blocked polygon {
+	fill: color-mix(in srgb, var(--error) 18%, transparent);
+	stroke: var(--error);
+}
+
+.drawn-plan-bulk-label {
+	fill: var(--text);
+	stroke: var(--bg-surface);
+	stroke-width: 3px;
+	paint-order: stroke;
+	vector-effect: non-scaling-stroke;
+	font-weight: 600;
+	text-anchor: middle;
+	dominant-baseline: central;
+	pointer-events: none;
+}
+
+.drawn-plan-bulk-label[data-status='used'],
+.drawn-plan-bulk-label[data-status='ambiguous'] {
+	fill: var(--error);
+}
+
 /* Pick up and demolish: what a click would take lights up. */
 .drawn-plan-demolishing .editable,
 .drawn-plan-demolishing .floorplan-marker-editing,
@@ -8387,7 +9091,7 @@ a.drawn-plan-name:hover {
 	cursor: pointer;
 }
 
-.drawn-plan-tile[draggable="true"] {
+.drawn-plan-tile[draggable='true'] {
 	cursor: grab;
 }
 
@@ -8958,7 +9662,7 @@ button.billing-cell-button:hover {
 
 .bundle-rule-or::before,
 .bundle-rule-or::after {
-	content: "";
+	content: '';
 	flex: 1 1 auto;
 	border-top: 1px solid var(--border);
 }
@@ -9422,106 +10126,8 @@ span.bundle-rule-op {
 	transition: transform 150ms ease;
 }
 
-[aria-expanded="true"] > .dropdown-caret {
+[aria-expanded='true'] > .dropdown-caret {
 	transform: rotate(180deg);
-}
-
-/* Guided tour (`app/tour.tsx`): a full-viewport modal dialog holding the
-   dimmed backdrop, with a cut-out around the highlighted element, and the
-   step card next to it. */
-dialog.tour {
-	position: fixed;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	max-width: none;
-	max-height: none;
-	margin: 0;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	color: var(--text);
-	overflow: hidden;
-}
-
-dialog.tour::backdrop {
-	background: transparent;
-}
-
-.tour-backdrop {
-	position: fixed;
-	inset: 0;
-	background: rgba(0, 0, 0, 0.55);
-}
-
-.tour-backdrop.tour-spotlight {
-	inset: auto;
-	background: transparent;
-	border-radius: 6px;
-	outline: 2px solid var(--primary);
-	box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.55);
-	transition:
-		left 200ms ease,
-		top 200ms ease,
-		width 200ms ease,
-		height 200ms ease;
-}
-
-.tour-card {
-	position: fixed;
-	width: min(22rem, calc(100vw - 1rem));
-	padding: 1rem;
-	background: var(--bg-surface);
-	border: 1px solid var(--border);
-	border-radius: 8px;
-	box-shadow: var(--shadow);
-}
-
-.tour-card h3 {
-	margin: 0 0 0.4rem;
-	font-size: var(--font-size-lg);
-}
-
-.tour-card p {
-	margin: 0 0 0.6rem;
-}
-
-.tour-card .tour-progress {
-	margin-bottom: 0.25rem;
-	color: var(--text-muted);
-	font-size: var(--font-size-sm);
-}
-
-/* A sidebar entry the tour shows as hovered, hover actions included. */
-.app-sidebar .nav-sidebar-item.tour-hover {
-	background: var(--nav-sidebar-hover-bg);
-}
-
-.app-sidebar .nav-sidebar-item.tour-hover .nav-sidebar-action {
-	opacity: 1;
-}
-
-/* The pointer as if on its first action, the add button. */
-.app-sidebar .nav-sidebar-item.tour-hover .nav-sidebar-action:first-of-type:not(:disabled) {
-	border-color: var(--nav-sidebar-border);
-	background-color: var(--primary-tint);
-	color: inherit;
-}
-
-.tour-actions {
-	display: flex;
-	gap: 0.4rem;
-	margin-top: 0.8rem;
-}
-
-.tour-actions .tour-skip {
-	margin-left: auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.tour-backdrop.tour-spotlight {
-		transition: none;
-	}
 }
 
 /* ---------------------------------------------------------------------------
@@ -9558,7 +10164,7 @@ dialog.tour::backdrop {
 	transition: transform 150ms ease;
 }
 
-.doc-template-section-toggle[aria-expanded="true"] svg {
+.doc-template-section-toggle[aria-expanded='true'] svg {
 	transform: rotate(90deg);
 }
 
@@ -9867,7 +10473,7 @@ dialog.tour::backdrop {
 	grid-template-columns: auto minmax(0, 14rem);
 }
 
-.document-texts-actions button[aria-pressed="true"] {
+.document-texts-actions button[aria-pressed='true'] {
 	border-color: var(--primary);
 	background-color: var(--bg-hover);
 }
@@ -10006,4 +10612,144 @@ dialog.tour::backdrop {
 
 .markdown-editor-menu code {
 	color: var(--text-muted);
+}
+
+/* Subnet occupancy: bar with the free share in text. */
+.subnet-usage {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	white-space: nowrap;
+	--usage-color: var(--primary);
+}
+
+.subnet-usage-high {
+	--usage-color: var(--warning);
+}
+
+.subnet-usage-full {
+	--usage-color: var(--red);
+}
+
+.subnet-usage-bar {
+	width: 6rem;
+	height: 0.45rem;
+	overflow: hidden;
+	border-radius: 999px;
+	background-color: var(--bg-hover);
+}
+
+.subnet-usage-bar > span {
+	display: block;
+	height: 100%;
+	background-color: var(--usage-color);
+}
+
+.subnet-free-blocks {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+	margin: 0.5rem 0 0;
+}
+
+/* One cell per address of a small IPv4 subnet. */
+.ip-grid-section {
+	margin: 1.1rem 0;
+}
+
+.ip-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(2.1rem, 1fr));
+	gap: 2px;
+	max-width: 72rem;
+}
+
+.ip-cell {
+	min-width: 0;
+	padding: 0.15rem 0;
+	border: 1px solid var(--border);
+	border-radius: 0.2rem;
+	background-color: var(--bg-surface);
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+	font-weight: 400;
+	text-align: center;
+}
+
+button.ip-cell:disabled {
+	opacity: 1;
+	cursor: default;
+}
+
+button.ip-cell:not(:disabled):hover {
+	border-color: var(--text);
+	color: var(--text);
+}
+
+.ip-cell-used,
+button.ip-cell-used:disabled {
+	border-color: var(--primary);
+	background-color: var(--primary);
+	color: var(--primary-contrast);
+}
+
+.ip-cell-gateway,
+button.ip-cell-gateway:disabled {
+	border-color: var(--secondary);
+	background-color: var(--secondary);
+	color: var(--secondary-contrast);
+}
+
+.ip-cell-issue,
+button.ip-cell-issue:disabled {
+	border-color: var(--warning);
+	background-color: color-mix(in srgb, var(--warning) 30%, var(--bg-surface));
+	color: var(--text);
+}
+
+.ip-cell-dhcp {
+	background-color: color-mix(in srgb, var(--link) 22%, var(--bg-surface));
+}
+
+.ip-cell-static {
+	background-color: color-mix(in srgb, var(--primary) 22%, var(--bg-surface));
+}
+
+.ip-cell-reserved,
+.ip-cell-subnet {
+	background-color: var(--bg-hover);
+}
+
+.ip-cell-subnet {
+	border-style: dashed;
+	border-color: var(--border-strong);
+}
+
+.ip-cell-unusable {
+	border-color: transparent;
+	background-color: transparent;
+}
+
+.ip-grid-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 1rem;
+	margin: 0.5rem 0 0;
+	padding: 0;
+	list-style: none;
+	color: var(--text-secondary);
+	font-size: var(--font-size-sm);
+}
+
+.ip-grid-legend li {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.ip-grid-legend .ip-cell {
+	width: 0.8rem;
+	height: 0.8rem;
+	padding: 0;
 }

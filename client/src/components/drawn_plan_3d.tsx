@@ -47,7 +47,7 @@ import {
 } from './drawn_plan_scene'
 import type { Walk } from './drawn_plan_walk'
 import { InlineError } from './feedback'
-import { isOutlet, type OutletPlacement, OutletPopover } from './floorplan_outlet'
+import { isPlainClick, labelTarget, type PlanTarget, placementTarget } from './floorplan_details'
 import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './plan_markers'
 import { typingIn } from './zoom_viewport'
 
@@ -226,11 +226,12 @@ function sceneColors(host: HTMLElement): SceneColors {
 	return colors
 }
 
-/** An outlet's open popover, at its marker in fractions of the view (0..1). */
-interface OpenOutlet {
-	placement: OutletPlacement
+/** The open popover, at its marker or label in fractions of the view (0..1). */
+export interface Open3dPopover {
+	target: PlanTarget
 	x: number
 	y: number
+	trigger: HTMLElement
 }
 
 /** Everything the view sets up once its container is in the page. */
@@ -585,9 +586,11 @@ export default function DrawnPlan3D(props: {
 	reference_opacity: number | null
 	/** Extra controls in the bar. */
 	bar?: JSX.Element
+	/** Renders the popover of a clicked marker or label. */
+	popover: (open: Open3dPopover, on_close: () => void) => JSX.Element
 }): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
-	const [outlet, setOutlet] = createSignal<OpenOutlet | null>(null)
+	const [popover, setPopover] = createSignal<Open3dPopover | null>(null)
 	let host: HTMLDivElement | undefined
 	let viewer: Viewer | undefined
 	/** Read from the theme once: reading forces style recalculations. */
@@ -618,7 +621,7 @@ export default function DrawnPlan3D(props: {
 		if (!viewer || !cubeTurn) {
 			return
 		}
-		setOutlet(null)
+		setPopover(null)
 		const at = new Spherical().setFromVector3(
 			new Vector3().subVectors(viewer.camera.position, viewer.controls.target),
 		)
@@ -657,7 +660,7 @@ export default function DrawnPlan3D(props: {
 			;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
 			setCubeDragging(true)
 			cubeTurn?.stop()
-			setOutlet(null)
+			setPopover(null)
 		}
 		cubePress.x = e.clientX
 		cubePress.y = e.clientY
@@ -709,7 +712,7 @@ export default function DrawnPlan3D(props: {
 		walk.stop()
 		walk = undefined
 		setWalking(false)
-		setOutlet(null)
+		setPopover(null)
 		const target = new Vector3(x, 0, z)
 		camera.position.copy(orbitOffset).add(target)
 		controls.target.copy(target)
@@ -740,7 +743,7 @@ export default function DrawnPlan3D(props: {
 		const { camera, controls, renderer, render } = viewer
 		cubeTurn?.stop()
 		stopKeys?.()
-		setOutlet(null)
+		setPopover(null)
 		orbitOffset.subVectors(camera.position, controls.target)
 		controls.enabled = false
 		viewer.orbiting = false
@@ -751,10 +754,10 @@ export default function DrawnPlan3D(props: {
 			at: [controls.target.x, controls.target.z],
 			yaw: controls.getAzimuthalAngle(),
 			render,
-			on_move: () => setOutlet(null),
+			on_move: () => setPopover(null),
 			on_leave: () => {
-				// Esc closes an open outlet popover first.
-				if (outlet() === null) {
+				// Esc closes an open popover first.
+				if (popover() === null) {
 					leaveWalk()
 				}
 			},
@@ -799,10 +802,10 @@ export default function DrawnPlan3D(props: {
 		viewer.on_rest = dimHidden
 		const turn = cameraTurn(viewer)
 		cubeTurn = turn
-		// Moving the camera leaves an open outlet popover behind its marker: close it.
+		// Moving the camera leaves an open popover behind its marker: close it.
 		viewer.controls.addEventListener('start', () => {
 			turn.stop()
-			setOutlet(null)
+			setPopover(null)
 		})
 		const frame = host
 		const keys = keyNavigation(
@@ -810,7 +813,7 @@ export default function DrawnPlan3D(props: {
 			() => !walking() && frame.getClientRects().length > 0,
 			() => {
 				turn.stop()
-				setOutlet(null)
+				setPopover(null)
 			},
 		)
 		stopKeys = keys.stop
@@ -846,19 +849,24 @@ export default function DrawnPlan3D(props: {
 		viewer?.dispose()
 	})
 
-	/** Opens the popover of `placement` under its marker `el`. */
-	const openOutlet = (placement: OutletPlacement, el: HTMLElement): void => {
-		const box = host?.getBoundingClientRect()
-		const at = el.getBoundingClientRect()
-		if (!box || box.width === 0 || box.height === 0) {
-			return
+	/** Click handler of a marker or label: its popover instead of its page. */
+	const openPopover =
+		(target: PlanTarget) =>
+		(e: MouseEvent): void => {
+			const trigger = e.currentTarget as HTMLElement
+			const box = host?.getBoundingClientRect()
+			if (!isPlainClick(e) || !box || box.width === 0 || box.height === 0) {
+				return
+			}
+			e.preventDefault()
+			const at = trigger.getBoundingClientRect()
+			setPopover({
+				target,
+				x: (at.left + at.width / 2 - box.left) / box.width,
+				y: (at.top + at.height / 2 - box.top) / box.height,
+				trigger,
+			})
 		}
-		setOutlet({
-			placement,
-			x: (at.left + at.width / 2 - box.left) / box.width,
-			y: (at.top + at.height / 2 - box.top) / box.height,
-		})
-	}
 
 	// The scene: rebuilt when the plan changes.
 	createEffect(() => {
@@ -898,8 +906,9 @@ export default function DrawnPlan3D(props: {
 		}
 		for (const label of props.labels) {
 			const classList = { 'drawn-plan-name-desk': label.kind === 'desk' }
+			const target = labelTarget(label)
 			const el = (
-				label.location_id === null ? (
+				target === null ? (
 					<span class="drawn-plan-name" classList={classList}>
 						{label.text}
 					</span>
@@ -909,7 +918,9 @@ export default function DrawnPlan3D(props: {
 						class="drawn-plan-name"
 						classList={classList}
 						title={label.text}
+						aria-haspopup="dialog"
 						draggable={false}
+						on:click={openPopover(target)}
 					>
 						{label.text}
 					</a>
@@ -918,39 +929,20 @@ export default function DrawnPlan3D(props: {
 			pin(el, label.at, label.height + 2)
 		}
 		for (const placement of props.drawing.placements) {
-			const outletPlacement = isOutlet(placement) ? placement : null
-			const glyph = (): JSX.Element => (
-				<>
+			const el = (
+				<a
+					href={markerHref(placement)}
+					class="floorplan-marker"
+					classList={markerClasses(placement)}
+					title={markerTitle(placement)}
+					aria-label={markerTitle(placement)}
+					aria-haspopup="dialog"
+					draggable={false}
+					on:click={openPopover(placementTarget(placement))}
+				>
 					<MarkerGlyph placement={placement} size={16} />
 					<MarkerName placement={placement} />
-				</>
-			)
-			const el = (
-				outletPlacement ? (
-					<button
-						type="button"
-						class="floorplan-marker"
-						classList={markerClasses(placement)}
-						title={markerTitle(placement)}
-						aria-label={markerTitle(placement)}
-						onClick={(e: MouseEvent): void =>
-							openOutlet(outletPlacement, e.currentTarget as HTMLElement)
-						}
-					>
-						{glyph()}
-					</button>
-				) : (
-					<a
-						href={markerHref(placement)}
-						class="floorplan-marker"
-						classList={markerClasses(placement)}
-						title={markerTitle(placement)}
-						aria-label={markerTitle(placement)}
-						draggable={false}
-					>
-						{glyph()}
-					</a>
-				)
+				</a>
 			) as HTMLElement
 			const anchor = markerAnchor(placement, props.drawing.walls)
 			pin(el, anchor.at, anchor.height)
@@ -999,17 +991,10 @@ export default function DrawnPlan3D(props: {
 							</For>
 						</div>
 					</div>
-					<Show when={outlet()}>
-						{(open: () => OpenOutlet): JSX.Element => (
-							<OutletPopover
-								placement={open().placement}
-								x={open().x}
-								y={open().y}
-								on_close={(): void => {
-									setOutlet(null)
-								}}
-							/>
-						)}
+					<Show when={popover()} keyed>
+						{(open: Open3dPopover): JSX.Element =>
+							props.popover(open, () => setPopover(null))
+						}
 					</Show>
 				</div>
 			</Show>
@@ -1040,7 +1025,7 @@ export default function DrawnPlan3D(props: {
 						aria-label={t('drawnPlan.resetView')}
 						onClick={(): void => {
 							leaveWalk()
-							setOutlet(null)
+							setPopover(null)
 							if (viewer) {
 								frameSheet(viewer, props.drawing)
 							}

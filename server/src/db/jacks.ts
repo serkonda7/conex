@@ -12,7 +12,7 @@ import { logCreate, logDelete, logUpdate, logUpdates } from './changelog'
 import { getDb, withTransaction } from './connection'
 import { getDevice, type InterfaceJson } from './devices'
 import { ConflictError, NotFoundError } from './errors'
-import { inferOutletLocations } from './floorplan_markers'
+import { inferOutletLocations, touchDrawings } from './floorplan_markers'
 import { exists, insertedId, subquery, tryWrite } from './list'
 
 const NOT_FOUND = 'Jack not found'
@@ -155,6 +155,8 @@ async function fillJack(
 			.orderBy(asc(floorplan_drawing_placements.interface_id))
 			.limit(1)
 		if (first) {
+			// A save from before would drop the jack's marker or refer to the port's.
+			await touchDrawings(inArray(floorplan_drawing_placements.interface_id, added))
 			await getDb()
 				.delete(floorplan_drawing_placements)
 				.where(inArray(floorplan_drawing_placements.interface_id, added))

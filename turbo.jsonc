@@ -10,20 +10,20 @@
     "CONEX_E2E_PASSWORD",
     "CONEX_E2E_RESET_DB",
     "CONEX_E2E_REUSE_SERVERS",
-    "CONEX_E2E_USERNAME"
+    "CONEX_E2E_USERNAME",
   ],
   "tasks": {
     "dev": {
       "cache": false,
       "persistent": true,
-      "env": ["CONEX_CONFIG_PATH", "CONEX_DATABASE_URL"]
+      "env": ["CONEX_CONFIG_PATH", "CONEX_DATABASE_URL"],
     },
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**"],
     },
     "check": {
-      "dependsOn": ["^build"]
-    }
-  }
+      "dependsOn": ["^build"],
+    },
+  },
 }

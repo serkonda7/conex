@@ -33,6 +33,7 @@ import {
 	sites,
 } from '../schema'
 import { buildChildrenMap } from '../services/hierarchy'
+import { nowSeconds } from '../util/time'
 import { cableEnds } from './cables'
 import { logUpdates } from './changelog'
 import { getDb } from './connection'
@@ -48,6 +49,35 @@ export interface PlanOwner {
 
 /** Panel device of a placed outlet (rear port); `devices` itself is the placed device. */
 export const portDevice = alias(devices, 'port_device')
+
+/**
+ * The next `updated_at` of a plan: now, but always later than the stored one,
+ * so two changes within a second stay apart (`base_updated_at` of a save).
+ */
+export function nextUpdatedAt(): SQL<number> {
+	return sql<number>`greatest(${nowSeconds()}::bigint, ${floorplan_drawings.updated_at} + 1)`
+}
+
+/**
+ * Marks the plans holding the markers matching `where` as changed, so a save
+ * based on their former state is refused. For marker changes such a save would
+ * silently undo; call before them, the row lock makes a running save finish
+ * first. Runs on the caller's `getDb()` (its transaction).
+ */
+export async function touchDrawings(where: SQL): Promise<void> {
+	await getDb()
+		.update(floorplan_drawings)
+		.set({ updated_at: nextUpdatedAt() })
+		.where(
+			inArray(
+				floorplan_drawings.id,
+				getDb()
+					.select({ id: floorplan_drawing_placements.drawing_id })
+					.from(floorplan_drawing_placements)
+					.where(where),
+			),
+		)
+}
 
 /** First port of a jack: it stands for the jack's panel and tenant. */
 export function firstJackPort(jackId: SQL | PgColumn): SQL<number | null> {
@@ -593,7 +623,7 @@ const planTenantSql: SQL<number | null> = sql<
 	number | null
 >`coalesce(${sites.tenant_id}, ${locations.tenant_id})`
 
-// biome-ignore lint/nursery/useExplicitType: drizzle infers the selected row from this column map
+// Drizzle infers the selected row from this column map
 const planLinkColumns = {
 	drawing_id: floorplan_drawings.id,
 	site_id: floorplan_drawings.site_id,

@@ -188,9 +188,13 @@ async function deviceDetailsOf(rackId: number): Promise<MountedDevice[]> {
 			device_type_model: device_types.model,
 			u_height: device_types.u_height,
 			is_full_depth: device_types.is_full_depth,
+			role_name: device_roles.name,
+			role_key: device_roles.key,
+			role_icon: device_roles.icon,
 		})
 		.from(devices)
 		.innerJoin(device_types, eq(devices.device_type_id, device_types.id))
+		.innerJoin(device_roles, eq(devices.device_role_id, device_roles.id))
 		.where(and(eq(devices.rack_id, rackId), isNotNull(devices.position_u)))
 		// Front and rear devices can share a U: `id` keeps their order stable.
 		.orderBy(asc(devices.position_u), asc(devices.id))
@@ -236,9 +240,13 @@ async function shelfDetailsOf(rackId: number): Promise<ElevationShelfRef[]> {
 				status: devices.status,
 				shelf_id: devices.shelf_id,
 				device_type_model: device_types.model,
+				role_name: device_roles.name,
+				role_key: device_roles.key,
+				role_icon: device_roles.icon,
 			})
 			.from(devices)
 			.innerJoin(device_types, eq(devices.device_type_id, device_types.id))
+			.innerJoin(device_roles, eq(devices.device_role_id, device_roles.id))
 			.where(and(eq(devices.rack_id, rackId), isNotNull(devices.shelf_id)))
 			.orderBy(asc(devices.name), asc(devices.id)),
 	])

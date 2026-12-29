@@ -66,7 +66,7 @@ export function DeviceStatusField(props: {
 /**
  * /devices/add — NetBox-style device instantiate form. `?clone=<id>`
  * pre-fills it from that device, except the name, serial, device ID,
- * U position, status and employee assignment, which are chosen per device.
+ * warranty end, U position, status and employee assignment, which are chosen per device.
  *
  * Shares its layout (sections, field order, rack mount row) with the edit
  * form in `edit.tsx`, so a device looks the same while created and edited;
@@ -79,6 +79,7 @@ export function DeviceAddPage(): JSX.Element {
 	const [roleId, setRoleId] = createSignal('')
 	const [description, setDescription] = createSignal('')
 	const [serial, setSerial] = createSignal('')
+	const [warrantyEnd, setWarrantyEnd] = createSignal('')
 	const [deviceId, setDeviceId] = createSignal('')
 	const [status, setStatus] = createSignal<DeviceStatus>('active')
 	const [employeeIds, setEmployeeIds] = createSignal<string[]>([])
@@ -223,6 +224,7 @@ export function DeviceAddPage(): JSX.Element {
 					status: status(),
 					description: text(description()),
 					serial: text(serial()),
+					warranty_end: text(warrantyEnd()),
 					device_id: text(deviceId()),
 					...placementIds(placement()),
 					face: onShelf ? null : ((face() || null) as DeviceFace | null),
@@ -240,7 +242,8 @@ export function DeviceAddPage(): JSX.Element {
 
 	// Create & Add Another keeps the shared fields (type, role, place) and
 	// clears the ones chosen per device, as a clone does: the next device
-	// cannot share the serial, device ID or U position.
+	// cannot share the serial, device ID or U position. The warranty end stays:
+	// devices added in a row usually come from one purchase.
 	function resetForNext(saved: DeviceRow): void {
 		setName('')
 		setSerial('')
@@ -337,6 +340,13 @@ export function DeviceAddPage(): JSX.Element {
 					onInput={setSerial}
 				/>
 				<DeviceIdField id="device-device-id" value={deviceId()} onInput={setDeviceId} />
+				<TextField
+					id="device-warranty-end"
+					label={t('device.warrantyEnd')}
+					type="date"
+					value={warrantyEnd()}
+					onInput={setWarrantyEnd}
+				/>
 			</FormSection>
 			<FormSection title={t('device.locationSection')}>
 				<PlacementField
