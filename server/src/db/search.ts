@@ -9,6 +9,7 @@ import {
 	object_modules,
 	racks,
 	sites,
+	subnets,
 	tenants,
 	virtual_machines,
 	vm_interfaces,
@@ -21,6 +22,7 @@ import {
 	searchCondition,
 } from './list'
 import { installedSoftware, moduleTextMatch } from './object_modules'
+import { subnetSearch } from './subnets'
 
 interface SearchGroup<T> {
 	items: T[]
@@ -57,6 +59,8 @@ export interface GlobalSearchResponse {
 	software: SearchGroup<{ name: string }>
 	/** One hit per object and module. */
 	modules: SearchGroup<ModuleHit>
+	/** Named by their CIDR; `label` is their own name. */
+	subnets: SearchGroup<TenantHit & { label: string | null }>
 }
 
 const GROUP_LIMIT = 10
@@ -183,6 +187,7 @@ export async function globalSearch(
 			clusters: groupOf([]),
 			software: groupOf([]),
 			modules: groupOf([]),
+			subnets: groupOf([]),
 		}
 	}
 	const db = getDb()
@@ -198,6 +203,7 @@ export async function globalSearch(
 		clusterRows,
 		softwareRows,
 		moduleRows,
+		subnetRows,
 	] = await Promise.all([
 		db
 			.select({ id: tenants.id, name: tenants.name })
@@ -293,6 +299,18 @@ export async function globalSearch(
 			.limit(GROUP_LIMIT),
 		searchSoftware(query, scopeTenantIds),
 		searchModules(query, scopeTenantIds),
+		db
+			.select({
+				id: subnets.id,
+				name: subnets.cidr,
+				label: subnets.name,
+				tenant_name: tenants.name,
+			})
+			.from(subnets)
+			.leftJoin(tenants, eq(tenants.id, subnets.tenant_id))
+			.where(and(subnetSearch(query), inScope(subnets.tenant_id)))
+			.orderBy(asc(subnets.cidr), asc(subnets.id))
+			.limit(GROUP_LIMIT),
 	])
 
 	return {
@@ -305,5 +323,6 @@ export async function globalSearch(
 		clusters: groupOf(clusterRows),
 		software: groupOf(softwareRows),
 		modules: groupOf(moduleRows),
+		subnets: groupOf(subnetRows),
 	}
 }

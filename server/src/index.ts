@@ -46,10 +46,12 @@ import { managedBundlesApp, prioritiesApp, serviceLevelsApp } from './routes/ser
 import { shelvesApp } from './routes/shelves'
 import { siteGroupsApp } from './routes/site_groups'
 import { sitesApp } from './routes/sites'
+import { subnetsApp } from './routes/subnets'
 import { tenantGroupsApp } from './routes/tenant_groups'
 import { tenantsApp } from './routes/tenants'
 import { usersApp } from './routes/users'
 import { virtualMachinesApp } from './routes/virtual_machines'
+import { vlansApp } from './routes/vlans'
 import { wirelessNetworksApp } from './routes/wireless_networks'
 import { SESSION_SWEEP_INTERVAL_MS, sweepExpired } from './sessions'
 import { initStorage } from './storage'
@@ -115,6 +117,8 @@ export function createApp() {
 			.route('/outlets', outletsApp)
 			.route('/cables', cablesApp)
 			.route('/wireless-networks', wirelessNetworksApp)
+			.route('/vlans', vlansApp)
+			.route('/subnets', subnetsApp)
 			.route('/clusters', clustersApp)
 			.route('/search', searchApp)
 			// Public (no session) and therefore ahead of `integrationsApp`'s auth.

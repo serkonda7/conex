@@ -49,7 +49,11 @@ const NAV_GROUPS: readonly NavGroup[] = [
 	},
 	{
 		label: 'entity.device.other',
-		paths: ['devices', 'racks', 'clusters', 'outlets', 'wireless-networks'],
+		paths: ['devices', 'racks', 'clusters', 'outlets'],
+	},
+	{
+		label: 'app.navGroup.network',
+		paths: ['subnets', 'vlans', 'wireless-networks'],
 	},
 	{
 		label: 'app.navGroup.catalog',

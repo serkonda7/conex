@@ -22,6 +22,8 @@ type Editing = VmInterfaceJson | 'new' | null
 function VmPortDialog(props: {
 	vm_id: number
 	port: VmInterfaceJson | null
+	tenant_id: number | null
+	site_id: number | null
 	on_saved: () => void
 	on_close: () => void
 }): JSX.Element {
@@ -74,7 +76,12 @@ function VmPortDialog(props: {
 					required
 					autofocus
 				/>
-				<AddressFields id="vm-port" fields={addresses} />
+				<AddressFields
+					id="vm-port"
+					fields={addresses}
+					tenant_id={props.tenant_id}
+					site_id={props.site_id}
+				/>
 				<div class="form-actions modal-actions">
 					<button type="submit" disabled={invalid() || save.pending()}>
 						{t('common.save')}
@@ -96,7 +103,13 @@ function VmPortDialog(props: {
  * Network ports section of the VM detail page: name, MAC and IP of each
  * virtual port. `editable` adds the add, edit and delete controls.
  */
-export function VmNetworkPorts(props: { vm_id: number; editable: boolean }): JSX.Element {
+export function VmNetworkPorts(props: {
+	vm_id: number
+	tenant_id: number | null
+	/** Site of the host device; null when unknown. */
+	site_id: number | null
+	editable: boolean
+}): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null)
 	const [editing, setEditing] = createSignal<Editing>(null)
 	const [ports, { refetch }] = createRowsFor(() => props.vm_id, fetch_vm_interfaces, setError)
@@ -192,6 +205,8 @@ export function VmNetworkPorts(props: { vm_id: number; editable: boolean }): JSX
 					<VmPortDialog
 						vm_id={props.vm_id}
 						port={current === 'new' ? null : current}
+						tenant_id={props.tenant_id}
+						site_id={props.site_id}
 						on_saved={() => {
 							setEditing(null)
 							void refetch()

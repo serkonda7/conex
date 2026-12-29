@@ -14,6 +14,7 @@
 # Seiten
 
 - [Mitarbeiter](employees.md)
+- [IP-Adressen](ip-addresses.md)
 - [API-Tokens](api-tokens.md)
 
 # Alte Seiten

@@ -19,6 +19,7 @@ import {
 	shelves,
 	site_groups,
 	sites,
+	subnets,
 	virtual_machines,
 } from '../schema'
 import { getDb } from './connection'
@@ -40,6 +41,11 @@ async function tenantIdOf(table: TenantTable, id: number): Promise<Tenant> {
 export async function siteTenant(siteId: number): Promise<number | undefined> {
 	// `sites.tenant_id` is NOT NULL.
 	return (await tenantIdOf(sites, siteId)) ?? undefined
+}
+
+/** Tenant of a subnet, or `undefined` when the subnet is missing. */
+export function subnetTenant(subnetId: number): Promise<Tenant> {
+	return tenantIdOf(subnets, subnetId)
 }
 
 /** Tenant of a site group, or `undefined` when the group is missing. */

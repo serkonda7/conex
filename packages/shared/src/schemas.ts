@@ -39,6 +39,7 @@ import {
 	SECTION_KEY_PATTERN,
 	TemplateDocOptionsSchema,
 } from './documents'
+import { formatIp, normalizeCidr, parseIp } from './ipam'
 import {
 	type BackupReport,
 	LIST_FIELD_REFS,
@@ -58,6 +59,7 @@ import {
 } from './network'
 
 export * from './device_type'
+export * from './ipam'
 export * from './modules'
 export * from './network'
 
@@ -1138,6 +1140,233 @@ export interface WirelessMemberJson {
 	mac: string | null
 	ip_mode: IpMode | null
 	ip_addresses: string[]
+}
+
+// ---------------------------------------------------------------------------
+// IP address management: VLANs, subnets with their ranges and reservations.
+// Addresses of devices and VMs stay on their ports; subnets only read them.
+// ---------------------------------------------------------------------------
+
+export const VlanCreateSchema = v.strictObject({
+	vid: VlanSchema,
+	name: NameSchema,
+	// Required; omitted only by users limited to a single tenant (server fills it).
+	tenant_id: v.optional(IdSchema, undefined),
+	/** null: all sites of the tenant. */
+	site_id: NullableIdSchema,
+	description: DescriptionSchema,
+	comments: CommentsSchema,
+})
+
+/** The tenant is fixed after create: the subnets belong to it. */
+export const VlanUpdateSchema = v.strictObject({
+	vid: v.optional(VlanSchema, undefined),
+	name: v.optional(NameSchema, undefined),
+	site_id: NullableIdSchema,
+	description: NullableDescriptionSchema,
+	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
+})
+
+export type VlanCreate = v.InferOutput<typeof VlanCreateSchema>
+export type VlanUpdate = v.InferOutput<typeof VlanUpdateSchema>
+
+export const VlanListQuerySchema = v.object({
+	...ListQueryEntries,
+	site: OptionalIdListEntry,
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(v.picklist(['vid', 'name', 'site', 'tenant', 'subnets']), 'vid'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type VlanListQuery = v.InferOutput<typeof VlanListQuerySchema>
+
+/** `container`: only groups smaller subnets, hands out no addresses itself. */
+export const SUBNET_STATUSES = ['active', 'container', 'reserved', 'deprecated'] as const
+export const SubnetStatusSchema = v.picklist(SUBNET_STATUSES)
+export type SubnetStatus = v.InferOutput<typeof SubnetStatusSchema>
+
+/**
+ * `dhcp`: pool of a DHCP server; `static`: preferred for the next free
+ * address; `reserved`: never offered.
+ */
+export const IP_RANGE_KINDS = ['dhcp', 'static', 'reserved'] as const
+export const IpRangeKindSchema = v.picklist(IP_RANGE_KINDS)
+export type IpRangeKind = v.InferOutput<typeof IpRangeKindSchema>
+
+const CidrSchema = v.pipe(
+	v.string(),
+	v.check((raw) => normalizeCidr(raw) !== null, 'Must be a subnet like 10.0.0.0/24'),
+	v.transform((raw) => normalizeCidr(raw) ?? raw),
+)
+
+/** One address without prefix length, in canonical form. */
+const IpHostSchema = v.pipe(
+	v.string(),
+	v.check((raw) => parseIp(raw) !== null, 'Must be an IP address without /prefix'),
+	v.transform((raw) => {
+		const ip = parseIp(raw)
+		return ip ? formatIp(ip.family, ip.value) : raw
+	}),
+)
+
+const SubnetNameSchema = v.optional(
+	v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))),
+	undefined,
+)
+const DnsServersSchema = v.pipe(
+	v.array(IpHostSchema),
+	v.maxLength(8),
+	v.transform((list) => [...new Set(list)]),
+)
+
+export const SubnetCreateSchema = v.strictObject({
+	cidr: CidrSchema,
+	name: SubnetNameSchema,
+	// Required; omitted only by users limited to a single tenant (server fills it).
+	tenant_id: v.optional(IdSchema, undefined),
+	/** null: all sites of the tenant. */
+	site_id: NullableIdSchema,
+	vlan_id: NullableIdSchema,
+	status: v.optional(SubnetStatusSchema, 'active'),
+	gateway: v.optional(v.nullable(IpHostSchema), null),
+	dns_servers: v.optional(DnsServersSchema, []),
+	description: DescriptionSchema,
+	comments: CommentsSchema,
+})
+
+/** The tenant is fixed after create. */
+export const SubnetUpdateSchema = v.strictObject({
+	cidr: v.optional(CidrSchema, undefined),
+	name: SubnetNameSchema,
+	site_id: NullableIdSchema,
+	vlan_id: NullableIdSchema,
+	status: v.optional(SubnetStatusSchema, undefined),
+	gateway: v.optional(v.nullable(IpHostSchema), undefined),
+	dns_servers: v.optional(DnsServersSchema, undefined),
+	description: NullableDescriptionSchema,
+	comments: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(2000))), undefined),
+})
+
+export type SubnetCreate = v.InferOutput<typeof SubnetCreateSchema>
+export type SubnetUpdate = v.InferOutput<typeof SubnetUpdateSchema>
+
+/** `search` also finds the subnets an IP address lies in. */
+export const SubnetListQuerySchema = v.object({
+	...ListQueryEntries,
+	site: OptionalIdListEntry,
+	vlan: OptionalIdListEntry,
+	status: v.optional(
+		v.pipe(CsvListSchema, v.array(SubnetStatusSchema), v.transform(emptyAsUndefined)),
+		undefined,
+	),
+	tenant: OptionalIdEntry,
+	tenant_group: OptionalIdEntry,
+	sort: v.optional(v.picklist(['cidr', 'name', 'vlan', 'site', 'status', 'tenant']), 'cidr'),
+	order: v.optional(v.picklist(['asc', 'desc']), 'asc'),
+})
+
+export type SubnetListQuery = v.InferOutput<typeof SubnetListQuerySchema>
+
+/** Params of a range or reservation below its subnet. */
+export const SubnetItemParamsSchema = v.object({ id: IdSchema, itemId: IdSchema })
+
+/** Create and (complete) update body of a range. */
+export const IpRangeInputSchema = v.strictObject({
+	kind: IpRangeKindSchema,
+	start_ip: IpHostSchema,
+	end_ip: IpHostSchema,
+	description: DescriptionSchema,
+})
+export type IpRangeInput = v.InferOutput<typeof IpRangeInputSchema>
+
+/** Create and (complete) update body of a reservation. */
+export const IpReservationInputSchema = v.strictObject({
+	address: IpHostSchema,
+	/** Host or DNS name. */
+	name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(255)),
+	/** Set for a DHCP reservation. */
+	mac: MacSchema,
+	description: DescriptionSchema,
+})
+export type IpReservationInput = v.InferOutput<typeof IpReservationInputSchema>
+
+/** `exclude`: addresses already picked but not saved yet. */
+export const NextAddressQuerySchema = v.object({
+	exclude: v.optional(CsvListSchema, undefined),
+})
+
+/** Occupancy of a subnet; counts beyond the safe integers (large IPv6 subnets) are null. */
+export interface SubnetUsageJson {
+	/** Usable addresses. */
+	size: number | null
+	free: number | null
+	/** Distinct addresses of ports, reservations and the gateway. */
+	assigned: number
+	/** Taken share, 0 to 100: addresses, DHCP and reserved ranges, smaller subnets. */
+	percent: number
+}
+
+export interface IpRangeJson {
+	id: number
+	subnet_id: number
+	kind: IpRangeKind
+	start_ip: string
+	end_ip: string
+	description: string | null
+}
+
+export interface IpReservationJson {
+	id: number
+	subnet_id: number
+	address: string
+	name: string
+	mac: string | null
+	description: string | null
+}
+
+/**
+ * Likely mistakes: used more than once, static inside a DHCP range, the
+ * network or broadcast address, or a prefix length other than the subnet's.
+ */
+export type IpIssue = 'duplicate' | 'in_dhcp' | 'not_usable' | 'prefix'
+
+/** One use of an address: a port, a reservation, or the gateway no one else documents. */
+export interface SubnetAddressJson {
+	/** Unique within the subnet only. */
+	id: number
+	address: string
+	gateway: boolean
+	/** The port having the address, or the one with the MAC of the reservation. */
+	port: {
+		kind: 'device' | 'vm'
+		owner_id: number
+		owner_name: string
+		name: string
+	} | null
+	reservation: IpReservationJson | null
+	mac: string | null
+	issues: IpIssue[]
+}
+
+export interface SubnetRefJson {
+	id: number
+	cidr: string
+	name: string | null
+}
+
+/** What a subnet's page shows besides its own row. */
+export interface SubnetDetailJson {
+	usage: SubnetUsageJson
+	/** Subnets around it, largest first. */
+	parents: SubnetRefJson[]
+	/** Next smaller subnets inside it. */
+	children: (SubnetRefJson & { status: SubnetStatus; usage: SubnetUsageJson })[]
+	ranges: IpRangeJson[]
+	/** Uses of addresses outside the smaller subnets, in address order. */
+	addresses: SubnetAddressJson[]
+	/** Unused blocks between the smaller subnets; empty without any, except for containers. */
+	free_blocks: string[]
 }
 
 // Elevation response (server-built, read by the client elevation view).
@@ -4443,6 +4672,10 @@ export const CHANGE_OBJECT_TYPES = [
 	'document_template',
 	'wireless_network',
 	'cluster',
+	'vlan',
+	'subnet',
+	'ip_range',
+	'ip_reservation',
 ] as const
 
 export const ChangeObjectTypeSchema = v.picklist(CHANGE_OBJECT_TYPES)

@@ -183,7 +183,12 @@ export function VirtualMachineDetailPage(props: { id: number }): JSX.Element {
 			</DetailShell>
 			<Show when={vm()}>
 				<div class="detail-sections">
-					<VmNetworkPorts vm_id={props.id} editable={can('edit')} />
+					<VmNetworkPorts
+						vm_id={props.id}
+						tenant_id={tenantId() ?? null}
+						site_id={host()?.site_id ?? null}
+						editable={can('edit')}
+					/>
 				</div>
 			</Show>
 			<Show when={movingTenant() ? vm() : undefined}>

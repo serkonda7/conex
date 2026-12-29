@@ -26,6 +26,7 @@ import {
 	IconListDetails,
 	IconLocation,
 	IconMapPin,
+	IconNetwork,
 	IconPackages,
 	IconPlugConnected,
 	IconReceipt2,
@@ -34,6 +35,7 @@ import {
 	IconStack3,
 	IconStopwatch,
 	IconTag,
+	IconTags,
 	IconTemplate,
 	IconTopologyRing3,
 	IconUser,
@@ -310,6 +312,16 @@ const ClusterEditPage = lazyPage(() =>
 	import('../pages/clusters/form').then((m) => m.ClusterEditPage),
 )
 const ClustersPage = lazyPage(() => import('../pages/clusters/list').then((m) => m.ClustersPage))
+const SubnetAddPage = lazyPage(() => import('../pages/subnets/form').then((m) => m.SubnetAddPage))
+const SubnetDetailPage = lazyPage(() =>
+	import('../pages/subnets/detail').then((m) => m.SubnetDetailPage),
+)
+const SubnetEditPage = lazyPage(() => import('../pages/subnets/form').then((m) => m.SubnetEditPage))
+const SubnetsPage = lazyPage(() => import('../pages/subnets/list').then((m) => m.SubnetsPage))
+const VlanAddPage = lazyPage(() => import('../pages/vlans/form').then((m) => m.VlanAddPage))
+const VlanDetailPage = lazyPage(() => import('../pages/vlans/detail').then((m) => m.VlanDetailPage))
+const VlanEditPage = lazyPage(() => import('../pages/vlans/form').then((m) => m.VlanEditPage))
+const VlansPage = lazyPage(() => import('../pages/vlans/list').then((m) => m.VlansPage))
 const WirelessNetworkAddPage = lazyPage(() =>
 	import('../pages/wireless_networks/form').then((m) => m.WirelessNetworkAddPage),
 )
@@ -460,6 +472,28 @@ export const SECTIONS: readonly Section[] = [
 		icon: IconPlugConnected,
 		hideAddInNav: true,
 		list: OutletsPage,
+	},
+	{
+		path: 'subnets',
+		noun: (n: number): string => tp('entity.subnet', n),
+		permission: 'view',
+		icon: IconNetwork,
+		docs: 'ip-addresses.html',
+		list: SubnetsPage,
+		add: SubnetAddPage,
+		detail: SubnetDetailPage,
+		edit: SubnetEditPage,
+	},
+	{
+		path: 'vlans',
+		noun: (n: number): string => tp('entity.vlan', n),
+		permission: 'view',
+		icon: IconTags,
+		docs: 'ip-addresses.html',
+		list: VlansPage,
+		add: VlanAddPage,
+		detail: VlanDetailPage,
+		edit: VlanEditPage,
 	},
 	{
 		path: 'wireless-networks',

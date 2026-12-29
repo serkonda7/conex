@@ -35,6 +35,8 @@ const OBJECT_ROUTES: Partial<Record<ChangeObjectType, string>> = {
 	floorplan_drawing: 'floorplans',
 	wireless_network: 'wireless-networks',
 	cluster: 'clusters',
+	vlan: 'vlans',
+	subnet: 'subnets',
 }
 
 /** Object name at the time of the change, linked while the object can still exist. */

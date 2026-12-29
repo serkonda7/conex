@@ -4,6 +4,7 @@ import {
 	bigint,
 	boolean,
 	check,
+	cidr,
 	customType,
 	date,
 	doublePrecision,
@@ -11,6 +12,7 @@ import {
 	foreignKey,
 	type IndexBuilder,
 	index,
+	inet,
 	integer,
 	pgTable,
 	primaryKey,
@@ -35,6 +37,7 @@ import {
 	type EmployeePhone,
 	HOLIDAY_REGIONS,
 	IP_MODES,
+	IP_RANGE_KINDS,
 	LOCATION_TYPES,
 	MODULE_KEYS,
 	type ModuleData,
@@ -46,6 +49,7 @@ import {
 	type SavedFilterJson,
 	type SavedLayoutJson,
 	type ServiceWindow,
+	SUBNET_STATUSES,
 	type TenantEmail,
 	type TenantPhone,
 	WIRELESS_BANDS,
@@ -1404,6 +1408,110 @@ export const wireless_memberships = pgTable(
 		uniqueIndex('wireless_memberships_client_idx')
 			.on(table.interface_id)
 			.where(sql`${table.role} = 'client'`),
+	],
+)
+
+// ---------------------------------------------------------------------------
+// IP address management. VLANs and subnets belong to a tenant and optionally
+// one site, so sites may reuse numbers and address space. Subnets nest by
+// their address space alone (no parent column). Addresses in use are read
+// from the ports (`interfaces`, `vm_interfaces`); only ranges and reservations
+// are stored here and go with their subnet.
+// ---------------------------------------------------------------------------
+
+export const vlans = pgTable(
+	'vlans',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
+		site_id: integer('site_id').references(() => sites.id),
+		vid: integer('vid').notNull(),
+		name: text('name').notNull(),
+		description: text('description'),
+		comments: text('comments'),
+	},
+	(table) => [
+		index('vlans_site_id_idx').on(table.site_id),
+		// Leads with `tenant_id`, so it also serves lookups by tenant.
+		unique('vlans_tenant_site_vid_unique')
+			.on(table.tenant_id, table.site_id, table.vid)
+			.nullsNotDistinct(),
+		check('vlans_vid_check', sql`${table.vid} BETWEEN 1 AND 4094`),
+	],
+)
+
+export const subnets = pgTable(
+	'subnets',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		tenant_id: integer('tenant_id')
+			.notNull()
+			.references(() => tenants.id),
+		site_id: integer('site_id').references(() => sites.id),
+		// Same tenant, and the subnet's site when the VLAN has one (service layer).
+		vlan_id: integer('vlan_id').references(() => vlans.id),
+		cidr: cidr('cidr').notNull(),
+		name: text('name'),
+		status: text('status', { enum: SUBNET_STATUSES }).notNull().default('active'),
+		gateway: inet('gateway'),
+		dns_servers: text('dns_servers')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
+		description: text('description'),
+		comments: text('comments'),
+	},
+	(table) => [
+		index('subnets_site_id_idx').on(table.site_id),
+		index('subnets_vlan_id_idx').on(table.vlan_id),
+		// Leads with `tenant_id`, so it also serves lookups by tenant.
+		unique('subnets_tenant_site_cidr_unique')
+			.on(table.tenant_id, table.site_id, table.cidr)
+			.nullsNotDistinct(),
+		check(
+			'subnets_gateway_check',
+			sql`${table.gateway} IS NULL OR ${table.gateway} <<= ${table.cidr}`,
+		),
+	],
+)
+
+// Ranges of one subnet do not overlap (service layer).
+export const ip_ranges = pgTable(
+	'ip_ranges',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		subnet_id: integer('subnet_id')
+			.notNull()
+			.references(() => subnets.id, { onDelete: 'cascade' }),
+		kind: text('kind', { enum: IP_RANGE_KINDS }).notNull(),
+		start_ip: inet('start_ip').notNull(),
+		end_ip: inet('end_ip').notNull(),
+		description: text('description'),
+	},
+	(table) => [
+		index('ip_ranges_subnet_id_idx').on(table.subnet_id),
+		check('ip_ranges_order_check', sql`${table.start_ip} <= ${table.end_ip}`),
+	],
+)
+
+// Addresses set aside without a port; with a `mac` a DHCP reservation.
+export const ip_reservations = pgTable(
+	'ip_reservations',
+	{
+		id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+		subnet_id: integer('subnet_id')
+			.notNull()
+			.references(() => subnets.id, { onDelete: 'cascade' }),
+		address: inet('address').notNull(),
+		name: text('name').notNull(),
+		mac: text('mac'),
+		description: text('description'),
+	},
+	(table) => [
+		// Leads with `subnet_id`, so it also serves lookups by subnet.
+		unique('ip_reservations_subnet_address_unique').on(table.subnet_id, table.address),
 	],
 )
 

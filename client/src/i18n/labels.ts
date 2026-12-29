@@ -35,7 +35,10 @@ import {
 	HOLIDAY_REGIONS,
 	type HolidayRegion,
 	type IntegrationProvider,
+	IP_RANGE_KINDS,
+	type IpIssue,
 	type IpMode,
+	type IpRangeKind,
 	LOCATION_TYPES,
 	type LocationType,
 	MODULE_KEYS,
@@ -57,7 +60,9 @@ import {
 	type PortSide,
 	parseFieldRef,
 	RACK_FORM_FACTORS,
+	SUBNET_STATUSES,
 	SUMMABLE_FIELD_REFS,
+	type SubnetStatus,
 	type TemplateSyncField,
 	WARRANTY_EXPIRING_DAYS,
 	WIRELESS_BAND_LABELS,
@@ -296,6 +301,49 @@ const IP_MODE_KEYS: Record<IpMode, MessageKey> = {
 /** IP mode of a network port (`dhcp` / `static`); no mode reads as none. */
 export function ipModeLabel(value: IpMode | null): string {
 	return value === null ? t('address.mode.none') : t(IP_MODE_KEYS[value])
+}
+
+const SUBNET_STATUS_KEYS: Record<SubnetStatus, MessageKey> = {
+	active: 'subnet.status.active',
+	container: 'subnet.status.container',
+	reserved: 'subnet.status.reserved',
+	deprecated: 'subnet.status.deprecated',
+}
+
+/** Subnet status (`active`, `container`, …). */
+export function subnetStatusLabel(value: string): string {
+	return lookup(SUBNET_STATUS_KEYS, value)
+}
+
+export function subnetStatusOptions(): { value: SubnetStatus; label: string }[] {
+	return SUBNET_STATUSES.map((value) => ({ value, label: subnetStatusLabel(value) }))
+}
+
+const IP_RANGE_KIND_KEYS: Record<IpRangeKind, MessageKey> = {
+	dhcp: 'subnet.rangeKind.dhcp',
+	static: 'subnet.rangeKind.static',
+	reserved: 'subnet.rangeKind.reserved',
+}
+
+/** Kind of an IP range (`dhcp`, `static`, `reserved`). */
+export function ipRangeKindLabel(value: string): string {
+	return lookup(IP_RANGE_KIND_KEYS, value)
+}
+
+export function ipRangeKindOptions(): { value: IpRangeKind; label: string }[] {
+	return IP_RANGE_KINDS.map((value) => ({ value, label: ipRangeKindLabel(value) }))
+}
+
+const IP_ISSUE_KEYS: Record<IpIssue, MessageKey> = {
+	duplicate: 'subnet.issue.duplicate',
+	in_dhcp: 'subnet.issue.inDhcp',
+	not_usable: 'subnet.issue.notUsable',
+	prefix: 'subnet.issue.prefix',
+}
+
+/** Likely mistake of a documented address. */
+export function ipIssueLabel(value: IpIssue): string {
+	return t(IP_ISSUE_KEYS[value])
 }
 
 /** PoE type (`type2-ieee802.3at`, …): an untranslated display name, like NetBox interface types. */
@@ -582,6 +630,10 @@ const CHANGE_OBJECT_KEYS: Record<ChangeObjectType, MessageKey> = {
 	managed_bundle: 'entity.managedBundle.one',
 	wireless_network: 'entity.wirelessNetwork.one',
 	cluster: 'entity.cluster.one',
+	vlan: 'entity.vlan.one',
+	subnet: 'entity.subnet.one',
+	ip_range: 'changeObject.ipRange',
+	ip_reservation: 'changeObject.ipReservation',
 }
 
 /** Changelog object type (`device`, `rack_type`, …). */

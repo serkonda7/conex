@@ -10613,3 +10613,143 @@ span.bundle-rule-op {
 .markdown-editor-menu code {
 	color: var(--text-muted);
 }
+
+/* Subnet occupancy: bar with the free share in text. */
+.subnet-usage {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	white-space: nowrap;
+	--usage-color: var(--primary);
+}
+
+.subnet-usage-high {
+	--usage-color: var(--warning);
+}
+
+.subnet-usage-full {
+	--usage-color: var(--red);
+}
+
+.subnet-usage-bar {
+	width: 6rem;
+	height: 0.45rem;
+	overflow: hidden;
+	border-radius: 999px;
+	background-color: var(--bg-hover);
+}
+
+.subnet-usage-bar > span {
+	display: block;
+	height: 100%;
+	background-color: var(--usage-color);
+}
+
+.subnet-free-blocks {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+	margin: 0.5rem 0 0;
+}
+
+/* One cell per address of a small IPv4 subnet. */
+.ip-grid-section {
+	margin: 1.1rem 0;
+}
+
+.ip-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(2.1rem, 1fr));
+	gap: 2px;
+	max-width: 72rem;
+}
+
+.ip-cell {
+	min-width: 0;
+	padding: 0.15rem 0;
+	border: 1px solid var(--border);
+	border-radius: 0.2rem;
+	background-color: var(--bg-surface);
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+	font-weight: 400;
+	text-align: center;
+}
+
+button.ip-cell:disabled {
+	opacity: 1;
+	cursor: default;
+}
+
+button.ip-cell:not(:disabled):hover {
+	border-color: var(--text);
+	color: var(--text);
+}
+
+.ip-cell-used,
+button.ip-cell-used:disabled {
+	border-color: var(--primary);
+	background-color: var(--primary);
+	color: var(--primary-contrast);
+}
+
+.ip-cell-gateway,
+button.ip-cell-gateway:disabled {
+	border-color: var(--secondary);
+	background-color: var(--secondary);
+	color: var(--secondary-contrast);
+}
+
+.ip-cell-issue,
+button.ip-cell-issue:disabled {
+	border-color: var(--warning);
+	background-color: color-mix(in srgb, var(--warning) 30%, var(--bg-surface));
+	color: var(--text);
+}
+
+.ip-cell-dhcp {
+	background-color: color-mix(in srgb, var(--link) 22%, var(--bg-surface));
+}
+
+.ip-cell-static {
+	background-color: color-mix(in srgb, var(--primary) 22%, var(--bg-surface));
+}
+
+.ip-cell-reserved,
+.ip-cell-subnet {
+	background-color: var(--bg-hover);
+}
+
+.ip-cell-subnet {
+	border-style: dashed;
+	border-color: var(--border-strong);
+}
+
+.ip-cell-unusable {
+	border-color: transparent;
+	background-color: transparent;
+}
+
+.ip-grid-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 1rem;
+	margin: 0.5rem 0 0;
+	padding: 0;
+	list-style: none;
+	color: var(--text-secondary);
+	font-size: var(--font-size-sm);
+}
+
+.ip-grid-legend li {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.ip-grid-legend .ip-cell {
+	width: 0.8rem;
+	height: 0.8rem;
+	padding: 0;
+}

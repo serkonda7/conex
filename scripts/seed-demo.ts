@@ -21,6 +21,8 @@ import {
 	device_types,
 	devices,
 	interfaces,
+	ip_ranges,
+	ip_reservations,
 	locations,
 	manufacturers,
 	rack_types,
@@ -28,8 +30,10 @@ import {
 	shelves,
 	site_groups,
 	sites,
+	subnets,
 	tenants,
 	users,
+	vlans,
 } from '../server/src/schema'
 import { initStorage } from '../server/src/storage'
 import { getTrimmedEnv, resolveInDataDir } from '../server/src/util/server_root'
@@ -65,7 +69,7 @@ await getSqlClient().unsafe(`
 		integrations, integration_device_roles, sync_runs, external_links, object_changes, audit_log, floorplan_drawings, floorplan_drawing_placements, virtual_machines, device_employees,
 		employee_desks, panel_jacks, tenant_bundles, user_tenants, calendar_sync_mappings,
 		billing_periods, billing_counts, billing_items, api_tokens, clusters, document_texts, global_settings,
-		notifications, object_modules, tenant_contacts, vm_interfaces, wireless_networks, wireless_memberships
+		notifications, object_modules, tenant_contacts, vm_interfaces, vlans, subnets, ip_ranges, ip_reservations, wireless_networks, wireless_memberships
 	RESTART IDENTITY
 `)
 // The truncated attachments leave their files behind; the sweep removes them.
@@ -493,12 +497,19 @@ await db.insert(shelves).values({
 async function addInterfaces(
 	deviceId: number,
 	names: string[],
+	/** Static address of these ports. */
+	address?: string,
 ): Promise<Array<typeof interfaces.$inferSelect>> {
 	const rows: Array<typeof interfaces.$inferSelect> = []
 	for (const name of names) {
 		const [row] = await db
 			.insert(interfaces)
-			.values({ device_id: deviceId, name, kind: 'ethernet' })
+			.values({
+				device_id: deviceId,
+				name,
+				kind: 'ethernet',
+				...(address ? { ip_mode: 'static', ip_addresses: [address] } : {}),
+			})
 			.returning()
 		if (row) {
 			rows.push(row)
@@ -528,14 +539,17 @@ const [dentFirewallPort, dentModemFirewallPort]: Array<typeof interfaces.$inferS
 const [dentPhoneSystemPort]: Array<typeof interfaces.$inferSelect> = await addInterfaces(
 	dentistPhoneSystem.id,
 	['LAN1'],
+	'10.20.20.10/24',
 )
 const [dentTiConnectorPort]: Array<typeof interfaces.$inferSelect> = await addInterfaces(
 	dentistTiConnector.id,
 	['LAN1'],
+	'10.20.10.10/24',
 )
 const [dentCloudKeyPort]: Array<typeof interfaces.$inferSelect> = await addInterfaces(
 	dentistCloudKey.id,
 	['eth0'],
+	'10.20.10.11/24',
 )
 const [dentModemPort]: Array<typeof interfaces.$inferSelect> = await addInterfaces(
 	dentistModem.id,
@@ -554,6 +568,63 @@ const [dentBehandlung1Port]: Array<typeof interfaces.$inferSelect> = await addIn
 	['eth1'],
 )
 
+// IP plan: an office LAN with a DHCP pool and a phone network, both inside one block.
+const [officeVlan, phoneVlan]: Array<typeof vlans.$inferSelect> = await db
+	.insert(vlans)
+	.values([
+		{ tenant_id: dentist.id, site_id: dentistSite.id, vid: 10, name: 'Office' },
+		{ tenant_id: dentist.id, site_id: dentistSite.id, vid: 20, name: 'Phones' },
+	])
+	.returning()
+await db.insert(subnets).values({
+	tenant_id: dentist.id,
+	cidr: '10.20.0.0/16',
+	name: 'Bright Smile Dental',
+	status: 'container',
+})
+const officeSubnet: typeof subnets.$inferSelect = await one(
+	db
+		.insert(subnets)
+		.values({
+			tenant_id: dentist.id,
+			site_id: dentistSite.id,
+			vlan_id: officeVlan.id,
+			cidr: '10.20.10.0/24',
+			name: 'Office LAN',
+			gateway: '10.20.10.1',
+			dns_servers: ['10.20.10.1'],
+		})
+		.returning(),
+)
+await db.insert(subnets).values({
+	tenant_id: dentist.id,
+	site_id: dentistSite.id,
+	vlan_id: phoneVlan.id,
+	cidr: '10.20.20.0/24',
+	name: 'Phones',
+	gateway: '10.20.20.1',
+})
+await db.insert(ip_ranges).values([
+	{
+		subnet_id: officeSubnet.id,
+		kind: 'static',
+		start_ip: '10.20.10.10',
+		end_ip: '10.20.10.49',
+		description: 'Servers and appliances',
+	},
+	{
+		subnet_id: officeSubnet.id,
+		kind: 'dhcp',
+		start_ip: '10.20.10.100',
+		end_ip: '10.20.10.199',
+	},
+])
+await db.insert(ip_reservations).values({
+	subnet_id: officeSubnet.id,
+	address: '10.20.10.150',
+	name: 'dent-printer',
+	mac: '00:11:22:33:44:55',
+})
 await db.insert(cables).values({
 	a_interface_id: dentFirewallPort.id,
 	b_interface_id: dentSwitchPort.id,
@@ -794,7 +865,7 @@ await db.insert(users).values({
 console.log('Demo database reset')
 console.log('Login: demo / demo-password')
 console.log(
-	'Created 1 tenant, 1 site, 1 24U rack, 10 device models, 1 rack type, 12 devices, 8 cables, and 1 floor plan.',
+	'Created 1 tenant, 1 site, 1 24U rack, 10 device models, 1 rack type, 12 devices, 8 cables, 2 VLANs, 3 subnets, and 1 floor plan.',
 )
 
 await closeDb()
