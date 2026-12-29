@@ -59,6 +59,7 @@ import { PanelPortTable, type PanelRow, panelRowsOf } from './panel_ports'
 import { PanelRowDialog } from './panel_row_dialog'
 import { DevicePortTable } from './port_table'
 import { DeviceQrDialog } from './qr_dialog'
+import { WarrantyEnd } from './warranty'
 
 /** The device's role as `deviceRoleLabel` reads it. */
 const roleOf = (
@@ -403,6 +404,10 @@ export function DeviceDetailPage(props: { id: number }): JSX.Element {
 							<dd>{device()?.serial || '—'}</dd>
 							<dt>{t('device.deviceId')}</dt>
 							<dd>{formatDeviceId(device()?.device_id ?? '') || '—'}</dd>
+							<dt>{t('device.warrantyEnd')}</dt>
+							<dd>
+								<WarrantyEnd date={device()?.warranty_end} />
+							</dd>
 						</dl>
 					</section>
 					<section>

@@ -2130,6 +2130,8 @@ export const DeviceCreateSchema = v.strictObject({
 	// Place on a shelf instead of a U: rack follows the shelf, no position.
 	shelf_id: NullableIdSchema,
 	serial: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(100)), undefined),
+	/** Last day of the warranty. */
+	warranty_end: v.optional(v.nullable(CalendarDateSchema), undefined),
 	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	employee_ids: v.optional(DeviceEmployeeIdsSchema, []),
@@ -2149,6 +2151,7 @@ export const DeviceUpdateSchema = v.strictObject({
 	position_u: v.optional(v.nullable(PositionUSchema), undefined),
 	shelf_id: NullableIdSchema,
 	serial: v.optional(v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(100))), undefined),
+	warranty_end: v.optional(v.nullable(CalendarDateSchema), undefined),
 	device_id: DeviceIdSchema,
 	tenant_id: NullableIdSchema,
 	/** Replaces the whole assignment; omitted keeps it. */
@@ -2512,6 +2515,13 @@ export const DeviceListKindSchema = v.picklist(DEVICE_LIST_KINDS)
 
 export type DeviceListKind = v.InferOutput<typeof DeviceListKindSchema>
 
+/** Days before its end from which a warranty counts as expiring. */
+export const WARRANTY_EXPIRING_DAYS = 90
+
+/** Warranty state of a device; several values match any of them. */
+export const DEVICE_WARRANTY_FILTERS = ['expired', 'expiring', 'none'] as const
+export type DeviceWarrantyFilter = (typeof DEVICE_WARRANTY_FILTERS)[number]
+
 export const DeviceListQuerySchema = v.object({
 	...ListQueryEntries,
 	site: OptionalIdEntry,
@@ -2552,6 +2562,15 @@ export const DeviceListQuerySchema = v.object({
 	mountable: v.optional(looseBoolean(false), undefined),
 	/** Devices whose type is past its EOL date, or the others when false (hides VMs). */
 	past_eol: v.optional(looseBoolean(false), undefined),
+	/** Devices in one of these warranty states (hides VMs). */
+	warranty: v.optional(
+		v.pipe(
+			CsvListSchema,
+			v.array(v.picklist(DEVICE_WARRANTY_FILTERS)),
+			v.transform(emptyAsUndefined),
+		),
+		undefined,
+	),
 	/** Devices and VMs with one of these modules attached (`?module=backup,rental`). */
 	module: v.optional(
 		v.pipe(CsvListSchema, v.array(ModuleKeySchema), v.transform(emptyAsUndefined)),
@@ -2571,6 +2590,7 @@ export const DeviceListQuerySchema = v.object({
 			'location',
 			'floorplan',
 			'serial',
+			'warranty_end',
 			'description',
 			// A module field (`backup.size_gb`).
 			...LIST_FIELD_REFS,

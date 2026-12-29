@@ -10,6 +10,7 @@ import {
 	isNotNull,
 	isNull,
 	lt,
+	lte,
 	ne,
 	notInArray,
 	or,
@@ -27,6 +28,7 @@ import type {
 	DeviceMove,
 	DeviceRoleIcon,
 	DeviceUpdate,
+	DeviceWarrantyFilter,
 	ExpandedInterface,
 	InterfaceCreate,
 	InterfaceUpdate,
@@ -38,7 +40,7 @@ import type {
 	PortSide,
 	WirelessLinkJson,
 } from 'shared/src/schemas'
-import { expandStub, expandStubs } from 'shared/src/schemas'
+import { expandStub, expandStubs, WARRANTY_EXPIRING_DAYS } from 'shared/src/schemas'
 import {
 	clusters,
 	device_employees,
@@ -453,6 +455,16 @@ async function compatiblePortCondition(interfaceId: number): Promise<SQL | undef
 	)
 }
 
+/** Condition per warranty filter; the end date is the last covered day. */
+const warrantyConditions: Record<DeviceWarrantyFilter, SQL | undefined> = {
+	expired: lt(devices.warranty_end, sql`CURRENT_DATE`),
+	expiring: and(
+		gte(devices.warranty_end, sql`CURRENT_DATE`),
+		lte(devices.warranty_end, sql`CURRENT_DATE + ${sql.raw(String(WARRANTY_EXPIRING_DAYS))}`),
+	),
+	none: isNull(devices.warranty_end),
+}
+
 /**
  * Devices and virtual machines in one list (`UNION ALL`), sorted and paged
  * together. Rack, device type, manufacturer, site and placed filters only apply to
@@ -479,7 +491,8 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		params.mountable === true ||
 		params.desk_employee !== undefined ||
 		params.desk !== undefined ||
-		params.past_eol !== undefined
+		params.past_eol !== undefined ||
+		params.warranty !== undefined
 	const compatible =
 		params.compatible_with === undefined
 			? undefined
@@ -556,6 +569,9 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 						? isNotNull(devices.position_u)
 						: isNull(devices.position_u),
 				compatible,
+				params.warranty
+					? or(...params.warranty.map((state) => warrantyConditions[state]))
+					: undefined,
 				params.mountable || params.past_eol !== undefined
 					? inArray(
 							devices.device_type_id,
@@ -649,6 +665,8 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			shelf_name: sql<string | null>`${shelves.name}`.as('shelf_name'),
 			shelf_position_u: sql<number | null>`${shelves.position_u}`.as('shelf_position_u'),
 			serial: devices.serial,
+			// Text: the raw driver rows would carry a `Date`.
+			warranty_end: sql<string | null>`${devices.warranty_end}::text`.as('warranty_end'),
 			device_id: devices.device_id,
 			host_device_id: nullInt('host_device_id'),
 			cluster_id: devices.cluster_id,
@@ -729,6 +747,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 			shelf_name: nullText('shelf_name'),
 			shelf_position_u: nullInt('shelf_position_u'),
 			serial: nullText('serial'),
+			warranty_end: nullText('warranty_end'),
 			device_id: nullText('device_id'),
 			host_device_id: virtual_machines.host_device_id,
 			cluster_id: virtual_machines.cluster_id,
@@ -935,6 +954,7 @@ function toListItem(row: DeviceListRow, outOfSync: Set<number>): DeviceListItem 
 		shelf_position_u: row.shelf_position_u,
 		out_of_sync: outOfSync.has(row.id),
 		serial: row.serial,
+		warranty_end: row.warranty_end,
 		device_id: row.device_id,
 	}
 }
@@ -955,6 +975,7 @@ function deviceOrder(
 		location_name: SQLWrapper
 		floorplan_name: SQLWrapper
 		serial: SQLWrapper
+		warranty_end: SQLWrapper
 		description: SQLWrapper
 		modules: SQLWrapper
 	},
@@ -977,6 +998,8 @@ function deviceOrder(
 			return [orderOf(rows.floorplan_name, params.order)]
 		case 'serial':
 			return [orderOf(rows.serial, params.order)]
+		case 'warranty_end':
+			return [orderOf(rows.warranty_end, params.order)]
 		case 'description':
 			return [orderOf(rows.description, params.order)]
 		case 'status':
@@ -1224,6 +1247,7 @@ export async function createDevice(rawInput: DeviceCreate): Promise<Result<Devic
 		status: input.status ?? 'active',
 		name: input.name,
 		serial: input.serial ?? null,
+		warranty_end: input.warranty_end ?? null,
 		device_id: input.device_id ?? null,
 		tenant_id: input.tenant_id ?? null,
 		cluster_id: null,
@@ -1340,6 +1364,7 @@ export async function updateDevice(
 		'position_u',
 		'shelf_id',
 		'serial',
+		'warranty_end',
 		'device_id',
 		'tenant_id',
 		'description',

@@ -831,6 +831,8 @@ export const devices = pgTable(
 		status: text('status', { enum: DEVICE_STATUSES }).notNull().default('active'),
 		name: text('name').notNull(),
 		serial: text('serial'),
+		// Last day of the warranty of this unit.
+		warranty_end: date('warranty_end', { mode: 'string' }),
 		// Six digits (see `DEVICE_ID_PATTERN`), assigned in conex.
 		device_id: text('device_id').unique(),
 		tenant_id: integer('tenant_id').references(() => tenants.id),

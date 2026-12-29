@@ -22,10 +22,12 @@ import {
 	DEVICE_ROLE_ASSIGNMENTS,
 	DEVICE_ROLE_ICONS,
 	DEVICE_TYPE_EOL_FILTERS,
+	DEVICE_WARRANTY_FILTERS,
 	type DeviceComparisonField,
 	type DeviceRoleAssignment,
 	type DeviceRoleIcon,
 	type DeviceRoleKey,
+	type DeviceWarrantyFilter,
 	EMPLOYEE_SALUTATIONS,
 	type EmployeeCompareField,
 	type EmployeeSalutation,
@@ -57,6 +59,7 @@ import {
 	RACK_FORM_FACTORS,
 	SUMMABLE_FIELD_REFS,
 	type TemplateSyncField,
+	WARRANTY_EXPIRING_DAYS,
 	WIRELESS_BAND_LABELS,
 	WIRELESS_BANDS,
 	WIRELESS_SECURITIES,
@@ -115,6 +118,20 @@ export function deviceTypeEolOptions(): { value: string; label: string }[] {
 	return DEVICE_TYPE_EOL_FILTERS.map((value) => ({
 		value,
 		label: t(DEVICE_TYPE_EOL_KEYS[value]),
+	}))
+}
+
+const DEVICE_WARRANTY_KEYS: Record<DeviceWarrantyFilter, MessageKey> = {
+	expired: 'device.warranty.expired',
+	expiring: 'device.warranty.expiring',
+	none: 'device.warranty.none',
+}
+
+/** Filter options for a device's warranty state (expired, expiring, none). */
+export function deviceWarrantyOptions(): { value: string; label: string }[] {
+	return DEVICE_WARRANTY_FILTERS.map((value) => ({
+		value,
+		label: t(DEVICE_WARRANTY_KEYS[value], { days: WARRANTY_EXPIRING_DAYS }),
 	}))
 }
 
