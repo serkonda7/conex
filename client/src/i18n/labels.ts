@@ -128,10 +128,12 @@ const DEVICE_WARRANTY_KEYS: Record<DeviceWarrantyFilter, MessageKey> = {
 }
 
 /** Filter options for a device's warranty state (expired, expiring, none). */
-export function deviceWarrantyOptions(): { value: string; label: string }[] {
+export function deviceWarrantyOptions(
+	days: number = WARRANTY_EXPIRING_DAYS,
+): { value: string; label: string }[] {
 	return DEVICE_WARRANTY_FILTERS.map((value) => ({
 		value,
-		label: t(DEVICE_WARRANTY_KEYS[value], { days: WARRANTY_EXPIRING_DAYS }),
+		label: t(DEVICE_WARRANTY_KEYS[value], { days }),
 	}))
 }
 

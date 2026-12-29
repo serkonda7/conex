@@ -1,16 +1,22 @@
 /**
  * Command palette queries as filtered device lists: words naming a module,
- * device role, status or kind become `/devices` query params, the words
- * naming none the list search ("servers with backup" → role + module).
+ * device role, status or kind and `warranty:<days>` become `/devices` query
+ * params, the words naming none the list search ("servers with backup" → role +
+ * module).
  */
 
-import { DEVICE_STATUSES, MODULE_KEYS } from 'shared/src/schemas'
-import type { DeviceListKind } from 'shared/src/types'
+import {
+	DEVICE_STATUSES,
+	MODULE_KEYS,
+	WARRANTY_EXPIRING_DAYS,
+	WARRANTY_MAX_DAYS,
+} from 'shared/src/schemas'
+import type { DeviceListKind, DeviceWarrantyFilter } from 'shared/src/types'
 import { t } from '../i18n'
 import { deviceRoleLabel, deviceStatusLabel, moduleLabel } from '../i18n/labels'
 
 /** `/devices` query params, in the order hrefs list them. */
-const DIMENSIONS = ['module', 'role', 'status', 'kind'] as const
+const DIMENSIONS = ['module', 'role', 'status', 'kind', 'warranty'] as const
 
 export type FilterDimension = (typeof DIMENSIONS)[number]
 
@@ -20,6 +26,8 @@ export interface FilterFacet {
 	label: string
 	/** Words naming the facet beside its label; one covers it completely. */
 	aliases?: readonly string[]
+	/** Window of the `expiring` warranty state. */
+	days?: number
 }
 
 export interface FilterSuggestion {
@@ -193,6 +201,53 @@ function bestCombos(candidates: readonly Candidate[]): Candidate[][] {
 	return best.sort(compareCombos)
 }
 
+/** `warranty:<value>`, or the bare word still missing its value. */
+function warrantyToken(text: string): string | null {
+	const [key = '', value, ...rest] = text.toLocaleLowerCase().split(':')
+	const names = ['warranty', t('device.warranty').toLocaleLowerCase()]
+	return names.includes(key) && rest.length === 0 ? (value ?? '') : null
+}
+
+/**
+ * Warranty states of the query's `warranty:` word: `0` expired, a number of
+ * days expiring within them, `none` (localized too) or `-` without a date; all
+ * while untyped.
+ */
+function warrantyCandidates(words: readonly QueryWord[], order: number): Candidate[] {
+	const at = words.findIndex((w) => warrantyToken(w.text) !== null)
+	const value = warrantyToken(words[at]?.text ?? '')
+	if (value === null) {
+		return []
+	}
+	const days = /^\d+$/.test(value) ? Number(value) : undefined
+	const facet = (state: DeviceWarrantyFilter, label: string): FilterFacet => ({
+		dimension: 'warranty',
+		value: state,
+		label,
+		days: state === 'expiring' ? days : undefined,
+	})
+	const expired = (): FilterFacet => facet('expired', t('palette.warrantyExpired'))
+	const expiring = (): FilterFacet =>
+		facet('expiring', t('palette.warrantyExpiring', { days: days ?? WARRANTY_EXPIRING_DAYS }))
+	const none = (): FilterFacet => facet('none', t('palette.warrantyNone'))
+	let asked: FilterFacet[] = []
+	if (value === '') {
+		asked = [expired(), expiring(), none()]
+	} else if (days === 0) {
+		asked = [expired()]
+	} else if (days !== undefined && days <= WARRANTY_MAX_DAYS) {
+		asked = [expiring()]
+	} else if (['none', t('palette.warrantyNoneValue'), '-'].some((v) => v.startsWith(value))) {
+		asked = [none()]
+	}
+	return asked.map((f, i): Candidate => ({
+		facet: f,
+		order: order + i,
+		mask: 1n << BigInt(at),
+		full: true,
+	}))
+}
+
 /** The query's filtered device lists, best first; none without a facet. */
 export function suggestFilters(
 	query: string,
@@ -211,11 +266,23 @@ export function suggestFilters(
 		word.parts.length === 1 &&
 		objectBases.some((base) => isSingularOrPlural(word.parts[0] ?? '', base))
 	const others = words.filter((w) => !isObject(w))
-	if (facets.some((f, i) => candidate(f, i, others) !== null)) {
+	if (
+		warrantyCandidates(others, 0).length > 0 ||
+		facets.some((f, i) => candidate(f, i, others) !== null)
+	) {
 		words = others
 	}
 
-	const candidates = facets.flatMap((f, i) => candidate(f, i, words) ?? [])
+	const warranties = warrantyCandidates(words, facets.length)
+	// The `warranty:` word names nothing else.
+	const taken = warranties.reduce((mask, c) => mask | c.mask, 0n)
+	const candidates = [
+		...facets.flatMap((f, i) => {
+			const found = candidate(f, i, words)
+			return found && (found.mask & taken) === 0n ? [found] : []
+		}),
+		...warranties,
+	]
 
 	/** Index of the first query word a facet matches. */
 	const first = (c: Candidate): number => bitCount((c.mask & -c.mask) - 1n)
@@ -223,6 +290,11 @@ export function suggestFilters(
 		.slice(0, MAX_SUGGESTIONS)
 		.map((combo): FilterSuggestion => {
 			const params = combo.map((c): [string, string] => [c.facet.dimension, c.facet.value])
+			for (const { facet } of combo) {
+				if (facet.days !== undefined) {
+					params.push(['warranty_days', String(facet.days)])
+				}
+			}
 			const matched = combo.reduce((mask, c) => mask | c.mask, 0n)
 			const search = words
 				.filter((_, i) => (matched & (1n << BigInt(i))) === 0n)

@@ -455,14 +455,21 @@ async function compatiblePortCondition(interfaceId: number): Promise<SQL | undef
 	)
 }
 
-/** Condition per warranty filter; the end date is the last covered day. */
-const warrantyConditions: Record<DeviceWarrantyFilter, SQL | undefined> = {
-	expired: lt(devices.warranty_end, sql`CURRENT_DATE`),
-	expiring: and(
-		gte(devices.warranty_end, sql`CURRENT_DATE`),
-		lte(devices.warranty_end, sql`CURRENT_DATE + ${sql.raw(String(WARRANTY_EXPIRING_DAYS))}`),
-	),
-	none: isNull(devices.warranty_end),
+/** Devices in any of the warranty states; the end date is the last covered day. */
+function warrantyCondition(
+	states: readonly DeviceWarrantyFilter[],
+	days: number = WARRANTY_EXPIRING_DAYS,
+): SQL | undefined {
+	const conditions: Record<DeviceWarrantyFilter, SQL | undefined> = {
+		expired: lt(devices.warranty_end, sql`CURRENT_DATE`),
+		expiring: and(
+			gte(devices.warranty_end, sql`CURRENT_DATE`),
+			// Inlined: a bound parameter leaves `date + $n` ambiguous.
+			lte(devices.warranty_end, sql`CURRENT_DATE + ${sql.raw(String(days))}`),
+		),
+		none: isNull(devices.warranty_end),
+	}
+	return or(...states.map((state) => conditions[state]))
 }
 
 /**
@@ -570,7 +577,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 						: isNull(devices.position_u),
 				compatible,
 				params.warranty
-					? or(...params.warranty.map((state) => warrantyConditions[state]))
+					? warrantyCondition(params.warranty, params.warranty_days)
 					: undefined,
 				params.mountable || params.past_eol !== undefined
 					? inArray(

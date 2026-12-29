@@ -111,6 +111,7 @@ function exampleGroup(): PaletteGroup {
 	if (can('view') && canOpenDevices()) {
 		examples.push(
 			{ query: t('palette.exampleFilter'), detail: t('palette.exampleFilterHint') },
+			{ query: t('palette.exampleWarranty'), detail: t('palette.exampleWarrantyHint') },
 			{ query: 'Veeam', detail: t('palette.exampleSoftwareHint') },
 			{ query: '192.168.', detail: t('palette.exampleAddressHint') },
 		)

@@ -29,6 +29,7 @@ import {
 	changeObjectOptions,
 	deviceStatusLabel,
 	deviceTypeEolOptions,
+	deviceWarrantyOptions,
 	formFactorOptions,
 	locationTypeOptions,
 	moduleOptions,
@@ -163,6 +164,7 @@ const TABLE_FIELDS: Record<string, FieldsOf> = {
 			{ key: 'rack', label: tp('entity.rack', 1), options: () => idOptions(racks()) },
 			deviceRoleField(tp('entity.deviceRole', 1), onError, true),
 			{ key: 'past_eol', label: t('manufacturer.pastEol'), options: yesNoOptions },
+			{ key: 'warranty', label: t('device.warranty'), options: deviceWarrantyOptions },
 			{ key: 'module', label: t('module.filter'), options: moduleOptions },
 		]
 	},

@@ -2517,6 +2517,8 @@ export type DeviceListKind = v.InferOutput<typeof DeviceListKindSchema>
 
 /** Days before its end from which a warranty counts as expiring. */
 export const WARRANTY_EXPIRING_DAYS = 90
+/** Longest window `?warranty_days=` accepts. */
+export const WARRANTY_MAX_DAYS = 3650
 
 /** Warranty state of a device; several values match any of them. */
 export const DEVICE_WARRANTY_FILTERS = ['expired', 'expiring', 'none'] as const
@@ -2571,6 +2573,8 @@ export const DeviceListQuerySchema = v.object({
 		),
 		undefined,
 	),
+	/** Window of the `expiring` warranty state in days. */
+	warranty_days: v.optional(coercedInt(1, WARRANTY_MAX_DAYS, WARRANTY_EXPIRING_DAYS), undefined),
 	/** Devices and VMs with one of these modules attached (`?module=backup,rental`). */
 	module: v.optional(
 		v.pipe(CsvListSchema, v.array(ModuleKeySchema), v.transform(emptyAsUndefined)),

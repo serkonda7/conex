@@ -9,6 +9,7 @@ import {
 	MODULES,
 	type ModuleField,
 	parseFieldRef,
+	WARRANTY_MAX_DAYS,
 } from 'shared/src/schemas'
 import type { DeviceListKind, DeviceStatus, ModuleKey } from 'shared/src/types'
 import { createMemo, createSignal, type JSX, Show } from 'solid-js'
@@ -77,11 +78,17 @@ export function DevicesPage(): JSX.Element {
 	const [filterKind, setFilterKind] = useQueryFilterList('kind')
 	const [filterPastEol, setFilterPastEol] = useQueryFilterList('past_eol')
 	const [filterWarranty, setFilterWarranty] = useQueryFilterList('warranty')
+	const [filterWarrantyDays, setFilterWarrantyDays] = useQueryFilter('warranty_days')
 	const [filterStatus, setFilterStatus] = useQueryFilterList('status')
 	const [filterModule, setFilterModule] = useQueryFilterList('module')
 	const [movingRow, setMovingRow] = createSignal<DeviceListItem | null>(null)
 	const roleSelect = (): ReturnType<typeof parseFilterTableSelect> =>
 		parseFilterTableSelect(filterRole())
+	/** Window of the `expiring` warranty filter, set by deep links only. */
+	const warrantyDays = (): number | undefined => {
+		const days = parseId(filterWarrantyDays())
+		return days !== null && days <= WARRANTY_MAX_DAYS ? days : undefined
+	}
 	const tenantFilters = (): ReturnType<typeof tenantContextFilters> =>
 		tenantContextFilters(parseId(filterTenant()) ?? undefined)
 	const list = useEntityList({
@@ -103,6 +110,7 @@ export function DevicesPage(): JSX.Element {
 			// Both values chosen is the same as no filter.
 			past_eol: filterPastEol().length === 1 ? filterPastEol()[0] === 'true' : undefined,
 			warranty: selectedValues(DEVICE_WARRANTY_FILTERS, filterWarranty()),
+			warranty_days: warrantyDays(),
 			status: selectedValues(DEVICE_STATUSES, filterStatus()),
 			module: selectedValues(MODULE_KEYS, filterModule()),
 			...tenantFilters(),
@@ -371,9 +379,14 @@ export function DevicesPage(): JSX.Element {
 					{
 						key: 'warranty',
 						label: t('device.warranty'),
-						options: deviceWarrantyOptions(),
+						options: deviceWarrantyOptions(warrantyDays()),
 						value: filterWarranty,
-						onChange: setFilterWarranty,
+						onChange: (value: string[]): void => {
+							setFilterWarranty(value)
+							if (!value.includes('expiring')) {
+								setFilterWarrantyDays('')
+							}
+						},
 					},
 					{
 						key: 'module',
