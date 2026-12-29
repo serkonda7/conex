@@ -17,6 +17,7 @@ import type {
 	FloorplanLinkJson,
 	FloorplanLinkLocationJson,
 	FloorplanListQuery,
+	FloorplanOccupantsJson,
 	FloorplanOffset,
 	FloorplanOpening,
 	FloorplanOutletJson,
@@ -33,6 +34,8 @@ import type {
 } from 'shared/src/types'
 import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
 
+export { StaleDrawingError } from './client'
+
 export type {
 	FloorplanCandidateJson,
 	FloorplanDesk,
@@ -43,6 +46,7 @@ export type {
 	FloorplanDrawingPut,
 	FloorplanLinkJson,
 	FloorplanLinkLocationJson,
+	FloorplanOccupantsJson,
 	FloorplanOffset,
 	FloorplanOpening,
 	FloorplanOutletJson,
@@ -123,7 +127,10 @@ export async function fetch_drawing(id: number): Promise<Result<FloorplanDrawing
 	return to_result<FloorplanDrawingJson>(res, failed.load('noun.floorplan'))
 }
 
-/** Replaces the whole plan; answers with the saved plan. */
+/**
+ * Replaces the whole plan; answers with the saved plan. With `base_updated_at`
+ * a plan changed since then is left alone (`StaleDrawingError`).
+ */
 export async function put_drawing(
 	id: number,
 	plan: FloorplanDrawingPut,
@@ -171,6 +178,14 @@ export async function fetch_drawing_stack(
 ): Promise<Result<FloorplanStackFloorJson[], Error>> {
 	const res = await client['floorplan-drawings'][':id'].stack.$get(by_id(id))
 	return to_result<FloorplanStackFloorJson[]>(res, failed.load('noun.floorplan'))
+}
+
+/** Employees, desk outlets and racked devices of the plan and its building's floors. */
+export async function fetch_drawing_occupants(
+	id: number,
+): Promise<Result<FloorplanOccupantsJson, Error>> {
+	const res = await client['floorplan-drawings'][':id'].occupants.$get(by_id(id))
+	return to_result<FloorplanOccupantsJson>(res, failed.load('noun.floorplan'))
 }
 
 /** One page of the floor plans, narrowed by search, site and tenant filters. */

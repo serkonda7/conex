@@ -5193,6 +5193,78 @@ tbody .plan-button:hover {
 	color: var(--text-muted);
 }
 
+.floorplan-popover:focus {
+	outline: none;
+}
+
+.floorplan-popover-kind {
+	color: var(--text-muted);
+}
+
+.floorplan-popover-facts {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0.2rem 0.75rem;
+	margin: 0.4rem 0.6rem;
+}
+
+.floorplan-popover-facts dt {
+	color: var(--text-muted);
+}
+
+.floorplan-popover-facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.floorplan-popover-section {
+	margin: 0.4rem 0.6rem;
+}
+
+.floorplan-popover-section h4 {
+	margin: 0 0 0.15rem;
+	font-size: var(--font-size-sm);
+	font-weight: 500;
+	color: var(--text-muted);
+}
+
+.floorplan-popover-section ul {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.floorplan-popover-section li {
+	display: flex;
+	align-items: baseline;
+	gap: 0.4rem;
+}
+
+.floorplan-popover-more {
+	color: var(--text-muted);
+}
+
+.floorplan-popover-select {
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--link);
+	text-align: left;
+}
+
+.floorplan-popover-select:hover {
+	text-decoration: underline;
+}
+
+.floorplan-popover-page {
+	display: block;
+	padding: 0.4rem 0.6rem;
+	border-top: 1px solid var(--border);
+}
+
 /* Scrolls on its own when the ports do not fit; the page stays put. */
 .floorplan-popover-body {
 	min-height: 0;
@@ -7572,6 +7644,90 @@ a.rack-shelf-plate:hover {
 	margin: 0.6rem 0;
 }
 
+/* Search over the panels; its results float over the stage. */
+.drawn-plan-search {
+	position: relative;
+}
+
+.drawn-plan-search-field {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.drawn-plan-search-field > svg {
+	flex: none;
+	color: var(--text-muted);
+}
+
+.drawn-plan-search-field input {
+	width: 100%;
+	min-width: 0;
+}
+
+.drawn-plan-search-results {
+	position: absolute;
+	top: calc(100% + 0.25rem);
+	left: 0;
+	z-index: 5;
+	width: max(100%, 20rem);
+	max-width: calc(100vw - 2rem);
+	max-height: min(24rem, 60vh);
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: 0.25rem;
+	background-color: var(--bg-raised);
+	border: 1px solid var(--border);
+	border-radius: 0.35rem;
+	box-shadow: var(--shadow);
+}
+
+.drawn-plan-search-floor {
+	padding: 0.3rem 0.4rem 0.1rem;
+	font-size: var(--font-size-sm);
+	font-weight: 700;
+	color: var(--text-muted);
+}
+
+.drawn-plan-search-option {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.25rem 0.4rem;
+	border-radius: 0.35rem;
+	color: var(--text);
+	text-decoration: none;
+}
+
+.drawn-plan-search-option[aria-selected='true'] {
+	background-color: var(--bg-hover);
+}
+
+.drawn-plan-search-option > svg {
+	flex: none;
+	color: var(--text-muted);
+}
+
+.drawn-plan-search-label,
+.drawn-plan-search-detail {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.drawn-plan-search-detail {
+	margin-left: auto;
+	padding-left: 0.5rem;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+}
+
+.drawn-plan-search-note {
+	padding: 0.25rem 0.4rem;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+}
+
 .drawn-plan-panel {
 	display: flex;
 	flex-direction: column;
@@ -7788,6 +7944,10 @@ a.rack-shelf-plate:hover {
 		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
 		gap: 1rem 1.5rem;
 		margin-bottom: 0;
+	}
+
+	.drawn-plan-search {
+		grid-column: 1 / -1;
 	}
 
 	/* Side by side here; the gap separates the sections. */
@@ -8646,6 +8806,148 @@ a.drawn-plan-name:hover {
 .drawn-plan-action-danger:hover {
 	background-color: var(--error-bg);
 	color: var(--error);
+}
+
+.drawn-plan-action:disabled {
+	background: none;
+	color: var(--text-muted);
+	opacity: 0.5;
+}
+
+/* Align and distribute, over the other actions of several items. */
+.drawn-plan-card-arrange {
+	position: static;
+}
+
+/* A catalog tile's key, in its corner. */
+.drawn-plan-tile-key {
+	position: absolute;
+	top: 0.2rem;
+	right: 0.2rem;
+	background-color: var(--bg-surface);
+}
+
+/* Repeat and numbering: a corner of the stage, beside the preview. */
+.drawn-plan-card.drawn-plan-bulk {
+	top: 0.75rem;
+	right: 0.75rem;
+	width: min(20rem, calc(100% - 1.5rem));
+	max-height: calc(100% - 1.5rem);
+}
+
+.drawn-plan-card.drawn-plan-bulk-left {
+	right: auto;
+	left: 3.75rem;
+}
+
+.drawn-plan-bulk > * {
+	flex: none;
+}
+
+/* Phones: below the top of the stage, so part of the preview stays visible. */
+@media (max-width: 36rem) {
+	.drawn-plan-card.drawn-plan-bulk {
+		top: auto;
+		bottom: 0.5rem;
+		max-height: 70%;
+	}
+}
+
+/* Over the page's inline forms. */
+.drawn-plan-card .drawn-plan-bulk-form {
+	display: flex;
+	flex-direction: column;
+	flex-wrap: nowrap;
+	align-items: stretch;
+	gap: 0.5rem;
+	padding: 0 0.65rem;
+}
+
+/* The actions stay in reach while a short panel scrolls. */
+.drawn-plan-bulk-form .modal-actions {
+	position: sticky;
+	bottom: 0;
+	flex-wrap: wrap;
+	margin: 0 -0.65rem;
+	padding: 0.45rem 0.65rem;
+	background-color: var(--bg-surface);
+}
+
+.drawn-plan-bulk-form .floorplan-inspector label.drawn-plan-bulk-check {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.drawn-plan-bulk-form .floorplan-inspector .drawn-plan-bulk-check input {
+	flex: none;
+	width: 1rem;
+	margin: 0;
+}
+
+/* Too long for half the panel. */
+.drawn-plan-bulk-form .floorplan-inspector .drawn-plan-bulk-wide {
+	grid-column: 1 / -1;
+}
+
+.drawn-plan-bulk-note {
+	margin: 0;
+	color: var(--text-muted);
+	font-size: var(--font-size-sm);
+}
+
+.drawn-plan-bulk-list {
+	flex: none;
+	max-height: 9rem;
+	margin: 0;
+	padding: 0 0 0 1.8rem;
+	overflow-y: auto;
+	font-size: var(--font-size-sm);
+}
+
+.drawn-plan-bulk-list li span {
+	overflow-wrap: anywhere;
+}
+
+.drawn-plan-bulk-list li span + span {
+	margin-left: 0.6rem;
+	color: var(--text-muted);
+}
+
+.drawn-plan-bulk-list li[data-status='used'],
+.drawn-plan-bulk-list li[data-status='ambiguous'] {
+	color: var(--error);
+}
+
+.drawn-plan-bulk-ghost polygon {
+	fill: color-mix(in srgb, var(--primary) 18%, transparent);
+	stroke: var(--primary);
+	stroke-width: 1.5px;
+	stroke-dasharray: 4 3;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+
+.drawn-plan-bulk-blocked polygon {
+	fill: color-mix(in srgb, var(--error) 18%, transparent);
+	stroke: var(--error);
+}
+
+.drawn-plan-bulk-label {
+	fill: var(--text);
+	stroke: var(--bg-surface);
+	stroke-width: 3px;
+	paint-order: stroke;
+	vector-effect: non-scaling-stroke;
+	font-weight: 600;
+	text-anchor: middle;
+	dominant-baseline: central;
+	pointer-events: none;
+}
+
+.drawn-plan-bulk-label[data-status='used'],
+.drawn-plan-bulk-label[data-status='ambiguous'] {
+	fill: var(--error);
 }
 
 /* Pick up and demolish: what a click would take lights up. */

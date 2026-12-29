@@ -19,7 +19,7 @@ import { planNodes } from './clusters'
 import { getDb, withTransaction } from './connection'
 import { type DeviceRow, getDevice, type InterfaceRow } from './devices'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
-import { prunePlacements } from './floorplan_markers'
+import { prunePlacements, touchDrawings } from './floorplan_markers'
 import { isNetworkPort } from './ip_config'
 import { findOne, isPatchEmpty, tryWrite } from './list'
 import { rackHeightOf, rackSpansOf } from './racks'
@@ -293,6 +293,8 @@ async function moveFloorplanMarkers(sourceId: number, targetId: number): Promise
 	const db = getDb()
 	const drawn = floorplan_drawing_placements.device_id
 	if ((await db.$count(floorplan_drawing_placements, eq(drawn, sourceId))) > 0) {
+		// A save from before would put the old device's marker back.
+		await touchDrawings(inArray(drawn, [sourceId, targetId]))
 		await db.delete(floorplan_drawing_placements).where(eq(drawn, targetId))
 		await db
 			.update(floorplan_drawing_placements)

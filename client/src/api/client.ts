@@ -61,6 +61,42 @@ export class DeleteImpactError extends Error {
 	}
 }
 
+/**
+ * A floor-plan save the server refused with 409 because the plan changed since
+ * its `base_updated_at` (save again without it to overwrite). `updated_at` is
+ * the plan's current one, `updated_by` who saved it, when known.
+ */
+export class StaleDrawingError extends Error {
+	readonly updated_at: number
+	readonly updated_by: string | null
+
+	constructor(updated_at: number, updated_by: string | null) {
+		super(
+			updated_by === null
+				? t('floorplan.staleSave')
+				: t('floorplan.staleSaveBy', { name: updated_by }),
+		)
+		this.name = 'StaleDrawingError'
+		this.updated_at = updated_at
+		this.updated_by = updated_by
+	}
+}
+
+/** The stale floor-plan save of a 409 body, if it is one. */
+function stale_drawing(data: unknown): StaleDrawingError | null {
+	if (typeof data !== 'object' || !data || !('stale' in data)) {
+		return null
+	}
+	const stale = (data as { stale: unknown }).stale
+	if (typeof stale !== 'object' || !stale) {
+		return null
+	}
+	const { updated_at, updated_by } = stale as Record<string, unknown>
+	return typeof updated_at === 'number'
+		? new StaleDrawingError(updated_at, typeof updated_by === 'string' ? updated_by : null)
+		: null
+}
+
 /** The floor-plan impact of a 409 body, if it carries one. */
 function floorplan_impact(data: unknown): FloorplanImpactJson | null {
 	if (typeof data !== 'object' || !data || !('floorplan' in data)) {
@@ -133,6 +169,10 @@ export async function to_result<T>(res: ApiResponse, fallback: string): Promise<
 	}
 	if (!res.ok) {
 		const data = await res.json().catch(() => null)
+		const stale = res.status === 409 ? stale_drawing(data) : null
+		if (stale) {
+			return Result.err(stale)
+		}
 		const msg = error_message(data, `${fallback} (${res.status})`)
 		const impact = res.status === 409 ? floorplan_impact(data) : null
 		return Result.err(

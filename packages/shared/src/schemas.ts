@@ -3372,6 +3372,17 @@ export interface DeleteImpactErrorJson {
 	contents?: DeleteContentsJson
 }
 
+/** 409 body of a floor-plan save whose `base_updated_at` is outdated. */
+export interface StaleDrawingErrorJson {
+	error: string
+	stale: {
+		/** The plan's current `updated_at`. */
+		updated_at: number
+		/** Who saved that state, when known. */
+		updated_by?: string
+	}
+}
+
 /**
  * `GET /floorplan-drawings/links?location=|rack=|device=|interface=`: the
  * plan placing the rack, device or outlet port (itself or through its
@@ -3476,6 +3487,15 @@ export type FloorplanListQuery = v.InferOutput<typeof FloorplanListQuerySchema>
 // Drawn floor plans: walls, doors, windows, stairs and markers drawn on a sheet
 // in centimeters, optionally over a reference image
 // ---------------------------------------------------------------------------
+
+/** Most items of a kind on one drawn plan, where editor bulk actions add them. */
+export const MAX_DRAWING_ITEMS = {
+	pillars: 2000,
+	partitions: 2000,
+	stairs: 500,
+	desks: 2000,
+	desk_groups: 1000,
+}
 
 /** Largest sheet side and coordinate of a drawn plan: 1 km. */
 export const MAX_DRAWING_CM = 100_000
@@ -4060,14 +4080,32 @@ export const FloorplanDrawingPutSchema = v.pipe(
 		walls: v.pipe(v.array(FloorplanWallSchema), v.maxLength(2000)),
 		openings: v.pipe(v.array(FloorplanOpeningSchema), v.maxLength(2000)),
 		span_doors: v.optional(v.pipe(v.array(FloorplanSpanDoorSchema), v.maxLength(2000)), []),
-		pillars: v.optional(v.pipe(v.array(FloorplanPillarSchema), v.maxLength(2000)), []),
-		partitions: v.optional(v.pipe(v.array(FloorplanPartitionSchema), v.maxLength(2000)), []),
-		stairs: v.optional(v.pipe(v.array(FloorplanStairSchema), v.maxLength(500)), []),
+		pillars: v.optional(
+			v.pipe(v.array(FloorplanPillarSchema), v.maxLength(MAX_DRAWING_ITEMS.pillars)),
+			[],
+		),
+		partitions: v.optional(
+			v.pipe(v.array(FloorplanPartitionSchema), v.maxLength(MAX_DRAWING_ITEMS.partitions)),
+			[],
+		),
+		stairs: v.optional(
+			v.pipe(v.array(FloorplanStairSchema), v.maxLength(MAX_DRAWING_ITEMS.stairs)),
+			[],
+		),
 		trays: v.optional(v.pipe(v.array(FloorplanTraySchema), v.maxLength(2000)), []),
-		desks: v.optional(v.pipe(v.array(FloorplanDeskSchema), v.maxLength(2000)), []),
-		desk_groups: v.optional(v.pipe(v.array(FloorplanDeskGroupSchema), v.maxLength(1000)), []),
+		desks: v.optional(
+			v.pipe(v.array(FloorplanDeskSchema), v.maxLength(MAX_DRAWING_ITEMS.desks)),
+			[],
+		),
+		desk_groups: v.optional(
+			v.pipe(v.array(FloorplanDeskGroupSchema), v.maxLength(MAX_DRAWING_ITEMS.desk_groups)),
+			[],
+		),
 		rooms: v.optional(v.pipe(v.array(FloorplanRoomSchema), v.maxLength(500)), []),
 		placements: v.pipe(v.array(DrawingPlacementInputSchema), v.maxLength(2000)),
+		// `updated_at` of the loaded plan: refused with 409 (`StaleDrawingErrorJson`)
+		// when the plan changed since. Omitted, the save overwrites. Not stored.
+		base_updated_at: v.optional(v.pipe(v.number(), v.integer())),
 	}),
 	v.check(
 		(plan) =>
@@ -4241,6 +4279,24 @@ export interface FloorplanStackFloorJson {
 	owner_name: string
 	level: number | null
 	offset: FloorplanOffset
+}
+
+/**
+ * `GET /floorplan-drawings/:id/occupants`, over the plan and its building's
+ * other floors: the employees at the desks of linked rooms and desks (one row
+ * per employee and desk; `within` is the desk and its ancestors), the placed
+ * outlets located at those desks, and the devices in the placed racks.
+ */
+export interface FloorplanOccupantsJson {
+	employees: {
+		id: number
+		name: string
+		location_id: number
+		location_name: string
+		within: number[]
+	}[]
+	outlets: { placement_id: number; location_id: number }[]
+	racked_devices: { id: number; name: string; rack_id: number }[]
 }
 
 /** `GET /floorplan-drawings/owner`: the owner's drawn plan, or `null`. */

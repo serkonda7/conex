@@ -2,7 +2,8 @@
  * Deep links into a floor plan: `/floorplans/5?rack=3` opens plan 5 zoomed
  * to the rack's marker, which is highlighted. `interface` finds an outlet by
  * any of its ports (also within a jack); `location` the rooms and desks
- * linked to the location.
+ * linked to the location. Every plan opens in 2D, where it zooms; the plan's
+ * search builds the same links.
  */
 import type { FloorplanDrawingPlacementJson } from '../api/floorplan_drawings'
 

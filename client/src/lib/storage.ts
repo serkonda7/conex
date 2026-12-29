@@ -31,6 +31,15 @@ export function removeStored(key: string): void {
 	}
 }
 
+/** Stored keys starting with `prefix`; none when storage is unavailable. */
+export function storedKeys(prefix: string): string[] {
+	try {
+		return Object.keys(window.localStorage).filter((key) => key.startsWith(prefix))
+	} catch {
+		return []
+	}
+}
+
 /** Stored JSON value, or `fallback` when unset, corrupt or storage is unavailable. */
 export function readStoredJson<T>(key: string, fallback: T): T {
 	const raw = readStored(key)

@@ -117,6 +117,7 @@ export const PLAN_SHORTCUTS: ShortcutGroup = {
 			label: 'drawnPlan.shortcutPanZoomed',
 		},
 		{ keys: [['scroll']], label: 'drawnPlan.shortcutZoom' },
+		{ keys: [['/']], label: 'drawnPlan.shortcutSearch' },
 	],
 }
 
@@ -134,6 +135,7 @@ export const VIEW_3D_SHORTCUTS: ShortcutGroup = {
 			keys: [['scroll'], ['Q', 'E'], ['+', '-']],
 			label: 'drawnPlan.shortcutZoom',
 		},
+		{ keys: [['/']], label: 'drawnPlan.shortcutSearch' },
 	],
 }
 
