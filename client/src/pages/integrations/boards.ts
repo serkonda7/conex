@@ -1,4 +1,4 @@
-/** Link boards of the enabled integrations, as the "All links" table and the pickers read them. */
+/** Link boards of the enabled integrations, as the "Links" table and the pickers read them. */
 import type { ComboboxOption } from '@serkonda7/solid-components'
 import { IconBan } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
@@ -135,6 +135,27 @@ export function linkOptions(column: Column, local: LinkBoardLocal | undefined): 
 		options.push({ value: current, label: linkedName(column, local) })
 	}
 	return options
+}
+
+/** Picker entries of an external object: unlinked and ignored conex objects, by `rowKey`. */
+export function localOptions(column: Column): ComboboxOption[] {
+	return column.board.local
+		.filter((local) => local.active && stateOf(linkValue(local)) !== 'linked')
+		.map((local) => {
+			const detail = [
+				local.ignored ? t('matching.ignore') : null,
+				local.vm ? t('matching.vmBadge') : null,
+				local.detail,
+				local.serial,
+			]
+				.filter(Boolean)
+				.join(' · ')
+			return {
+				value: rowKey(local.id, local.vm),
+				label: local.name,
+				detail: detail === '' ? undefined : detail,
+			}
+		})
 }
 
 /** Unambiguous suggestion of an open object whose partner is still free. */

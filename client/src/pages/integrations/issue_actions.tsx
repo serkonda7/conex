@@ -1,8 +1,6 @@
 /**
- * What can be done about one issue of the open list: the buttons of its line,
- * and the panel "Review" and "Match…" open below it (both values with the
- * ways to settle them, or a picker). Writes that cannot be undone, as they
- * reach another system, sit in the panel only.
+ * What can be done about one issue of the open list, all in its line: the
+ * ways to settle a difference, or a picker of the counterpart.
  */
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
@@ -16,7 +14,7 @@ import {
 	type PortLinkState,
 	type PortPeerState,
 } from 'shared/src/schemas'
-import { createSignal, type JSX, Show } from 'solid-js'
+import { createMemo, createSignal, type JSX, Show } from 'solid-js'
 import { create_cable } from '../../api/cables'
 import {
 	fetch_interfaces,
@@ -34,15 +32,12 @@ import {
 	type ExternalTenantListItem,
 	type IntegrationProvider,
 	import_external_employees,
-	type LinkBoard,
 	type LinkBoardExternal,
 	unlink_external,
 	update_external_device,
 	update_external_employee,
 	update_external_port,
 } from '../../api/integrations'
-import { Combobox } from '../../components/combobox'
-import { Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
 import { t, tp } from '../../i18n'
 import {
@@ -56,11 +51,20 @@ import { createRecord, useAction } from '../../lib/resource'
 import { can, canGlobal } from '../../lib/session'
 import { formatRelative } from '../../lib/time'
 import { ConnectPortDialog } from '../devices/connect_port_dialog'
-import { columnOf, IGNORE, isTopLevel, linkOptions, loadBoard, rowKey } from './boards'
+import {
+	columnOf,
+	IGNORE,
+	isTopLevel,
+	linkOptions,
+	linkValue,
+	loadBoard,
+	localOptions,
+} from './boards'
 import { ExternalTenantPicker } from './external_tenant_picker'
 import { type Issue, issueType, localObject } from './findings'
 import { ImportDeviceDialog } from './import_device_dialog'
 import { ImportNeighborDialog, type ImportNeighborDialogProps } from './import_neighbor_dialog'
+import { LinkPicker } from './link_picker'
 import { final, ignoreExternal, setLinkValue, type Writer } from './link_writes'
 
 /** Field of a mismatch that can be written to the external system. */
@@ -158,8 +162,8 @@ function valueTexts(f: IntegrationFinding): { local: string; remote: string } {
 }
 
 /** What an issue says beyond its kind: the differing values, or what a suggestion matched by. */
-export function IssueDetails(props: { finding: IntegrationFinding }): JSX.Element {
-	const f = props.finding
+export function IssueDetails(props: { issue: Issue }): JSX.Element {
+	const { finding: f, provider } = props.issue
 	if (f.field === null) {
 		return null
 	}
@@ -180,8 +184,9 @@ export function IssueDetails(props: { finding: IntegrationFinding }): JSX.Elemen
 	return (
 		<>
 			<span class="text-muted">{compareFieldLabel(f.field, f.port_number)}</span>{' '}
-			<span>{valueTexts(f).local}</span>
+			<small class="text-muted">conex</small> <span>{valueTexts(f).local}</span>
 			{' ≠ '}
+			<small class="text-muted">{providerLabel(provider)}</small>{' '}
 			{clients === undefined ? (
 				<span>{valueTexts(f).remote}</span>
 			) : (
@@ -210,8 +215,6 @@ interface ImportTarget {
 export interface IssueActions {
 	/** Buttons at the end of the issue's line. */
 	buttons: (issue: Issue) => JSX.Element
-	/** Panel below the line while the issue is open. */
-	panel: (issue: Issue) => JSX.Element
 	/** Dialogs the buttons open; render once. */
 	dialogs: () => JSX.Element
 	/** Links a suggestion; for bulk accepting. */
@@ -221,9 +224,6 @@ export interface IssueActions {
 export function createIssueActions(opts: {
 	writer: Writer
 	setError: (message: string | null) => void
-	/** Opens or closes the panel of an issue. */
-	toggle: (issue: Issue) => void
-	isOpen: (issue: Issue) => boolean
 }): IssueActions {
 	const { writer } = opts
 	// Loads for a dialog: no write, so nothing to undo.
@@ -263,7 +263,7 @@ export function createIssueActions(opts: {
 	const accept = (issue: Issue): ReturnType<typeof setLinkValue> =>
 		setLink(issue, issue.finding.external_id ?? '')
 
-	/** A write settled by one click, in the line or the panel. */
+	/** A write settled by one click. */
 	function button(
 		label: string,
 		onClick: () => void,
@@ -277,19 +277,6 @@ export function createIssueActions(opts: {
 				title={look.title}
 				disabled={writer.pending() || dialog.pending()}
 				onClick={onClick}
-			>
-				{label}
-			</button>
-		)
-	}
-
-	function toggleButton(issue: Issue, label: string): JSX.Element {
-		return (
-			<button
-				type="button"
-				class="btn-small"
-				aria-expanded={opts.isOpen(issue)}
-				onClick={() => opts.toggle(issue)}
 			>
 				{label}
 			</button>
@@ -398,7 +385,12 @@ export function createIssueActions(opts: {
 					</>
 				)
 			case 'tenant_missing_in_conex':
-				return ignoreButton(issue)
+				return (
+					<>
+						<LocalPicker issue={issue} />
+						{ignoreButton(issue)}
+					</>
+				)
 			case 'tenant_stale':
 			case 'device_stale':
 			case 'employee_stale':
@@ -412,13 +404,20 @@ export function createIssueActions(opts: {
 							() => void writer.run(linkedMessage(issue), () => accept(issue)),
 							{ primary: true },
 						)}
-						{toggleButton(issue, t('integration.matchOther'))}
+						<MatchPicker issue={issue} placeholder={t('integration.matchOther')} />
+						{f.kind === 'employee_suggestion' &&
+							capabilities.push &&
+							f.remote === 'active' &&
+							deactivateButton(issue)}
 						{ignoreButton(issue)}
 					</>
 				)
 			case 'device_missing_in_conex':
 				return (
 					<>
+						<Show when={f.tenant_id !== null}>
+							<LocalPicker issue={issue} />
+						</Show>
 						<Show when={can('edit') && f.tenant_id !== null}>
 							{button(t('integration.importDevice'), () => void openImport(issue))}
 						</Show>
@@ -428,6 +427,9 @@ export function createIssueActions(opts: {
 			case 'employee_missing_in_conex':
 				return (
 					<>
+						<Show when={f.tenant_id !== null}>
+							<LocalPicker issue={issue} />
+						</Show>
 						<Show when={can('edit') && f.tenant_id !== null}>
 							{button(t('integration.importDevice'), () => {
 								void writer.run(resolved(f), () =>
@@ -448,7 +450,7 @@ export function createIssueActions(opts: {
 				const device = f.kind === 'device_missing_in_external'
 				return (
 					<>
-						{toggleButton(issue, t('integration.match'))}
+						<MatchPicker issue={issue} placeholder={t('integration.match')} />
 						<Show
 							when={
 								device ? capabilities.create_device : capabilities.create_employee
@@ -491,7 +493,7 @@ export function createIssueActions(opts: {
 				)
 			case 'device_mismatch':
 			case 'employee_mismatch':
-				return toggleButton(issue, t('integration.review'))
+				return settle(issue)
 			default:
 				return null
 		}
@@ -689,7 +691,7 @@ export function createIssueActions(opts: {
 		)
 	}
 
-	/** Ways to settle a difference, next to both values. */
+	/** Ways to settle a difference. */
 	function settle(issue: Issue): JSX.Element {
 		const { finding: f, provider } = issue
 		const { capabilities } = issue.integration
@@ -782,82 +784,93 @@ export function createIssueActions(opts: {
 		)
 	}
 
-	/** Picker of the free external objects, for a missing counterpart or another match. */
-	function MatchPanel(props: { issue: Issue }): JSX.Element {
+	/** Picker of the free external objects; rows of one tenant share the board's request. */
+	function MatchPicker(props: { issue: Issue; placeholder: string }): JSX.Element {
 		const { issue } = props
 		const { provider, finding: f } = issue
-		const [picked, setPicked] = createSignal('')
 		const [board] = createRecord(
 			() => ({ provider, kind: issue.kind, tenant: f.tenant_id }),
 			loadBoard,
 			opts.setError,
 		)
-		const label = t('matching.pickLabel', {
-			name: nameOf(f),
-			provider: providerLabel(provider),
+		const options = createMemo(() => {
+			const loaded = board()
+			return loaded
+				? linkOptions(columnOf(loaded), undefined).filter((o) => o.value !== IGNORE)
+				: []
 		})
 		return (
-			<Show when={board()} fallback={<Loading message={t('integration.loadingBoard')} />}>
-				{(loaded: () => LinkBoard): JSX.Element => {
-					const options = (): ReturnType<typeof linkOptions> => {
-						const column = columnOf(loaded())
-						const local = column.local.get(rowKey(localObject(issue)?.id ?? 0))
-						return linkOptions(column, local).filter((o) => o.value !== IGNORE)
-					}
-					return (
-						<div class="issue-match">
-							<Combobox
-								value={picked()}
-								onChange={setPicked}
-								options={options()}
-								ariaLabel={label}
-								placeholder={label}
-							/>
-							<button
-								type="button"
-								class="btn-small btn-primary"
-								disabled={picked() === '' || writer.pending()}
-								onClick={() =>
-									void writer.run(linkedMessage(issue), () =>
-										setLink(issue, picked()),
-									)
-								}
-							>
-								{t('integration.confirmLink')}
-							</button>
-							{f.kind === 'employee_suggestion' &&
-								issue.integration.capabilities.push &&
-								f.remote === 'active' &&
-								deactivateButton(issue)}
-						</div>
-					)
-				}}
-			</Show>
+			<LinkPicker
+				value=""
+				options={options()}
+				label={t('matching.pickLabel', {
+					name: nameOf(f),
+					provider: providerLabel(provider),
+				})}
+				placeholder={props.placeholder}
+				clearable
+				disabled={!board()}
+				writer={writer}
+				onPick={(to: string) => writer.run(linkedMessage(issue), () => setLink(issue, to))}
+			/>
 		)
 	}
 
-	function panel(issue: Issue): JSX.Element {
-		const f = issue.finding
+	/** Picker of the unlinked and ignored conex objects, for an object only known externally. */
+	function LocalPicker(props: { issue: Issue }): JSX.Element {
+		const { provider, kind, finding: f } = props.issue
+		const [board] = createRecord(
+			() => ({ provider, kind, tenant: f.tenant_id }),
+			loadBoard,
+			opts.setError,
+		)
+		const column = createMemo(() => {
+			const loaded = board()
+			return loaded ? columnOf(loaded) : null
+		})
+		const options = createMemo(() => {
+			const loaded = column()
+			return loaded ? localOptions(loaded) : []
+		})
+
+		async function link(key: string): Promise<boolean> {
+			const local = column()?.local.get(key)
+			if (!local) {
+				return false
+			}
+			const message = t('integration.doneLinked', {
+				name: local.name,
+				provider: providerLabel(provider),
+			})
+			return writer.run(message, () =>
+				setLinkValue(
+					{
+						provider,
+						type: local.vm ? 'virtual_machine' : kind,
+						id: local.id,
+						from: linkValue(local),
+						link_id: local.link_id,
+					},
+					f.external_id ?? '',
+				),
+			)
+		}
+
 		return (
-			<div class="issue-panel">
-				{f.kind === 'device_mismatch' || f.kind === 'employee_mismatch' ? (
-					<>
-						<div class="issue-values">
-							<div>
-								<small class="text-muted">conex</small>
-								{valueTexts(f).local}
-							</div>
-							<div>
-								<small class="text-muted">{providerLabel(issue.provider)}</small>
-								{valueTexts(f).remote}
-							</div>
-						</div>
-						<div class="issue-buttons">{settle(issue)}</div>
-					</>
-				) : (
-					<MatchPanel issue={issue} />
-				)}
-			</div>
+			<LinkPicker
+				value=""
+				options={options()}
+				label={t('matching.pickLabel', { name: nameOf(f), provider: 'conex' })}
+				placeholder={
+					board() && options().length === 0
+						? t('integration.nothingToMatch')
+						: t('integration.match')
+				}
+				clearable
+				disabled={options().length === 0}
+				writer={writer}
+				onPick={link}
+			/>
 		)
 	}
 
@@ -932,5 +945,5 @@ export function createIssueActions(opts: {
 		</>
 	)
 
-	return { buttons, panel, dialogs, accept }
+	return { buttons, dialogs, accept }
 }

@@ -1,13 +1,7 @@
 import { SegmentedControl, type SegmentedControlOption } from '@serkonda7/solid-components'
 import { IconCircleCheck, IconCircleDashed } from '@tabler/icons-solidjs'
-import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
-import type {
-	IntegrationJson,
-	IntegrationProvider,
-	LinkBoardExternal,
-	LinkBoardLocal,
-} from '../../api/integrations'
-import { Combobox } from '../../components/combobox'
+import { type Accessor, createMemo, createSignal, For, Index, type JSX, Show } from 'solid-js'
+import type { IntegrationJson, IntegrationProvider, LinkBoardLocal } from '../../api/integrations'
 import { Empty, Loading } from '../../components/feedback'
 import { useSort } from '../../components/list_page'
 import { t, tp } from '../../i18n'
@@ -29,6 +23,7 @@ import {
 	stateOf,
 	suggestionOf,
 } from './boards'
+import { LinkPicker } from './link_picker'
 import { setLinkValue, type Writer } from './link_writes'
 
 type Filter = 'all' | 'open' | 'done'
@@ -42,12 +37,17 @@ interface LinkRow {
 	object: LinkBoardLocal
 }
 
+/** Same object cell; the links are read from the boards. */
+function sameObject(a: LinkBoardLocal, b: LinkBoardLocal): boolean {
+	return a.name === b.name && a.detail === b.detail && a.serial === b.serial
+}
+
 const collator = new Intl.Collator(undefined, { numeric: true })
 
 /**
  * Every conex object of one level (all tenants or sites, or the devices or
- * employees of one tenant) with its counterpart in each integration as plain
- * text. Clicking a cell opens its picker; a pick saves at once.
+ * employees of one tenant) with a picker of its counterpart in each
+ * integration; a pick saves at once.
  */
 export function AllLinks(props: {
 	integrations: IntegrationJson[]
@@ -58,9 +58,7 @@ export function AllLinks(props: {
 	writer: Writer
 	setError: (message: string | null) => void
 }): JSX.Element {
-	const [filter, setFilter] = createSignal<Filter>('all')
-	/** Cell with the open picker (`provider:row`). */
-	const [editing, setEditing] = createSignal('')
+	const [filter, setFilter] = createSignal<Filter>('open')
 
 	const source = createMemo(() => {
 		const { kind, tenant } = props
@@ -81,19 +79,27 @@ export function AllLinks(props: {
 	const editable = (): boolean =>
 		isTopLevel(props.kind) ? canGlobal('integrations.write') : can('integrations.write')
 
-	/** Union of the active conex objects of all boards. */
-	const rows = createMemo((): LinkRow[] => {
+	/**
+	 * Union of the active conex objects of all boards. Unchanged objects keep
+	 * their row, so a refresh after a pick leaves the other pickers alone.
+	 */
+	const rows = createMemo((prev: LinkRow[]): LinkRow[] => {
+		const known = new Map(prev.map((row) => [row.key, row]))
 		const byKey = new Map<string, LinkRow>()
 		for (const column of columns()) {
 			for (const local of column.board.local) {
 				const key = rowKey(local.id, local.vm)
 				if (local.active && !byKey.has(key)) {
-					byKey.set(key, { key, object: local })
+					const row = known.get(key)
+					byKey.set(
+						key,
+						row && sameObject(row.object, local) ? row : { key, object: local },
+					)
 				}
 			}
 		}
 		return [...byKey.values()]
-	})
+	}, [])
 
 	const openCount = (row: LinkRow): number =>
 		columns().filter((c) => {
@@ -182,11 +188,7 @@ export function AllLinks(props: {
 			to,
 		)
 
-	function pick(column: Column, local: LinkBoardLocal, to: string): void {
-		setEditing('')
-		if (to === linkValue(local)) {
-			return
-		}
+	function pick(column: Column, local: LinkBoardLocal, to: string): Promise<boolean> {
 		const params = { name: local.name, provider: providerLabel(column.provider) }
 		const message =
 			to === ''
@@ -194,7 +196,7 @@ export function AllLinks(props: {
 				: to === IGNORE
 					? t('integration.doneIgnored', params)
 					: t('integration.doneLinked', params)
-		void props.writer.run(message, () => write(column, local, to))
+		return props.writer.run(message, () => write(column, local, to))
 	}
 
 	const filterOptions = createMemo((): SegmentedControlOption<Filter>[] => {
@@ -226,136 +228,115 @@ export function AllLinks(props: {
 		)
 	}
 
-	function picker(column: Column, local: LinkBoardLocal): JSX.Element {
-		return (
-			<fieldset
-				class="link-picker"
-				onFocusOut={(e: FocusEvent & { currentTarget: HTMLFieldSetElement }) => {
-					const next = e.relatedTarget
-					if (next instanceof Node && !e.currentTarget.contains(next)) {
-						setEditing('')
-					}
-				}}
-				onKeyDown={(e: KeyboardEvent) => {
-					if (e.key === 'Escape') {
-						setEditing('')
-					}
-				}}
-			>
-				<Combobox
-					autofocus
-					value={linkValue(local)}
-					onChange={(next: string) => pick(column, local, next)}
-					options={linkOptions(column, local)}
-					ariaLabel={t('matching.pickLabel', {
-						name: local.name,
-						provider: providerLabel(column.provider),
-					})}
-					placeholder={t('common.selectPlaceholder')}
-				/>
-				<Show when={local.link_id !== null}>
-					<button type="button" class="btn-small" onClick={() => pick(column, local, '')}>
-						{local.ignored ? t('integration.restore') : t('integration.unlink')}
-					</button>
-				</Show>
-			</fieldset>
+	/** Plain text of a cell for users who cannot link. */
+	function linkText(column: Column, local: LinkBoardLocal): JSX.Element {
+		const state = stateOf(linkValue(local))
+		return state === 'linked' ? (
+			linkedName(column, local)
+		) : (
+			<span class="text-muted">
+				{state === 'ignored' ? t('matching.ignore') : t('matching.notLinked')}
+			</span>
 		)
 	}
 
-	function cell(column: Column, row: LinkRow): JSX.Element {
-		const local = column.usable ? column.local.get(row.key) : undefined
-		if (!local) {
-			return (
-				<td
-					class="text-muted"
-					title={column.usable ? t('matching.outOfScope') : t('matching.tenantNotLinked')}
-				>
-					—
-				</td>
-			)
-		}
-		const key = `${column.provider}:${row.key}`
-		const state = stateOf(linkValue(local))
-		const suggested = suggestionOf(column, local)
-		const text =
-			state === 'linked'
-				? linkedName(column, local)
-				: state === 'ignored'
-					? t('matching.ignore')
-					: suggested
-						? suggested.external.name
-						: t('matching.notLinked')
+	function cell(column: Accessor<Column>, row: LinkRow): JSX.Element {
+		const local = createMemo(() => (column().usable ? column().local.get(row.key) : undefined))
+		const suggested = createMemo(() => suggestionOf(column(), local()))
 		return (
-			<td>
-				<Show
-					when={editing() === key}
-					fallback={
-						<div class="link-cell">
-							<button
-								type="button"
-								class="link-cell-value"
-								classList={{
-									'text-muted': state === 'ignored' || suggested !== null,
-									'text-warning': state === 'open' && suggested === null,
-								}}
-								disabled={!editable() || props.writer.pending()}
+			<Show
+				when={local()}
+				fallback={
+					<td
+						class="text-muted"
+						title={
+							column().usable
+								? t('matching.outOfScope')
+								: t('matching.tenantNotLinked')
+						}
+					>
+						—
+					</td>
+				}
+			>
+				{(current: Accessor<LinkBoardLocal>): JSX.Element => (
+					<td>
+						<Show when={editable()} fallback={linkText(column(), current())}>
+							<div
+								class="link-cell"
+								classList={{ ignored: current().ignored }}
 								title={
-									suggested
+									suggested()
 										? t('integration.matchVia', {
-												field: compareFieldLabel(suggested.via),
+												field: compareFieldLabel(suggested()?.via ?? ''),
 											})
 										: undefined
 								}
-								onClick={() => setEditing(key)}
 							>
-								{text}
-								{suggested ? '?' : ''}
-							</button>
-							<Show when={suggested && editable()}>
-								<button
-									type="button"
-									class="btn-small"
-									disabled={props.writer.pending()}
-									title={t('matching.acceptSuggestion')}
-									onClick={() =>
-										pick(
-											column,
-											local,
-											(suggested as { external: LinkBoardExternal }).external
-												.external_id,
-										)
+								<LinkPicker
+									value={linkValue(current())}
+									options={linkOptions(column(), current())}
+									label={t('matching.pickLabel', {
+										name: current().name,
+										provider: providerLabel(column().provider),
+									})}
+									placeholder={
+										suggested()
+											? `${suggested()?.external.name}?`
+											: t('matching.notLinked')
 									}
-								>
-									{t('integration.confirmLink')}
-								</button>
-							</Show>
-						</div>
-					}
-				>
-					{picker(column, local)}
-				</Show>
-			</td>
+									clearable={
+										current().link_id !== null || linkValue(current()) === ''
+									}
+									writer={props.writer}
+									onPick={(to: string) => pick(column(), current(), to)}
+								/>
+								<Show when={suggested()}>
+									{(s: () => { external: { external_id: string } }) => (
+										<button
+											type="button"
+											class="btn-small"
+											disabled={props.writer.pending()}
+											title={t('matching.acceptSuggestion')}
+											onClick={() =>
+												void pick(
+													column(),
+													current(),
+													s().external.external_id,
+												)
+											}
+										>
+											{t('integration.confirmLink')}
+										</button>
+									)}
+								</Show>
+							</div>
+						</Show>
+					</td>
+				)}
+			</Show>
 		)
 	}
 
 	function object(row: LinkRow): JSX.Element {
 		const { object: local } = row
-		const open = openCount(row)
-		const label = open === 0 ? t('matching.rowDone') : tp('matching.rowOpen', open)
+		const open = createMemo(() => openCount(row))
+		const label = (): string =>
+			open() === 0 ? t('matching.rowDone') : tp('matching.rowOpen', open())
 		return (
 			<th class="matching-object" scope="row">
 				<div class="matching-object-line">
 					<span
 						class="matching-status"
-						classList={{ done: open === 0, open: open > 0 }}
-						title={label}
+						classList={{ done: open() === 0, open: open() > 0 }}
+						title={label()}
 					>
-						{open === 0 ? (
+						{open() === 0 ? (
 							<IconCircleCheck size={16} />
 						) : (
 							<IconCircleDashed size={16} />
 						)}
-						<span class="visually-hidden">{label}</span>
+						<span class="visually-hidden">{label()}</span>
 					</span>
 					<a href={local.vm ? `/devices/vm/${local.id}` : `/${props.kind}s/${local.id}`}>
 						{local.name}
@@ -453,9 +434,9 @@ export function AllLinks(props: {
 								{(row: LinkRow) => (
 									<tr>
 										{object(row)}
-										<For each={columns()}>
-											{(column: Column) => cell(column, row)}
-										</For>
+										<Index each={columns()}>
+											{(column: Accessor<Column>) => cell(column, row)}
+										</Index>
 									</tr>
 								)}
 							</For>

@@ -6680,22 +6680,38 @@ a.rack-shelf-plate:hover {
 	height: 3.4rem;
 }
 
-.link-cell,
-.link-picker {
+.link-cell {
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
 }
 
-.link-picker {
+.link-cell .combobox {
+	flex: 1 1 auto;
 	min-width: 0;
-	margin: 0;
-	padding: 0;
-	border: none;
 }
 
-.link-picker .combobox {
-	flex: 1 1 auto;
+.link-cell .combobox-input,
+.issue-buttons .combobox-input {
+	padding-block: 0.3rem;
+}
+
+/* The closed cell is for the name; the list and tooltip show the details. */
+.link-cell .combobox-value .combobox-detail {
+	display: none;
+}
+
+/* Linked cells read as values, open ones as empty inputs. */
+.link-cell .combobox-input:placeholder-shown {
+	border-style: dashed;
+}
+
+.link-cell.ignored .combobox-input {
+	color: var(--text-muted);
+}
+
+.issue-buttons .combobox {
+	width: 14rem;
 }
 
 .link-cell-value {
@@ -6819,7 +6835,7 @@ a.rack-shelf-plate:hover {
 
 .issue-line {
 	display: grid;
-	grid-template-columns: 7rem minmax(0, 1fr) auto;
+	grid-template-columns: 7rem minmax(0, 1fr) fit-content(65%);
 	align-items: center;
 	gap: 0.25rem 0.75rem;
 	min-height: 2.25rem;
@@ -6843,39 +6859,9 @@ a.rack-shelf-plate:hover {
 .issue-buttons {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.35rem;
-}
-
-.issue-panel {
-	grid-column: 1 / -1;
-	display: grid;
-	gap: 0.6rem;
-	padding: 0.6rem 0.75rem;
-	border-radius: 0.4rem;
-	background-color: var(--bg-raised);
-}
-
-.issue-values {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 0.75rem;
-	overflow-wrap: anywhere;
-}
-
-.issue-values small {
-	display: block;
-}
-
-.issue-match {
-	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.5rem;
-}
-
-.issue-match .combobox {
-	flex: 1 1 14rem;
-	max-width: 28rem;
+	justify-content: flex-end;
+	gap: 0.35rem;
 }
 
 .completed-list {
@@ -6893,6 +6879,7 @@ a.rack-shelf-plate:hover {
 
 	.issue-line > .issue-buttons {
 		grid-column: 2;
+		justify-content: flex-start;
 	}
 }
 

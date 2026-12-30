@@ -95,9 +95,9 @@ const ISSUE_TYPE_LABELS: Record<IssueType, () => string> = {
 /**
  * /integrations — everyday work with the connected systems for the tenant of
  * the global selection. One tile per enabled integration shows its open issues
- * and data age, syncs it and filters the list. "Open" lists every object with
- * something to settle, over all integrations; "All links" shows each object's
- * counterparts. Without a tenant, "Open" counts the issues per tenant.
+ * and data age, syncs it and filters the list. "Findings" lists every object with
+ * something to settle, over all integrations; "Links" shows each object's
+ * counterparts. Without a tenant, "Findings" counts the issues per tenant.
  * `?tenant=` (from a tenant's "Needs attention" list) wins until the selector
  * is switched; `?provider=` and `?type=` preselect the filters. Credentials,
  * health and setup live on /integrations/connections.

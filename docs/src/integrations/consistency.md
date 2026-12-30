@@ -9,11 +9,11 @@ für den ausgewählten Mandantenkontext und lädt sich neu, wenn der Kontext gew
 
 - Die **Kacheln** oben zeigen je Integration die Zahl der Befunde und den Stand der Daten.
   Ein Klick filtert die Liste.
-- **Offen** listet jedes Objekt mit seinen Befunden aus allen Integrationen; behoben wird
+- **Befunde** listet jedes Objekt mit seinen Befunden aus allen Integrationen; behoben wird
   direkt in der Zeile. Ohne ausgewählten Mandanten steht hier die Zahl der Befunde je
   Mandant.
-- **Alle Verknüpfungen** zeigt zu jedem Objekt sein Gegenstück in jeder Integration. Ein
-  Klick auf eine Zelle ändert die Verknüpfung.
+- **Verknüpfungen** zeigt zu jedem Objekt sein Gegenstück in jeder Integration, zunächst nur
+  für unvollständig verknüpfte Objekte. Die Auswahl in der Zelle ändert die Verknüpfung.
 - **Erledigte anzeigen** blendet fertig abgeglichene und ignorierte Objekte ein.
   Ignorierte lassen sich dort wiederherstellen.
 - **Verbindungen** (Berechtigung `integrations.manage`) enthält Status, Fehler,
@@ -160,8 +160,12 @@ abgeglichen.
 
 ## Befunde
 
-**Prüfen** stellt bei einer Abweichung beide Werte gegenüber und bietet an, einen davon zu
-übernehmen. Abweichungen bei Name, Hersteller und Modell lassen sich stattdessen
+Fehlt ein Objekt in conex oder extern, verknüpft **Zuordnen…** es mit einem vorhandenen, noch
+nicht verknüpften Objekt der anderen Seite; fehlt es in conex, stehen auch ignorierte Objekte
+und virtuelle Maschinen zur Auswahl.
+
+Bei einer Abweichung stehen beide Werte in der Zeile, daneben die Schaltflächen, um einen
+davon zu übernehmen. Abweichungen bei Name, Hersteller und Modell lassen sich stattdessen
 **akzeptieren**: Sie bleiben ausgeblendet, bis sich einer der Werte ändert.
 
 ### Verknüpfte Objekte
@@ -218,8 +222,7 @@ ein Offboarding). **In conex inaktiv setzen** behebt den Befund.
 #### Mitarbeiter
 
 Aktive TANSS-Mitarbeiter ohne Gegenstück können in conex übernommen oder direkt in
-TANSS inaktiv gesetzt werden. Bei einer möglichen Zuordnung steht das
-Inaktivsetzen unter **Andere…**. Es betrifft alle zugeordneten Firmen.
+TANSS inaktiv gesetzt werden. Das Inaktivsetzen betrifft alle zugeordneten Firmen.
 
 Aktive conex-Mitarbeiter ohne Gegenstück können in TANSS angelegt werden, bei der Firma
 ihres Mandanten, und werden sofort verknüpft. Übernommen werden Name, primäre

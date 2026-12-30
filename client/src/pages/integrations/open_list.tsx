@@ -1,5 +1,5 @@
 import { IconBan, IconCircleCheck } from '@tabler/icons-solidjs'
-import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
+import { createMemo, For, type JSX, Show } from 'solid-js'
 import { type IntegrationJson, type LinkBoardLocal, unlink_external } from '../../api/integrations'
 import { Empty, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
@@ -18,7 +18,7 @@ import {
 	rowKey,
 	stateOf,
 } from './boards'
-import { clearSuggestions, groupIssues, type Issue, type IssueGroup } from './findings'
+import { clearSuggestions, groupIssues, type Issue, type IssueGroup, keepIssues } from './findings'
 import { createIssueActions, IssueDetails } from './issue_actions'
 import { final, setLinkValue, type Writer } from './link_writes'
 
@@ -34,16 +34,15 @@ export function OpenList(props: {
 	showTenant: boolean
 	setError: (message: string | null) => void
 }): JSX.Element {
-	const [open, setOpen] = createSignal('')
 	const actions = createIssueActions({
 		writer: props.writer,
 		setError: props.setError,
-		isOpen: (issue: Issue): boolean => open() === issue.key,
-		toggle: (issue: Issue): void => {
-			setOpen((key) => (key === issue.key ? '' : issue.key))
-		},
 	})
-	const groups = createMemo(() => groupIssues(props.issues))
+	// Unchanged issues and groups keep their elements when a write refreshes the
+	// report, so an open picker further down stays open.
+	const issues = createMemo((prev: Issue[]) => keepIssues(prev, props.issues), [])
+	const groups = createMemo(() => new Map(groupIssues(issues()).map((g) => [g.key, g])))
+	const keys = createMemo(() => [...groups().keys()])
 	const suggestions = createMemo(() =>
 		clearSuggestions(props.issues).filter((i) =>
 			isTopLevel(i.kind) ? canGlobal('integrations.write') : can('integrations.write'),
@@ -55,11 +54,31 @@ export function OpenList(props: {
 			<span class="issue-provider">{providerLabel(issue.provider)}</span>
 			<span class="issue-text">
 				<span class="badge">{findingKindLabel(issue.finding.kind, issue.provider)}</span>{' '}
-				<IssueDetails finding={issue.finding} />
+				<IssueDetails issue={issue} />
 			</span>
 			<span class="issue-buttons">{actions.buttons(issue)}</span>
-			<Show when={open() === issue.key}>{actions.panel(issue)}</Show>
 		</li>
+	)
+
+	const section = (group: () => IssueGroup): JSX.Element => (
+		<section class="issue-group" aria-label={group().name}>
+			<div class="issue-object">
+				<Show when={group().href} fallback={<b>{group().name}</b>}>
+					{(href: () => string): JSX.Element => <a href={href()}>{group().name}</a>}
+				</Show>
+				<small class="text-muted">
+					{[
+						group().href === null ? t('integration.onlyExternal') : null,
+						props.showTenant && group().kind !== 'tenant' ? group().tenant_name : null,
+					]
+						.filter(Boolean)
+						.join(' · ')}
+				</small>
+			</div>
+			<ul>
+				<For each={group().issues}>{line}</For>
+			</ul>
+		</section>
 	)
 
 	return (
@@ -82,37 +101,17 @@ export function OpenList(props: {
 				</div>
 			</Show>
 			<Show
-				when={groups().length > 0}
+				when={keys().length > 0}
 				fallback={<Empty message={t('integration.nothingOpen')} />}
 			>
 				<div class="issue-list">
-					<For each={groups()}>
-						{(group: IssueGroup): JSX.Element => (
-							<section class="issue-group" aria-label={group.name}>
-								<div class="issue-object">
-									<Show when={group.href} fallback={<b>{group.name}</b>}>
-										{(href: () => string): JSX.Element => (
-											<a href={href()}>{group.name}</a>
-										)}
-									</Show>
-									<small class="text-muted">
-										{[
-											group.href === null
-												? t('integration.onlyExternal')
-												: null,
-											props.showTenant && group.kind !== 'tenant'
-												? group.tenant_name
-												: null,
-										]
-											.filter(Boolean)
-											.join(' · ')}
-									</small>
-								</div>
-								<ul>
-									<For each={group.issues}>{line}</For>
-								</ul>
-							</section>
-						)}
+					<For each={keys()}>
+						{(key: string): JSX.Element => {
+							const group = createMemo(
+								(prev: IssueGroup | undefined) => groups().get(key) ?? prev,
+							)
+							return <Show when={group()}>{section}</Show>
+						}}
 					</For>
 				</div>
 			</Show>

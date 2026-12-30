@@ -96,6 +96,17 @@ export function issuesOf(report: IntegrationReport, integration: IntegrationJson
 	}))
 }
 
+/** `next` with the objects of `prev` for issues that did not change. */
+export function keepIssues(prev: Issue[], next: Issue[]): Issue[] {
+	const content = (issue: Issue): string =>
+		JSON.stringify([issue.finding, issue.integration.capabilities])
+	const known = new Map(prev.map((issue) => [issue.key, issue]))
+	return next.map((issue) => {
+		const old = known.get(issue.key)
+		return old && content(old) === content(issue) ? old : issue
+	})
+}
+
 /** conex object of an issue; null when the object only exists externally. */
 export function localObject({
 	kind,
