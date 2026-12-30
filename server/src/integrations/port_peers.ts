@@ -1,7 +1,7 @@
 /**
  * UniFi port connections: compares the device UniFi sees on a switch port
  * (LLDP, wired uplink or wired client, `port_neighbors`) with the far end of the port's
- * cable in conex, through patch panels. A neighbor is known when its MAC
+ * cable in conex, through patch panels and PoE injectors. A neighbor is known when its MAC
  * belongs to a conex device: a linked UniFi device (whose serial is its MAC)
  * or a device with that MAC on one of its ports. An unknown neighbor is always
  * a mismatch and can be imported (`import_neighbor.ts`). Wireless neighbors are not in `port_neighbors`. A port with
@@ -9,11 +9,11 @@
  * unless its conex cable already ends at a device with several ports.
  */
 import { Result } from 'better-result'
-import { inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import type { ExternalDeviceJson, FieldComparison } from 'shared/src/schemas'
 import { getDb } from '../db/connection'
-import { getDeviceTrace } from '../db/trace'
-import { devices } from '../schema'
+import { getDeviceTrace, INJECTOR_ROLE_KEY } from '../db/trace'
+import { device_roles, devices } from '../schema'
 import { deviceTypeMatcher } from './import_device'
 import type { LocalDeviceRow, LocalPortState } from './report'
 import { localPortStates } from './report'
@@ -73,6 +73,22 @@ async function cableEnds(deviceId: number): Promise<Map<number, CableEnd | null>
 		)
 	}
 	return out
+}
+
+/**
+ * The cable already leads to a device. An injector counts as the end only
+ * while its way out is ambiguous, e.g. when the port's own output is uncabled.
+ */
+async function occupied(end: CableEnd | null | undefined): Promise<boolean> {
+	if (!end) {
+		return false
+	}
+	const injector = await getDb()
+		.select({ id: devices.id })
+		.from(devices)
+		.innerJoin(device_roles, eq(device_roles.id, devices.device_role_id))
+		.where(and(eq(devices.id, end.device_id), eq(device_roles.key, INJECTOR_ROLE_KEY)))
+	return injector.length === 0
 }
 
 /**
@@ -141,10 +157,16 @@ export async function comparePortPeers(
 						.where(inArray(devices.id, [...peerIds]))
 				).map((row) => [row.id, row.name]),
 	)
+	const endsByDevice = new Map<number, ReturnType<typeof cableEnds>>()
+	const endsOf = (deviceId: number): ReturnType<typeof cableEnds> => {
+		const ends = endsByDevice.get(deviceId) ?? cableEnds(deviceId)
+		endsByDevice.set(deviceId, ends)
+		return ends
+	}
 	const loaded = await Promise.all(
 		withNeighbors.map(async ({ device, external }) => {
 			const own = ports.get(device.id) ?? []
-			const ends = await cableEnds(device.id)
+			const ends = await endsOf(device.id)
 			return {
 				device,
 				external,
@@ -177,7 +199,7 @@ export async function comparePortPeers(
 						cabled: port.connected,
 						peer_device_id: null,
 						peer_interface_id: null,
-						peer_cabled: false,
+						blocked: false,
 						neighbor: {
 							mac: neighbor.mac,
 							name: neighbor.name,
@@ -210,7 +232,11 @@ export async function comparePortPeers(
 					cabled: port.connected,
 					peer_device_id: peerId,
 					peer_interface_id: peerPort?.id ?? null,
-					peer_cabled: peerPort?.connected ?? false,
+					blocked:
+						!equal &&
+						((await occupied(end)) ||
+							(peerPort?.connected === true &&
+								(await occupied((await endsOf(peerId)).get(peerPort.id))))),
 				},
 				local,
 				remote: peerPort === null ? peerName : `${peerName}: ${peerPort.name}`,
@@ -252,7 +278,7 @@ async function severalClients(
 			cabled: port.connected,
 			peer_device_id: null,
 			peer_interface_id: null,
-			peer_cabled: false,
+			blocked: false,
 			clients: count,
 		},
 		local: end === null ? null : `${end.device_name}: ${end.interface_name}`,

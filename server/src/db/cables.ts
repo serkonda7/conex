@@ -228,6 +228,24 @@ export async function connectCable(input: CableCreate): Promise<Result<CableRow,
 	return await logCreate('cable', await getCable(id.value))
 }
 
+/** Creates the cables of one path in order, all or none (see `connectCable`). */
+export function connectCables(inputs: readonly CableCreate[]): Promise<Result<CableRow[], Error>> {
+	return tryWrite(() =>
+		withTransaction(async () => {
+			const rows: CableRow[] = []
+			for (const input of inputs) {
+				const created = await connectCable(input)
+				if (Result.isError(created)) {
+					// Rolls back the cables before it.
+					throw created.error
+				}
+				rows.push(created.value)
+			}
+			return rows
+		}),
+	)
+}
+
 export async function updateCable(
 	id: number,
 	input: CableUpdate,

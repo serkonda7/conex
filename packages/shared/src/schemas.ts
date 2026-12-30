@@ -2852,6 +2852,8 @@ export const DeviceListQuerySchema = v.object({
 	cluster: OptionalIdEntry,
 	/** Devices with a port that can be cabled to this interface (hides VMs). */
 	compatible_with: OptionalIdEntry,
+	/** Devices a circuit passes through: patch panels and PoE injectors (hides VMs). */
+	pass_through: v.optional(looseBoolean(false), undefined),
 	/** Devices whose type is at least 1 U high, i.e. can be U-mounted (hides VMs). */
 	mountable: v.optional(looseBoolean(false), undefined),
 	/** Devices whose type is past its EOL date, or the others when false (hides VMs). */
@@ -2985,6 +2987,11 @@ export const CableUpdateSchema = v.strictObject({
 	kind: v.optional(v.nullable(CableKindSchema), undefined),
 	label: v.optional(v.nullable(CableLabelSchema), undefined),
 	description: NullableDescriptionSchema,
+})
+
+/** The cables of one path (e.g. through patch panels), created all or none. */
+export const CablePathCreateSchema = v.strictObject({
+	cables: v.pipe(v.array(CableCreateSchema), v.minLength(1), v.maxLength(32)),
 })
 
 /** Convenience connect body: `POST` one end in the path, the peer in the body. */
@@ -5996,8 +6003,11 @@ export interface PortPeerState {
 	peer_device_id: number | null
 	/** Its conex port; null when UniFi does not say which one. */
 	peer_interface_id: number | null
-	/** The peer port is cabled in conex. */
-	peer_cabled: boolean
+	/**
+	 * A cable of either port already leads to a device, so they cannot be
+	 * connected. Cabling that ends open in a patch panel or PoE injector does not count.
+	 */
+	blocked: boolean
 	/** Wired clients UniFi sees on the port when several (likely an unmanaged switch). */
 	clients?: number
 	/** Device unknown in conex, to import it. */

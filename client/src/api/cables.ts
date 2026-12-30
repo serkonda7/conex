@@ -23,6 +23,14 @@ export async function create_cable(input: CableCreateInput): Promise<Result<Cabl
 	return to_result<CableRow>(res, failed.create('noun.cable'))
 }
 
+/** Creates the cables of one path, all or none. */
+export async function create_cable_path(
+	cables: CableCreateInput[],
+): Promise<Result<CableRow[], Error>> {
+	const res = await client.cables.path.$post({ json: { cables } })
+	return to_result<CableRow[]>(res, failed.create('noun.cable'))
+}
+
 export async function delete_cable(id: number): Promise<Result<unknown, Error>> {
 	const res = await client.cables[':id'].$delete(by_id(id))
 	return to_result<unknown>(res, failed.delete('noun.cable'))

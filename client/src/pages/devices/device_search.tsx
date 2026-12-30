@@ -28,7 +28,7 @@ export function devicePickerFilters(
 
 /** Skip fully excluded pages so a filtered page never looks like the end of the list. */
 export function deviceLoader(
-	filters: ReturnType<typeof devicePickerFilters>,
+	filters: ReturnType<typeof devicePickerFilters> & Pick<DeviceListQuery, 'pass_through'>,
 	include: (device: DeviceListDevice) => boolean,
 ): ObjectSearchProps<DeviceListDevice>['load'] {
 	return async (search: string, page: number) => {
