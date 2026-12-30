@@ -49,7 +49,7 @@ Liste; ein Klick darauf entfernt ihn.
 
 ## 6. Filter speichern
 
-1. Über der Liste auf **Speichern** klicken.
+1. Im Tab **Filter** auf **Speichern** klicken.
 2. Als **Filtername** `Alle PCs` eingeben.
 3. Bei **Spaltenlayout** `PC-Übersicht` wählen.
 4. **Speichern**.
@@ -60,7 +60,7 @@ Gespeicherte Filter und Layouts gelten für alle Benutzer.
 
 ## 7. Filter wiederverwenden
 
-Zum Ausprobieren **Alle entfernen** klicken, dann unter **Gespeicherte Filter**
+Zum Ausprobieren im Tab **Ergebnisse** **Alle entfernen** klicken, dann unter **Gespeicherte Filter**
 **Alle PCs** wählen. Filter und Spaltenlayout sind wieder gesetzt.
 
 ![Angewendeter Filter Alle PCs mit dem Layout PC-Übersicht](../img/tutorials/lists-05-applied.png)

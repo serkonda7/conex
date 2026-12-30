@@ -1,4 +1,4 @@
-import { parseFilterTableSelect } from '@serkonda7/solid-components'
+import { type DropdownMenuItem, parseFilterTableSelect } from '@serkonda7/solid-components'
 import { IconArrowsExchange, IconCloudPlus } from '@tabler/icons-solidjs'
 import {
 	DEVICE_STATUSES,
@@ -30,7 +30,6 @@ import {
 	EntityListPage,
 	idOptions,
 	idsOf,
-	type RowMenuAction,
 	selectedValues,
 	useEntityList,
 	useQueryFilter,
@@ -442,8 +441,8 @@ export function DevicesPage(): JSX.Element {
 				cloneHref={(d: DeviceListItem): string =>
 					d.kind === 'vm' ? `/devices/vm/add?clone=${d.id}` : `/devices/add?clone=${d.id}`
 				}
-				menuActions={(d: DeviceListItem): RowMenuAction[] => {
-					const actions: RowMenuAction[] = []
+				menuActions={(d: DeviceListItem): DropdownMenuItem[] => {
+					const actions: DropdownMenuItem[] = []
 					if (
 						can('edit') &&
 						d.kind === 'device' &&

@@ -1,3 +1,4 @@
+import type { DropdownMenuItem } from '@serkonda7/solid-components'
 import { IconRefresh } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import type { JSX } from 'solid-js'
@@ -9,7 +10,6 @@ import {
 	update_integration,
 } from '../../api/integrations'
 import { Empty, InlineError, Loading } from '../../components/feedback'
-import type { RowMenuAction } from '../../components/list_page'
 import { t } from '../../i18n'
 import { externalTenantLabel, providerDescription, providerLabel } from '../../i18n/labels'
 import { createRecord, useAction } from '../../lib/resource'
@@ -71,7 +71,7 @@ export function IntegrationDetailPage(props: { id: number }): JSX.Element {
 		await sync.run(() => run_sync(row.provider, tenant ?? undefined, clean))
 	}
 
-	const menuActions = (): RowMenuAction[] =>
+	const menuActions = (): DropdownMenuItem[] =>
 		canGlobal('integrations.manage')
 			? [
 					{

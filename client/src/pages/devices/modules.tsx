@@ -3,6 +3,7 @@
  * sheet with a section per attached module, a header dropdown that attaches
  * one, and the dialog that edits or removes one.
  */
+import type { DropdownMenuItem } from '@serkonda7/solid-components'
 import { IconPencil, IconPlus, IconPuzzle, IconX } from '@tabler/icons-solidjs'
 import {
 	type BackupReport,
@@ -24,7 +25,6 @@ import { BackupJobs } from '../../components/backup_jobs'
 import type { DetailDropdown } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
 import { TextAreaField, TextField } from '../../components/form'
-import type { RowMenuAction } from '../../components/list_page'
 import { Modal, ModalFormActions } from '../../components/modal'
 import { locale, t, tp } from '../../i18n'
 import { moduleFieldLabel, moduleLabel } from '../../i18n/labels'
@@ -53,7 +53,7 @@ export function moduleDropdown(
 	object: ModuleObject | null | undefined,
 	onAdd: (key: ModuleKey) => void,
 ): DetailDropdown {
-	const actions: RowMenuAction[] =
+	const actions: DropdownMenuItem[] =
 		object && can('edit')
 			? MODULE_KEYS.filter(
 					(key) =>
@@ -64,7 +64,7 @@ export function moduleDropdown(
 					onSelect: () => onAdd(key),
 				}))
 			: []
-	return { key: 'modules', label: t('module.sheet'), icon: IconPuzzle, actions }
+	return { label: t('module.sheet'), icon: IconPuzzle, actions }
 }
 
 export function softwareSummary(value: ModuleValue | undefined, separator = ', '): string {

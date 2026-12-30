@@ -1,3 +1,4 @@
+import { DropdownMenu } from '@serkonda7/solid-components'
 import { IconChevronDown, IconPlus } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import {
@@ -11,7 +12,7 @@ import {
 	SELECTABLE_PASS_THROUGH_PORT_TYPES,
 	trimStubPrefix,
 } from 'shared/src/schemas'
-import { createSignal, For, type JSX, Show } from 'solid-js'
+import { createSignal, type JSX, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { create_stub, delete_stub, type StubRow, update_stub } from '../../api/templates'
 import { InlineError } from '../../components/feedback'
@@ -20,7 +21,6 @@ import { IconLabel } from '../../components/icon_label'
 import { confirmDiscard, Modal } from '../../components/modal'
 import { type MessageKey, t } from '../../i18n'
 import { poeModeLabel, poeTypeOption, portKindOption } from '../../i18n/labels'
-import { useDismiss } from '../../lib/dismiss'
 import { cleared, text } from '../../lib/form'
 import { useAction } from '../../lib/resource'
 import {
@@ -86,64 +86,27 @@ export function AddComponentMenu(props: {
 	onSelect: (info: ComponentClassInfo) => void
 	onPreset: (preset: PassThroughPreset) => void
 }): JSX.Element {
-	const [open, setOpen] = createSignal(false)
-	useDismiss('.add-component-menu', () => setOpen(false))
-
 	return (
-		<div class="add-component-menu">
-			<button
-				type="button"
-				class="btn-add"
-				aria-haspopup="menu"
-				aria-expanded={open()}
-				onClick={() => setOpen(!open())}
-				onKeyDown={(e: KeyboardEvent): void => {
-					if (e.key === 'Escape') {
-						setOpen(false)
-					}
-				}}
-			>
-				<IconLabel icon={IconPlus}>{t('deviceType.addComponents')}</IconLabel>
-				<IconChevronDown size={14} aria-hidden="true" />
-			</button>
-			<Show when={open()}>
-				<div class="add-component-dropdown" role="menu">
-					<For each={COMPONENT_CLASSES}>
-						{(info: ComponentClassInfo) => (
-							<button
-								type="button"
-								role="menuitem"
-								class="add-component-item"
-								onClick={() => {
-									setOpen(false)
-									props.onSelect(info)
-								}}
-							>
-								<ItemIcon icon={info.icon} />
-								{t(info.label)}
-							</button>
-						)}
-					</For>
-					<hr />
-					<For each={PRESETS}>
-						{(preset: (typeof PRESETS)[number]): JSX.Element => (
-							<button
-								type="button"
-								role="menuitem"
-								class="add-component-item"
-								onClick={() => {
-									setOpen(false)
-									props.onPreset(preset.key)
-								}}
-							>
-								<ItemIcon icon={preset.icon} />
-								{t(preset.label)}
-							</button>
-						)}
-					</For>
-				</div>
-			</Show>
-		</div>
+		<DropdownMenu
+			class="btn-add"
+			menuClass="add-component-menu"
+			items={[
+				...COMPONENT_CLASSES.map((info: ComponentClassInfo) => ({
+					label: t(info.label),
+					icon: info.icon,
+					onSelect: () => props.onSelect(info),
+				})),
+				'separator',
+				...PRESETS.map((preset: (typeof PRESETS)[number]) => ({
+					label: t(preset.label),
+					icon: preset.icon,
+					onSelect: () => props.onPreset(preset.key),
+				})),
+			]}
+		>
+			<IconLabel icon={IconPlus}>{t('deviceType.addComponents')}</IconLabel>
+			<IconChevronDown class="dropdown-caret" size={14} aria-hidden="true" />
+		</DropdownMenu>
 	)
 }
 

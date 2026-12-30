@@ -2931,6 +2931,7 @@ tbody tr:last-child td {
 	--combobox-muted: var(--text-muted);
 	--combobox-accent: var(--primary);
 	--combobox-chip-bg: var(--bg-hover);
+	--combobox-invalid: var(--error);
 }
 
 /* Picked values of a multi-select combobox match the filter pills: neutral
@@ -3199,8 +3200,8 @@ tbody tr:last-child td {
 	color: var(--primary-contrast);
 }
 
-/* Filter pills: applied filters are neutral tags with green text, "save" is
-   outlined green like the active status badge, "clear all" is red text. */
+/* Filter pills: applied filters are neutral tags with green text, "clear all"
+   is red text. */
 .filter-table-pill {
 	border-color: var(--border-strong);
 	background: var(--bg-raised);
@@ -3210,12 +3211,6 @@ tbody tr:last-child td {
 .filter-table-pill:hover {
 	border-color: var(--text-secondary);
 	background: var(--bg-hover);
-}
-
-.filter-table-pill.filter-table-pill-save,
-.filter-table-pill.filter-table-pill-save:hover {
-	border-color: var(--success);
-	color: var(--success);
 }
 
 .filter-table-pill.filter-table-pill-clear,
@@ -3293,85 +3288,26 @@ tbody tr:last-child td {
 	padding: 0.3rem;
 }
 
-.row-menu-wrap {
-	position: relative;
-	display: inline-flex;
-}
-
-/* Row menu: viewport-anchored via Portal, so the table's horizontal
-   scroll container can never clip it. Position comes from inline style. */
-.row-menu {
-	position: fixed;
-	z-index: 30;
-	min-width: 9rem;
-	background-color: var(--bg-raised);
-	border: 1px solid var(--border);
+/* The solid-components `DropdownMenu`, themed through its variables. It inherits
+   the font of its surroundings (e.g. a table cell or heading). */
+.dropdown-menu {
+	--dropdown-menu-border: var(--border);
+	--dropdown-menu-bg: var(--bg-raised);
+	--dropdown-menu-hover-bg: var(--bg-hover);
+	--dropdown-menu-muted: var(--text-muted);
+	--dropdown-menu-danger: var(--error);
 	border-radius: 0.35rem;
 	box-shadow: var(--shadow);
-	padding: 0.25rem;
+	font-size: var(--font-size-base);
 }
 
-/* Block-level, so the menu is as wide as its widest item (inline items
-   would size it to all labels side by side). */
-.row-menu-item {
-	display: flex;
-	align-items: center;
-	gap: 0.45rem;
-	width: 100%;
-	border: none;
-	background: transparent;
-	text-align: left;
-}
-
-.row-menu-item:hover {
-	background-color: var(--bg-hover);
-}
-
-.row-menu-danger {
-	color: var(--error);
-}
-
-.row-menu-danger:hover {
+.dropdown-menu-item-danger:is(:hover, :focus-visible) {
 	background-color: var(--error-bg);
 }
 
-/* Device-type "Add components" dropdown (NetBox-style). */
-.add-component-menu {
-	position: relative;
-	display: inline-flex;
-}
-
-.add-component-dropdown {
-	position: absolute;
-	right: 0;
-	top: calc(100% + 0.3rem);
-	min-width: 11rem;
-	background-color: var(--bg-raised);
-	border: 1px solid var(--border);
-	border-radius: 0.35rem;
-	box-shadow: var(--shadow);
-	padding: 0.25rem;
-	z-index: 10;
-	display: flex;
-	flex-direction: column;
-}
-
-.add-component-item {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-	width: 100%;
-	border: none;
-	background: transparent;
-	text-align: left;
-	white-space: nowrap;
-}
-
-.add-component-item:hover {
-	background-color: var(--bg-hover);
-}
-
-.add-component-icon {
+/* Device-type "Add components" menu: connector drawings instead of glyphs. */
+.add-component-icon,
+.add-component-menu .dropdown-menu-icon {
 	display: inline-flex;
 	flex: 0 0 1.5rem;
 	width: 1.5rem;
@@ -3379,7 +3315,8 @@ tbody tr:last-child td {
 	line-height: 0;
 }
 
-.add-component-icon svg {
+.add-component-icon svg,
+.add-component-menu .dropdown-menu-icon svg {
 	width: 100%;
 	height: 100%;
 }
@@ -3422,13 +3359,6 @@ tbody tr:last-child td {
 
 .combobox-port-kind .combobox-list .combobox-option-label:not(:has(.combobox-option-icon)) {
 	padding-left: calc(var(--port-icon-size) + var(--port-icon-gap));
-}
-
-.add-component-dropdown hr {
-	width: 100%;
-	margin: 0.25rem 0;
-	border: none;
-	border-top: 1px solid var(--border);
 }
 
 /* Patch-panel table: port name, kind, peer and actions on one line. */
@@ -10631,28 +10561,6 @@ span.bundle-rule-op {
 	padding: 0.36rem 0.5rem;
 	border: 1px dashed var(--border-strong);
 	border-radius: 0.3rem;
-}
-
-.markdown-editor-menu {
-	position: absolute;
-	top: calc(100% + 0.3rem);
-	left: 0;
-	z-index: 10;
-	padding: 0.25rem;
-	background-color: var(--bg-raised);
-	border: 1px solid var(--border);
-	border-radius: 0.35rem;
-	box-shadow: var(--shadow);
-}
-
-.markdown-editor-menu .row-menu-item {
-	justify-content: space-between;
-	gap: 1.5rem;
-	white-space: nowrap;
-}
-
-.markdown-editor-menu code {
-	color: var(--text-muted);
 }
 
 /* Subnet occupancy: bar with the free share in text. */

@@ -3,6 +3,7 @@
  * a plan, and no room or desk (those are drawn on their floor's plan). The
  * server checks that the plan's markers and links lie within the target.
  */
+import type { DropdownMenuItem } from '@serkonda7/solid-components'
 import { IconArrowsExchange } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import { locationHasFloorplan } from 'shared/src/schemas'
@@ -19,11 +20,10 @@ import { parseId } from '../lib/router'
 import { locationOptions } from '../pages/locations/options'
 import { InlineError } from './feedback'
 import { Hint, row_options, SelectField } from './form'
-import type { RowMenuAction } from './list_page'
 import { Modal, ModalFormActions } from './modal'
 
 /** ⋯ menu item that opens the {@link MovePlanDialog}. */
-export function movePlanAction(onSelect: () => void): RowMenuAction {
+export function movePlanAction(onSelect: () => void): DropdownMenuItem {
 	return { label: t('drawnPlan.move'), icon: IconArrowsExchange, onSelect }
 }
 

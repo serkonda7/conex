@@ -1,3 +1,4 @@
+import type { DropdownMenuItem } from '@serkonda7/solid-components'
 import { IconDevices, IconKey, IconMail, IconPhone, IconUserPlus } from '@tabler/icons-solidjs'
 import { formatDeviceId, primaryPhone } from 'shared/src/schemas'
 import { createSignal, For, type JSX, type Setter, Show } from 'solid-js'
@@ -18,7 +19,6 @@ import {
 } from '../../components/detail_page'
 import { InlineError } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
-import type { RowMenuAction } from '../../components/list_page'
 import { t, tp } from '../../i18n'
 import { deviceRoleLabel, employeeSalutationLabel, locationTypeLabel } from '../../i18n/labels'
 import { deviceRoleIcon, locationTypeIcon } from '../../lib/icons'
@@ -72,7 +72,7 @@ export function EmployeeDetailPage(props: { id: number }): JSX.Element {
 	)
 	const account = (): UserJson | undefined => accounts()?.[0]
 	/** "Create account" in the ⋯ menu: for user managers, once known there is none and a mail address to log in with. */
-	const createAccountActions = (): RowMenuAction[] =>
+	const createAccountActions = (): DropdownMenuItem[] =>
 		can('users.manage') &&
 		!accounts.loading &&
 		account() === undefined &&

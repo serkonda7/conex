@@ -1,3 +1,4 @@
+import type { DropdownMenuItem } from '@serkonda7/solid-components'
 import { IconArrowsExchange } from '@tabler/icons-solidjs'
 import type { JSX } from 'solid-js'
 import { createSignal } from 'solid-js'
@@ -6,14 +7,13 @@ import { fetch_tenants } from '../../api/tenancy'
 import { update_virtual_machine } from '../../api/virtual_machines'
 import { InlineError } from '../../components/feedback'
 import { Hint, row_options, SelectField } from '../../components/form'
-import type { RowMenuAction } from '../../components/list_page'
 import { Modal, ModalFormActions } from '../../components/modal'
 import { t, tp } from '../../i18n'
 import { createRows, useAction } from '../../lib/resource'
 import { parseId } from '../../lib/router'
 
 /** Detail page ⋯ menu item that opens the {@link MoveTenantDialog}. */
-export function moveTenantAction(onSelect: () => void): RowMenuAction {
+export function moveTenantAction(onSelect: () => void): DropdownMenuItem {
 	return { label: t('device.moveTenant'), icon: IconArrowsExchange, onSelect }
 }
 

@@ -98,12 +98,12 @@ function PriorityForm(props: { id?: number }): JSX.Element {
 				onInput={setRank}
 				hint={<Hint>{t('priority.rankHint')}</Hint>}
 			/>
-			<Field label={t('priority.color')}>
+			<Field label={t('priority.color')} for={`${prefix}-color`}>
 				<div class="color-field">
 					<ColorInput
 						value={color()}
 						onInput={setColor}
-						ariaLabel={t('priority.colorHex')}
+						id={`${prefix}-color`}
 						pickerLabel={t('priority.color')}
 					/>
 					<PriorityPill

@@ -31,7 +31,8 @@ import {
 	splitProps,
 	untrack,
 } from 'solid-js'
-import { t } from '../i18n'
+import type { SavedFilterJson } from '../api/saved_filters'
+import { t, tp } from '../i18n'
 import { queryParam, replaceQuery, useRoutePath } from '../lib/router'
 import { use_saved_filters } from '../lib/saved_filters'
 import { use_saved_layouts } from '../lib/saved_layouts'
@@ -168,6 +169,20 @@ export function DataTable<TRow>(
 	)
 }
 
+/**
+ * The filter form deletes without asking, but saved filters are shared by all
+ * users: false when `next` lacks a filter the user wants to keep.
+ */
+function confirmFilterDelete(saved: SavedFilterJson[], next: SavedFilterJson[]): boolean {
+	const deleted = saved.find((s) => !next.some((n) => n.name === s.name))
+	return (
+		deleted === undefined ||
+		window.confirm(
+			t('list.confirmDelete', { noun: tp('noun.savedFilter', 1), name: deleted.name }),
+		)
+	)
+}
+
 /** Query param naming a saved filter to apply (`/devices?filter=PCs`). */
 export const SAVED_FILTER_PARAM = 'filter'
 
@@ -237,6 +252,7 @@ export function FilterTable<TRow>(
 			saveLayoutChoiceLabel: t('table.filterLayout'),
 			noLayoutLabel: t('table.noLayout'),
 			clearSavedFilterLabel: t('table.clearSavedFilter'),
+			deleteSavedFilterLabel: t('table.deleteSavedFilter'),
 			removeLabel: t('common.remove'),
 			isLabel: t('table.is'),
 			isNotLabel: t('table.isNot'),
@@ -247,7 +263,11 @@ export function FilterTable<TRow>(
 		saved
 			? {
 					savedFilters: saved.savedFilters,
-					onSavedFiltersChange: saved.onSavedFiltersChange,
+					onSavedFiltersChange: (next: SavedFilterJson[]) => {
+						if (confirmFilterDelete(saved.savedFilters(), next)) {
+							saved.onSavedFiltersChange(next)
+						}
+					},
 					filterStorageKey: `conex:filters:${local.savedFiltersKey}`,
 					restoreFilters: !deepLink,
 					layout: linkedLayout,

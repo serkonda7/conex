@@ -1,3 +1,4 @@
+import type { DropdownMenuItem } from '@serkonda7/solid-components'
 import { IconReplace } from '@tabler/icons-solidjs'
 import { portKindsCompatible } from 'shared/src/ports'
 import type { DeviceStatus, TraceLink } from 'shared/src/types'
@@ -12,7 +13,6 @@ import {
 } from '../../api/devices'
 import { InlineError, Loading } from '../../components/feedback'
 import { CheckboxField, type FormOption, Hint, SelectField } from '../../components/form'
-import type { RowMenuAction } from '../../components/list_page'
 import { Modal } from '../../components/modal'
 import { t, tp } from '../../i18n'
 import { deviceRoleLabel, deviceStatusLabel } from '../../i18n/labels'
@@ -26,7 +26,7 @@ import { portLabel } from './template_sync_dialog'
 const STATUSES: readonly DeviceStatus[] = ['decommissioned', 'inactive', 'active']
 
 /** Detail page ⋯ menu item that opens the {@link MigrateDeviceDialog}. */
-export function migrateDeviceAction(onSelect: () => void): RowMenuAction {
+export function migrateDeviceAction(onSelect: () => void): DropdownMenuItem {
 	return { label: t('device.migrate.button'), icon: IconReplace, onSelect }
 }
 

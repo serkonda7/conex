@@ -13,14 +13,14 @@
     "vite-plugin-solid": "~2.11.17"
   },
   "dependencies": {
-    "@serkonda7/solid-components": "~0.13.1",
+    "@serkonda7/solid-components": "~0.14.0",
     "@simplewebauthn/browser": "~14.2.0",
-    "@tabler/icons-solidjs": "~3.63.0",
+    "@tabler/icons-solidjs": "~3.64.0",
     "@tanstack/solid-query": "~5.109.0",
     "better-result": "catalog:",
     "dompurify": "~3.5.2",
     "hono": "catalog:",
-    "marked": "~18.4.4",
+    "marked": "~18.4.5",
     "pagedjs": "^0.4.3",
     "server": "workspace:*",
     "shared": "workspace:*",

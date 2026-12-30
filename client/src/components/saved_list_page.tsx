@@ -11,16 +11,9 @@ import { formatTime } from '../lib/time'
 import { type DataTableColumn, FilterTable } from './data_table'
 import { Empty, InlineError } from './feedback'
 import { Hint, TextAreaField, TextField } from './form'
-import {
-	ListLoading,
-	ListTabs,
-	RowMenu,
-	type RowMenuAnchor,
-	useListFilters,
-	useRowMenu,
-} from './list_page'
+import { ListLoading, ListTabs, useListFilters } from './list_page'
 import { Modal, ModalFormActions } from './modal'
-import { MoreActionsButton } from './more_actions_button'
+import { deleteItem, MoreActionsButton } from './more_actions_button'
 
 /**
  * The part of a saved-list page that differs per kind (filters, layouts).
@@ -164,7 +157,6 @@ export function SavedListPage<E extends SavedListEntryBase, P>(
 	const [search, setSearch] = createSignal('')
 	const [table, setTable] = createSignal<string[]>([])
 	const [editing, setEditing] = createSignal<E | null>(null)
-	const { openMenu, closeMenu, toggleMenu } = useRowMenu()
 
 	// The response also names every table with saved entries, for the table filter.
 	const entries = usePagedList({
@@ -202,9 +194,6 @@ export function SavedListPage<E extends SavedListEntryBase, P>(
 			setError(res.error.message)
 		}
 	}
-
-	const menuEntry = (key: string | number): E | undefined =>
-		entries.rows().find((e) => rowKey(e) === key)
 
 	const columns: DataTableColumn<E>[] = [
 		{
@@ -248,14 +237,7 @@ export function SavedListPage<E extends SavedListEntryBase, P>(
 				>
 					<IconPencil size={16} />
 				</button>
-				<MoreActionsButton
-					name={e.name}
-					open={openMenu()?.key === rowKey(e)}
-					onToggle={(ev: MouseEvent & { currentTarget: HTMLButtonElement }): void =>
-						toggleMenu(ev, rowKey(e), e.name)
-					}
-					onClose={closeMenu}
-				/>
+				<MoreActionsButton name={e.name} items={[deleteItem(() => void handleDelete(e))]} />
 			</div>
 		)
 	}
@@ -302,20 +284,6 @@ export function SavedListPage<E extends SavedListEntryBase, P>(
 				loading={() => entries.page.loading}
 				loadingContent={<ListLoading rows={entries.rows()} noun={props.noun(2)} />}
 				emptyContent={<Empty message={emptyText()} />}
-			/>
-
-			<RowMenu
-				menu={openMenu}
-				onClose={closeMenu}
-				cloneHref={(): undefined => undefined}
-				actions={(): [] => []}
-				deletable={(menu: RowMenuAnchor): boolean => menuEntry(menu.key) !== undefined}
-				onDelete={(menu: RowMenuAnchor): void => {
-					const entry = menuEntry(menu.key)
-					if (entry) {
-						void handleDelete(entry)
-					}
-				}}
 			/>
 
 			<Show when={editing()}>

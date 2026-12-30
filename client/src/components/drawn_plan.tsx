@@ -87,8 +87,7 @@ import {
 	placementTarget,
 } from './floorplan_details'
 import { IconLabel } from './icon_label'
-import { RowMenu, useRowMenu } from './list_page'
-import { MoreActionsButton } from './more_actions_button'
+import { deleteItem, MoreActionsButton } from './more_actions_button'
 import { PlanFullscreenTitle } from './plan_fullscreen'
 import { MarkerGlyph, MarkerName, markerClasses, markerHref, markerTitle } from './plan_markers'
 import { createStageZoom, type StageZoom, typingIn } from './zoom_viewport'
@@ -627,7 +626,6 @@ export function DrawnPlanView(props: {
 		props.drawing.site_id !== null
 			? `/sites/${props.drawing.site_id}`
 			: `/locations/${props.drawing.location_id}`
-	const { openMenu, closeMenu, toggleMenu } = useRowMenu()
 	const handleDelete = useDetailDelete({
 		noun: 'noun.floorplan',
 		name: () => props.title,
@@ -697,28 +695,17 @@ export function DrawnPlanView(props: {
 										</IconLabel>
 									</button>
 								</Show>
-								<Show when={can('edit') || can('delete')}>
-									<MoreActionsButton
-										name={props.title}
-										open={openMenu() !== null}
-										onToggle={(
-											e: MouseEvent & { currentTarget: HTMLButtonElement },
-										) => toggleMenu(e, 'drawn-plan', props.title)}
-										onClose={closeMenu}
-									/>
-								</Show>
+								<MoreActionsButton
+									name={props.title}
+									items={[
+										can('edit') && movePlanAction(() => setMoving(true)),
+										can('delete') && deleteItem(() => void handleDelete()),
+									]}
+								/>
 							</Show>
 						</div>
 					</Show>
 				</div>
-				<RowMenu
-					menu={openMenu}
-					onClose={closeMenu}
-					cloneHref={() => undefined}
-					actions={() => (can('edit') ? [movePlanAction(() => setMoving(true))] : [])}
-					deletable={() => can('delete')}
-					onDelete={() => void handleDelete()}
-				/>
 				<Show when={moving()}>
 					<MovePlanDialog
 						drawing={props.drawing}

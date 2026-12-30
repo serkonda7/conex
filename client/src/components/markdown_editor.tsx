@@ -4,7 +4,11 @@
  * selected as a whole on click, so typing replaces them; Tab then goes on to
  * the next one in the text.
  */
-import { SegmentedControl, type SegmentedControlOption } from '@serkonda7/solid-components'
+import {
+	DropdownMenu,
+	SegmentedControl,
+	type SegmentedControlOption,
+} from '@serkonda7/solid-components'
 import {
 	IconBold,
 	IconBraces,
@@ -19,7 +23,6 @@ import {
 import { type Component, createSignal, For, type JSX, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { t } from '../i18n'
-import { useDismiss } from '../lib/dismiss'
 import {
 	continueList,
 	insertParagraph,
@@ -72,82 +75,21 @@ function PlaceholderMenu(props: {
 	placeholders: readonly Placeholder[]
 	onPick: (name: string) => void
 }): JSX.Element {
-	const [open, setOpen] = createSignal(false)
-	let root: HTMLDivElement | undefined
-	let toggle: HTMLButtonElement | undefined
-	useDismiss(
-		() => root,
-		() => setOpen(false),
-	)
-	function handleKey(e: KeyboardEvent): void {
-		if (!open()) {
-			return
-		}
-		if (e.key === 'Escape') {
-			e.preventDefault()
-			e.stopPropagation()
-			setOpen(false)
-			toggle?.focus()
-		} else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-			e.preventDefault()
-			const items = [
-				...(root?.querySelectorAll<HTMLElement>('.markdown-editor-menu button') ?? []),
-			]
-			const at = items.indexOf(document.activeElement as HTMLElement)
-			const next = e.key === 'ArrowDown' ? at + 1 : at <= 0 ? items.length - 1 : at - 1
-			items[next % items.length]?.focus()
-		}
-	}
-	function handleFocusOut(e: FocusEvent): void {
-		if (e.relatedTarget instanceof Node && !root?.contains(e.relatedTarget)) {
-			setOpen(false)
-		}
-	}
 	return (
-		<div class="row-menu-wrap" ref={root}>
-			<button
-				type="button"
-				class="icon-btn"
-				ref={toggle}
-				data-tool
-				aria-label={t('markdownEditor.placeholder')}
-				title={t('markdownEditor.placeholder')}
-				aria-haspopup="menu"
-				aria-expanded={open()}
-				onClick={() => setOpen(!open())}
-				onKeyDown={handleKey}
-				onFocusOut={handleFocusOut}
-			>
-				<IconBraces size={16} aria-hidden="true" />
-			</button>
-			<Show when={open()}>
-				<div
-					class="markdown-editor-menu"
-					role="menu"
-					tabIndex={-1}
-					onKeyDown={handleKey}
-					onFocusOut={handleFocusOut}
-				>
-					<For each={props.placeholders}>
-						{(placeholder: Placeholder) => (
-							<button
-								type="button"
-								class="row-menu-item"
-								role="menuitem"
-								tabIndex={-1}
-								onClick={() => {
-									setOpen(false)
-									props.onPick(placeholder.name)
-								}}
-							>
-								<span>{placeholder.hint}</span>
-								<code>{`{{${placeholder.name}}}`}</code>
-							</button>
-						)}
-					</For>
-				</div>
-			</Show>
-		</div>
+		<DropdownMenu
+			class="icon-btn"
+			data-tool
+			align="start"
+			ariaLabel={t('markdownEditor.placeholder')}
+			title={t('markdownEditor.placeholder')}
+			items={props.placeholders.map((placeholder: Placeholder) => ({
+				label: placeholder.hint,
+				detail: <code>{`{{${placeholder.name}}}`}</code>,
+				onSelect: () => props.onPick(placeholder.name),
+			}))}
+		>
+			<IconBraces size={16} aria-hidden="true" />
+		</DropdownMenu>
 	)
 }
 

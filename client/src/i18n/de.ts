@@ -61,7 +61,6 @@ export const de: Messages = {
 	'common.remoteAccessIn': 'Fernzugriff in {target} starten',
 	'common.editNamed': 'Bearbeiten: {name}',
 	'common.moreActionsFor': 'Weitere Aktionen für {name}',
-	'common.actionsFor': 'Aktionen für {name}',
 	'common.allTenants': 'Alle Firmen',
 	'common.noTenant': 'Keine Firma',
 	'common.selectPlaceholder': '- auswählen -',
@@ -296,6 +295,7 @@ export const de: Messages = {
 	'table.savedFilters': 'Gespeicherte Filter',
 	'table.filterName': 'Filtername',
 	'table.clearSavedFilter': 'Gespeicherten Filter entfernen',
+	'table.deleteSavedFilter': 'Gespeicherten Filter löschen',
 	'table.savedLayouts': 'Gespeicherte Layouts',
 	'table.saveLayout': 'Layout speichern',
 	'table.layoutName': 'Layoutname',
@@ -1039,7 +1039,6 @@ export const de: Messages = {
 	'priority.details': 'Prioritätsdetails',
 	'priority.rank': 'Rang',
 	'priority.color': 'Farbe',
-	'priority.colorHex': 'Hex-Farbcode',
 	'priority.rankHint': '1 = am dringendsten',
 	'priority.rankInvalid': 'Der Rang muss eine ganze Zahl von 1 bis 99 sein.',
 	// managedBundle
@@ -1555,7 +1554,7 @@ export const de: Messages = {
 	'savedFilter.updated': 'Aktualisiert',
 	'savedFilter.noValues': 'Keine Filterwerte',
 	'savedFilter.empty':
-		'Noch keine gespeicherten Filter. Speichern Sie einen im Tab „Gespeicherte Filter“ einer Liste.',
+		'Noch keine gespeicherten Filter. Speichern Sie einen im Tab „Filter“ einer Liste.',
 	'savedFilter.editTitle': 'Gespeicherten Filter bearbeiten: {name}',
 	'savedFilter.valueUnavailable': '{value} (nicht verfügbar)',
 	'savedFilter.isNot': '{label} ist nicht',

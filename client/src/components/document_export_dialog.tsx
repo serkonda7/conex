@@ -42,7 +42,6 @@ export function exportDropdown<T extends ExportTemplate>(
 	onSelect: (template: T) => void,
 ): DetailDropdown {
 	return {
-		key: 'export',
 		label: t('print.action'),
 		icon: IconPrinter,
 		actions: templates.map((template: T) => ({

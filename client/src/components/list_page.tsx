@@ -11,26 +11,17 @@
  * to build localized confirm/aria/status text.
  */
 
-import type { ComboboxOption } from '@serkonda7/solid-components'
-import { IconCopy, IconPencil, IconTrash } from '@tabler/icons-solidjs'
+import type {
+	ComboboxOption,
+	DropdownMenuEntry,
+	DropdownMenuItem,
+} from '@serkonda7/solid-components'
+import { IconPencil } from '@tabler/icons-solidjs'
 import { Result } from 'better-result'
 import type { Page, Permission } from 'shared/src/types'
-import {
-	type Accessor,
-	type Component,
-	createMemo,
-	createSignal,
-	For,
-	type JSX,
-	onCleanup,
-	onMount,
-	type Setter,
-	Show,
-} from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { type Accessor, createMemo, createSignal, For, type JSX, type Setter, Show } from 'solid-js'
 import { type PluralKey, t, tp } from '../i18n'
 import { use_visible_columns } from '../lib/column_visibility'
-import { useDismiss } from '../lib/dismiss'
 import { type RemoveFn, removeConfirmingFloorplan } from '../lib/floorplan_delete'
 import { usePagedList } from '../lib/paged_list'
 import type { QueryResource } from '../lib/resource'
@@ -45,7 +36,7 @@ import {
 	type FilterTableValues,
 } from './data_table'
 import { Empty, InlineError, Loading } from './feedback'
-import { MoreActionsButton } from './more_actions_button'
+import { cloneItem, deleteItem, MoreActionsButton } from './more_actions_button'
 
 /** Empty-list text: a search or filter miss, else the page's own empty text. */
 export function emptyListText(opts: {
@@ -233,88 +224,6 @@ export function useTableColumns(
 	default_keys?: string[],
 ): [Accessor<string[]>, (visible: string[]) => void] {
 	return use_visible_columns(storage_key, all_keys, default_keys ?? all_keys)
-}
-
-/** Extra row-menu item beside Clone and Delete. */
-export interface RowMenuAction {
-	label: string
-	icon: Component<{ size?: number }>
-	onSelect: () => void
-}
-
-/**
- * Anchor for the row menu, rendered in a Portal so the table's scroll
- * container can never clip it. `edge` is a viewport `top` offset when
- * opening downward, a `bottom` offset when flipped upward.
- */
-export interface RowMenuAnchor {
-	/** Row key (`getRowId`), unique within the list. */
-	key: string | number
-	name: string
-	edge: number
-	right: number
-	up: boolean
-}
-
-/** Three-item menu height estimate; only the upward flip depends on it. */
-const ROW_MENU_HEIGHT = 140
-const ROW_MENU_GAP = 4
-
-/**
- * Anchors the row menu to its toggle button in viewport coordinates,
- * flipped upward when there is no room below (e.g. the last table row).
- */
-function anchorBelow(button: HTMLElement, key: string | number, name: string): RowMenuAnchor {
-	const rect = button.getBoundingClientRect()
-	const spaceBelow = window.innerHeight - rect.bottom - ROW_MENU_GAP
-	const spaceAbove = rect.top - ROW_MENU_GAP
-	const up = spaceBelow < ROW_MENU_HEIGHT && spaceAbove >= ROW_MENU_HEIGHT
-	return {
-		key,
-		name,
-		edge: up ? window.innerHeight - rect.top + ROW_MENU_GAP : rect.bottom + ROW_MENU_GAP,
-		right: Math.max(0, window.innerWidth - rect.right),
-		up,
-	}
-}
-
-/** Viewport-anchored row menu with outside/scroll/resize dismiss. */
-export function useRowMenu(): {
-	openMenu: Accessor<RowMenuAnchor | null>
-	closeMenu: () => void
-	toggleMenu: (
-		e: MouseEvent & { currentTarget: HTMLButtonElement },
-		key: string | number,
-		name: string,
-	) => void
-} {
-	const [openMenu, setOpenMenu] = createSignal<RowMenuAnchor | null>(null)
-	function closeMenu(): void {
-		setOpenMenu(null)
-	}
-
-	// The portaled menu sits outside its toggle's wrapper, so both count as inside.
-	useDismiss('.row-menu-wrap, .row-menu', closeMenu)
-	onMount(() => {
-		// The menu is viewport-anchored, so any scroll or resize dismisses it
-		// too instead of leaving it adrift.
-		window.addEventListener('scroll', closeMenu, true)
-		window.addEventListener('resize', closeMenu)
-		onCleanup(() => {
-			window.removeEventListener('scroll', closeMenu, true)
-			window.removeEventListener('resize', closeMenu)
-		})
-	})
-
-	function toggleMenu(
-		e: MouseEvent & { currentTarget: HTMLButtonElement },
-		key: string | number,
-		name: string,
-	): void {
-		setOpenMenu(openMenu()?.key === key ? null : anchorBelow(e.currentTarget, key, name))
-	}
-
-	return { openMenu, closeMenu, toggleMenu }
 }
 
 /** Rows picked for a bulk action; kept across pages, searches and filters. */
@@ -528,7 +437,7 @@ export function EntityListPage<Row extends { id: number }>(props: {
 	/** Add form pre-filled from a row; omitted leaves "Clone" out of the row menu. */
 	cloneHref?: (row: Row) => string
 	/** Further row-menu items between Clone and Delete; empty hides the item. */
-	menuActions?: (row: Row) => readonly RowMenuAction[]
+	menuActions?: (row: Row) => readonly DropdownMenuItem[]
 	/** Rows that can never be deleted (e.g. built-in records). */
 	deletable?: (row: Row) => boolean
 	/** Adds checkboxes for a bulk action in `headerActions`. */
@@ -537,7 +446,6 @@ export function EntityListPage<Row extends { id: number }>(props: {
 }): JSX.Element {
 	const list = props.list
 	const nouns = (): string => tp(list.noun, 2)
-	const { openMenu, closeMenu, toggleMenu } = useRowMenu()
 	const [visibleColumns, setVisibleColumns] = useTableColumns(
 		props.columnsKey,
 		props.columns.map((c) => c.key),
@@ -573,25 +481,20 @@ export function EntityListPage<Row extends { id: number }>(props: {
 		})
 	}
 
-	const cloneable = (): boolean => list.canEdit() && props.cloneHref !== undefined
-	const actionsOf = (row: Row): readonly RowMenuAction[] => props.menuActions?.(row) ?? []
 	const deletableRow = (row: Row): boolean => list.canDelete() && props.deletable?.(row) !== false
 	const keyOf = (row: Row): string | number => props.rowKey?.(row) ?? row.id
-	const menuRow = (menu: RowMenuAnchor): Row | undefined =>
-		list.rows().find((r) => keyOf(r) === menu.key)
+	const menuItems = (row: Row): DropdownMenuEntry[] => [
+		list.canEdit() && props.cloneHref && cloneItem(props.cloneHref(row)),
+		...(props.menuActions?.(row) ?? []),
+		deletableRow(row) && deleteItem(() => void list.handleDelete(row, props.rowName(row))),
+	]
 
 	function rowActions(row: Row): JSX.Element {
-		const name = props.rowName(row)
 		return (
 			<ListRowActions
 				edit_href={list.canEdit() ? props.editHref?.(row) : undefined}
-				has_menu={cloneable() || actionsOf(row).length > 0 || deletableRow(row)}
-				name={name}
-				menu_open={openMenu()?.key === keyOf(row)}
-				onToggleMenu={(e: MouseEvent & { currentTarget: HTMLButtonElement }): void =>
-					toggleMenu(e, keyOf(row), name)
-				}
-				onCloseMenu={closeMenu}
+				name={props.rowName(row)}
+				menu_items={menuItems(row)}
 			/>
 		)
 	}
@@ -631,29 +534,6 @@ export function EntityListPage<Row extends { id: number }>(props: {
 				loading={() => list.page.loading}
 				loadingContent={<ListLoading rows={list.rows()} noun={nouns()} />}
 				emptyContent={<Empty message={emptyMessage()} />}
-			/>
-
-			<RowMenu
-				menu={openMenu}
-				onClose={closeMenu}
-				cloneHref={(menu: RowMenuAnchor): string | undefined => {
-					const row = menuRow(menu)
-					return cloneable() && row ? props.cloneHref?.(row) : undefined
-				}}
-				actions={(menu: RowMenuAnchor): readonly RowMenuAction[] => {
-					const row = menuRow(menu)
-					return row ? actionsOf(row) : []
-				}}
-				deletable={(menu: RowMenuAnchor): boolean => {
-					const row = menuRow(menu)
-					return row !== undefined && deletableRow(row)
-				}}
-				onDelete={(menu: RowMenuAnchor): void => {
-					const row = menuRow(menu)
-					if (row) {
-						void list.handleDelete(row, menu.name)
-					}
-				}}
 			/>
 
 			<InlineError message={list.error()} />
@@ -705,18 +585,14 @@ function ListPageHeader(props: {
 }
 
 /**
- * Per-row edit button plus the row-menu toggle. `edit_href` is optional:
- * lists without an edit page render the menu toggle only.
- * `has_menu: false` drops the menu toggle (no menu item to offer).
+ * Per-row edit button plus the row menu. `edit_href` is optional:
+ * lists without an edit page render the menu only.
  * `name` is the row's display name used in the button labels.
  */
 function ListRowActions(props: {
 	edit_href?: string
-	has_menu: boolean
 	name: string
-	menu_open: boolean
-	onToggleMenu: (e: MouseEvent & { currentTarget: HTMLButtonElement }) => void
-	onCloseMenu: () => void
+	menu_items: readonly DropdownMenuEntry[]
 }): JSX.Element {
 	return (
 		<div class="row-actions">
@@ -733,100 +609,7 @@ function ListRowActions(props: {
 					</button>
 				)}
 			</Show>
-			<Show when={props.has_menu}>
-				<MoreActionsButton
-					name={props.name}
-					open={props.menu_open}
-					onToggle={props.onToggleMenu}
-					onClose={props.onCloseMenu}
-				/>
-			</Show>
+			<MoreActionsButton name={props.name} items={props.menu_items} />
 		</div>
-	)
-}
-
-/** Portal row menu with the Clone, extra action and Delete items a row offers. */
-export function RowMenu(props: {
-	menu: Accessor<RowMenuAnchor | null>
-	onClose: () => void
-	/** Clone target of the menu's row; undefined hides "Clone". */
-	cloneHref: (menu: RowMenuAnchor) => string | undefined
-	actions: (menu: RowMenuAnchor) => readonly RowMenuAction[]
-	deletable: (menu: RowMenuAnchor) => boolean
-	onDelete: (menu: RowMenuAnchor) => void
-}): JSX.Element {
-	const closeOnEscape = (e: KeyboardEvent): void => {
-		if (e.key === 'Escape') {
-			props.onClose()
-		}
-	}
-	return (
-		<Show when={props.menu()}>
-			{(menu: () => RowMenuAnchor) => (
-				<Portal>
-					<div
-						class="row-menu"
-						role="menu"
-						aria-label={t('common.actionsFor', { name: menu().name })}
-						style={{
-							top: menu().up ? undefined : `${menu().edge}px`,
-							bottom: menu().up ? `${menu().edge}px` : undefined,
-							right: `${menu().right}px`,
-						}}
-					>
-						<Show when={props.cloneHref(menu())}>
-							{(href: () => string) => (
-								<button
-									type="button"
-									role="menuitem"
-									class="row-menu-item"
-									onClick={() => {
-										props.onClose()
-										navigate(href())
-									}}
-									onKeyDown={closeOnEscape}
-								>
-									<IconCopy size={16} />
-									{t('common.clone')}
-								</button>
-							)}
-						</Show>
-						<For each={props.actions(menu())}>
-							{(action: RowMenuAction): JSX.Element => (
-								<button
-									type="button"
-									role="menuitem"
-									class="row-menu-item"
-									onClick={() => {
-										props.onClose()
-										action.onSelect()
-									}}
-									onKeyDown={closeOnEscape}
-								>
-									<action.icon size={16} />
-									{action.label}
-								</button>
-							)}
-						</For>
-						<Show when={props.deletable(menu())}>
-							<button
-								type="button"
-								role="menuitem"
-								class="row-menu-item row-menu-danger"
-								onClick={() => {
-									const current = menu()
-									props.onClose()
-									props.onDelete(current)
-								}}
-								onKeyDown={closeOnEscape}
-							>
-								<IconTrash size={16} />
-								{t('common.delete')}
-							</button>
-						</Show>
-					</div>
-				</Portal>
-			)}
-		</Show>
 	)
 }

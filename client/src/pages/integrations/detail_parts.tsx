@@ -6,10 +6,10 @@
  * Settings tab (design decision 0006). The TANSS page and the calendar sync page share
  * them, so every integration reads and behaves the same.
  */
+import type { DropdownMenuItem } from '@serkonda7/solid-components'
 import { IconRefresh } from '@tabler/icons-solidjs'
 import { For, type JSX, Show } from 'solid-js'
 import { IconLabel } from '../../components/icon_label'
-import { RowMenu, type RowMenuAction, useRowMenu } from '../../components/list_page'
 import { MoreActionsButton } from '../../components/more_actions_button'
 import { t } from '../../i18n'
 import {
@@ -51,9 +51,8 @@ export function IntegrationDetailHeader(props: {
 	syncing: boolean
 	onSync: () => void
 	/** Rarer actions behind ⋯ (e.g. "Force full sync"). */
-	menuActions: RowMenuAction[]
+	menuActions: DropdownMenuItem[]
 }): JSX.Element {
-	const { openMenu, closeMenu, toggleMenu } = useRowMenu()
 	return (
 		<div class="integration-detail-header">
 			<div class="integration-detail-title">
@@ -107,24 +106,7 @@ export function IntegrationDetailHeader(props: {
 							{props.syncing ? t('integration.syncing') : t('integration.syncNow')}
 						</IconLabel>
 					</button>
-					<Show when={props.menuActions.length > 0}>
-						<MoreActionsButton
-							name={props.name}
-							open={openMenu() !== null}
-							onToggle={(e: MouseEvent & { currentTarget: HTMLButtonElement }) =>
-								toggleMenu(e, 'integration', props.name)
-							}
-							onClose={closeMenu}
-						/>
-						<RowMenu
-							menu={openMenu}
-							onClose={closeMenu}
-							cloneHref={() => undefined}
-							actions={() => props.menuActions}
-							deletable={() => false}
-							onDelete={() => undefined}
-						/>
-					</Show>
+					<MoreActionsButton name={props.name} items={props.menuActions} />
 				</div>
 			</Show>
 		</div>

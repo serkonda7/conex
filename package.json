@@ -28,7 +28,7 @@
   "catalog": {
     "drizzle-kit": "~0.31.11",
     "drizzle-orm": "~0.45.4",
-    "hono": "~5.0.6",
+    "hono": "~5.0.7",
     "@hono/valibot-validator": "~0.6.3",
     "better-result": "~3.0.1",
     "valibot": "~1.6.0",
@@ -38,6 +38,6 @@
     "@playwright/test": "~1.66.1",
     "@types/bun": "1.5.0",
     "@types/node": "~26.6.12",
-    "turbo": "~2.11.17"
+    "turbo": "~2.11.18"
   }
 }
