@@ -5493,8 +5493,8 @@ export const ExternalEmployeeUpdateSchema = v.strictObject({
 
 /**
  * Assigns a linked external employee to `external_tenant_id` as well, a
- * company linked to one of the conex employee's tenants (resolves a tenant
- * `employee_mismatch`).
+ * company linked to one of the conex employee's tenants (resolves an
+ * `employee_assignment_mismatch`).
  */
 export const ExternalEmployeeAssignSchema = v.strictObject({
 	employee_id: IdSchema,
@@ -5965,11 +5965,17 @@ export const FINDING_KINDS = [
 	'device_suggestion',
 	'device_stale',
 	'device_mismatch',
+	'device_assignment_mismatch',
+	'device_status_mismatch',
+	'device_port_mismatch',
+	'device_connection_mismatch',
 	'employee_missing_in_conex',
 	'employee_missing_in_external',
 	'employee_suggestion',
 	'employee_stale',
 	'employee_mismatch',
+	'employee_assignment_mismatch',
+	'employee_status_mismatch',
 	'employee_inactive_in_external',
 	'priority_tag_missing',
 ] as const
@@ -6043,9 +6049,10 @@ export interface IntegrationFinding {
 	external_name: string | null
 	external_tenant_id: string | null
 	/**
-	 * `tenant`/`status` only on `device_mismatch` and `employee_mismatch`
-	 * (`site` instead of `tenant` for site-level providers); `priority` on
-	 * `priority_tag_missing` (priority label in `local`).
+	 * `tenant` only on `*_assignment_mismatch` (`site` instead for site-level
+	 * providers); `status` on `*_status_mismatch` and
+	 * `employee_inactive_in_external`; `priority` on `priority_tag_missing`
+	 * (priority label in `local`).
 	 */
 	field:
 		| DeviceComparisonField

@@ -192,16 +192,23 @@ davon zu übernehmen. Abweichungen bei Name, Hersteller und Modell lassen sich s
 | Befund                         | Bedeutung                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Gerät existiert nicht mehr** | Das verknüpfte Gerät wurde bei der letzten Synchronisierung nicht gefunden.                                                                                                                                                                                                                                                                                                                             |
-| **Abweichung**                 | Ein Befund je abweichendem Merkmal: Mandant (das Gerät gehört zu einer anderen Firma als sein Mandant; bei UniFi Standort: zu einer anderen Konsole als sein Standort), Status (in einem System aktiv, im anderen nicht; ein in conex außer Betrieb genommenes Gerät zählt als inaktiv) oder Name, Seriennummer, Inventarnummer, bei UniFi auch Hersteller oder Modell (leere Werte werden nicht verglichen; bei UniFi zählen eine in conex fehlende Seriennummer oder Artikelnummer als Abweichung, sofern der externe Wert vorhanden ist; die Seriennummer kann übernommen werden). Der Name kann in TANSS und UniFi mit dem conex-Wert überschrieben werden. Bei Octoja kann umgekehrt der Name in conex übernommen werden. |
+| **Abweichende Gerätedaten** | Ein Befund je abweichendem Merkmal: Name, Seriennummer, Inventarnummer, bei UniFi auch Hersteller oder Modell (leere Werte werden nicht verglichen; bei UniFi zählen eine in conex fehlende Seriennummer oder Artikelnummer als Abweichung, sofern der externe Wert vorhanden ist; die Seriennummer kann übernommen werden). Der Name kann in TANSS und UniFi mit dem conex-Wert überschrieben werden. Bei Octoja kann umgekehrt der Name in conex übernommen werden. |
+| **Abweichende Gerätezuordnung** | Das Gerät gehört zu einer anderen Firma als sein Mandant (bei UniFi: zu einer anderen Konsole als sein Standort). |
+| **Abweichender Gerätestatus** | In einem System aktiv, im anderen nicht. Ein in conex außer Betrieb genommenes Gerät zählt als inaktiv. |
+| **Abweichender Portstatus** | Nur UniFi: Ein Port ist in einem System aktiviert, im anderen deaktiviert. |
+| **Abweichende Verbindung** | Nur UniFi: UniFi sieht an einem Port ein anderes Gerät als das in conex verkabelte. |
 
 #### Mitarbeiter
 
-Ist ein verknüpfter Mitarbeiter in conex inaktiv, aber in TANSS aktiv, kann er im
-Bericht auch in TANSS inaktiv gesetzt werden. Dies betrifft alle Firmen, denen er in
+Name, Anrede, Funktion, E-Mail-Adresse und Telefonnummern erscheinen als
+**Abweichende Mitarbeiterdaten**, ein Befund je Merkmal.
+
+Ist ein verknüpfter Mitarbeiter in conex inaktiv, aber in TANSS aktiv
+(**Abweichender Mitarbeiterstatus**), kann er im Bericht auch in TANSS inaktiv gesetzt werden. Dies betrifft alle Firmen, denen er in
 TANSS zugeordnet ist.
 
 Gehört ein verknüpfter Mitarbeiter in TANSS zu einer anderen Firma als sein Mandant
-(Abweichung beim Mandanten), kann er mit **In TANSS zuordnen** zusätzlich der mit dem
+(**Abweichende Mitarbeiterzuordnung**), kann er mit **In TANSS zuordnen** zusätzlich der mit dem
 Mandanten verknüpften Firma zugeordnet werden, sofern der Mandant mit genau einer Firma
 verknüpft ist. Seine übrigen Firmenzuordnungen in TANSS bleiben erhalten.
 

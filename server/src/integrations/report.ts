@@ -440,6 +440,18 @@ export async function lastSyncedAt(
 	return row?.finished_at ?? null
 }
 
+/** Finding kind of a differing compared device field. */
+function deviceMismatchKind(field: FieldComparison['field']): FindingKind {
+	switch (field) {
+		case 'port_enabled':
+			return 'device_port_mismatch'
+		case 'port_peer':
+			return 'device_connection_mismatch'
+		default:
+			return 'device_mismatch'
+	}
+}
+
 /** Site of a site-level report. */
 interface ReportSite {
 	id: number
@@ -811,7 +823,7 @@ export async function buildReport(
 		const companies = key !== null ? (liveGroups.get(key) ?? []) : []
 		if (!companies.includes(external.external_tenant_id)) {
 			findings.push(
-				finding('device_mismatch', {
+				finding('device_assignment_mismatch', {
 					...withExternal,
 					field: bySite ? 'site' : 'tenant',
 					local: companies.length > 0 ? companies.join(', ') : null,
@@ -821,7 +833,7 @@ export async function buildReport(
 		}
 		if ((device.status === 'active') !== external.active) {
 			findings.push(
-				finding('device_mismatch', {
+				finding('device_status_mismatch', {
 					...withExternal,
 					field: 'status',
 					local: device.status,
@@ -846,7 +858,7 @@ export async function buildReport(
 				accepted.remote === cmp.remote
 			if (!cmp.equal && !isAccepted) {
 				findings.push(
-					finding('device_mismatch', {
+					finding(deviceMismatchKind(cmp.field), {
 						...withExternal,
 						field: cmp.field,
 						port_number: cmp.port_number,
@@ -1036,7 +1048,7 @@ async function employeeFindings(
 		}
 		if (!companies.some((c) => external.external_tenant_ids.includes(c))) {
 			findings.push(
-				finding('employee_mismatch', {
+				finding('employee_assignment_mismatch', {
 					...withExternal,
 					field: 'tenant',
 					local: companies.length > 0 ? companies.join(', ') : null,
@@ -1055,7 +1067,7 @@ async function employeeFindings(
 			)
 		} else if (employee.active !== external.active) {
 			findings.push(
-				finding('employee_mismatch', {
+				finding('employee_status_mismatch', {
 					...withExternal,
 					field: 'status',
 					local: employee.active ? 'active' : 'inactive',

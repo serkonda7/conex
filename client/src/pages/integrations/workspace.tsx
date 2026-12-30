@@ -87,7 +87,11 @@ function parseAnchor(raw: string): { kind: Kind | 'all'; view: View } {
 
 const ISSUE_TYPE_LABELS: Record<IssueType, () => string> = {
 	suggestion: () => t('integration.issueSuggestion'),
-	difference: () => t('integration.issueDifference'),
+	data: () => t('integration.issueData'),
+	status: () => t('integration.issueStatus'),
+	assignment: () => t('integration.issueAssignment'),
+	port: () => t('integration.issuePort'),
+	connection: () => t('integration.issueConnection'),
 	missing: () => t('integration.issueMissing'),
 	gone: () => t('integration.issueGone'),
 }

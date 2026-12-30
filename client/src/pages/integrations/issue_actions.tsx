@@ -97,8 +97,7 @@ function employeePushField(f: IntegrationFinding): EmployeePushField | null {
 
 /** Company a tenant mismatch can assign the external employee to: the tenant's only linked one. */
 function assignTarget(f: IntegrationFinding): string | null {
-	return f.kind === 'employee_mismatch' &&
-		f.field === 'tenant' &&
+	return f.kind === 'employee_assignment_mismatch' &&
 		f.local !== null &&
 		!f.local.includes(',') &&
 		f.employee_id !== null
@@ -503,7 +502,13 @@ export function createIssueActions(opts: {
 					</Show>
 				)
 			case 'device_mismatch':
+			case 'device_assignment_mismatch':
+			case 'device_status_mismatch':
+			case 'device_port_mismatch':
+			case 'device_connection_mismatch':
 			case 'employee_mismatch':
+			case 'employee_assignment_mismatch':
+			case 'employee_status_mismatch':
 				return settle(issue)
 			default:
 				return null
@@ -696,7 +701,7 @@ export function createIssueActions(opts: {
 		if (f.field === 'port_peer' && f.peer) {
 			return peerActions(f, f.peer)
 		}
-		if (f.kind === 'employee_mismatch') {
+		if (issue.kind === 'employee') {
 			const field = employeePushField(f)
 			const company = assignTarget(f)
 			return (
