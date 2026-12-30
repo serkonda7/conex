@@ -155,8 +155,12 @@ Unter **Abgeglichene Geräte** in den Einstellungen einer Integration lassen sic
 Geräterollen festlegen, deren Geräte das externe System kennt (z. B. Switch, Access Point
 und Firewall für UniFi; PC und Server für Octoja). Unterrollen zählen mit. Geräte anderer
 Rollen erscheinen dann weder im Abgleich noch im Bericht und werden nicht automatisch
-verknüpft; bereits verknüpfte Geräte bleiben sichtbar. Ohne Auswahl werden alle Geräte
-abgeglichen.
+verknüpft; bereits verknüpfte Geräte bleiben sichtbar. Ohne Auswahl werden nur
+bereits verknüpfte Geräte abgeglichen.
+
+Beim Importieren eines Geräts stehen nur diese Rollen zur Auswahl, dazu die Gerätetypen mit
+einer dieser Rollen als Standardrolle, Gerätetypen ohne Standardrolle und der zum externen
+Modell passende Typ. Sind keine Rollen festgelegt, stehen alle Rollen und Typen zur Verfügung.
 
 ## Befunde
 

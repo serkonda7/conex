@@ -14,6 +14,7 @@ import {
 	NameField,
 	SelectField,
 } from '../../components/form'
+import { treeSubtrees } from '../../components/tree_name'
 import { t } from '../../i18n'
 import { deviceRoleAssignmentOptions, deviceRoleIconOptions } from '../../i18n/labels'
 import { type FormValues, id_value, submit_entity_form, text, useEntityForm } from '../../lib/form'
@@ -48,21 +49,7 @@ function DeviceRoleForm(props: { id?: number }): JSX.Element {
 	// A role cannot move under itself or one of its descendants.
 	const parentOptions = createMemo(() => {
 		const all = roles() ?? []
-		const excluded = new Set<number>(props.id === undefined ? [] : [props.id])
-		let grew = true
-		while (grew) {
-			grew = false
-			for (const role of all) {
-				if (
-					role.parent_id !== null &&
-					excluded.has(role.parent_id) &&
-					!excluded.has(role.id)
-				) {
-					excluded.add(role.id)
-					grew = true
-				}
-			}
-		}
+		const excluded = treeSubtrees(all, props.id === undefined ? [] : [props.id])
 		return deviceRoleOptions(all).filter((option) => !excluded.has(option.value as number))
 	})
 

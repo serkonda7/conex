@@ -952,6 +952,7 @@ export function createIssueActions(opts: {
 						provider={target().issue.provider}
 						tenant_id={target().issue.finding.tenant_id ?? 0}
 						row={target().row}
+						scope_role_ids={target().issue.integration.device_role_ids}
 						on_imported={(): void => void setImportingDevice(null)}
 						on_close={(): void => void setImportingDevice(null)}
 					/>

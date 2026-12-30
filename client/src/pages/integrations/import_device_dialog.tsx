@@ -23,6 +23,8 @@ export interface ImportDeviceDialogProps {
 	provider: IntegrationProvider
 	tenant_id: number
 	row: LinkBoardExternal
+	/** Device roles the integration matches; limits the roles and types offered. */
+	scope_role_ids: readonly number[]
 	on_imported: () => void
 	on_close: () => void
 }
@@ -41,6 +43,7 @@ export function ImportDeviceDialog(props: ImportDeviceDialogProps): JSX.Element 
 	const { typeId, roleId, roles, TypeField, RoleField } = createTypeRoleChoice(
 		() => props.row.device_type_id,
 		setError,
+		() => props.scope_role_ids,
 	)
 	const [kind, setKind] = createSignal<ImportKind>('device')
 	const [host, setHost] = createSignal<VmHost | null>(null)
