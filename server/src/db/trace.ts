@@ -4,6 +4,7 @@ import { type AnyPgColumn, alias, union } from 'drizzle-orm/pg-core'
 import { OTHER_PORT_KINDS } from 'shared/src/device_type/constants'
 import type {
 	CableTraceResponse,
+	DeviceRoleKey,
 	DeviceTraceResponse,
 	InterfaceTraceResponse,
 	TraceEndToEnd,
@@ -47,7 +48,7 @@ const bEndRole = alias(device_roles, 'b_role')
 const slotPort = alias(interfaces, 'slot_port')
 
 /** Built-in role whose devices a circuit passes through, like a patch panel. */
-const INJECTOR_ROLE_KEY = 'poe-injector'
+export const INJECTOR_ROLE_KEY: DeviceRoleKey = 'poe-injector'
 
 function isInjector(device: DeviceRow | undefined): boolean {
 	return device?.role_key === INJECTOR_ROLE_KEY

@@ -2852,6 +2852,8 @@ export const DeviceListQuerySchema = v.object({
 	cluster: OptionalIdEntry,
 	/** Devices with a port that can be cabled to this interface (hides VMs). */
 	compatible_with: OptionalIdEntry,
+	/** Devices a circuit passes through: patch panels and PoE injectors (hides VMs). */
+	pass_through: v.optional(looseBoolean(false), undefined),
 	/** Devices whose type is at least 1 U high, i.e. can be U-mounted (hides VMs). */
 	mountable: v.optional(looseBoolean(false), undefined),
 	/** Devices whose type is past its EOL date, or the others when false (hides VMs). */
@@ -2985,6 +2987,11 @@ export const CableUpdateSchema = v.strictObject({
 	kind: v.optional(v.nullable(CableKindSchema), undefined),
 	label: v.optional(v.nullable(CableLabelSchema), undefined),
 	description: NullableDescriptionSchema,
+})
+
+/** The cables of one path (e.g. through patch panels), created all or none. */
+export const CablePathCreateSchema = v.strictObject({
+	cables: v.pipe(v.array(CableCreateSchema), v.minLength(1), v.maxLength(32)),
 })
 
 /** Convenience connect body: `POST` one end in the path, the peer in the body. */
@@ -5486,8 +5493,8 @@ export const ExternalEmployeeUpdateSchema = v.strictObject({
 
 /**
  * Assigns a linked external employee to `external_tenant_id` as well, a
- * company linked to one of the conex employee's tenants (resolves a tenant
- * `employee_mismatch`).
+ * company linked to one of the conex employee's tenants (resolves an
+ * `employee_assignment_mismatch`).
  */
 export const ExternalEmployeeAssignSchema = v.strictObject({
 	employee_id: IdSchema,
@@ -5958,11 +5965,17 @@ export const FINDING_KINDS = [
 	'device_suggestion',
 	'device_stale',
 	'device_mismatch',
+	'device_assignment_mismatch',
+	'device_status_mismatch',
+	'device_port_mismatch',
+	'device_connection_mismatch',
 	'employee_missing_in_conex',
 	'employee_missing_in_external',
 	'employee_suggestion',
 	'employee_stale',
 	'employee_mismatch',
+	'employee_assignment_mismatch',
+	'employee_status_mismatch',
 	'employee_inactive_in_external',
 	'priority_tag_missing',
 ] as const
@@ -5996,8 +6009,11 @@ export interface PortPeerState {
 	peer_device_id: number | null
 	/** Its conex port; null when UniFi does not say which one. */
 	peer_interface_id: number | null
-	/** The peer port is cabled in conex. */
-	peer_cabled: boolean
+	/**
+	 * A cable of either port already leads to a device, so they cannot be
+	 * connected. Cabling that ends open in a patch panel or PoE injector does not count.
+	 */
+	blocked: boolean
 	/** Wired clients UniFi sees on the port when several (likely an unmanaged switch). */
 	clients?: number
 	/** Device unknown in conex, to import it. */
@@ -6033,9 +6049,10 @@ export interface IntegrationFinding {
 	external_name: string | null
 	external_tenant_id: string | null
 	/**
-	 * `tenant`/`status` only on `device_mismatch` and `employee_mismatch`
-	 * (`site` instead of `tenant` for site-level providers); `priority` on
-	 * `priority_tag_missing` (priority label in `local`).
+	 * `tenant` only on `*_assignment_mismatch` (`site` instead for site-level
+	 * providers); `status` on `*_status_mismatch` and
+	 * `employee_inactive_in_external`; `priority` on `priority_tag_missing`
+	 * (priority label in `local`).
 	 */
 	field:
 		| DeviceComparisonField

@@ -15,13 +15,7 @@ import {
 	type PortPeerState,
 } from 'shared/src/schemas'
 import { createMemo, createSignal, type JSX, Show } from 'solid-js'
-import { create_cable } from '../../api/cables'
-import {
-	fetch_interfaces,
-	type InterfaceJson,
-	update_device,
-	update_interface,
-} from '../../api/devices'
+import { update_device, update_interface } from '../../api/devices'
 import { update_employee } from '../../api/employees'
 import {
 	accept_mismatch,
@@ -51,7 +45,7 @@ import {
 import { createRecord, useAction } from '../../lib/resource'
 import { can, canGlobal } from '../../lib/session'
 import { formatRelative } from '../../lib/time'
-import { ConnectPortDialog } from '../devices/connect_port_dialog'
+import { ConnectPathDialog, type ConnectPathTarget } from '../devices/connect_path_dialog'
 import {
 	columnOf,
 	IGNORE,
@@ -103,8 +97,7 @@ function employeePushField(f: IntegrationFinding): EmployeePushField | null {
 
 /** Company a tenant mismatch can assign the external employee to: the tenant's only linked one. */
 function assignTarget(f: IntegrationFinding): string | null {
-	return f.kind === 'employee_mismatch' &&
-		f.field === 'tenant' &&
+	return f.kind === 'employee_assignment_mismatch' &&
 		f.local !== null &&
 		!f.local.includes(',') &&
 		f.employee_id !== null
@@ -199,12 +192,6 @@ export function IssueDetails(props: { issue: Issue }): JSX.Element {
 			)}
 		</>
 	)
-}
-
-/** Switch port and preselected peer device of the connect dialog. */
-interface ConnectTarget {
-	iface: InterfaceJson
-	peerDeviceId: number
 }
 
 /** External device being imported into conex. */
@@ -515,7 +502,13 @@ export function createIssueActions(opts: {
 					</Show>
 				)
 			case 'device_mismatch':
+			case 'device_assignment_mismatch':
+			case 'device_status_mismatch':
+			case 'device_port_mismatch':
+			case 'device_connection_mismatch':
 			case 'employee_mismatch':
+			case 'employee_assignment_mismatch':
+			case 'employee_status_mismatch':
 				return settle(issue)
 			default:
 				return null
@@ -625,8 +618,11 @@ export function createIssueActions(opts: {
 		)
 	}
 
-	/** Switch port and peer device of the connect dialog, while it is open. */
-	const [connecting, setConnecting] = createSignal<ConnectTarget | null>(null)
+	/** Port connection of the connect dialog, while it is open. */
+	const [connecting, setConnecting] = createSignal<{
+		target: ConnectPathTarget
+		message: string
+	} | null>(null)
 
 	/** Unknown device of a port in the import dialog, while it is open. */
 	const [importing, setImporting] = createSignal<Omit<
@@ -634,31 +630,14 @@ export function createIssueActions(opts: {
 		'on_close'
 	> | null>(null)
 
-	/** Opens the connect dialog for the switch port of `f`, with the peer device preselected. */
-	async function openConnect(
-		f: IntegrationFinding,
-		peer: PortPeerState,
-		peerDeviceId: number,
-	): Promise<void> {
-		await dialog.run(async () => {
-			const ports = await fetch_interfaces(f.device_id ?? 0)
-			const local = ports.map((list) => list.find((p) => p.id === peer.interface_id))
-			if (Result.isOk(local) && local.value) {
-				setConnecting({ iface: local.value, peerDeviceId })
-			}
-			return ports
-		})
-	}
-
 	/**
-	 * Fix of a port connection mismatch: cable the switch port to the port
-	 * UniFi sees at the other end. Only when both ports are free in conex;
-	 * a differing cable has to be removed by hand first. When UniFi does not
-	 * name the peer port, a dialog lists the peer device's ports. A device
-	 * unknown in conex is imported instead, which connects it as well.
+	 * Fix of a port connection mismatch: a dialog cables the switch port to
+	 * the port UniFi sees at the other end, directly or through patch panels
+	 * and PoE injectors. A cable to another device has to be removed by hand
+	 * first. A device unknown in conex is imported instead, which connects it
+	 * as well.
 	 */
 	function peerActions(f: IntegrationFinding, peer: PortPeerState): JSX.Element {
-		const peerPort = peer.peer_interface_id
 		const neighbor = peer.neighbor
 		if (neighbor) {
 			return (
@@ -682,7 +661,7 @@ export function createIssueActions(opts: {
 				</Show>
 			)
 		}
-		const blocked = peer.cabled || peer.peer_cabled ? t('integration.connectionCabled') : null
+		const blocked = peer.blocked ? t('integration.connectionCabled') : null
 		return (
 			<Show when={can('integrations.write') && can('edit') && peer.peer_device_id !== null}>
 				<button
@@ -694,18 +673,15 @@ export function createIssueActions(opts: {
 						if (peer.peer_device_id === null) {
 							return
 						}
-						if (peerPort === null) {
-							void openConnect(f, peer, peer.peer_device_id)
-							return
-						}
-						void writer.run(resolved(f), () =>
-							final(
-								create_cable({
-									a_interface_id: peer.interface_id,
-									b_interface_id: peerPort,
-								}),
-							),
-						)
+						setConnecting({
+							target: {
+								device_id: f.device_id ?? 0,
+								port_id: peer.interface_id,
+								peer_device_id: peer.peer_device_id,
+								peer_port_id: peer.peer_interface_id,
+							},
+							message: resolved(f),
+						})
 					}}
 				>
 					{t('integration.createConnection')}
@@ -725,7 +701,7 @@ export function createIssueActions(opts: {
 		if (f.field === 'port_peer' && f.peer) {
 			return peerActions(f, f.peer)
 		}
-		if (f.kind === 'employee_mismatch') {
+		if (issue.kind === 'employee') {
 			const field = employeePushField(f)
 			const company = assignTarget(f)
 			return (
@@ -929,11 +905,14 @@ export function createIssueActions(opts: {
 	const dialogs = (): JSX.Element => (
 		<>
 			<Show when={connecting()}>
-				{(c: () => ConnectTarget): JSX.Element => (
-					<ConnectPortDialog
-						iface={c().iface}
-						peer_device_id={c().peerDeviceId}
-						on_connected={(): void => void setConnecting(null)}
+				{(c: () => { target: ConnectPathTarget; message: string }): JSX.Element => (
+					<ConnectPathDialog
+						{...c().target}
+						on_connected={(): void => {
+							// Saved by the dialog: only show the message.
+							void writer.run(c().message, () => Promise.resolve(Result.ok(null)))
+							setConnecting(null)
+						}}
 						on_close={(): void => void setConnecting(null)}
 					/>
 				)}

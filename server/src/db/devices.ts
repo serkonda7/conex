@@ -107,6 +107,7 @@ import {
 } from './object_modules'
 import { rackHeightOf, rackSpansOf } from './racks'
 import { getDeviceType, stubsOf } from './templates'
+import { INJECTOR_ROLE_KEY } from './trace'
 import {
 	deviceHasVirtualMachines,
 	retenantHostedVms,
@@ -455,6 +456,27 @@ async function compatiblePortCondition(interfaceId: number): Promise<SQL | undef
 	)
 }
 
+/** Devices a circuit passes through (see `db/trace.ts`): with panel ports, or PoE injectors. */
+function passThroughCondition(): SQL | undefined {
+	const db = getDb()
+	return or(
+		inArray(
+			devices.id,
+			db
+				.select({ id: interfaces.device_id })
+				.from(interfaces)
+				.where(isNotNull(interfaces.side)),
+		),
+		inArray(
+			devices.device_role_id,
+			db
+				.select({ id: device_roles.id })
+				.from(device_roles)
+				.where(eq(device_roles.key, INJECTOR_ROLE_KEY)),
+		),
+	)
+}
+
 /** Devices in any of the warranty states; the end date is the last covered day. */
 function warrantyCondition(
 	states: readonly DeviceWarrantyFilter[],
@@ -495,6 +517,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 		params.available === true ||
 		params.placed !== undefined ||
 		params.compatible_with !== undefined ||
+		params.pass_through === true ||
 		params.mountable === true ||
 		params.desk_employee !== undefined ||
 		params.desk !== undefined ||
@@ -596,6 +619,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 						? isNotNull(devices.position_u)
 						: isNull(devices.position_u),
 				compatible,
+				params.pass_through ? passThroughCondition() : undefined,
 				params.warranty
 					? warrantyCondition(params.warranty, params.warranty_days)
 					: undefined,

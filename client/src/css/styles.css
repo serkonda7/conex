@@ -4021,6 +4021,48 @@ del.diff-removed {
 	grid-column: 1 / -1;
 }
 
+/* Connect path dialog: the devices from the port to its peer, one per row. */
+.modal.connect-path-dialog,
+.app-content .connect-path-dialog form.connect-path-form {
+	flex-direction: column;
+	flex-wrap: nowrap;
+	align-items: stretch;
+	gap: 0.75rem;
+}
+
+.connect-path {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.connect-path > li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 2rem;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 2rem;
+}
+
+.connect-path-device {
+	overflow-wrap: anywhere;
+}
+
+.connect-path-ports {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.connect-path-ports > :not(code, span) {
+	flex: 1 1 7rem;
+	min-width: 0;
+}
+
 /* Cable connect dialog: device search or peer device, port tile grid. */
 .modal.connect-dialog,
 .app-content .connect-dialog form.connect-port-form {

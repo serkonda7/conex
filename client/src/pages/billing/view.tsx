@@ -41,6 +41,11 @@ import { Empty, InlineError, Loading } from '../../components/feedback'
 import { IconLabel } from '../../components/icon_label'
 import { locale, t, tp } from '../../i18n'
 import { billingExceptionLabel, billingLineLabel, billingMetricHint } from '../../i18n/labels'
+import {
+	use_column_order,
+	use_dynamic_visible_columns,
+	use_visible_columns,
+} from '../../lib/column_visibility'
 import { createRecord, useAction } from '../../lib/resource'
 import { navigate, queryParam } from '../../lib/router'
 import { canGlobal } from '../../lib/session'
@@ -256,7 +261,7 @@ function TenantGrid(props: {
 		tenant: BillingCountJson,
 		bundle: BillingBundleJson,
 		config: BillingLineMetricConfig,
-		first: boolean,
+		first: () => boolean,
 	): JSX.Element => {
 		const line: Line = {
 			tenant: tenant.tenant_id,
@@ -291,7 +296,7 @@ function TenantGrid(props: {
 							<Show when={quantityLabel(c())}>
 								{(label: () => string) => <span class="billing-gb">{label()}</span>}
 							</Show>
-							<Show when={first}>
+							<Show when={first()}>
 								<span class="billing-sla">{c().service_level_name}</span>
 							</Show>
 						</>
@@ -322,13 +327,17 @@ function TenantGrid(props: {
 		},
 		...props.report.bundles.flatMap((bundle: BillingBundleJson) =>
 			bundle.metrics.map(
-				(config: BillingLineMetricConfig, i: number): DataTableColumn<BillingCountJson> => {
+				(config: BillingLineMetricConfig): DataTableColumn<BillingCountJson> => {
 					const name = config.name ?? ''
+					const key = `${bundle.id}:${config.metric}:${name}`
+					const first = (): boolean => groupStarts().has(key)
 					return {
-						key: `${bundle.id}:${config.metric}:${name}`,
+						key,
 						label: `${bundle.name} · ${billingLineLabel(config)}`,
 						headerGroup: String(bundle.id),
-						class: i === 0 ? 'num billing-group-start' : 'num',
+						get class(): string {
+							return first() ? 'num billing-group-start' : 'num'
+						},
 						sortable: true,
 						sortValue: (tenant: BillingCountJson): number | undefined =>
 							counts().get(lineKey(tenant.tenant_id, bundle.id, config.metric, name))
@@ -339,19 +348,53 @@ function TenantGrid(props: {
 							</span>
 						),
 						getValue: (tenant: BillingCountJson): JSX.Element =>
-							metricCell(tenant, bundle, config, i === 0),
+							metricCell(tenant, bundle, config, first),
 						footer: (): number => total(bundle.id, config),
 					}
 				},
 			),
 		),
 	])
+	const columnKeys = (): string[] => columns().map((c) => c.key)
+	const [visibleColumns, setVisibleColumns] = use_dynamic_visible_columns(
+		'billing-tenants',
+		columnKeys,
+	)
+	// Metric keys start with their bundle's id.
+	const [columnOrder, setColumnOrder] = use_column_order(
+		'billing-tenants',
+		columnKeys,
+		(key) => key.split(':')[0] ?? key,
+	)
+	/** Metric columns that open a bundle's header cell, as shown. */
+	const groupStarts = createMemo((): Set<string> => {
+		const byKey = new Map(columns().map((c) => [c.key, c]))
+		const visible = new Set(visibleColumns())
+		const starts = new Set<string>()
+		let previous: string | undefined
+		for (const key of columnOrder()) {
+			const column = byKey.get(key)
+			if (!column || !visible.has(key)) {
+				continue
+			}
+			if (column.headerGroup !== undefined && column.headerGroup !== previous) {
+				starts.add(key)
+			}
+			previous = column.headerGroup
+		}
+		return starts
+	})
 
 	return (
 		<DataTable
 			class="billing-grid"
 			rows={tenants}
 			columns={columns()}
+			showColumnCustomizer
+			visibleColumns={visibleColumns}
+			onVisibleColumnsChange={setVisibleColumns}
+			columnOrder={columnOrder}
+			onColumnOrderChange={setColumnOrder}
 			getRowId={(tenant: BillingCountJson): number => tenant.tenant_id}
 			headerGroupLabel={(key: string): JSX.Element => {
 				const bundle = bundles().get(key)
@@ -468,11 +511,19 @@ function BundleSummary(props: { report: BillingReportJson }): JSX.Element {
 			footer: (): number | string => previous() ?? '—',
 		},
 	]
+	const columnKeys = columns.map((c) => c.key)
+	const [visibleColumns, setVisibleColumns] = use_visible_columns('billing-bundles', columnKeys)
+	const [columnOrder, setColumnOrder] = use_column_order('billing-bundles', () => columnKeys)
 	return (
 		<DataTable
 			class="billing-grid"
 			rows={rows}
 			columns={columns}
+			showColumnCustomizer
+			visibleColumns={visibleColumns}
+			onVisibleColumnsChange={setVisibleColumns}
+			columnOrder={columnOrder}
+			onColumnOrderChange={setColumnOrder}
 			getRowId={(row: BundleSum): string =>
 				`${row.bundle}:${row.metric}:${row.name}:${row.level}`
 			}
@@ -514,7 +565,7 @@ function ItemTable(props: { items: BillingItemJson[]; withLine?: boolean }): JSX
 			getValue: (item: BillingItemJson): string => lineLabel(item),
 		},
 	]
-	const columns: DataTableColumn<BillingItemJson>[] = [
+	const itemColumns: DataTableColumn<BillingItemJson>[] = [
 		{
 			key: 'object',
 			label: t('billing.object'),
@@ -563,11 +614,21 @@ function ItemTable(props: { items: BillingItemJson[]; withLine?: boolean }): JSX
 			),
 		},
 	]
+	const columns = props.withLine ? [...lineColumns, ...itemColumns] : itemColumns
+	const columnKeys = columns.map((c) => c.key)
+	const storageKey = props.withLine ? 'billing-changes' : 'billing-items'
+	const [visibleColumns, setVisibleColumns] = use_visible_columns(storageKey, columnKeys)
+	const [columnOrder, setColumnOrder] = use_column_order(storageKey, () => columnKeys)
 	return (
 		<DataTable
 			class="billing-items"
 			rows={() => props.items}
-			columns={props.withLine ? [...lineColumns, ...columns] : columns}
+			columns={columns}
+			showColumnCustomizer
+			visibleColumns={visibleColumns}
+			onVisibleColumnsChange={setVisibleColumns}
+			columnOrder={columnOrder}
+			onColumnOrderChange={setColumnOrder}
 			getRowId={(item: BillingItemJson): string =>
 				`${item.tenant_id}:${item.bundle_id}:${item.metric}:${item.line_name}:${item.item_type}:${item.item_id}`
 			}

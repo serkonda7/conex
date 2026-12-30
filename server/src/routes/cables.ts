@@ -1,8 +1,10 @@
 import { vValidator } from '@hono/valibot-validator'
 import { type Context, Hono } from 'hono'
 import {
+	type CableCreate,
 	CableCreateSchema,
 	CableListQuerySchema,
+	CablePathCreateSchema,
 	CableUpdateSchema,
 	CsvImportBodySchema,
 	EntityParamsSchema,
@@ -12,6 +14,7 @@ import { checkCable, checkTenant, loadScoped, requestScope } from '../authz'
 import {
 	type CableRow,
 	connectCable,
+	connectCables,
 	deleteCable,
 	getCableWithTenants,
 	listCables,
@@ -32,6 +35,13 @@ async function loadCable(c: Context, id: number): Promise<CableRow | Response> {
 		checkCable(c, found.tenants),
 	)
 	return loaded instanceof Response ? loaded : loaded.cable
+}
+
+/** 403 when an end of the new cable is outside the scope; missing ends fall through to the service 404. */
+async function checkNewCable(c: Context, input: CableCreate): Promise<Response | null> {
+	const tenantA = await interfaceTenant(input.a_interface_id)
+	const tenantB = await interfaceTenant(input.b_interface_id)
+	return tenantA !== undefined && tenantB !== undefined ? checkCable(c, [tenantA, tenantB]) : null
 }
 
 /**
@@ -73,15 +83,22 @@ export const cablesApp = new Hono()
 		vValidator('json', CableCreateSchema, onValidationError),
 		async (c) => {
 			const body = c.req.valid('json')
-			const tenantA = await interfaceTenant(body.a_interface_id)
-			const tenantB = await interfaceTenant(body.b_interface_id)
-			if (tenantA !== undefined && tenantB !== undefined) {
-				const denied = checkCable(c, [tenantA, tenantB])
+			return (await checkNewCable(c, body)) ?? sendCreated(c, await connectCable(body))
+		},
+	)
+	.post(
+		'/path',
+		requirePermissionMiddleware('edit'),
+		vValidator('json', CablePathCreateSchema, onValidationError),
+		async (c) => {
+			const { cables } = c.req.valid('json')
+			for (const cable of cables) {
+				const denied = await checkNewCable(c, cable)
 				if (denied) {
 					return denied
 				}
 			}
-			return sendCreated(c, await connectCable(body))
+			return sendCreated(c, await connectCables(cables))
 		},
 	)
 	// CSV transfer (registered before `/:id` so the literal paths win).

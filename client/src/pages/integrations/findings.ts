@@ -4,7 +4,16 @@ import type { IntegrationJson, IntegrationProvider } from '../../api/integration
 import type { Kind } from './boards'
 
 /** What kind of work a finding is; the issue filter of the open list. */
-export const ISSUE_TYPES = ['suggestion', 'difference', 'missing', 'gone'] as const
+export const ISSUE_TYPES = [
+	'suggestion',
+	'data',
+	'status',
+	'assignment',
+	'port',
+	'connection',
+	'missing',
+	'gone',
+] as const
 
 export type IssueType = (typeof ISSUE_TYPES)[number]
 
@@ -13,20 +22,26 @@ const ISSUE_TYPE_OF: Record<FindingKind, IssueType> = {
 	site_unlinked: 'missing',
 	tenant_missing_in_conex: 'missing',
 	tenant_stale: 'gone',
-	tenant_inactive: 'difference',
-	tenant_customer_number_mismatch: 'difference',
-	tenant_domain_unverified: 'difference',
+	tenant_inactive: 'status',
+	tenant_customer_number_mismatch: 'data',
+	tenant_domain_unverified: 'data',
 	device_missing_in_conex: 'missing',
 	device_missing_in_external: 'missing',
 	device_suggestion: 'suggestion',
 	device_stale: 'gone',
-	device_mismatch: 'difference',
+	device_mismatch: 'data',
+	device_assignment_mismatch: 'assignment',
+	device_status_mismatch: 'status',
+	device_port_mismatch: 'port',
+	device_connection_mismatch: 'connection',
 	employee_missing_in_conex: 'missing',
 	employee_missing_in_external: 'missing',
 	employee_suggestion: 'suggestion',
 	employee_stale: 'gone',
-	employee_mismatch: 'difference',
-	employee_inactive_in_external: 'difference',
+	employee_mismatch: 'data',
+	employee_assignment_mismatch: 'assignment',
+	employee_status_mismatch: 'status',
+	employee_inactive_in_external: 'status',
 	priority_tag_missing: 'missing',
 }
 
