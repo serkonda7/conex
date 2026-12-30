@@ -2193,7 +2193,8 @@ export const de: Messages = {
 	'integration.updateExternalFailed': 'Gerät konnte extern nicht aktualisiert werden',
 	'integration.updateExternalEmployeeFailed':
 		'Mitarbeiter konnte extern nicht aktualisiert werden',
-	'integration.deactivateEmployee': 'In {provider} inaktiv setzen',
+	'integration.deactivateExternal': 'In {provider} inaktiv setzen',
+	'integration.confirmDeactivateDevice': '{name} in {provider} inaktiv setzen?',
 	'integration.confirmDeactivateEmployee':
 		'{name} in {provider} inaktiv setzen? Dies betrifft alle {tenants}, denen dieser Mitarbeiter zugeordnet ist.',
 	'integration.assignEmployee': 'In {provider} zuordnen',

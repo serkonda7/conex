@@ -2161,7 +2161,8 @@ export const en = {
 	'integration.portSeveralClients': '{count} devices: unmanaged switch?',
 	'integration.updateExternalFailed': 'Failed to update the device externally',
 	'integration.updateExternalEmployeeFailed': 'Failed to update the employee externally',
-	'integration.deactivateEmployee': 'Set inactive in {provider}',
+	'integration.deactivateExternal': 'Set inactive in {provider}',
+	'integration.confirmDeactivateDevice': 'Set {name} inactive in {provider}?',
 	'integration.confirmDeactivateEmployee':
 		'Set {name} inactive in {provider}? This affects all {tenants} this employee is assigned to.',
 	'integration.assignEmployee': 'Assign in {provider}',

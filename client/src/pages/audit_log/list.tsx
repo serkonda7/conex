@@ -59,7 +59,11 @@ function DeviceDetail(props: { detail: AuditDeviceDetail }): JSX.Element {
 	const value = (v: string | null | undefined): string => v || t('audit.emptyValue')
 	return (
 		<span>
-			<a href={`/devices/${d().device_id}`}>{d().device_name}</a>{' '}
+			<Show when={d().device_id} fallback={d().device_name}>
+				{(id: () => number): JSX.Element => (
+					<a href={`/devices/${id()}`}>{d().device_name}</a>
+				)}
+			</Show>{' '}
 			<span class="text-muted">
 				{d().field
 					? t('audit.deviceUpdated', {

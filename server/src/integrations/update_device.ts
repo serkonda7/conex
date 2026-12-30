@@ -69,6 +69,33 @@ export async function updateExternalDevice(
 	return Result.ok(updated.value)
 }
 
+/**
+ * Sets an external device inactive, linked or not, and updates the snapshot,
+ * so its `device_missing_in_conex` finding disappears without a sync.
+ */
+export async function deactivateExternalDevice(
+	provider: ProviderId,
+	external: ExternalDeviceJson,
+): Promise<Result<ExternalDeviceJson, Error>> {
+	if (!providerDefinition(provider).capabilities.deactivate_device) {
+		return Result.err(new ValidationError('Integration cannot deactivate devices'))
+	}
+	const updateDevice = await enabledProviderMethod(provider, 'updateDevice', 'updating devices')
+	if (Result.isError(updateDevice)) {
+		return updateDevice
+	}
+	const updated = await updateDevice.value(
+		external.external_id,
+		{ active: false },
+		external.external_tenant_id,
+	)
+	if (Result.isError(updated)) {
+		return updated
+	}
+	await upsertDevice(provider, updated.value, nowSeconds())
+	return updated
+}
+
 /** Why port `portNumber` of `external` must stay enabled, per the last sync; null when it may be disabled. */
 function portDisableBlocked(external: ExternalDeviceJson, portNumber: number): Error | null {
 	if (external.uplink_ports?.includes(portNumber)) {

@@ -1006,6 +1006,9 @@ export function compareValueLabel(field: string | null, value: string | null): s
 	if (field === 'port_enabled' && (value === 'enabled' || value === 'disabled')) {
 		return t(value === 'enabled' ? 'device.enabled' : 'device.disabled')
 	}
+	if (field === 'status' && (value === 'active' || value === 'inactive')) {
+		return t(value === 'active' ? 'integration.active' : 'integration.inactive')
+	}
 	return field === 'salutation' && value !== null ? employeeSalutationLabel(value) : value
 }
 
