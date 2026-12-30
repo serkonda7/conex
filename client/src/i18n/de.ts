@@ -1371,7 +1371,7 @@ export const de: Messages = {
 	'device.disconnect': 'Trennen',
 	'device.notConnected': 'Nicht verbunden',
 	'device.freePortsOnly': 'Nur freie',
-	'device.pickPeerDevice': 'Gerät auswählen, um seine Anschlüsse zu sehen.',
+	'device.changePeerDevice': 'Anderes Gerät wählen',
 	'device.noPeerPorts': 'Dieses Gerät hat keine passenden Anschlüsse.',
 	'device.filterPorts': 'Anschlüsse filtern…',
 	'device.connectNextHint':

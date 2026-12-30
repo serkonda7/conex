@@ -11,7 +11,7 @@ import type {
 	DeviceRoleUpdate,
 	Page,
 } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type { DeviceRoleDetail, DeviceRoleListRow, DeviceRoleRow }
 
@@ -21,15 +21,17 @@ export async function fetch_device_roles(
 	filters?: Partial<DeviceRoleListQuery>,
 ): Promise<Result<Page<DeviceRoleListRow>, Error>> {
 	return getPage<DeviceRoleListRow>(
-		client['device-roles'].$get({
-			query: to_query({
-				...paging(filters),
-				parent: filters?.parent,
-				can_host_vms: filters?.can_host_vms,
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['device-roles'].$get({
+				query: to_query({
+					...paged,
+					parent: filters?.parent,
+					can_host_vms: filters?.can_host_vms,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.deviceRole'),
 	)
 }

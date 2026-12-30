@@ -184,12 +184,26 @@ export async function to_result<T>(res: ApiResponse, fallback: string): Promise<
 	return Result.ok((await res.json()) as T)
 }
 
-/** Awaits a paginated RPC request and wraps the `Page<T>` body in a Result. */
+/**
+ * Loads a paginated list. With a `page` or `limit` in `filters` that one page;
+ * without either every row, so pickers and lookups never miss any.
+ */
 export async function getPage<T>(
-	req: Promise<ApiResponse>,
+	filters: PageFilters | undefined,
+	request: (query: Required<PageFilters>) => Promise<ApiResponse>,
 	fallback: string,
 ): Promise<Result<Page<T>, Error>> {
-	return to_result<Page<T>>(await req, fallback)
+	const fetchPage = async (page?: PageFilters): Promise<Result<Page<T>, Error>> =>
+		to_result<Page<T>>(await request(paging({ ...filters, ...page })), fallback)
+	if (filters?.page !== undefined || filters?.limit !== undefined) {
+		return fetchPage()
+	}
+	return (await fetch_all_pages(fetchPage)).map((items) => ({
+		items,
+		total: items.length,
+		page: 1,
+		limit: Math.max(items.length, ALL_PAGES_LIMIT),
+	}))
 }
 
 /** Largest page the list endpoints serve. */
@@ -306,16 +320,19 @@ export function to_query<T extends Record<string, QueryValue>>(
 	return out as { [K in keyof T]: CoercedQueryValue<T[K]> }
 }
 
-/** Search and paging defaults of every list endpoint: pickers and lookups load up to 200 rows. */
-export function paging(filters?: { search?: string; page?: number; limit?: number }): {
-	search: string
-	page: number
-	limit: number
-} {
+/** Search and paging part of a list endpoint's filters. */
+export interface PageFilters {
+	search?: string
+	page?: number
+	limit?: number
+}
+
+/** Search and paging defaults of every list endpoint. */
+export function paging(filters?: PageFilters): Required<PageFilters> {
 	return {
 		search: filters?.search ?? '',
 		page: filters?.page ?? 1,
-		limit: filters?.limit ?? 200,
+		limit: filters?.limit ?? ALL_PAGES_LIMIT,
 	}
 }
 

@@ -88,7 +88,7 @@ export function TicketAddPage(): JSX.Element {
 	// Same query as the tickets card.
 	const [ticketList] = createRecord(tenantId, fetchTenantTickets, setListError)
 	const notLinked = (): boolean => ticketList()?.linked === false
-	const [priorities] = createRows(() => fetch_priorities({ limit: 200 }), form.setError)
+	const [priorities] = createRows(fetch_priorities, form.setError)
 	const deviceOptions = createMemo(() =>
 		(devices() ?? []).map((row) => ({
 			value: row.id,

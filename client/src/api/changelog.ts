@@ -9,7 +9,7 @@ import type {
 	ObjectChangeListItem,
 	Page,
 } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type { ObjectChangeJson, ObjectChangeListItem }
 export type ChangelogSort = ChangelogListQuery['sort']
@@ -18,17 +18,19 @@ export async function fetch_changelog(
 	filters?: Partial<ChangelogListQuery>,
 ): Promise<Result<Page<ObjectChangeListItem>, Error>> {
 	return getPage<ObjectChangeListItem>(
-		client.changelog.$get({
-			query: to_query({
-				...paging(filters),
-				action: filters?.action,
-				object_type: filters?.object_type,
-				tenant: filters?.tenant,
-				tenant_group: filters?.tenant_group,
-				sort: filters?.sort ?? 'created_at',
-				order: filters?.order ?? 'desc',
+		filters,
+		(paged) =>
+			client.changelog.$get({
+				query: to_query({
+					...paged,
+					action: filters?.action,
+					object_type: filters?.object_type,
+					tenant: filters?.tenant,
+					tenant_group: filters?.tenant_group,
+					sort: filters?.sort ?? 'created_at',
+					order: filters?.order ?? 'desc',
+				}),
 			}),
-		}),
 		failed.list('noun.change'),
 	)
 }

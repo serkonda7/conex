@@ -83,7 +83,7 @@ export function SiteDetailPage(props: { id: number }): JSX.Element {
 	// The site's own plan and those of its locations.
 	const [plans] = createRowsFor(
 		id,
-		(key: number) => fetch_drawings({ site: key, sort: 'owner', limit: 200 }),
+		(key: number) => fetch_drawings({ site: key, sort: 'owner' }),
 		setError,
 	)
 

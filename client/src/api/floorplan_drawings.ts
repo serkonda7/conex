@@ -32,7 +32,7 @@ import type {
 	FloorplanWall,
 	Page,
 } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export { StaleDrawingError } from './client'
 
@@ -193,16 +193,18 @@ export async function fetch_drawings(
 	filters: Partial<FloorplanListQuery>,
 ): Promise<Result<Page<FloorplanDrawingListJson>, Error>> {
 	return getPage<FloorplanDrawingListJson>(
-		client['floorplan-drawings'].$get({
-			query: to_query({
-				...paging(filters),
-				site: filters.site,
-				tenant: filters.tenant,
-				tenant_group: filters.tenant_group,
-				sort: filters.sort ?? 'site',
-				order: filters.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['floorplan-drawings'].$get({
+				query: to_query({
+					...paged,
+					site: filters.site,
+					tenant: filters.tenant,
+					tenant_group: filters.tenant_group,
+					sort: filters.sort ?? 'site',
+					order: filters.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.floorplan'),
 	)
 }

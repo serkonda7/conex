@@ -41,7 +41,7 @@ import type {
 	TenantUpdate,
 } from 'shared/src/types'
 import { t } from '../i18n'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type {
 	LocationListRow,
@@ -79,13 +79,15 @@ export async function fetch_tenant_groups(
 	filters?: Partial<TenantGroupListQuery>,
 ): Promise<Result<Page<TenantGroupListItem>, Error>> {
 	return getPage<TenantGroupListItem>(
-		client['tenant-groups'].$get({
-			query: to_query({
-				...paging(filters),
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['tenant-groups'].$get({
+				query: to_query({
+					...paged,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.tenantGroup'),
 	)
 }
@@ -125,14 +127,16 @@ export async function fetch_tenants(
 	filters?: Partial<TenantListQuery>,
 ): Promise<Result<Page<TenantWithCounts>, Error>> {
 	return getPage<TenantWithCounts>(
-		client.tenants.$get({
-			query: to_query({
-				...paging(filters),
-				group: filters?.group,
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.tenants.$get({
+				query: to_query({
+					...paged,
+					group: filters?.group,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.tenant'),
 	)
 }
@@ -192,17 +196,19 @@ export async function fetch_sites(
 	filters?: Partial<SiteListQuery>,
 ): Promise<Result<Page<SiteListItem>, Error>> {
 	return getPage<SiteListItem>(
-		client.sites.$get({
-			query: to_query({
-				...paging(filters),
-				tenant: filters?.tenant,
-				tenant_group: filters?.tenant_group,
-				group: filters?.group,
-				has_floorplan: filters?.has_floorplan,
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.sites.$get({
+				query: to_query({
+					...paged,
+					tenant: filters?.tenant,
+					tenant_group: filters?.tenant_group,
+					group: filters?.group,
+					has_floorplan: filters?.has_floorplan,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.site'),
 	)
 }
@@ -253,20 +259,22 @@ export async function fetch_locations(
 	filters?: Partial<LocationListQuery>,
 ): Promise<Result<Page<LocationListRow>, Error>> {
 	return getPage<LocationListRow>(
-		client.locations.$get({
-			query: to_query({
-				...paging(filters),
-				site: filters?.site,
-				tenant: filters?.tenant,
-				tenant_group: filters?.tenant_group,
-				parent: filters?.parent,
-				type: filters?.type,
-				search_type: filters?.search_type,
-				has_floorplan: filters?.has_floorplan,
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.locations.$get({
+				query: to_query({
+					...paged,
+					site: filters?.site,
+					tenant: filters?.tenant,
+					tenant_group: filters?.tenant_group,
+					parent: filters?.parent,
+					type: filters?.type,
+					search_type: filters?.search_type,
+					has_floorplan: filters?.has_floorplan,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.location'),
 	)
 }
@@ -321,15 +329,17 @@ export async function fetch_site_groups(
 	filters?: Partial<SiteGroupListQuery>,
 ): Promise<Result<Page<SiteGroupRow>, Error>> {
 	return getPage<SiteGroupRow>(
-		client['site-groups'].$get({
-			query: to_query({
-				...paging(filters),
-				tenant: filters?.tenant,
-				tenant_group: filters?.tenant_group,
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['site-groups'].$get({
+				query: to_query({
+					...paged,
+					tenant: filters?.tenant,
+					tenant_group: filters?.tenant_group,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.siteGroup'),
 	)
 }

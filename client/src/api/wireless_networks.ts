@@ -11,7 +11,7 @@ import type {
 	WirelessNetworkListQuery,
 	WirelessNetworkUpdate,
 } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type { WirelessMemberJson, WirelessNetworkListRow, WirelessNetworkRow }
 
@@ -21,16 +21,18 @@ export async function fetch_wireless_networks(
 	filters?: Partial<WirelessNetworkListQuery>,
 ): Promise<Result<Page<WirelessNetworkListRow>, Error>> {
 	return getPage<WirelessNetworkListRow>(
-		client['wireless-networks'].$get({
-			query: to_query({
-				...paging(filters),
-				site: filters?.site,
-				tenant: filters?.tenant,
-				tenant_group: filters?.tenant_group,
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['wireless-networks'].$get({
+				query: to_query({
+					...paged,
+					site: filters?.site,
+					tenant: filters?.tenant,
+					tenant_group: filters?.tenant_group,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.wirelessNetwork'),
 	)
 }

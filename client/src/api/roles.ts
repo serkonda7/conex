@@ -5,7 +5,7 @@
  */
 import type { Result } from 'better-result'
 import type { Page, RoleCreate, RoleJson, RoleListQuery, RoleUpdate } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type { RoleJson }
 
@@ -15,13 +15,15 @@ export async function fetch_roles(
 	filters?: Partial<RoleListQuery>,
 ): Promise<Result<Page<RoleJson>, Error>> {
 	return getPage<RoleJson>(
-		client.roles.$get({
-			query: to_query({
-				...paging(filters),
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.roles.$get({
+				query: to_query({
+					...paged,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.role'),
 	)
 }

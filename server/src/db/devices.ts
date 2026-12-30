@@ -521,7 +521,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 							// the arm stays an index condition, so the trigram indexes on the
 							// device columns combine in one BitmapOr. An `IN` subquery in an OR
 							// is a per-row filter and forces a full scan of devices. The array
-							// holds matching device types (a catalog), so it stays small.
+							// holds matching ids only; racks and locations below work the same way.
 							sql`${devices.device_type_id} = ANY(ARRAY(${db
 								.select({ id: device_types.id })
 								.from(device_types)
@@ -534,6 +534,26 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 										device_types.model,
 										manufacturers.name,
 									]),
+								)}))`,
+							// Rack and location as the list names them: a name outside the
+							// scope is not shown, so it must not match either.
+							sql`${devices.rack_id} = ANY(ARRAY(${db
+								.select({ id: racks.id })
+								.from(racks)
+								.where(
+									and(
+										searchCondition(params.search, [racks.name]),
+										scopeCondition(racks.tenant_id, params.scopeTenantIds),
+									),
+								)}))`,
+							sql`${devices.location_id} = ANY(ARRAY(${db
+								.select({ id: locations.id })
+								.from(locations)
+								.where(
+									and(
+										searchCondition(params.search, [locations.name]),
+										scopeCondition(locations.tenant_id, params.scopeTenantIds),
+									),
 								)}))`,
 						)
 					: undefined,

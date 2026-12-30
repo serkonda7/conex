@@ -1357,7 +1357,7 @@ export const en = {
 	'device.disconnect': 'Disconnect',
 	'device.notConnected': 'Not connected',
 	'device.freePortsOnly': 'Free only',
-	'device.pickPeerDevice': 'Select a device to see its ports.',
+	'device.changePeerDevice': 'Choose another device',
 	'device.noPeerPorts': 'This device has no compatible ports.',
 	'device.filterPorts': 'Filter ports…',
 	'device.connectNextHint': 'Save, then continue with the next port (Shift+Enter)',

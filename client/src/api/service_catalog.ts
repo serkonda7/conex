@@ -26,7 +26,7 @@ import type {
 	ServiceLevelListQuery,
 	ServiceLevelUpdate,
 } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type {
 	BundleMatchJson,
@@ -48,13 +48,15 @@ export async function fetch_priorities(
 	filters?: Partial<PriorityListQuery>,
 ): Promise<Result<Page<PriorityListRow>, Error>> {
 	return getPage<PriorityListRow>(
-		client.priorities.$get({
-			query: to_query({
-				...paging(filters),
-				sort: filters?.sort ?? 'rank',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.priorities.$get({
+				query: to_query({
+					...paged,
+					sort: filters?.sort ?? 'rank',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.priority'),
 	)
 }
@@ -92,13 +94,15 @@ export async function fetch_service_levels(
 	filters?: Partial<ServiceLevelListQuery>,
 ): Promise<Result<Page<ServiceLevelListRow>, Error>> {
 	return getPage<ServiceLevelListRow>(
-		client['service-levels'].$get({
-			query: to_query({
-				...paging(filters),
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['service-levels'].$get({
+				query: to_query({
+					...paged,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.serviceLevel'),
 	)
 }
@@ -138,13 +142,15 @@ export async function fetch_managed_bundles(
 	filters?: Partial<ManagedBundleListQuery>,
 ): Promise<Result<Page<ManagedBundleListRow>, Error>> {
 	return getPage<ManagedBundleListRow>(
-		client['managed-bundles'].$get({
-			query: to_query({
-				...paging(filters),
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['managed-bundles'].$get({
+				query: to_query({
+					...paged,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.managedBundle'),
 	)
 }
@@ -181,8 +187,8 @@ export async function delete_managed_bundle(id: number): Promise<Result<unknown,
 export async function preview_managed_bundle_rules(
 	body: Partial<BundlePreview> & Pick<BundlePreview, 'device_rules'>,
 ): Promise<Result<Page<BundleMatchJson>, Error>> {
-	return getPage<BundleMatchJson>(
-		client['managed-bundles'].preview.$post({ json: body }),
+	return to_result<Page<BundleMatchJson>>(
+		await client['managed-bundles'].preview.$post({ json: body }),
 		failed.list('noun.object'),
 	)
 }
