@@ -28,16 +28,7 @@ import type {
 	TemplateSyncPreview,
 } from 'shared/src/types'
 import { t } from '../i18n'
-import {
-	by_id,
-	client,
-	failed,
-	fetch_all_pages,
-	getPage,
-	paging,
-	to_query,
-	to_result,
-} from './client'
+import { by_id, client, failed, fetch_all_pages, getPage, to_query, to_result } from './client'
 
 export type {
 	DeviceDetail,
@@ -56,14 +47,16 @@ export async function fetch_device_list(
 	filters?: Partial<DeviceListQuery>,
 ): Promise<Result<Page<DeviceListItem>, Error>> {
 	return getPage<DeviceListItem>(
-		client.devices.$get({
-			query: to_query({
-				...filters,
-				...paging(filters),
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.devices.$get({
+				query: to_query({
+					...filters,
+					...paged,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.device'),
 	)
 }

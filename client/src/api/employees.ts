@@ -7,16 +7,7 @@ import type { Result } from 'better-result'
 import type { EmployeeContactTenantJson } from 'server/src/db/contacts'
 import type { EmployeeRow } from 'server/src/db/employees'
 import type { EmployeeCreate, EmployeeListQuery, EmployeeUpdate, Page } from 'shared/src/types'
-import {
-	by_id,
-	client,
-	failed,
-	fetch_all_pages,
-	getPage,
-	paging,
-	to_query,
-	to_result,
-} from './client'
+import { by_id, client, failed, fetch_all_pages, getPage, to_query, to_result } from './client'
 
 export type { EmployeeContactTenantJson, EmployeeRow }
 
@@ -35,16 +26,18 @@ export async function fetch_employees(
 	filters?: Partial<EmployeeListQuery>,
 ): Promise<Result<Page<EmployeeRow>, Error>> {
 	return getPage<EmployeeRow>(
-		client.employees.$get({
-			query: to_query({
-				...paging(filters),
-				tenant: filters?.tenant,
-				tenant_group: filters?.tenant_group,
-				active: filters?.active,
-				sort: filters?.sort ?? 'last_name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.employees.$get({
+				query: to_query({
+					...paged,
+					tenant: filters?.tenant,
+					tenant_group: filters?.tenant_group,
+					active: filters?.active,
+					sort: filters?.sort ?? 'last_name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.employee'),
 	)
 }

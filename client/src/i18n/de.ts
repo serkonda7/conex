@@ -1371,7 +1371,7 @@ export const de: Messages = {
 	'device.disconnect': 'Trennen',
 	'device.notConnected': 'Nicht verbunden',
 	'device.freePortsOnly': 'Nur freie',
-	'device.pickPeerDevice': 'Gerät auswählen, um seine Anschlüsse zu sehen.',
+	'device.changePeerDevice': 'Anderes Gerät wählen',
 	'device.noPeerPorts': 'Dieses Gerät hat keine passenden Anschlüsse.',
 	'device.filterPorts': 'Anschlüsse filtern…',
 	'device.connectNextHint':
@@ -2193,7 +2193,8 @@ export const de: Messages = {
 	'integration.updateExternalFailed': 'Gerät konnte extern nicht aktualisiert werden',
 	'integration.updateExternalEmployeeFailed':
 		'Mitarbeiter konnte extern nicht aktualisiert werden',
-	'integration.deactivateEmployee': 'In {provider} inaktiv setzen',
+	'integration.deactivateExternal': 'In {provider} inaktiv setzen',
+	'integration.confirmDeactivateDevice': '{name} in {provider} inaktiv setzen?',
 	'integration.confirmDeactivateEmployee':
 		'{name} in {provider} inaktiv setzen? Dies betrifft alle {tenants}, denen dieser Mitarbeiter zugeordnet ist.',
 	'integration.assignEmployee': 'In {provider} zuordnen',

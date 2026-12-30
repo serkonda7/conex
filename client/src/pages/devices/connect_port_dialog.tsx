@@ -3,21 +3,21 @@ import { portsCompatible } from 'shared/src/ports'
 import type { PortSide } from 'shared/src/schemas'
 import type { InputEventAndTarget, TraceLink } from 'shared/src/types'
 import type { JSX } from 'solid-js'
-import { createMemo, createResource, createSignal, For, Show } from 'solid-js'
+import { createMemo, createResource, createSignal, For, onMount, Show } from 'solid-js'
 import { create_cable, fetch_trace } from '../../api/cables'
 import {
 	type DeviceListDevice,
-	fetch_devices,
+	fetch_device,
 	fetch_interfaces,
 	type InterfaceJson,
 } from '../../api/devices'
-import { Combobox } from '../../components/combobox'
 import { Empty, InlineError, Loading } from '../../components/feedback'
-import type { FormOption } from '../../components/form'
 import { Modal } from '../../components/modal'
+import { ObjectSearch } from '../../components/object_selector'
 import { t } from '../../i18n'
 import { portKindLabel, portSideLabel } from '../../i18n/labels'
 import { useAction } from '../../lib/resource'
+import { deviceLabel, deviceLoader } from './device_search'
 
 /** A peer port, whether the local port can be cabled to it, and when it is taken, the cable's other end. */
 interface PortOption {
@@ -47,8 +47,8 @@ const isFree = (p: PortOption): boolean =>
 	p.compatible && p.iface.enabled && p.iface.patched && !p.iface.connected
 
 /**
- * Cable connect dialog on one page: a searchable device dropdown above the
- * peer device's ports as a filterable tile grid. Clicking a tile selects it
+ * Cable connect dialog on one page: a device search on the server, then the
+ * picked peer device's ports as a filterable tile grid. Clicking a tile selects it
  * for Save; double-clicking it or pressing Enter on it saves right away.
  * Save & next (Shift+Enter on a tile) keeps the dialog open for the next free
  * port of the local device, with the next free peer port selected. Only free ports show unless "free only" is
@@ -57,9 +57,9 @@ const isFree = (p: PortOption): boolean =>
 export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 	/** Local port the next cable starts at; advanced by connect & next. */
 	const [local, setLocal] = createSignal(props.iface)
-	/** Selected peer device id as the combobox value; `''` while none is picked. */
-	const [peerId, setPeerId] = createSignal(
-		props.peer_device_id === undefined ? '' : String(props.peer_device_id),
+	/** Peer device whose ports show; the device search shows while there is none. */
+	const [peerDevice, setPeerDevice] = createSignal<{ id: number; name: string } | null>(
+		props.peer_device_id === undefined ? null : { id: props.peer_device_id, name: '' },
 	)
 	const [peerIface, setPeerIface] = createSignal<InterfaceJson | null>(null)
 	const [portFilter, setPortFilter] = createSignal('')
@@ -73,7 +73,7 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 	const submit = useAction(setError)
 
 	// Existing cables from the local device, keyed by peer device, so the
-	// device dropdown can flag already connected devices.
+	// device search can flag already connected devices.
 	const [localLinks, { refetch: refetchLocalLinks }] = createResource(async () => {
 		const trace = await fetch_trace(props.iface.device_id, 1)
 		const byPeer = new Map<number, TraceLink[]>()
@@ -88,19 +88,23 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 		return Result.isError(res) ? [] : res.value
 	})
 
-	// Only devices with a port the local one can be cabled to; the dropdown
-	// searches them client-side (pickers load the first 200 rows).
-	const [devices] = createResource(
-		() => local().id,
-		async (localId: number): Promise<DeviceListDevice[]> => {
-			const res = await fetch_devices({ compatible_with: localId })
-			if (Result.isError(res)) {
-				setError(res.error.message)
-				return []
-			}
-			return res.value.items
-		},
-	)
+	// A preselected peer comes as an id only.
+	onMount(async () => {
+		const id = props.peer_device_id
+		if (id === undefined) {
+			return
+		}
+		const res = await fetch_device(id)
+		if (peerDevice()?.id !== id) {
+			return
+		}
+		if (Result.isError(res)) {
+			setError(res.error.message)
+		} else {
+			setPeerDevice({ id, name: res.value.name })
+		}
+	})
+
 	/** Rack with its U, else location: tells apart devices that share a name. */
 	const placeOf = (device: DeviceListDevice): string => {
 		if (device.rack_id !== null) {
@@ -113,34 +117,19 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 			? ''
 			: (device.location_name ?? String(device.location_id))
 	}
-	/**
-	 * Device type with the existing cables to that device, then its rack or
-	 * location, each in its own detail column.
-	 */
-	const deviceOptions = createMemo((): FormOption[] =>
-		(devices() ?? []).map((device) => {
-			const links = localLinks()
-				?.get(device.id)
-				?.map((l) => `${l.local_interface.name} ⟷ ${l.peer_interface.name}`)
-				.join(', ')
-			return {
-				value: device.id,
-				label: device.name,
-				detail: [
-					[device.device_type_model, links].filter(Boolean).join(' · '),
-					placeOf(device),
-				],
-			}
-		}),
-	)
-	const peerDevice = createMemo(
-		() => (devices() ?? []).find((device) => String(device.id) === peerId()) ?? null,
-	)
+	/** Existing cables to that device, then its rack or location. */
+	const deviceNote = (device: DeviceListDevice): JSX.Element => {
+		const links = localLinks()
+			?.get(device.id)
+			?.map((l) => `${l.local_interface.name} ⟷ ${l.peer_interface.name}`)
+			.join(', ')
+		return [links, placeOf(device)].filter(Boolean).join(' · ')
+	}
 
 	// The depth-1 trace runs in parallel and only names the far end of taken
 	// ports; if it fails the tiles fall back to a plain "connected".
 	const [peerPorts, { refetch: refetchPeerPorts }] = createResource(
-		() => Number(peerId()) || false,
+		() => peerDevice()?.id,
 		async (deviceId: number) => {
 			const [res, trace] = await Promise.all([
 				fetch_interfaces(deviceId),
@@ -254,11 +243,11 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 		</button>
 	)
 
-	function pickDevice(id: string): void {
+	function pickDevice(device: { id: number; name: string } | null): void {
 		setError(null)
 		setPeerIface(null)
 		setPortFilter('')
-		setPeerId(id)
+		setPeerDevice(device)
 	}
 
 	/** Next unconnected, patched local port on the same side after `current`. */
@@ -342,44 +331,56 @@ export function ConnectPortDialog(props: ConnectPortDialogProps): JSX.Element {
 	return (
 		<Modal title={title()} class="connect-dialog" on_close={close}>
 			<form class="connect-port-form" onSubmit={handleSubmit}>
-				<Combobox
-					id="connect-peer-device"
-					ariaLabel={t('entity.device.one')}
-					value={peerId()}
-					onChange={pickDevice}
-					options={deviceOptions()}
-					placeholder={t('rack.searchDevices')}
-					autofocus
-				/>
-				<div class="connect-port-toolbar">
-					<input
-						class="object-selector-search"
-						placeholder={t('device.filterPorts')}
-						aria-label={t('device.filterPorts')}
-						value={portFilter()}
-						disabled={!peerDevice()}
-						onInput={(e: InputEventAndTarget) => setPortFilter(e.currentTarget.value)}
-					/>
-					<button
-						type="button"
-						class="connect-free-only"
-						aria-pressed={freeOnly()}
-						onClick={() => setFreeOnly(!freeOnly())}
-					>
-						{t('device.freePortsOnly')}
-					</button>
-				</div>
 				<Show
-					when={peerDevice()}
+					when={peerDevice() !== null}
 					fallback={
-						<Show
-							when={!devices.loading}
-							fallback={<Loading message={t('common.loading')} />}
-						>
-							<Empty message={t('device.pickPeerDevice')} />
-						</Show>
+						<div>
+							<ObjectSearch
+								placeholder={t('rack.searchDevices')}
+								load={deviceLoader({ compatible_with: local().id }, () => true)}
+								empty_message={(search: string) =>
+									t(search ? 'device.noMatches' : 'device.noEligible')
+								}
+								get_label={deviceLabel}
+								get_detail={(device: DeviceListDevice) => device.device_type_model}
+								get_note={deviceNote}
+								on_select={pickDevice}
+							/>
+						</div>
 					}
 				>
+					<div class="connect-peer">
+						<strong>{peerDevice()?.name}</strong>
+						<button
+							type="button"
+							disabled={submit.pending()}
+							onClick={() => pickDevice(null)}
+						>
+							{t('device.changePeerDevice')}
+						</button>
+					</div>
+					<div class="connect-port-toolbar">
+						<input
+							ref={(el: HTMLInputElement): void => {
+								queueMicrotask(() => el.focus())
+							}}
+							class="object-selector-search"
+							placeholder={t('device.filterPorts')}
+							aria-label={t('device.filterPorts')}
+							value={portFilter()}
+							onInput={(e: InputEventAndTarget) =>
+								setPortFilter(e.currentTarget.value)
+							}
+						/>
+						<button
+							type="button"
+							class="connect-free-only"
+							aria-pressed={freeOnly()}
+							onClick={() => setFreeOnly(!freeOnly())}
+						>
+							{t('device.freePortsOnly')}
+						</button>
+					</div>
 					{/* A refresh after connect & next keeps the tiles (and focus) in place. */}
 					<Show
 						when={!peerPorts.loading || refreshing()}

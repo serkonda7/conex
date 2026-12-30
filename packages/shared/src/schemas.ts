@@ -3415,17 +3415,18 @@ export const AuditLogListQuerySchema = v.object({
 export type AuditLogListQuery = v.InferOutput<typeof AuditLogListQuerySchema>
 
 /**
- * A conex device written to an external system: created there
+ * A device written to an external system: created there from conex
  * (`integration.device_create`) or one field overwritten
  * (`integration.device_update`, with `field`, `from` and `to`).
  */
 export interface AuditDeviceDetail {
 	provider: IntegrationProvider
-	device_id: number
-	/** Conex device name at the time of the change. */
+	/** Null for an external device written without a conex counterpart. */
+	device_id: number | null
+	/** Name at the time of the change: in conex, else the external one. */
 	device_name: string
 	external_id: string
-	field?: ExternalPushField | 'port_enabled'
+	field?: ExternalPushField | 'port_enabled' | 'status'
 	/** One-based port number of a `port_enabled` update. */
 	port_number?: number
 	from?: string | null
@@ -5451,7 +5452,7 @@ export const EXTERNAL_PUSH_FIELDS = ['name', 'manufacturer', 'model'] as const
 export type ExternalPushField = (typeof EXTERNAL_PUSH_FIELDS)[number]
 
 /** Device fields whose external value can be taken into conex on a mismatch. */
-export const EXTERNAL_PULL_FIELDS = ['serial'] as const
+export const EXTERNAL_PULL_FIELDS = ['name', 'serial'] as const
 
 export type ExternalPullField = (typeof EXTERNAL_PULL_FIELDS)[number]
 
@@ -5465,6 +5466,11 @@ export const ExternalDeviceUpdateSchema = v.strictObject({
 export const ExternalPortUpdateSchema = v.strictObject({
 	device_id: IdSchema,
 	port_number: v.pipe(v.number(), v.integer(), v.minValue(1)),
+})
+
+/** Deactivates an external device, whether or not it is linked to conex. */
+export const ExternalDeviceDeactivateSchema = v.strictObject({
+	external_id: ExternalIdSchema,
 })
 
 /** Employee fields whose conex value can overwrite the external one on a mismatch. */
@@ -5769,6 +5775,8 @@ export interface IntegrationCapabilities {
 	device_pull: readonly ExternalPullField[]
 	/** Creates conex devices in the external system. */
 	create_device: boolean
+	/** Sets external devices inactive. */
+	deactivate_device: boolean
 	/** Creates conex employees in the external system. */
 	create_employee: boolean
 	/** External tenants carry a customer number that is compared with the conex one. */

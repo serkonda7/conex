@@ -28,6 +28,7 @@ import {
 	assign_external_employee,
 	create_external_device,
 	create_external_employee,
+	deactivate_external_device,
 	deactivate_external_employee,
 	type ExternalTenantListItem,
 	type IntegrationProvider,
@@ -314,8 +315,8 @@ export function createIssueActions(opts: {
 		</Show>
 	)
 
-	const deactivateButton = ({ finding: f, provider }: Issue): JSX.Element =>
-		button(t('integration.deactivateEmployee', { provider: providerLabel(provider) }), () => {
+	const deactivateEmployeeButton = ({ finding: f, provider }: Issue): JSX.Element =>
+		button(t('integration.deactivateExternal', { provider: providerLabel(provider) }), () => {
 			if (
 				f.external_id !== null &&
 				window.confirm(
@@ -328,6 +329,23 @@ export function createIssueActions(opts: {
 			) {
 				void writer.run(resolved(f), () =>
 					final(deactivate_external_employee(provider, f.external_id ?? '')),
+				)
+			}
+		})
+
+	const deactivateDeviceButton = ({ finding: f, provider }: Issue): JSX.Element =>
+		button(t('integration.deactivateExternal', { provider: providerLabel(provider) }), () => {
+			if (
+				f.external_id !== null &&
+				window.confirm(
+					t('integration.confirmDeactivateDevice', {
+						name: f.external_name ?? f.external_id,
+						provider: providerLabel(provider),
+					}),
+				)
+			) {
+				void writer.run(resolved(f), () =>
+					final(deactivate_external_device(provider, f.external_id ?? '')),
 				)
 			}
 		})
@@ -408,7 +426,7 @@ export function createIssueActions(opts: {
 						{f.kind === 'employee_suggestion' &&
 							capabilities.push &&
 							f.remote === 'active' &&
-							deactivateButton(issue)}
+							deactivateEmployeeButton(issue)}
 						{ignoreButton(issue)}
 					</>
 				)
@@ -421,6 +439,9 @@ export function createIssueActions(opts: {
 						<Show when={can('edit') && f.tenant_id !== null}>
 							{button(t('integration.importDevice'), () => void openImport(issue))}
 						</Show>
+						{capabilities.deactivate_device &&
+							f.external_id !== null &&
+							deactivateDeviceButton(issue)}
 						{ignoreButton(issue)}
 					</>
 				)
@@ -441,7 +462,9 @@ export function createIssueActions(opts: {
 								)
 							})}
 						</Show>
-						{capabilities.push && f.external_id !== null && deactivateButton(issue)}
+						{capabilities.push &&
+							f.external_id !== null &&
+							deactivateEmployeeButton(issue)}
 						{ignoreButton(issue)}
 					</>
 				)
@@ -738,7 +761,7 @@ export function createIssueActions(opts: {
 						f.local === 'inactive' &&
 						f.remote === 'active' &&
 						f.external_id !== null &&
-						deactivateButton(issue)}
+						deactivateEmployeeButton(issue)}
 				</>
 			)
 		}
@@ -761,8 +784,10 @@ export function createIssueActions(opts: {
 				{pull !== null &&
 					can('edit') &&
 					button(t('integration.updateConex'), () => {
-						void writer.run(resolved(f), () =>
-							final(update_device(f.device_id ?? 0, { [pull]: f.remote })),
+						const apply = (value: string | null): ReturnType<typeof update_device> =>
+							update_device(f.device_id ?? 0, { [pull]: value })
+						void writer.run(resolved(f), async () =>
+							(await apply(f.remote)).map(() => () => apply(f.local)),
 						)
 					})}
 				{acceptable !== null &&
@@ -927,6 +952,7 @@ export function createIssueActions(opts: {
 						provider={target().issue.provider}
 						tenant_id={target().issue.finding.tenant_id ?? 0}
 						row={target().row}
+						scope_role_ids={target().issue.integration.device_role_ids}
 						on_imported={(): void => void setImportingDevice(null)}
 						on_close={(): void => void setImportingDevice(null)}
 					/>

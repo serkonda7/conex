@@ -13,7 +13,7 @@ import type {
 	RackUpdate,
 } from 'shared/src/types'
 import { t } from '../i18n'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type { ElevationResponse, RackRow }
 
@@ -23,18 +23,20 @@ export async function fetch_racks(
 	filters?: Partial<RackListQuery>,
 ): Promise<Result<Page<RackRow>, Error>> {
 	return getPage<RackRow>(
-		client.racks.$get({
-			query: to_query({
-				...paging(filters),
-				site: filters?.site,
-				location: filters?.location,
-				rack_type: filters?.rack_type,
-				tenant: filters?.tenant,
-				tenant_group: filters?.tenant_group,
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.racks.$get({
+				query: to_query({
+					...paged,
+					site: filters?.site,
+					location: filters?.location,
+					rack_type: filters?.rack_type,
+					tenant: filters?.tenant,
+					tenant_group: filters?.tenant_group,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.rack'),
 	)
 }

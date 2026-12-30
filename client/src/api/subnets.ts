@@ -16,7 +16,7 @@ import type {
 	SubnetListQuery,
 	SubnetUpdate,
 } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type {
 	IpRangeJson,
@@ -33,18 +33,20 @@ export async function fetch_subnets(
 	filters?: Partial<SubnetListQuery>,
 ): Promise<Result<Page<SubnetListRow>, Error>> {
 	return getPage<SubnetListRow>(
-		client.subnets.$get({
-			query: to_query({
-				...paging(filters),
-				site: filters?.site,
-				vlan: filters?.vlan,
-				status: filters?.status,
-				tenant: filters?.tenant,
-				tenant_group: filters?.tenant_group,
-				sort: filters?.sort ?? 'cidr',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.subnets.$get({
+				query: to_query({
+					...paged,
+					site: filters?.site,
+					vlan: filters?.vlan,
+					status: filters?.status,
+					tenant: filters?.tenant,
+					tenant_group: filters?.tenant_group,
+					sort: filters?.sort ?? 'cidr',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.subnet'),
 	)
 }

@@ -10,7 +10,7 @@ import type {
 	DocumentTemplateUpdate,
 	Page,
 } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type { DocumentTemplateListRow, DocumentTemplateRow }
 export type DocumentTemplateSort = DocumentTemplateListQuery['sort']
@@ -19,13 +19,15 @@ export async function fetch_document_templates(
 	filters?: Partial<DocumentTemplateListQuery>,
 ): Promise<Result<Page<DocumentTemplateListRow>, Error>> {
 	return getPage<DocumentTemplateListRow>(
-		client['document-templates'].$get({
-			query: to_query({
-				...paging(filters),
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['document-templates'].$get({
+				query: to_query({
+					...paged,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.documentTemplate'),
 	)
 }
@@ -34,7 +36,7 @@ export async function fetch_document_templates(
 export function fetch_all_document_templates(): Promise<
 	Result<Page<DocumentTemplateListRow>, Error>
 > {
-	return fetch_document_templates({ limit: 200 })
+	return fetch_document_templates()
 }
 
 export async function fetch_document_template(

@@ -10,7 +10,7 @@ import type {
 	ApiTokenListQuery,
 	Page,
 } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type { ApiTokenCreatedJson, ApiTokenJson }
 
@@ -20,13 +20,15 @@ export async function fetch_api_tokens(
 	filters?: Partial<ApiTokenListQuery>,
 ): Promise<Result<Page<ApiTokenJson>, Error>> {
 	return getPage<ApiTokenJson>(
-		client['api-tokens'].$get({
-			query: to_query({
-				...paging(filters),
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['api-tokens'].$get({
+				query: to_query({
+					...paged,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.apiToken'),
 	)
 }

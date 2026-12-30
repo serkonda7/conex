@@ -11,7 +11,7 @@ import type {
 	NotificationStateResultJson,
 	Page,
 } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type { NotificationJson }
 export type NotificationSort = NotificationListQuery['sort']
@@ -20,17 +20,19 @@ export async function fetch_notifications(
 	filters?: Partial<NotificationListQuery>,
 ): Promise<Result<Page<NotificationJson>, Error>> {
 	return getPage<NotificationJson>(
-		client.notifications.$get({
-			query: to_query({
-				...paging(filters),
-				state: filters?.state,
-				kind: filters?.kind,
-				tenant: filters?.tenant,
-				tenant_group: filters?.tenant_group,
-				sort: filters?.sort ?? 'created_at',
-				order: filters?.order ?? 'desc',
+		filters,
+		(paged) =>
+			client.notifications.$get({
+				query: to_query({
+					...paged,
+					state: filters?.state,
+					kind: filters?.kind,
+					tenant: filters?.tenant,
+					tenant_group: filters?.tenant_group,
+					sort: filters?.sort ?? 'created_at',
+					order: filters?.order ?? 'desc',
+				}),
 			}),
-		}),
 		failed.list('noun.notification'),
 	)
 }

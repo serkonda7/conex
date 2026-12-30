@@ -75,7 +75,7 @@ function TargetPicker(props: { row: ReviewRow; disabled: boolean }): JSX.Element
 		setLoading(true)
 		setError(null)
 		try {
-			const result = await fetch_device_list({ search, limit: 200 })
+			const result = await fetch_device_list({ search })
 			if (Result.isError(result)) {
 				setError(result.error.message)
 				return

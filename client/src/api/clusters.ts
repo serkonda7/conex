@@ -5,7 +5,7 @@
 import type { Result } from 'better-result'
 import type { ClusterListRow, ClusterRow } from 'server/src/db/clusters'
 import type { ClusterCreate, ClusterListQuery, ClusterUpdate, Page } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type { ClusterListRow, ClusterRow }
 
@@ -15,15 +15,17 @@ export async function fetch_clusters(
 	filters?: Partial<ClusterListQuery>,
 ): Promise<Result<Page<ClusterListRow>, Error>> {
 	return getPage<ClusterListRow>(
-		client.clusters.$get({
-			query: to_query({
-				...paging(filters),
-				tenant: filters?.tenant,
-				tenant_group: filters?.tenant_group,
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.clusters.$get({
+				query: to_query({
+					...paged,
+					tenant: filters?.tenant,
+					tenant_group: filters?.tenant_group,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.cluster'),
 	)
 }

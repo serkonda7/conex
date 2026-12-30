@@ -4021,7 +4021,7 @@ del.diff-removed {
 	grid-column: 1 / -1;
 }
 
-/* Cable connect dialog: step indicator, peer card, port tile grid. */
+/* Cable connect dialog: device search or peer device, port tile grid. */
 .modal.connect-dialog,
 .app-content .connect-dialog form.connect-port-form {
 	flex-direction: column;
@@ -4032,6 +4032,18 @@ del.diff-removed {
 
 .app-content .connect-port-form .object-selector-search {
 	flex: none;
+}
+
+.connect-peer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.connect-peer > strong {
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .connect-port-toolbar {

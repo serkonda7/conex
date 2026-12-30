@@ -138,7 +138,7 @@ function ServiceLevelForm(props: { id?: number }): JSX.Element {
 	const [holidayRegion, setHolidayRegion] = createSignal('')
 	const [hours, setHours] = createSignal<Hours>(defaultHours())
 	const [targets, setTargets] = createSignal<Record<number, TargetState>>({})
-	const [priorities] = createRows(() => fetch_priorities({ limit: 200 }))
+	const [priorities] = createRows(fetch_priorities)
 	const form = useEntityForm({
 		id: props.id,
 		load: fetch_service_level,

@@ -397,7 +397,7 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 					: Result.err(new Error(`File ${file.id} of ticket ${ticketId} does not exist`))
 			})
 	}
-	if (capabilities.device_push.length > 0) {
+	if (capabilities.device_push.length > 0 || capabilities.deactivate_device) {
 		instance.updateDevice = async (
 			externalId: string,
 			changes: DeviceUpdate,
@@ -419,6 +419,9 @@ export function mockProvider(provider: ProviderId): IntegrationProvider {
 					}
 					if (changes.model !== undefined) {
 						device.model = changes.model
+					}
+					if (changes.active !== undefined) {
+						device.active = changes.active
 					}
 					return Result.ok(device)
 				}

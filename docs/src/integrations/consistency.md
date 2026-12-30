@@ -155,8 +155,12 @@ Unter **Abgeglichene Geräte** in den Einstellungen einer Integration lassen sic
 Geräterollen festlegen, deren Geräte das externe System kennt (z. B. Switch, Access Point
 und Firewall für UniFi; PC und Server für Octoja). Unterrollen zählen mit. Geräte anderer
 Rollen erscheinen dann weder im Abgleich noch im Bericht und werden nicht automatisch
-verknüpft; bereits verknüpfte Geräte bleiben sichtbar. Ohne Auswahl werden alle Geräte
-abgeglichen.
+verknüpft; bereits verknüpfte Geräte bleiben sichtbar. Ohne Auswahl werden nur
+bereits verknüpfte Geräte abgeglichen.
+
+Beim Importieren eines Geräts stehen nur diese Rollen zur Auswahl, dazu die Gerätetypen mit
+einer dieser Rollen als Standardrolle, Gerätetypen ohne Standardrolle und der zum externen
+Modell passende Typ. Sind keine Rollen festgelegt, stehen alle Rollen und Typen zur Verfügung.
 
 ## Befunde
 
@@ -184,7 +188,7 @@ davon zu übernehmen. Abweichungen bei Name, Hersteller und Modell lassen sich s
 | Befund                         | Bedeutung                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Gerät existiert nicht mehr** | Das verknüpfte Gerät wurde bei der letzten Synchronisierung nicht gefunden.                                                                                                                                                                                                                                                                                                                             |
-| **Abweichung**                 | Ein Befund je abweichendem Merkmal: Mandant (das Gerät gehört zu einer anderen Firma als sein Mandant; bei UniFi Standort: zu einer anderen Konsole als sein Standort), Status (in einem System aktiv, im anderen nicht; ein in conex außer Betrieb genommenes Gerät zählt als inaktiv) oder Name, Seriennummer, Inventarnummer, bei UniFi auch Hersteller oder Modell (leere Werte werden nicht verglichen; bei UniFi zählen eine in conex fehlende Seriennummer oder Artikelnummer als Abweichung, sofern der externe Wert vorhanden ist; die Seriennummer kann übernommen werden). Der Name kann in TANSS und UniFi mit dem conex-Wert überschrieben werden. |
+| **Abweichung**                 | Ein Befund je abweichendem Merkmal: Mandant (das Gerät gehört zu einer anderen Firma als sein Mandant; bei UniFi Standort: zu einer anderen Konsole als sein Standort), Status (in einem System aktiv, im anderen nicht; ein in conex außer Betrieb genommenes Gerät zählt als inaktiv) oder Name, Seriennummer, Inventarnummer, bei UniFi auch Hersteller oder Modell (leere Werte werden nicht verglichen; bei UniFi zählen eine in conex fehlende Seriennummer oder Artikelnummer als Abweichung, sofern der externe Wert vorhanden ist; die Seriennummer kann übernommen werden). Der Name kann in TANSS und UniFi mit dem conex-Wert überschrieben werden. Bei Octoja kann umgekehrt der Name in conex übernommen werden. |
 
 #### Mitarbeiter
 
@@ -217,7 +221,7 @@ ein Offboarding). **In conex inaktiv setzen** behebt den Befund.
 | ---------------------- | ------------------------------------------------------------------------------------------------------ |
 | **Mögliche Zuordnung** | Die Geräte teilen sich Seriennummer, Inventarnummer oder Namen.                                        |
 | **Fehlt extern**       | Aktives conex-Gerät ohne Gegenstück. Kann im externen System angelegt werden, das es sofort verknüpft. |
-| **Fehlt in conex**     | Aktives externes Gerät ohne Gegenstück.                                                                |
+| **Fehlt in conex**     | Aktives externes Gerät ohne Gegenstück. Kann in TANSS inaktiv gesetzt werden.                          |
 
 #### Mitarbeiter
 

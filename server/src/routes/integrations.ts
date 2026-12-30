@@ -9,6 +9,7 @@ import {
 	type AuditTicketDetail,
 	ExternalAcceptMismatchSchema,
 	ExternalDeviceCreateSchema,
+	ExternalDeviceDeactivateSchema,
 	ExternalDeviceImportSchema,
 	ExternalDeviceUpdateSchema,
 	ExternalEmployeeAssignSchema,
@@ -119,7 +120,11 @@ import {
 	listTicketTargets,
 } from '../integrations/tickets'
 import type { ExternalDevice, ExternalEmployee } from '../integrations/types'
-import { updateExternalDevice, updateExternalPort } from '../integrations/update_device'
+import {
+	deactivateExternalDevice,
+	updateExternalDevice,
+	updateExternalPort,
+} from '../integrations/update_device'
 import {
 	assignExternalEmployee,
 	deactivateExternalEmployee,
@@ -181,7 +186,8 @@ async function checkTenantRow(c: Context, tenantId: number): Promise<Response | 
 }
 
 /**
- * Audit log entry for a conex device written to an external system. `ip` is
+ * Audit log entry for a device written to an external system, named as in
+ * conex or, without a conex counterpart, by `external_name`. `ip` is
  * read before the provider call, since Bun forgets the peer of a client that
  * disconnected while waiting.
  */
@@ -190,11 +196,15 @@ async function auditDeviceWrite(
 	ip: string,
 	event: 'integration.device_create' | 'integration.device_update',
 	detail: Omit<AuditDeviceDetail, 'device_name'>,
+	external_name = '',
 ): Promise<void> {
-	const [device] = await getDb()
-		.select({ name: devices.name })
-		.from(devices)
-		.where(eq(devices.id, detail.device_id))
+	const [device] =
+		detail.device_id === null
+			? []
+			: await getDb()
+					.select({ name: devices.name })
+					.from(devices)
+					.where(eq(devices.id, detail.device_id))
 	const actor = requestUser(c)
 	await auditRequest(
 		c,
@@ -202,7 +212,7 @@ async function auditDeviceWrite(
 			event,
 			username: actor.username,
 			user_id: actor.id,
-			detail: { ...detail, device_name: device?.name ?? '' },
+			detail: { ...detail, device_name: device?.name ?? external_name },
 		},
 		ip,
 	)
@@ -1250,6 +1260,40 @@ export const integrationsApp = new Hono()
 					from: state(before),
 					to: state(res.value.port_enabled?.[input.port_number]),
 				})
+			}
+			return sendResult(c, res)
+		},
+	)
+	.put(
+		'/:provider/devices/deactivate',
+		vValidator('param', IntegrationParamsSchema, onValidationError),
+		vValidator('json', ExternalDeviceDeactivateSchema, onValidationError),
+		requirePermissionMiddleware('integrations.write'),
+		async (c) => {
+			const { provider } = c.req.valid('param')
+			const { external_id } = c.req.valid('json')
+			const external = await loadExternalDevice(c, provider, external_id)
+			if (external instanceof Response) {
+				return external
+			}
+			const ip = peer_ip(c)
+			const from = external.active ? 'active' : 'inactive'
+			const res = await deactivateExternalDevice(provider, external)
+			if (Result.isOk(res)) {
+				await auditDeviceWrite(
+					c,
+					ip,
+					'integration.device_update',
+					{
+						provider,
+						device_id: null,
+						external_id,
+						field: 'status',
+						from,
+						to: res.value.active ? 'active' : 'inactive',
+					},
+					external.name,
+				)
 			}
 			return sendResult(c, res)
 		},

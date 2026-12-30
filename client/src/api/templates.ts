@@ -40,7 +40,6 @@ import {
 	failed,
 	fetch_all_pages,
 	getPage,
-	paging,
 	to_query,
 	to_result,
 } from './client'
@@ -76,13 +75,15 @@ export async function fetch_manufacturers(
 	filters?: Partial<ManufacturerListQuery>,
 ): Promise<Result<Page<ManufacturerListRow>, Error>> {
 	return getPage<ManufacturerListRow>(
-		client.manufacturers.$get({
-			query: to_query({
-				...paging(filters),
-				sort: filters?.sort ?? 'name',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.manufacturers.$get({
+				query: to_query({
+					...paged,
+					sort: filters?.sort ?? 'name',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.manufacturer'),
 	)
 }
@@ -144,17 +145,19 @@ export async function fetch_device_types(
 	filters?: Partial<DeviceTypeListQuery>,
 ): Promise<Result<Page<DeviceTypeListRow>, Error>> {
 	return getPage<DeviceTypeListRow>(
-		client['device-types'].$get({
-			query: to_query({
-				...paging(filters),
-				manufacturer: filters?.manufacturer,
-				role: filters?.role,
-				full_depth: filters?.full_depth,
-				eol: filters?.eol,
-				sort: filters?.sort ?? 'model',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['device-types'].$get({
+				query: to_query({
+					...paged,
+					manufacturer: filters?.manufacturer,
+					role: filters?.role,
+					full_depth: filters?.full_depth,
+					eol: filters?.eol,
+					sort: filters?.sort ?? 'model',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.deviceType'),
 	)
 }
@@ -239,16 +242,18 @@ export async function fetch_rack_types(
 	filters?: Partial<RackTypeListQuery>,
 ): Promise<Result<Page<RackTypeListRow>, Error>> {
 	return getPage<RackTypeListRow>(
-		client['rack-types'].$get({
-			query: to_query({
-				...paging(filters),
-				manufacturer: filters?.manufacturer,
-				form_factor: filters?.form_factor,
-				height: filters?.height,
-				sort: filters?.sort ?? 'model',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client['rack-types'].$get({
+				query: to_query({
+					...paged,
+					manufacturer: filters?.manufacturer,
+					form_factor: filters?.form_factor,
+					height: filters?.height,
+					sort: filters?.sort ?? 'model',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.rackType'),
 	)
 }

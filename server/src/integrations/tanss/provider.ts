@@ -508,6 +508,7 @@ export class TanssProvider implements IntegrationProvider {
 			...(changes.name !== undefined ? { name: changes.name } : {}),
 			...(manufacturerId !== undefined ? { manufacturerId } : {}),
 			...(changes.model !== undefined ? { model: changes.model } : {}),
+			...(changes.active !== undefined ? { active: changes.active } : {}),
 		})
 		return updated.map((row) =>
 			toDevice(row, String(row.companyId ?? pc.companyId), manufacturers.value),

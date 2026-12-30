@@ -5,7 +5,7 @@
  */
 import type { Result } from 'better-result'
 import type { Page, UserCreate, UserJson, UserListQuery, UserUpdate } from 'shared/src/types'
-import { by_id, client, failed, getPage, paging, to_query, to_result } from './client'
+import { by_id, client, failed, getPage, to_query, to_result } from './client'
 
 export type { UserJson }
 
@@ -15,16 +15,18 @@ export async function fetch_users(
 	filters?: Partial<UserListQuery>,
 ): Promise<Result<Page<UserJson>, Error>> {
 	return getPage<UserJson>(
-		client.users.$get({
-			query: to_query({
-				...paging(filters),
-				role: filters?.role,
-				tenant: filters?.tenant,
-				employee: filters?.employee,
-				sort: filters?.sort ?? 'username',
-				order: filters?.order ?? 'asc',
+		filters,
+		(paged) =>
+			client.users.$get({
+				query: to_query({
+					...paged,
+					role: filters?.role,
+					tenant: filters?.tenant,
+					employee: filters?.employee,
+					sort: filters?.sort ?? 'username',
+					order: filters?.order ?? 'asc',
+				}),
 			}),
-		}),
 		failed.list('noun.user'),
 	)
 }

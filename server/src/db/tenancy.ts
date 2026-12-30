@@ -22,7 +22,6 @@ import {
 	type LocationType,
 	type LocationUpdate,
 	MAX_LOCATION_DEPTH,
-	MAX_PAGE_SIZE,
 	type SiteCreate,
 	type SiteGroupCreate,
 	type SiteGroupUpdate,
@@ -237,7 +236,7 @@ function groupScope(scope?: readonly number[]): SQL | undefined {
 		: undefined
 }
 
-/** Same ordering, scope and 200-row picker limit as the list endpoints. */
+/** Every tenant and group in scope, ordered like the list endpoints. */
 export function getTenantContext(
 	scope?: readonly number[],
 ): Promise<Result<TenantContextJson, Error>> {
@@ -253,14 +252,12 @@ export function getTenantContext(
 					})
 					.from(tenants)
 					.where(scopeCondition(tenants.id, scope))
-					.orderBy(tenants.name, tenants.id)
-					.limit(MAX_PAGE_SIZE),
+					.orderBy(tenants.name, tenants.id),
 				db
 					.select({ id: tenant_groups.id, name: tenant_groups.name })
 					.from(tenant_groups)
 					.where(groupScope(scope))
-					.orderBy(tenant_groups.name, tenant_groups.id)
-					.limit(MAX_PAGE_SIZE),
+					.orderBy(tenant_groups.name, tenant_groups.id),
 			])
 			return { tenants: rows, groups }
 		},

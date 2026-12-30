@@ -48,6 +48,24 @@ export function treePaths<T extends { id: number; parent_id: number | null; name
 	return out
 }
 
+/** `ids` plus the ids of all their descendants within `rows`. */
+export function treeSubtrees(
+	rows: readonly { id: number; parent_id: number | null }[],
+	ids: Iterable<number>,
+): Set<number> {
+	const out = new Set(ids)
+	let size: number
+	do {
+		size = out.size
+		for (const row of rows) {
+			if (row.parent_id !== null && out.has(row.parent_id)) {
+				out.add(row.id)
+			}
+		}
+	} while (out.size > size)
+	return out
+}
+
 /** Effective icon of each row: its own, else the nearest ancestor's. */
 export function treeIcons(
 	rows: readonly { id: number; parent_id: number | null; icon: string | null }[],

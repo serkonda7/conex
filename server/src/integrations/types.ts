@@ -89,8 +89,8 @@ export interface IntegrationProvider {
 	/** Creates a device and returns it as fetched by a sync; absent when unsupported. */
 	createDevice?(input: DeviceInput): Promise<Result<ExternalDeviceJson, Error>>
 	/**
-	 * Overwrites fields of a device (only those in the definition's
-	 * `device_push`) and returns it as fetched by a sync; absent when
+	 * Overwrites fields of a device (only those the definition's
+	 * capabilities allow) and returns it as fetched by a sync; absent when
 	 * unsupported. `externalTenantId` is the device's tenant in the snapshot.
 	 */
 	updateDevice?(
@@ -175,7 +175,10 @@ export interface ExternalDirectory {
 }
 
 /** Manufacturer is matched by name like on create. */
-export type DeviceUpdate = Partial<Record<ExternalPushField, string>>
+export type DeviceUpdate = Partial<Record<ExternalPushField, string>> & {
+	/** Only with the `deactivate_device` capability. */
+	active?: boolean
+}
 
 export type EmployeeUpdate = Partial<Record<EmployeePushField, string>> & {
 	active?: boolean

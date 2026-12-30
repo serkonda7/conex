@@ -581,7 +581,11 @@ export class UnifiProvider implements IntegrationProvider {
 		changes: DeviceUpdate,
 		externalTenantId: string,
 	): Promise<Result<ExternalDevice, Error>> {
-		if (changes.manufacturer !== undefined || changes.model !== undefined) {
+		if (
+			changes.manufacturer !== undefined ||
+			changes.model !== undefined ||
+			changes.active !== undefined
+		) {
 			return Result.err(new Error('UniFi devices can only be renamed'))
 		}
 		const devices = await this.consoleDevices(externalTenantId)

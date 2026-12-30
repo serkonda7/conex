@@ -475,6 +475,18 @@ export async function update_external_device(
 	return to_result<ExternalDeviceJson>(res, t('integration.updateExternalFailed'))
 }
 
+/** Sets an external device inactive, including one not linked to conex. */
+export async function deactivate_external_device(
+	provider: IntegrationProvider,
+	external_id: string,
+): Promise<Result<ExternalDeviceJson, Error>> {
+	const res = await client.integrations[':provider'].devices.deactivate.$put({
+		param: { provider },
+		json: { external_id },
+	})
+	return to_result<ExternalDeviceJson>(res, t('integration.updateExternalFailed'))
+}
+
 /** Writes the conex enabled state of one port (one-based number) to the linked switch. */
 export async function update_external_port(
 	provider: IntegrationProvider,

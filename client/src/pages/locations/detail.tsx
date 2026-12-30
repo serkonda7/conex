@@ -142,7 +142,7 @@ export function LocationDetailPage(props: { id: number }): JSX.Element {
 	// The whole site tree, for the hierarchy (ancestors with their types).
 	const [siteLocations] = createRowsFor(
 		siteId,
-		(key: number) => fetch_locations({ site: [key], limit: 200 }),
+		(key: number) => fetch_locations({ site: [key] }),
 		setError,
 	)
 	/**
