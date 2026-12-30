@@ -601,7 +601,7 @@ export async function listDevices(params: DeviceListParams): Promise<Page<Device
 							db
 								.select({ id: device_types.id })
 								.from(device_types)
-								.where(eq(device_types.manufacturer_id, params.manufacturer)),
+								.where(inArray(device_types.manufacturer_id, params.manufacturer)),
 						)
 					: undefined,
 				params.employee

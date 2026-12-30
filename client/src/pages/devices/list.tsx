@@ -22,6 +22,7 @@ import {
 } from '../../api/devices'
 import { fetch_all_employees } from '../../api/employees'
 import { fetch_racks } from '../../api/racks'
+import { fetch_manufacturers } from '../../api/templates'
 import { delete_virtual_machine } from '../../api/virtual_machines'
 import { type DataTableColumn, descriptionColumn } from '../../components/data_table'
 import { IconLabel } from '../../components/icon_label'
@@ -59,7 +60,7 @@ import { WarrantyEnd } from './warranty'
 
 /**
  * /devices — NetBox-style device list of devices and virtual machines:
- * search, sortable columns, kind / status / rack / role / EOL / warranty / tenant filters (kept in the
+ * search, sortable columns, kind / status / rack / role / manufacturer / EOL / warranty / tenant filters (kept in the
  * query, e.g. `?role=<id>,!<id>` where `!` excludes; `?tenant=<id>`, `?device_type=<id>`,
  * `?site=<id>` and `?location=<id>` narrow the list beyond them), and icon actions with clone, move to another tenant
  * and delete in a row menu. Ids collide across the two kinds, so rows are
@@ -70,7 +71,7 @@ export function DevicesPage(): JSX.Element {
 	const [filterRole, setFilterRole] = useQueryFilterList('role')
 	const [filterTenant] = useQueryFilter('tenant')
 	const [filterType] = useQueryFilter('device_type')
-	const [filterManufacturer] = useQueryFilter('manufacturer')
+	const [filterManufacturer, setFilterManufacturer] = useQueryFilterList('manufacturer')
 	const [filterSite] = useQueryFilter('site')
 	const [filterLocation] = useQueryFilter('location')
 	const [filterDesk] = useQueryFilter('desk')
@@ -102,7 +103,7 @@ export function DevicesPage(): JSX.Element {
 			role: idsOf(roleSelect().include),
 			role_not: idsOf(roleSelect().exclude),
 			device_type: parseId(filterType()) ?? undefined,
-			manufacturer: parseId(filterManufacturer()) ?? undefined,
+			manufacturer: idsOf(filterManufacturer()),
 			site: parseId(filterSite()) ?? undefined,
 			location: parseId(filterLocation()) ?? undefined,
 			desk: parseId(filterDesk()) ?? undefined,
@@ -124,11 +125,20 @@ export function DevicesPage(): JSX.Element {
 	// the role's `can_host_vms` for the row menu). Rack and employee options
 	// follow the tenant.
 	const [roles] = createRows(fetch_device_roles, list.setError)
+	const [manufacturers] = createRows(fetch_manufacturers, list.setError)
 	const [racks] = createRowsFor(tenantFilters, fetch_racks, list.setError)
 	const [employees] = createRowsFor(tenantFilters, fetch_all_employees, list.setError)
 	const roleById = createMemo(() => new Map((roles() ?? []).map((r) => [r.id, r])))
 	const roleFilterOptions = createMemo(() =>
 		deviceRoleOptions(roles() ?? []).map((o) => ({ ...o, value: String(o.value) })),
+	)
+	// Only manufacturers with device types, plus chosen ones (deep link).
+	const manufacturerOptions = createMemo(() =>
+		idOptions(
+			(manufacturers() ?? []).filter(
+				(m) => m.device_type_count > 0 || filterManufacturer().includes(String(m.id)),
+			),
+		),
 	)
 	// A name outside the requester's tenant scope comes back null: show the id.
 	const nameOr = (name: string | null, id: number | null): string =>
@@ -367,6 +377,13 @@ export function DevicesPage(): JSX.Element {
 						exclude: true,
 					},
 					{
+						key: 'manufacturer',
+						label: tp('entity.manufacturer', 1),
+						options: manufacturerOptions(),
+						value: filterManufacturer,
+						onChange: setFilterManufacturer,
+					},
+					{
 						key: 'past_eol',
 						label: t('manufacturer.pastEol'),
 						options: [
@@ -402,7 +419,6 @@ export function DevicesPage(): JSX.Element {
 				filtered={
 					filterTenant() !== '' ||
 					filterType() !== '' ||
-					filterManufacturer() !== '' ||
 					filterSite() !== '' ||
 					filterLocation() !== '' ||
 					filterDesk() !== '' ||
